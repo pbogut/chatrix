@@ -427,7 +427,8 @@ def room_activity(alice, bob, api, until):
     api(bob, "join/" + escaped, "POST", {})
     api(bob, "pushrules/global/room/" + escaped, "PUT", {"actions":[]})
     bob.click("All", right=68)
-    bob.click("Orchard", left=70, right=438)
+    # Sync can still show "Invitation to Orchard" just after the HTTP join.
+    bob.press_button("Orchard")
     bob.see("Orchard", left=440)
     bob.click("Encrypted", left=70, right=438)
     bob.see("Encrypted", left=440)
@@ -505,6 +506,12 @@ def room_activity(alice, bob, api, until):
     bob.press_button("Notifications for Orchard")
     bob.press_button("Mute")
     badge(None)
+    x, y, w, h = bob.button_bounds("Orchard, muted", 68, 440)
+    until("muted bell beside Orchard", lambda: bob.color_area((128,137,148), f"20x{h}+{x+w-40}+{y}") > 40)
+    assert bob.color_area((18,154,120), f"60x{h}+{x+w-70}+{y}") == 0
+    bob.press_button("Filter by Unreads")
+    bob.button_bounds("Orchard, muted", 68, 440)
+    print("PASS: muting Orchard replaced the green counter with a bell and kept the manually marked room in Unreads.", flush=True)
     print("PASS: Home's activity dot respected low priority, restart and reset. The expanded badge opened a mention with Enter and cleared after reading. Mark unread showed green; muting cleared it. The original draft survived.", flush=True)
 
 

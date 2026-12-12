@@ -85,6 +85,8 @@ const polish = {
   "Chats":"Czaty",
   "Collapse {section}":"Zwiń {section}",
   "Expand {section}":"Rozwiń {section}",
+  ", failed sends":", niewysłane wiadomości",
+  ", muted":", wyciszono",
   "Low priority":"Niski priorytet",
   "Room preview":"Podgląd pokoju",
   "Open room settings":"Otwórz ustawienia pokoju",

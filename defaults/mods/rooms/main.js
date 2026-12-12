@@ -8,16 +8,17 @@ import { descendantsOf } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
-import { dismissSectionsAnnouncement, roomCreationPolicy, isGuest, openSettings } from "chatrix";
+import { dismissSectionsAnnouncement, failedSendRooms, roomCreationPolicy, isGuest, openSettings } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, spaceRailExpanded, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
-function roomRank(room, sort, showActivity) {
+function roomRank(room, sort, showActivity, failures) {
   if (sort === "Unread") {
     if (room.membership === "invited") return 0;
-    if (room.mentions > 0) return 1;
-    if (room.markedUnread || room.notificationCount > 0) return 2;
-    if (showActivity && room.unread > 0) return 3;
+    if (failures.has(room.id)) return 2;
+    if (!room.muted && room.mentions > 0) return 1;
+    if (room.markedUnread || (!room.muted && room.notificationCount > 0)) return 2;
+    if (!room.muted && showActivity && room.unread > 0) return 3;
     if (room.lowPriority) return 5;
     return room.muted ? 6 : 4;
   }
@@ -502,13 +503,15 @@ export default class Rooms extends View {
     };
     const text = this.find.value().trim().toLowerCase();
     const unread = r => r.markedUnread || r.unread > 0 || r.notificationCount > 0 || r.mentions > 0;
-    const showUnread = r => r.markedUnread || r.notificationCount > 0 || r.mentions > 0 || (showRoomActivity && r.unread > 0);
+    const failures = new Set(failedSendRooms());
+    const showUnread = r => failures.has(r.id) || (!r.muted &&
+      (r.markedUnread || r.notificationCount > 0 || r.mentions > 0 || (showRoomActivity && r.unread > 0)));
     const matches = r => {
       switch (this.filter) {
-        case "Unreads": return showUnread(r);
+        case "Unreads": return r.markedUnread || showUnread(r);
         case "People": return r.direct;
         case "Rooms": return !r.direct;
-        case "Mentions": return r.mentions > 0;
+        case "Mentions": return !r.muted && !failures.has(r.id) && r.mentions > 0;
         case "Favourites": return r.favourite;
         case "Low priority": return r.lowPriority;
         default: return true;
@@ -524,7 +527,7 @@ export default class Rooms extends View {
       (!this.filter || this.filter === "Unreads" || matches(r))));
     sorted.sort((a, b) => {
       if (roomListSort !== "Alphabetic") {
-        const rank = roomRank(a, roomListSort, showRoomActivity) - roomRank(b, roomListSort, showRoomActivity);
+        const rank = roomRank(a, roomListSort, showRoomActivity, failures) - roomRank(b, roomListSort, showRoomActivity, failures);
         const recency = (b.timestamp || 0) - (a.timestamp || 0);
         if (rank || recency) return rank || recency;
       }
@@ -546,10 +549,11 @@ export default class Rooms extends View {
         const items = buckets.get(tag);
         const origin = knownSpace(spaceId) ? spaceId : "home-space";
         if (!items.length && (!spaceId || this.filter || text || origin !== (group || "home-space"))) continue;
-        const joined = items.filter(r => !invitedIds.has(r.id) && !r.muted);
+        const failed = items.some(r => failures.has(r.id));
+        const joined = items.filter(r => !invitedIds.has(r.id) && !r.muted && !failures.has(r.id));
         const invited = items.some(r => invitedIds.has(r.id));
         sections.push({id:"section:" + tag, key:group + "/" + tag, tag, title:name, custom:spaceId !== null,
-          unread:invited || joined.some(showUnread), invited, mentioned:joined.some(r => r.mentions > 0),
+          unread:failed || invited || joined.some(showUnread), failed, invited, mentioned:joined.some(r => r.mentions > 0),
           count:joined.reduce((sum, r) => sum + Math.max(r.notificationCount, r.mentions, Number(r.markedUnread)), 0)});
       }
       if (sections.length === 1 && sections[0].tag === "chats") sections.length = 0;
@@ -833,13 +837,15 @@ export default class Rooms extends View {
       labels: Object.fromEntries(movable.map(section => [section.id, section.title])),
       onDrop: (source, target, cx) => this.run(cx, () => reorderRoomListSection(source.slice(8), target.slice(8))),
     } : undefined;
-    const badges = (invited, mentioned, count, marked = false, activity = false) => h_flex().items_center().gap(4).text_color(colors.brand)
+    const badges = ({failed, invited, mentioned, count, markedUnread, activity, muted}) => h_flex().items_center().gap(4).text_color(colors.brand)
+      .when(failed, el => el.child(svg("shipped/icons/alert.svg").w(20).h(20).text_color(colors.critical)))
       .when(invited, el => el.child(svg("shipped/icons/invitation.svg").w(20).h(20)))
       .when(mentioned, el => el.child(div().font_semibold().text_size(18 + fontDelta).child("@")))
-      .when(count > 0 || marked, el => el.child(h_flex().min_w(20).min_h(20).px(4).justify_center().items_center()
+      .when(count > 0 || markedUnread, el => el.child(h_flex().min_w(20).min_h(20).px(4).justify_center().items_center()
         .rounded(12).bg(colors.brand).text_color(colors.background).font_semibold().text_size(12 + fontDelta)
         .when(count > 0, counter => counter.child(count > 99 ? "99+" : String(count)))))
-      .when(activity && !marked && !count, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted)));
+      .when(activity && !markedUnread && !count, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted)))
+      .when(muted, el => el.child(svg("shipped/icons/muted.svg").w(20).h(20).text_color(colors.listMuted)));
     const row = i => {
       const r = visible[i];
       if (r.key) {
@@ -847,6 +853,7 @@ export default class Rooms extends View {
         const title = r.custom ? r.title : t(r.title);
         let label = t(collapsed ? "Expand {section}" : "Collapse {section}", {section:title});
         if (collapsed && r.unread) {
+          if (r.failed) label += t(", failed sends");
           if (r.invited) label += ", invitation";
           if (r.mentioned) label += ", mentions";
           label += r.count ? `, ${r.count} unread` : ", unread";
@@ -856,7 +863,7 @@ export default class Rooms extends View {
           .text_color(r.unread ? colors.listText : colors.listMuted).hover(el => el.bg(colors.field).text_color(colors.listText))
           .child(svg(`shipped/icons/chevron-${collapsed ? "right" : "down"}.svg`).w(24).h(24).flex_none().text_color(colors.listMuted))
           .child(div().min_w(0).flex_1().truncate().when(r.unread, el => el.font_semibold()).child(title))
-          .when(collapsed, el => el.child(badges(r.invited, r.mentioned, r.count)));
+          .when(collapsed, el => el.child(badges(r)));
         return h_flex().w_full().px(12).pt(i ? 4 : 0).pb(i < visible.length - 1 ? 4 : 0).items_center()
           .child(header).when(r.custom, el => el.child(Button.new("edit-" + r.tag)
           .item_action("edit:" + r.tag).accessibility_label("Edit section " + r.title).tooltip("Edit section")
@@ -864,11 +871,12 @@ export default class Rooms extends View {
           .hover(d => d.bg(colors.field)).focus(d => d.bg(colors.selected))
           .child(svg("shipped/icons/more.svg").w(20).h(20))));
       }
-      const invited = invitedIds.has(r.id);
+      const invited = invitedIds.has(r.id), failed = failures.has(r.id);
       const active = r.id === selected, bold = invited || showUnread(r);
-      const count = Math.max(r.mentions || 0, r.notificationCount || 0);
-      const label = invited ? "Invitation to " + r.name : r.mentions ? `${r.name}, ${r.mentions} mentions`
+      const count = r.muted ? 0 : Math.max(r.mentions || 0, r.notificationCount || 0);
+      let label = failed ? r.name + t(", failed sends") : invited ? "Invitation to " + r.name : !r.muted && r.mentions ? `${r.name}, ${r.mentions} mentions`
         : count ? `${r.name}, ${count} unread notifications` : r.name;
+      if (r.muted) label += t(", muted");
       const content = h_flex().mx(12).px(8).py(compact ? 3 : 6).min_h(compact ? 36 : 44)
         .items_center().gap(12).rounded(8).text_size(14 + fontDelta)
         .bg(active ? colors.selected : colors.panel).text_color(active || bold ? colors.listText : colors.listMuted)
@@ -878,7 +886,8 @@ export default class Rooms extends View {
           .child(div().truncate().when(bold, el => el.font_semibold()).child(r.name))
           .when(messagePreviews && !!r.preview, el => el.child(div().truncate().text_size(12 + fontDelta)
             .text_color(colors.listMuted).child(r.preview))))
-        .child(badges(invited, r.mentions > 0, count, r.markedUnread, !invited && bold));
+        .child(badges(failed || r.muted ? {failed, muted:r.muted} :
+          {invited, mentioned:r.mentions > 0, count, markedUnread:r.markedUnread, activity:!invited && bold}));
       return rowFocus(Button.new(r.id), i).item_action(r.id).relative().w_full()
         .pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
         .cursor_pointer().accessibility_label(label).child(content.flex_1().min_w(0))

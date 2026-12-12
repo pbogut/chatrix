@@ -1,6 +1,7 @@
 """Use real homeserver rejection to exercise unsent messages in both timelines."""
 from urllib.parse import quote
 import json
+import os
 import shutil
 
 
@@ -9,6 +10,15 @@ def run(alice, bob, api, until):
     def failed(expected):
         until("failed-send rail indicator " + ("visible" if expected else "cleared"),
               lambda: (failed_label in json.loads(bob.accessible_controls())) == expected)
+        def room_indicator():
+            label = next((name for name in json.loads(bob.accessible_controls())
+                          if name == "Arboretum" or name.startswith("Arboretum,")), None)
+            if not label or ("failed sends" in label) != expected:
+                return False
+            x, y, w, h = bob.button_bounds(label, 68, 440)
+            red = bob.color_area((255,91,101), f"60x{h}+{x+w-70}+{y}")
+            return red > 100 if expected else red == 0
+        until("failed-send state on the room row", room_indicator)
         if expected:
             x, y, w, h = bob.button_bounds(failed_label)
             until("red failed-send indicator", lambda: bob.color_area((255,91,101), f"{w}x{h}+{x}+{y}") > 50)
@@ -33,8 +43,14 @@ def run(alice, bob, api, until):
 
     def menu(word, left, right, action):
         row = bob.see(word, left=left, right=right)
-        bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
-        bob.press_button(action)
+        bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + int(row["width"]) // 2,
+                int(row["top"]) + int(row["height"]) // 2, "click", 3)
+        try:
+            bob.press_button(action)
+        except AssertionError:
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/queue-menu.png")
+            print(word, row, bob.accessible_controls(), flush=True)
+            raise
 
     def messages(word):
         return [e["content"] for e in api(alice, path + "messages?dir=b&limit=30")["chunk"]
@@ -50,10 +66,24 @@ def run(alice, bob, api, until):
             bob.see("Failed", left=left, right=right)
             failed(True)
             assert not messages(word)
+            if word == "Privet":
+                bob.press_button("Filter by Unreads")
+                bob.button_bounds("Arboretum, failed sends", 68, 440)
+                bob.press_button("Filter by Unreads")
             if word == "Chestnut":
                 bob.room_notification_menu("Arboretum", "Arboretum")
                 bob.press_button("Mute")
                 until("mute saved", lambda: "Back to room menu" not in bob.accessible_controls())
+                bob.button_bounds("Arboretum, failed sends, muted", 68, 440)
+                menu("Arboretum", 70, 438, "Favourite Arboretum")
+                bob.press_button("Collapse Favourites")
+                collapsed = until("failed send on collapsed section", lambda: next((label for label in
+                    json.loads(bob.accessible_controls()) if label.startswith("Expand Favourites, failed sends")), None))
+                x, y, w, h = bob.button_bounds(collapsed)
+                assert bob.color_area((255,91,101), f"60x{h}+{x+w-60}+{y}") > 100
+                bob.press_button(collapsed)
+                menu("Arboretum", 70, 438, "Unfavourite Arboretum")
+                until("favourites collapsed back to a flat list", lambda: "Collapse Favourites" not in bob.accessible_controls())
                 personal = bob.config / "mods/queue-spaces"
                 shutil.copytree(bob.config / "shipped/mods/spaces", personal)
                 main = personal / "main.js"
@@ -94,6 +124,9 @@ def run(alice, bob, api, until):
                     assert "m.relates_to" not in sent[0]
             assert not messages(discard)
             failed(False)
+            if word == "Chestnut":
+                bob.button_bounds("Arboretum, muted", 68, 440)
+                print("PASS: failed sends appeared in Unreads and on the collapsed section. Retry cleared the room's red indicator and kept its mute.", flush=True)
         print(f"PASS: the homeserver rejected both sends. Cancel removed {discard}; Retry delivered {retry} once in its original {'thread' if in_thread else 'room'}.", flush=True)
 
     reaction_limit = {**original, "events":{**original.get("events", {}), "m.reaction":100}}
@@ -104,9 +137,9 @@ def run(alice, bob, api, until):
         return [e for e in events if e["type"] == "m.reaction"
                 and e["content"]["m.relates_to"] == {"rel_type":"m.annotation", "event_id":target, "key":"👍"}]
     for word, target, left, right in [("Orchard", reply, 800, None), ("Mulberry", thread, 440, 800)]:
-        # A rejected request blocks later sends in this room until retried.
-        api(alice, path + "state/m.room.power_levels", "PUT", reaction_limit)
+        # Select the message before the new permission notice moves the timeline.
         menu(word, left, right, "React")
+        api(alice, path + "state/m.room.power_levels", "PUT", reaction_limit)
         bob.press_button("React with thumbs up")
         until("reaction picker closed", lambda: "React with thumbs up" not in bob.accessible_controls())
         row = bob.see(word, left=left, right=right)
