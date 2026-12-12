@@ -428,12 +428,14 @@ impl Actor {
                 return super::search::search_device(client, &self.handle, query, next).await;
             }
             RoomAction::NotificationMode(id, mode) => {
+                ensure!(!account.guest, "sign in to manage notifications");
                 let room = RoomId::parse(id)?;
                 ensure!(
                     client
                         .get_room(&room)
-                        .is_some_and(|r| !r.is_space() && r.state() == RoomState::Joined),
-                    "join the room first"
+                        .is_some_and(|r| r.state() == RoomState::Invited
+                            || (!r.is_space() && r.state() == RoomState::Joined)),
+                    "room or invitation no longer available"
                 );
                 return Ok(json!(
                     super::notifications::room_mode(client, &room, &mode).await?

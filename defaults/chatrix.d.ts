@@ -284,6 +284,7 @@ declare module "chatrix" {
   export type RoomNotificationMode = "default" | "all" | "mentions" | "mute";
   /** Current account push rules for this room, or null before the first sync. */
   export function roomNotificationMode(id: string): RoomNotificationMode | "custom" | null;
+  /** Signed-in accounts can change a joined room or pending invitation without opening it. */
   export function setRoomNotificationMode(id: string, mode: RoomNotificationMode): Promise<RoomNotificationMode>;
   export function markUnread(id: string, unread: boolean): Promise<void>;
   /** Send a public or private receipt for a displayed event. The fully-read marker advances separately. */

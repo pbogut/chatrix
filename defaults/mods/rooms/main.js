@@ -1013,7 +1013,7 @@ export default class Rooms extends View {
           () => showRoomListPage("rooms")))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
-    const target = joined.find(r => r.id === this.contextRoom);
+    const target = joined.find(r => r.id === this.contextRoom) || invitations.find(r => r.id === this.contextRoom);
     if (page === "createSpace" || page.createSpaceIn) {
       const {allowPublicSpaces} = presentation();
       const parent = spaces.get(page.createSpaceIn), target = page.createSpaceIn || "";
@@ -1052,7 +1052,7 @@ export default class Rooms extends View {
     }
     this.creating = false;
     const customSections = showSections && target ? roomListSections().filter(section => section.spaceId !== null) : [];
-    const currentSection = target && customSections.find(section => target.sectionTags.includes(section.tag));
+    const currentSection = target && customSections.find(section => target.sectionTags?.includes(section.tag));
     if (showSections && target && this.movingRoom === target.id) {
       return root.child(v_flex().id("move-room-scroll").size_full().overflow_y_scrollbar().gap(4)
         .child(div().font_semibold().child("Move " + target.name + " to section"))
@@ -1129,9 +1129,11 @@ export default class Rooms extends View {
         .w(24).h(24).rounded(12).items_center().justify_center().cursor_pointer()
         .hover(b => b.bg(colors.selected)).focus(b => b.border(2).border_color(colors.accent))
         .child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
+      const invited = invitedIds.has(room.id);
+      const muted = invited ? roomNotificationMode(room.id) === "mute" : room.muted;
       return h_flex().flex_none().gap(4).text_color(colors.listText)
-        .child(option("more:", "More Options", "more"))
-        .when(!guest, el => el.child(option("notify:", "Notification options", room.muted ? "muted" : "notifications")));
+        .when(!invited, el => el.child(option("more:", "More Options", "more")))
+        .when(!guest, el => el.child(option("notify:", "Notification options", muted ? "muted" : "notifications")));
     };
     const row = i => {
       const r = visible[i];
@@ -1159,7 +1161,7 @@ export default class Rooms extends View {
           .child(svg("shipped/icons/more.svg").w(20).h(20))));
       }
       const invited = invitedIds.has(r.id), failed = failures.has(r.id);
-      const menu = !invited && (this.hoveredRoom === r.id || this.focusedItem === r.id || target?.id === r.id);
+      const menu = (!invited || !guest) && (this.hoveredRoom === r.id || this.focusedItem === r.id || target?.id === r.id);
       const active = r.id === selected, bold = invited || showUnread(r);
       const background = active ? colors.selected : menu ? colors.field : colors.panel;
       const count = r.muted ? 0 : Math.max(r.mentions || 0, r.notificationCount || 0);

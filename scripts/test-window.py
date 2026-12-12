@@ -3892,6 +3892,20 @@ with ExitStack() as cleanup:
             return api("rooms/" + quote(room, safe="") + "/state/m.room.member/" + quote(invitee, safe=""))["membership"]
         account_url = SERVER + "/_matrix/client/v3/user/" + quote(invitee, safe="") + "/account_data/io.element.msc4278.media_preview_config"
         own = {"Content-Type":"application/json", "Authorization":"Bearer " + alice.session()["session"]["access_token"]}
+        def invite_rule():
+            with urlopen(Request(SERVER + "/_matrix/client/v3/pushrules/", headers=own)) as response:
+                return any(r["rule_id"] == targets[0] for r in json.load(response)["global"]["override"])
+        def invite_bell(current, mode):
+            x, y, w, h = alice.button_bounds("Invitation to Aster", 68, 440)
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2)
+            alice.press_button("Notification options: Aster")
+            until("checked invitation mode " + current, lambda:
+                  alice.accessible_controls("--pressed", current).strip() == "true")
+            alice.press_button(mode)
+            until("invitation menu closed", lambda: mode not in json.loads(alice.accessible_controls()))
+            assert alice.selected() == ROOM and membership(targets[0]) == "invite"
+        invite_bell("Match default settings", "Mute room")
+        until("muted the pending invitation", invite_rule)
         def preview_data(update=None):
             req = Request(account_url, None if update is None else json.dumps(update).encode(), own,
                           method="GET" if update is None else "PUT")
@@ -3922,6 +3936,9 @@ with ExitStack() as cleanup:
         until("Invites stayed visible after collapsing", lambda:
               "Filter by Invites" in (labels := json.loads(alice.accessible_controls()))
               and "Filter by Mentions" not in labels)
+        invite_bell("Mute room", "Match default settings")
+        until("invitation rule removed", lambda: not invite_rule())
+        print("PASS: the invitation bell muted Aster, showed the rule after restart and restored the default without joining or leaving the workshop.", flush=True)
         alice.click("Aster", left=70, right=438)
         alice.see("Decline")
         assert avatar_pixels() == 0

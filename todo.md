@@ -336,6 +336,8 @@ The bell opens four choices 8 px below the button without shifting the list. `--
 
 More Options uses the same anchor and keyboard controls. `--visual` compares the five DM actions with Element. `--long-list` clicks Favourited for Grove 00, checks its new section and reopens the menu to verify the switch. `--sections` exercises the shared actions from the right-click menu.
 
+`--invites` mutes a pending invitation from its bell. After restart the Invites filter shows the saved choice. Match default settings removes the account rule. Both actions leave the invitation pending and the workshop open.
+
 `--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show a count of one on the DM and two on the Home rail badge, including the invitation. Opening the DM clears its list badge, reduces Home's count to one and shows the mentioned message on a highlighted background. The test checks the colors and counts in both themes at both widths. Opening the remaining invitation from Chatrix's Home badge and declining clears the badge without losing the workshop draft. The selected room has a separate edge marker in the list.
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.
