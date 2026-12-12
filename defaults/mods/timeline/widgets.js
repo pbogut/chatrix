@@ -1,16 +1,20 @@
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { Button, Popover, h_flex, v_flex } from "gpui-base";
+import { actionMenu } from "./action-menu.js";
 import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, openIntegrationManager, resizePinnedWidgetPair, revokeRoomWidgetLoad, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 
 export class PinnedWidgets {
   constructor(cx) {
     this.handles = [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()];
+    this.items = Array.from({length:8}, () => cx.focus_handle());
+    cx.bind_keys(["escape", "tab", "shift-tab"].map(keystroke =>
+      ({keystroke, action:"dismiss-pinned-widget-menu", context:"PinnedWidgetMenu"})));
     for (const [context, keys] of [["WidgetWidth", ["left", "right"]], ["WidgetHeight", ["up", "down"]]]) {
       cx.bind_keys(keys.map(key => ({keystroke:key, action:"resize-widget-" + key, context})));
     }
   }
-  splitter(element, colors, {key, label, focus, vertical, value, step, scale, clamp, persist}) {
+  splitter(element, colors, t, {key, label, focus, vertical, value, step, scale, clamp, persist}) {
     const axis = vertical ? "y" : "x";
     const save = (next, cx) => {
       this.drag = null;
@@ -29,7 +33,7 @@ export class PinnedWidgets {
       .on_action(vertical ? "resize-widget-down" : "resize-widget-right", (_, cx) => save(clamp(value + step), cx))
       .flex_none().bg(colors.field)
       .focus(el => el.bg(colors.accent)).hover(el => el.bg(colors.border))
-      .tooltip(vertical ? "Drag or use Up and Down to resize the widgets" : "Drag or use Left and Right to resize these widgets")
+      .tooltip(t(vertical ? "Drag or use Up and Down to resize the widgets" : "Drag or use Left and Right to resize these widgets"))
       .on_mouse_down("left", (event, cx) => {
         if (this.busy) return;
         focus.focus();
@@ -46,11 +50,13 @@ export class PinnedWidgets {
         if (this.drag?.key === key) save(fromPointer(event), cx);
       });
   }
-  render(room, widgets, colors, fontDelta) {
+  render(room, widgets, prefs, t) {
+    const {colors, fontDelta} = prefs;
     if (this.room !== room) {
       this.open = null; this.drag = null; this.resizeError = ""; this.room = room;
     }
     const ids = widgets.pinned, widths = widgets.pinnedWidths.slice();
+    if (this.open && !widgets.items.some(w => w.eventId === this.open && ids.includes(w.id))) this.open = null;
     const heightKey = "height-" + JSON.stringify(ids);
     const widthKeys = ids.slice(1).map((right, i) => "width-" + JSON.stringify([ids[i], right]));
     if (this.drag && this.drag.key !== heightKey) {
@@ -65,15 +71,15 @@ export class PinnedWidgets {
       minimum + widgets.pinnedHeight / 100 * (maximum - minimum);
     const button = (id, label) => Button.new(id).accessibility_label(label).p(4).min_w(0)
       .cursor_pointer().focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field));
-    const menuAction = (label, action) => button(label, label).disabled(!!this.busy)
-      .justify_start().child(label).on_click((_, cx) => {
-        this.busy = true; this.error = ""; cx.notify();
-        cx.spawn(async cx => {
-          try { await action(); this.open = null; }
-          catch (e) { this.error = String(e); }
-          finally { this.busy = false; cx.notify(); }
-        });
+    const menuAction = (label, action) => [label, null, cx => {
+      if (this.busy) return;
+      this.busy = true; this.error = ""; cx.notify();
+      cx.spawn(async cx => {
+        try { await action(); }
+        catch (e) { if (this.room === room) this.error = String(e); }
+        finally { this.busy = false; cx.notify(); }
       });
+    }];
     const strip = h_flex().id("pinned-widget-strip").px(12).py(4).items_start()
       .h(this.drag?.key === heightKey ? this.drag.value : height)
       .on_size_change(({width}) => { this.available = Math.max(1, width - 24 - 6 * (widths.length - 1)); });
@@ -81,41 +87,52 @@ export class PinnedWidgets {
       const {name, origin, eventId, canLoad, canRevokeLoad, canEditInManager} = widgets.items.find(item => item.id === id);
       const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(name))
         .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(origin));
-      const toggle = (open, cx) => { this.open = open ? id : null; this.error = ""; cx.notify(); };
+      const open = this.open === eventId;
+      const toggle = (show, cx) => {
+        if (show) { this.open = eventId; this.error = ""; }
+        else if (this.open === eventId) this.open = null;
+        cx.notify();
+      };
       if (index > 0) {
         const i = index - 1, value = widgets.pinnedWidths[i], pair = value + widgets.pinnedWidths[index];
-        strip.child(this.splitter(div().w(6).h_full().cursor_col_resize(), colors, {
-          key:widthKeys[i], label:"Resize pinned widgets " + index, focus:this.handles[i], value, step:5,
+        strip.child(this.splitter(div().w(6).h_full().cursor_col_resize(), colors, t, {
+          key:widthKeys[i], label:t("Resize pinned widgets {index}", {index}), focus:this.handles[i], value, step:5,
           scale:() => 100 / this.available, clamp:n => Math.max(10, Math.min(pair - 10, n)),
           persist:n => resizePinnedWidgetPair(room, ids[i], id, n / pair),
         }));
       }
+      const actions = [];
+      if (canLoad) actions.push(menuAction("Load widget", () => loadRoomWidget(room, eventId)));
+      if (widgetScreenshotEvent() === eventId) actions.push(menuAction("Take screenshot", () => takeWidgetScreenshot(room, eventId)));
+      if (canEditInManager) actions.push(menuAction("Edit", () => openIntegrationManager(room, eventId)));
+      if (index > 0) actions.push(menuAction("Move left", () => movePinnedRoomWidget(room, id, "left")));
+      if (index + 1 < ids.length) actions.push(menuAction("Move right", () => movePinnedRoomWidget(room, id, "right")));
+      if (hasWidgetPanel()) actions.push(menuAction("Maximise", async () => {
+        await maximiseRoomWidget(room, id);
+        if (selectedRoom() === room) closeRoomPanel();
+      }));
+      actions.push(menuAction("Unpin", () => setRoomWidgetPinned(room, id, false)));
+      if (canRevokeLoad) actions.push(menuAction("Revoke permissions", () => revokeRoomWidgetLoad(room, id, eventId)));
+      const close = cx => toggle(false, cx);
       strip.child(h_flex().flex_basis(0).flex_grow(widths[index]).min_w(0).items_center()
-        .child(hasRoomPanel() ? button("widget-" + id, "Pinned widget: " + name).flex_1().tooltip("View in Extensions")
+        .child(hasRoomPanel() ? button("widget-" + id, t("Pinned widget: {name}", {name})).flex_1().tooltip(t("View in Extensions"))
           .on_click(() => showRoomPanel("extensions")).child(title) : title.flex_1())
-        .child(Popover.new("widget-menu-" + id).open(this.open === id).on_open_change(toggle)
-          .trigger(button("widget-options-" + id, "Widget options: " + name).tooltip("Widget options")
-            .on_click((event, cx) => { if (event.source !== "mouse") toggle(this.open !== id, cx); }).child("⋯"))
-           .content(v_flex().w(180).p(6).gap(4).rounded(6).bg(colors.panel).text_color(colors.text)
-              .when(canLoad, el => el.child(menuAction("Load widget", () => loadRoomWidget(room, eventId))))
-              .when(widgetScreenshotEvent() === eventId, el => el.child(menuAction("Take screenshot", () => takeWidgetScreenshot(room, eventId))))
-              .when(canEditInManager, el => el.child(menuAction("Edit", () => openIntegrationManager(room, eventId))))
-            .when(index > 0, el => el.child(menuAction("Move left", () => movePinnedRoomWidget(room, id, "left"))))
-            .when(index + 1 < widgets.pinned.length, el => el.child(menuAction("Move right", () => movePinnedRoomWidget(room, id, "right"))))
-            .when(hasWidgetPanel(), el => el.child(menuAction("Maximise", async () => {
-              await maximiseRoomWidget(room, id);
-              if (selectedRoom() === room) closeRoomPanel();
-            })))
-             .child(menuAction("Unpin", () => setRoomWidgetPinned(room, id, false)))
-             .when(canRevokeLoad, el => el.child(menuAction("Revoke permissions", () => revokeRoomWidgetLoad(room, id, eventId))))
-            .when(!!this.error, el => el.child(this.error)))));
+        .child(Popover.new("widget-menu-" + eventId).open(open).on_open_change(toggle)
+          .track_focus(this.items[0]).anchor("top_right")
+          .trigger(button("widget-options-" + id, t("Widget options: {name}", {name}))
+            .when(!open, el => el.tooltip(t("Options"))).rounded(12).text_color(colors.secondaryIcon)
+            .on_click((event, cx) => { if (event.source !== "mouse") toggle(!open, cx); })
+            .child(svg("shipped/icons/more.svg").w(16).h(16)))
+          .content(actionMenu(actions, this.items, close, prefs, t)
+            .key_context("PinnedWidgetMenu").on_action("dismiss-pinned-widget-menu", (_, cx) => close(cx)))));
     });
     return v_flex().flex_none().child(strip)
-      .child(this.splitter(div().w_full().h(6).cursor_row_resize(), colors, {
-        key:heightKey, label:"Resize pinned widget height", focus:this.handles[2], vertical:true, value:height,
+      .child(this.splitter(div().w_full().h(6).cursor_row_resize(), colors, t, {
+        key:heightKey, label:t("Resize pinned widget height"), focus:this.handles[2], vertical:true, value:height,
         step:16, scale:() => 1, clamp:clampHeight,
         persist:n => setPinnedWidgetHeight(room, ids[0], 100 * (n - minimum) / (maximum - minimum)),
       }))
+      .when(!!this.error, el => el.child(div().text_color(colors.critical).child(this.error)))
       .when(!!this.resizeError, el => el.child(this.resizeError));
   }
 }

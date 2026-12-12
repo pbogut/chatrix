@@ -1007,6 +1007,7 @@ export default class Timeline extends View {
     if (!receiptEvent?.readReceipts.length) this.receiptRow = null;
     const closeReceipts = cx => { this.receiptRow = null; cx.notify(); };
     const widgets = roomWidgets();
+    if (!widgets?.pinned.length) this.widgetBar.open = null;
     const pins = pinnedPreviews();
     if (this.pinCount !== pins.length) {
       this.pinCount = pins.length;
@@ -1023,7 +1024,7 @@ export default class Timeline extends View {
       .on_action("latest-message", (_, cx) => latest(cx, false))
       .when(!!widgets?.pinned.length, el => el.id("timeline-with-widgets").on_size_change(({height}, cx) => {
         if (this.widgetBar.availableHeight !== height) { this.widgetBar.availableHeight = height; cx.notify(); }
-      }).child(this.widgetBar.render(room, widgets, colors, fontDelta)))
+      }).child(this.widgetBar.render(room, widgets, prefs, t)))
       .when(pins.length > 0, el => el.child(pinBanner(pins, this.pinIndex, prefs, t, (pin, cx) => {
         if (selectedRoom() !== room) return;
         this.pinIndex = (this.pinIndex + pins.length - 1) % pins.length;

@@ -312,8 +312,13 @@ def run(app, server, until, open_element, other_device):
         if None not in positions.values():
             return sorted(positions, key=positions.get)
     first, middle, last = until("three visible pinned cards", order)
-    app.press_button("Widget options: " + middle)
-    app.press_button("Move right")
+    menu = "Widget options: " + middle
+    app.focus_button(menu)
+    app.xdo("key", "Return")
+    until("pinned menu focused Load widget", lambda: "Load widget" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Down", "Down")
+    until("Down focused Move right", lambda: "Move right" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Return")
     until("middle widget moved to the right", lambda: order() == [first, last, middle])
     app.press_button("Widget options: " + middle)
     assert "Move right" not in json.loads(app.accessible_controls())
@@ -326,13 +331,17 @@ def run(app, server, until, open_element, other_device):
     assert app.app.wait(timeout=15) == 0
     app.start()
     assert until("reordered cards reappeared", order) == [middle, first, last]
-    app.press_button("Widget options: " + middle)
+    app.focus_button(menu)
+    app.xdo("key", "Return")
     until("leftmost widget menu opened", lambda: "Move right" in json.loads(app.accessible_controls()))
     assert "Move left" not in json.loads(app.accessible_controls())
     assert card_x(bob, "Alder") < card_x(bob, "Maple")
     app.see("Widgetdraft", left=440)
     print("PASS: moving the middle card right and left changed its on-screen position. The new first card survived restart and offered only Move right. Bob's personal order and the room draft survived.", flush=True)
-    app.press_button("Widget options: " + middle)
+    app.xdo("key", "End", "Down")
+    until("pinned menu wrapped", lambda: "Load widget" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Escape")
+    until("pinned menu restored keyboard focus", lambda: menu in json.loads(app.accessible_controls("--focused")))
     def divider(device, number):
         bounds = device.accessible_controls("--splitter-bounds", "Resize pinned widgets " + str(number)).strip()
         return json.loads(bounds) if bounds else None
