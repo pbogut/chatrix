@@ -93,12 +93,15 @@ def run(alice, server, until):
                    for label in ("Offline", "Online", "Away", "Busy"))
     assert not any(indicator(label, header) for label in ("Offline", "Online", "Away", "Busy") for header in (True, False))
     restart("https://elsewhere.test")
+    set_presence("online")
     people("Online", (18, 154, 120))
     check("Online", (18, 154, 120), True)
     check("Online", (18, 154, 120))
     print("PASS: disabling presence for Alice's homeserver hid both indicators after restart. Disabling it for a different server restored both.", flush=True)
 
     def badge(label, color):
+        # Bob has no live sync to renew his presence while we exercise the menus.
+        set_presence("online")
         x, y, w, h = json.loads(until(label, lambda: indicator(label, False)))
         assert x == 112 and y > 150 and w == h == 16, (label, x, y, w, h)
         until("visible " + label, lambda: alice.text_ink(color, f"16x16+{x}+{y}"))
@@ -122,6 +125,7 @@ def run(alice, server, until):
     priority("Restore priority")
     badge("This room is public", (122, 172, 244))
     join_rule("invite")
+    set_presence("online")
     check("Online", (18, 154, 120))
     alice.see("Juniper", left=440)
     print("PASS: the public globe replaced the list presence dot. Low priority replaced the globe. Restoring priority and closing the room restored the dot. The header kept Bob's presence and the draft survived.", flush=True)
