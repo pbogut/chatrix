@@ -612,6 +612,14 @@ impl State {
             });
         }
         let inspected = room.and_then(|id| self.rooms.iter().find(|r| r.id == id));
+        #[cfg(target_os = "linux")]
+        if let Some(mode) = self.startup {
+            settings["Electron.autoLaunch"] = json!({
+                "type":"enum", "scopes":["platform"], "default":"disabled",
+                "choices":["enabled", "disabled", "minimised"],
+                "platform":mode, "effective":mode,
+            });
+        }
         settings["breadcrumb_rooms"] = self.visit_setting();
         settings["recent_emoji"] = self.emoji_history.setting(self.guest);
         settings["room_directory_servers"] = json!({

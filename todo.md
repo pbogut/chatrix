@@ -449,6 +449,8 @@ The two settings explorers exchanged `layout` and `Images.size` in both directio
 - [x] **Notifications:** desktop, sound and email delivery; push rules, keywords, mentions, DMs, encrypted messages, per-room overrides and notification testing. The [notification journeys](docs/element-controls.md#user-settings--notifications) compare delivered and suppressed events in the account feed, desktop banners, recorded audio and two email inboxes. The device test covers independent channels, session silence and account mute.
 - [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
 
+`--startup` checks the same Linux startup entry in Preferences and the explorer. Three Openbox logins show a visible window, a minimised window and no window after resetting `Electron.autoLaunch`.
+
 `--spellcheck` checks Linux's local dictionary underlines and corrects `wrld` to `world`, then undoes and redoes the correction. Disabling survives restart. Switching to Polish accepts `żółw` across restart while another device retains English. Reset restores the default dictionary and preserves the draft. Other-platform spellcheck backends remain open.
 
 `--spellcheck-thread` opens corrections by right-click and clicks `world` in the thread menu. The room draft stays unchanged, and both drafts survive restart. Switching the layout to a personal composer keeps its draft and its working keyboard correction menu. `--commands` still completes mentions and emoji with Enter and Tab.

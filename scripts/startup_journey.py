@@ -68,8 +68,16 @@ def run(app, root, until, stop):
         print(f"PASS: Openbox launched Chatrix {mode} with the saved device and draft.", flush=True)
 
     assert not entry.exists()
-    for mode in ["Yes", "Minimised", "No"]:
-        choose(mode)
+    app.enable_device_tools()
+    choose("Minimised")
+    choose("No")
+    for mode, value in [("Yes", "enabled"), ("Minimised", "minimised"), ("No", None)]:
+        app.edit_setting("Electron.autoLaunch", "Platform", value, value or "disabled", ("Platform",),
+                         invalid="minimized" if mode == "Yes" else None)
+        if value:
+            app.run("desktop-file-validate", str(entry))
+        else:
+            assert not entry.exists()
         end_session()
         login(mode)
-    print("PASS: three fresh Openbox sessions read the Linux startup preference. Yes opened the chat, Minimised started it iconified, and No started no Chatrix window. Restoring the window kept the device and Primrose draft.", flush=True)
+    print("PASS: Preferences and the explorer changed the same Linux startup entry. Openbox opened the chat for enabled, started it iconified for minimised and opened no window after reset. Restoring kept the device and Primrose draft.", flush=True)

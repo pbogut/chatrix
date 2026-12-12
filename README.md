@@ -246,6 +246,8 @@ On Linux, press Alt or F10 to open the application menu. Use the arrow keys to c
 
 On Linux, **Preferences > Window > Open when you log in** can start Chatrix in a visible or minimised window. Choose **No** to remove its desktop autostart entry.
 
+The settings explorer uses Element's `Electron.autoLaunch` key for this desktop preference. Enter `"enabled"`, `"minimised"` or `"disabled"`. Resetting it with `null` removes the startup entry.
+
 On Linux desktops with a status notifier, closing the chat keeps Chatrix in the tray. Click the icon to return to the same conversation. You can turn this off in **Preferences > Window**. Without a tray host, closing the window exits Chatrix.
 
 To try software rendering on Linux, turn off **Enable hardware acceleration** and restart. Preferences shows the active renderer and driver. If no software renderer can display the window, Chatrix uses a working hardware adapter.
