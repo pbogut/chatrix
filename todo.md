@@ -410,6 +410,8 @@ The header uses named icon buttons for Search, Threads and Room info. `--accessi
 
 `--visual` checks that both clients show "alice invited bob" and that Chatrix aligns the invitation with the creator. `--reference` expands and collapses the creation summary beside People, then checks the encryption and history badges in Room info. `--moderation` checks the visible removal, ban, unban and invitation withdrawal notices and their stored reasons. All six `--membership-events` checks passed, including independent resets and a second device.
 
+Ban notices hide the affected name until the reader selects "a user". The reason stays visible. Selecting the name hides it again. Each ban has its own reveal state, which clears on changing rooms or loading a different timeline.
+
 The room introduction uses Element's spacing around the heading, invitations and creation summary. `--visual` compares the 28 px gap above the invitations and opens Bob's profile from the 52 px DM avatar at 640 px in both themes. `--reference` opens the topic editor and both invitation forms. The space and room buttons measured 148 × 40 and 220 × 40 px.
 
 The room and thread composers show a crossed-out lock beside unencrypted drafts. `--formatting` found both warnings with a personal composer and the thread open. `--room-settings` kept Bob's draft while Alice enabled encryption. Both warnings cleared, Bob read the next message and Synapse stored ciphertext.

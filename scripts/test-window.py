@@ -3906,6 +3906,14 @@ with ExitStack() as cleanup:
             elif action == "Ban":
                 alice.see("banned", left=440, right=800)
                 alice.see("spam", left=440, right=800)
+                alice.press_button("Reveal banned user")
+                hide = until("revealed ban target", lambda: next((label for label in json.loads(alice.accessible_controls())
+                             if label in ("Hide banned user: bob", "Hide banned user: @bob:chatrix.test")), None))
+                alice.see("spam", left=440, right=800)
+                alice.press_button(hide)
+                alice.button_bounds("Reveal banned user")
+                assert hide not in json.loads(alice.accessible_controls("--text"))
+                print("PASS: the ban notice revealed Bob on request and hid his name again while keeping the reason visible.", flush=True)
             else:
                 alice.see("unbanned", left=440, right=800)
         until("removed member no longer sees workshop", lambda: bob.selected() != ROOM)

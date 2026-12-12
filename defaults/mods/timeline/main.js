@@ -64,18 +64,29 @@ function divider(row, colors, fontDelta) {
 
 const membershipText = {
   invite:"{sender} invited {target}", join:"{target} joined the room", leave:"{target} left the room",
-  kick:"{sender} removed {target}", ban:"{sender} banned a user", unban:"{sender} unbanned {target}",
+  kick:"{sender} removed {target}", ban:"{sender} banned", unban:"{sender} unbanned {target}",
   reject:"{target} rejected the invitation", revoke:"{sender} withdrew {target}'s invitation",
 };
 
-function stateText(row, sender, currentName, t) {
+function stateNoticeContent(row, sender, currentName, t, clock, colors, revealedBans) {
   const change = row.membership;
   const template = membershipText[change?.kind];
-  if (!template) return row.body.startsWith(row.sender + " ") ? sender + row.body.slice(row.sender.length) : sender + " · " + row.body;
+  const prefix = clock ? clock + " · " : "";
+  if (!template) return prefix + (row.body.startsWith(row.sender + " ") ? sender + row.body.slice(row.sender.length) : sender + " · " + row.body);
   const target = change.target === row.sender ? sender :
     contactLabel(change.target) || currentName(change.target) || change.name || change.target;
-  const text = t(template, {sender, target});
-  return change.reason && ["kick", "ban", "leave", "reject", "revoke"].includes(change.kind) ? text + ": " + change.reason : text;
+  const reason = change.reason && ["kick", "ban", "leave", "reject", "revoke"].includes(change.kind) ? ": " + change.reason : "";
+  if (change.kind !== "ban") return prefix + t(template, {sender, target}) + reason;
+  const visible = revealedBans.has(row.id);
+  const action = "ban-name:" + row.id;
+  const label = visible ? t("Hide banned user: {target}", {target}) : t("Reveal banned user");
+  return h_flex().flex_wrap().items_center().min_w(0)
+    .child(div().min_w(0).child(prefix + t(template, {sender})))
+    .child(Button.new(action).item_action(action).accessibility_label(label).tooltip(label)
+      .cursor_pointer().max_w_full().ml(4).px(3).rounded(3).bg(colors.field)
+      .focus(el => el.bg(colors.selected)).hover(el => el.underline())
+      .child(div().min_w(0).child(visible ? target : t("a user"))))
+    .when(!!reason, el => el.child(div().min_w(0).child(reason)));
 }
 
 function encryptionNotice(row, room, colors, fontDelta, t) {
@@ -499,6 +510,7 @@ export default class Timeline extends View {
       this.firstIndex = 0; this.highlight = null; this.target = null; this.generation = navigation.generation;
       this.viewport = null;
     }
+    if (newTimeline || room !== this.room) this.revealedBans = new Set();
     this.room = room;
     const request = roomSearchRequest();
     if (request !== null && request !== this.lastSearchRequest) {
@@ -685,8 +697,8 @@ export default class Timeline extends View {
             .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
              .when(r.emote, el => el.child("* " + name))
-             .child(stateNotice ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
-                .child((clock ? clock + " · " : "") + stateText(r, name, currentName, t))
+             .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
+                .child(stateNoticeContent(r, name, currentName, t, layout === "irc" ? "" : clock, colors, this.revealedBans))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
                 : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
                 : div().min_w(0).text_size(bodySize).child(r.body))))
@@ -781,6 +793,12 @@ export default class Timeline extends View {
                    return;
                  }
                  if (seekWithArrow(room, id)) return;
+                 if (id.startsWith("ban-name:")) {
+                   const key = id.slice(9);
+                   if (!this.revealedBans.delete(key)) this.revealedBans.add(key);
+                   cx.notify();
+                   return;
+                 }
                  if (id.startsWith("open-image:")) { openImage(room, id.slice(11)); return; }
                 if (this.spoilers.toggle(id, cx) || this.linkPreviews.toggle(id, cx, room)) return;
                 if (id === "intro-avatar") {
