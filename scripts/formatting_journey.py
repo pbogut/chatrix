@@ -37,14 +37,17 @@ def run(app, server, until):
             print("Send bounds:", app.button_bounds("Send message"), flush=True)
             raise
     def copy_draft(expected):
+        # Repeating Select All and Copy while waiting for X11 can queue more
+        # keystrokes than the software renderer can process between frames.
+        subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"no draft copied", env=app.env, check=True)
+        app.xdo("key", "ctrl+a", "ctrl+c")
         def clipboard():
-            app.xdo("key", "ctrl+a", "ctrl+c")
             copied = app.run("xclip", "-selection", "clipboard", "-o", check=False)
             return copied.returncode == 0 and copied.stdout == expected
         try:
             until("copied composer selection " + repr(expected), clipboard)
         except AssertionError:
-            app.run("import", "-window", app.window, str(app.config.parent / "formatting-failure.png"))
+            app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/formatting-failure.png")
             print("Formatting focus:", app.accessible_controls("--focused"), flush=True)
             print("Actual clipboard:", repr(app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout), flush=True)
             raise
@@ -363,7 +366,9 @@ def run(app, server, until):
     copy_draft("**Holly**\n\n**Hazel**")
     app.xdo("key", "ctrl+b")
     copy_draft("Holly\n\nHazel")
-    app.xdo("key", "ctrl+z", "ctrl+Return")
+    app.xdo("key", "ctrl+z")
+    copy_draft("**Holly**\n\n**Hazel**")
+    app.xdo("key", "ctrl+Return")
     event = until("separate formatted paragraphs", lambda: message("Hazel"))
     assert event["content"]["formatted_body"].count("<strong>") == 2, event
     type_in("@bo", True)
@@ -389,8 +394,8 @@ def run(app, server, until):
     app.xdo("type", "Alder")
     app.xdo("key", "shift+Return", "shift+Return")
     app.xdo("type", "HazelStem")
+    app.xdo("key", "ctrl+a", "ctrl+c")
     def original_paragraphs():
-        app.xdo("key", "ctrl+a", "ctrl+c")
         text = app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
         return text if "HazelStem" in text else None
     original = until("copied mention paragraphs", original_paragraphs)
