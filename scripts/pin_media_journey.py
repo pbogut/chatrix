@@ -29,7 +29,13 @@ def seed(server, token, room, api):
     voice = send("Garden.ogg", "m.audio", tone(455), "audio/ogg", **{
         "org.matrix.msc1767.audio":{"duration":9000, "waveform":[400, 900]}, "org.matrix.msc3245.voice":{}})
     note = send("Note.bin", "m.file", upload(NOTE, "application/octet-stream"), "application/octet-stream")
-    api("PUT", base + "/state/m.room.pinned_events", {"pinned":[sound, voice, note]}, token)
+    poster = subprocess.check_output(["convert", "-size", "320x240", "xc:#3650ab", "png:-"])
+    clip = subprocess.check_output(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=yellow:s=320x240:d=20:r=12",
+                                    "-f", "lavfi", "-i", "sine=frequency=755:duration=20",
+                                    "-c:v", "libvpx", "-c:a", "libopus", "-f", "webm", "-"])
+    video = send("Bay.webm", "m.video", upload(clip, "video/webm"), "video/webm",
+                 info={"w":320, "h":240, "mimetype":"video/webm", "thumbnail_url":upload(poster, "image/png")})
+    api("PUT", base + "/state/m.room.pinned_events", {"pinned":[sound, voice, video, note]}, token)
 
 
 def run(app, server, root, until):
@@ -95,3 +101,50 @@ def run(app, server, root, until):
     assert not stale.exists()
     app.see("MediaDraft", left=440, right=800)
     print("PASS: unpinning the old file while the chooser was open prevented a stale save and kept MediaDraft.", flush=True)
+
+    def player():
+        return app.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix video$", check=False).stdout.strip()
+
+    def autoplay(label, expected):
+        app.open_settings()
+        app.press_button("Preferences")
+        app.press_button(label)
+        app.button_bounds(expected)
+        app.press_button("Back to chat")
+        app.button_bounds("Close list")
+
+    def scroll_to_video():
+        app.xdo("mousemove", "--window", app.window, 975, 390, "click", "--repeat", 10, "--delay", 25, 5)
+        app.button_bounds("Play video: Bay.webm", 800, 1120)
+
+    def poster():
+        return app.color_area((54, 80, 171), "320x600+800+64") == 30000
+
+    app.audio_capture.unlink(missing_ok=True)
+    scroll_to_video()
+    until("200 by 150 blue poster", poster)
+    assert not player()
+    autoplay("Autoplay videos on this device: off", "Use account video autoplay")
+    scroll_to_video()
+    def yellow():
+        pixels = subprocess.check_output(["import", "-window", app.window, "-crop", "320x600+800+64",
+                                          "-depth", "8", "rgb:-"], env=app.env)
+        return sum(r > 230 and g > 230 and b < 20 for r, g, b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
+    until("200 by 150 silent video", lambda: yellow() == 30000)
+    app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "pin-video.png"))
+    assert not player() and not app.audio_capture.exists()
+    autoplay("Use account video autoplay", "Autoplay videos on this device: off")
+    scroll_to_video()
+    until("reset restored the poster", poster)
+    app.focus_button("Play video: Bay.webm")
+    app.xdo("key", "Return")
+    window = until("mpv opened pinned video", player)
+    def playing():
+        rgb = subprocess.check_output(["import", "-window", window, "-resize", "1x1!", "-depth", "8", "rgb:-"], env=app.env)
+        return min(rgb[:2]) > 200 and rgb[2] < 30
+    until("original yellow video frame", playing)
+    app.xdo("windowactivate", "--sync", app.window)
+    app.see("MediaDraft", left=440, right=800)
+    app.click("DM", left=70, right=438)
+    until("room switch stopped video", lambda: not player())
+    print("PASS: the pinned video stayed at 200 by 150 during silent autoplay. Reset restored its poster. Enter opened the original in mpv and changing rooms closed it.", flush=True)

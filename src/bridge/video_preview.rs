@@ -57,7 +57,12 @@ pub(super) fn build(mut args: ComponentArgs<'_>, backend: &Backend) -> AnyElemen
     } else {
         (324., 324.)
     };
-    let scale = (max_w / w as f64).min(max_h / h as f64).min(1.);
+    let limit = |name, default: f64| {
+        props.get(name).and_then(HostValue::as_number)
+            .filter(|n| n.is_finite() && *n >= 1.).unwrap_or(default).min(default)
+    };
+    let scale = (limit("maxWidth", max_w) / w as f64)
+        .min(limit("maxHeight", max_h) / h as f64).min(1.);
     let size = (
         (w as f64 * scale).round().max(1.) as u32,
         (h as f64 * scale).round().max(1.) as u32,

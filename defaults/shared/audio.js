@@ -50,9 +50,9 @@ export function seekWithArrow(room, key) {
 }
 
 export class VideoPlayer {
-  render(row, colors) {
-    return v_flex().cursor_pointer().accessibility_label("Play video: " + row.attachment.name)
-      .child(div().text_color(colors.accent).child("Play video"))
+  render(row, colors, label = "Play video") {
+    return v_flex().cursor_pointer().accessibility_label(label + ": " + row.attachment.name)
+      .child(div().text_color(colors.accent).child(label))
       .when(this.failed === row.eventId, el => el.child(div().text_color(colors.muted).child(this.error)));
   }
   open(cx, room, event) {

@@ -108,6 +108,8 @@ The pin banner opened Pear in the thread panel and highlighted Dahlia 41 replies
 
 `--pins` replaced the list with one inaccessible ID and checked that the old banner and tiles disappeared. With 101 pins, the panel counted the first 100 IDs and scrolled from Juniper to Yarrow. The banner showed 99 available messages. Changing ID 101 blocked a stale Unpin all confirmation. Removing Juniper brought Zinnia into both the banner and the saved read list.
 
+`--pin-media` opened attachments outside the loaded timeline. The test recorded the 625 Hz audio and 455 Hz voice message, checked the waveform and saved Note.bin byte for byte. Unpinning Note.bin during a second save prevented the write. A 200 × 150 video played silently with device autoplay enabled. Reset restored the poster. Enter opened the original in mpv and switching rooms closed it.
+
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.

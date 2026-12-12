@@ -161,11 +161,11 @@ declare module "chatrix" {
   /** Play, pause or resume this audio message. Toggling while loading cancels. */
   export function toggleAudio(roomId: string, eventId: string): void;
   export function playVideo(roomId: string, eventId: string): Promise<void>;
-  /** Show a muted video in a timeline row when autoplay and media previews are enabled. Children supply the poster. */
   /** Draw muted inline frames when autoplay and media visibility permit them.
+   * Children supply the poster. maxWidth and maxHeight can reduce the default size in pixels.
    * Set preview for the current unjoined room. Rust resolves its source from the current preview snapshot.
    * Hidden or removed components release their decoder. */
-  export const VideoPreview: { new: (id: string, props: {roomId: string; eventId: string; large?: boolean; preview?: boolean}) => import("gpui-kit").NativeElement };
+  export const VideoPreview: { new: (id: string, props: {roomId: string; eventId: string; large?: boolean; preview?: boolean; maxWidth?: number; maxHeight?: number}) => import("gpui-kit").NativeElement };
   /** Open the app's microphone recorder. The user reviews and attaches the recording to this composer. */
   export function openVoiceRecorder(roomId: string, threadRoot?: string): void;
   export function openLocationShare(roomId: string, threadRoot?: string): void;

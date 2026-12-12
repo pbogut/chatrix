@@ -256,6 +256,8 @@ const polish = {
   "Delete":"Usuń",
   "Hide":"Ukryj",
   "Download":"Pobierz",
+  "Play video":"Odtwórz film",
+  "Play video: {name}":"Odtwórz film: {name}",
   "Reply to unencrypted thread…":"Odpowiedz w nieszyfrowanym wątku…",
   "Messages in this room are not end-to-end encrypted":"Wiadomości w tym pokoju nie są szyfrowane od nadawcy do odbiorcy",
   "Send":"Wyślij",

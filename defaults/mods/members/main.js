@@ -10,7 +10,7 @@ import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationMana
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar, senderAvatar, senderName } from "./avatar.js";
-import { timelinePicture, imageButton, pictureAsset, picture } from "./picture.js";
+import { timelinePicture, imageButton } from "./picture.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
@@ -203,11 +203,13 @@ export default class Members extends View {
     const {colors, fontDelta, lowBandwidth} = prefs;
     const name = contactLabel(row.sender) || row.name || row.sender;
     const html = row.formattedBody;
-    const asset = row.image && (row.sticker || row.attachment && !row.attachment.video)
-      && mediaPreviewVisible(room.id, row.sender, row.eventId) && pictureAsset(row, false, prefs.autoplayGifs);
     const file = row.attachment;
-    const download = file && !row.image && !file.video;
-    const caption = !asset && !download || !row.sticker && (html || row.body !== file.name);
+    const preview = (row.image || file?.video) && mediaPreviewVisible(room.id, row.sender, row.eventId)
+      && timelinePicture(room.id, row, false, prefs, {
+        maxWidth:239, maxHeight:150, label:t("Open pinned image: {name}", {name:html ? file.name : row.body}),
+      });
+    const download = file && (!row.image || file.video);
+    const caption = (!preview && !download) || (!row.sticker && (html || row.body !== file.name));
     return h_flex().id(row.id).flex_none().items_start().gap(16).text_size(15 + fontDelta)
       .child(avatar(lowBandwidth ? null : row.avatar, name, row.sender, 32))
       .child(v_flex().min_w(0).flex_1().gap(4)
@@ -221,8 +223,11 @@ export default class Members extends View {
             .when(this.pinOptions?.id === row.id, el => el.bg(colors.field))
             .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
             .child(svg("shipped/icons/more.svg").w(20).h(20))))
-        .when(!!asset, el => el.child(picture(asset, row, false,
-          t("Open pinned image: {name}", {name:html ? row.attachment.name : row.body}))))
+        .when(!!preview && !file?.video, el => el.child(preview))
+        .when(!!file?.video, el => el.child(Button.new("video-" + row.id).item_action("play:" + row.id)
+          .accessibility_label(t("Play video: {name}", {name:file.name})).cursor_pointer()
+          .flex_col().items_start().max_w_full().gap(4).focus(b => b.bg(colors.selected))
+          .when(!!preview, b => b.child(preview)).child(this.video.render(row, colors, t("Play video")))))
         .when(!!file?.audio, el => el.child(audioControl(row, room.id, colors, "play:" + row.id)))
         .when(!!download, el => el.child(Button.new("download-" + row.id).item_action("download:" + row.id)
           .accessibility_label(t("Download") + " " + file.name).cursor_pointer().max_w_full().gap(6).items_center()
@@ -974,6 +979,7 @@ export default class Members extends View {
             } else if (key.startsWith("thread:")) this.run(cx, () => openTimelineEvent(room.id, row.eventId));
             else if (key.startsWith("reveal:")) this.run(cx, () => revealPolicyMessage(room.id, row.eventId));
             else if (key.startsWith("play:") && row.attachment?.audio) toggleAudio(room.id, row.eventId);
+            else if (key.startsWith("play:") && row.attachment?.video) this.video.open(cx, room.id, row.eventId);
             else if (key.startsWith("download:")) this.run(cx, () => downloadAttachment(room.id, row.eventId));
           })))
         .when(!!menu, el => el.child(this.pinMenu(room, menu, canUnpin && !review, prefs, t)))
