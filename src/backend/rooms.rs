@@ -882,7 +882,7 @@ impl Actor {
                 } else {
                     ServerName::parse(&server)?;
                     ensure!(self.deployment.room_directory.servers.contains(&server)
-                        || self.handle.state.read().unwrap().preferences.directory_servers.contains(&server),
+                        || self.handle.state.read().unwrap().preferences.directory_servers.as_deref().unwrap_or_default().contains(&server),
                         "this directory server is not in the list");
                     server
                 };

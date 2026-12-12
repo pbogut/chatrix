@@ -613,6 +613,12 @@ impl State {
         }
         let inspected = room.and_then(|id| self.rooms.iter().find(|r| r.id == id));
         settings["breadcrumb_rooms"] = self.visit_setting();
+        settings["room_directory_servers"] = json!({
+            "type":"serverNames", "scopes":["account"], "default":[],
+            "account":self.preferences.directory_servers,
+            "effective":self.preferences.directory_servers.as_deref().unwrap_or_default(),
+            "locked":self.guest, "lockReason":"Sign in to edit directory servers.",
+        });
         settings[crate::preferences::RECENT_SEARCHES] = json!({
             "type":"roomIds", "scopes":["account"], "default":[],
             "account":self.preferences.recent_room_searches,
@@ -1316,7 +1322,7 @@ impl Actor {
         self.handle.edit(|s| {
             let selected = &s.selection.directory_server;
             if !selected.is_empty() && !s.configured_directories.contains(selected)
-                && !prefs.directory_servers.contains(selected)
+                && !prefs.directory_servers.as_deref().unwrap_or_default().contains(selected)
             {
                 s.selection.directory_server.clear();
                 selection_changed = true;
@@ -2524,6 +2530,10 @@ impl Actor {
                 let enabled = (!value.is_empty()).then(|| value.parse()).transpose()?;
                 url_previews::save_account_setting(client, enabled).await?;
                 self.handle.edit(|s| s.account_url_previews = enabled);
+            }
+            Command::AccountPreference(key, value) if key == "room_directory_servers" => {
+                ensure!(!account.guest, "sign in to edit directory servers");
+                self.set_preferences(directory::replace_servers(client, &self.deployment.room_directory.servers, &value).await?);
             }
             Command::AccountPreference(key, value) if key == "breadcrumb_rooms" => {
                 ensure!(!account.guest, "sign in to edit recently viewed rooms");

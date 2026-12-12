@@ -162,6 +162,32 @@ def run(app, server, until, open_element):
     assert "Forget" not in controls(app) and original in joined() and remote_room not in joined()
     print("PASS: after joining Botanical exchange through the remote directory, Chatrix left and forgot it. Restart kept the original room and draft and did not restore the forgotten room.", flush=True)
     print("PASS: the remote directory was validated, selected again after restart and used to join its room. A second device removed the server and kept the other settings. The workshop draft survived.", flush=True)
+    app.press_button("Back to rooms")
+    app.enable_device_tools()
+    key = "room_directory_servers"
+    app.edit_setting(key, "Account", [REMOTE], json.dumps([REMOTE]), ("Account",),
+                     invalid=[REMOTE, "blocked.test"], error_word="denied")
+    session = app.session()["session"]
+    assert account_data(server, session, event)[key] == [REMOTE]
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.see("DirectoryDraft", left=440)
+    app.click("Manage", left=70, right=438)
+    app.press_button("Network: Matrix")
+    app.press_button("Search " + REMOTE)
+    until("explorer directory works after restart", lambda: "Botanical exchange" in controls(app))
+    app.press_button("Back to rooms")
+    app.edit_setting(key, "Account", None, "[]", ("Account",), invalid=[REMOTE, REMOTE], error_word="distinct")
+    after = account_data(server, app.session()["session"], event)
+    assert key not in after and after["other"] == {"keep":True}
+    app.click("Manage", left=70, right=438)
+    app.press_button("Network: Matrix")
+    app.button_bounds("Search configured.test")
+    assert "Search " + REMOTE not in controls(app)
+    assert app.selected() == original
+    app.see("DirectoryDraft", left=440)
+    print("PASS: the explorer rejected a forbidden directory and duplicate names. A saved directory worked after restart. Reset returned to Matrix and kept the configured directory, nested settings and draft.", flush=True)
 
 
 if __name__ == "__main__":

@@ -122,7 +122,7 @@ impl Sidebar {
 pub struct AccountPreferences {
     pub developer_mode: Option<bool>,
     pub prompt_before_invite: Option<bool>,
-    pub directory_servers: Vec<String>,
+    pub directory_servers: Option<Vec<String>>,
     pub record_client_info: Option<bool>,
     pub theme: Option<crate::appearance::Theme>,
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
@@ -177,7 +177,7 @@ impl AccountPreferences {
             record_client_info: read("deviceClientInformationOptIn").as_bool(),
             prompt_before_invite: read("promptBeforeInviteUnknownUsers").as_bool(),
             directory_servers: content.get("room_directory_servers").and_then(Value::as_array)
-                .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
+                .map(|list| list.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
             meta_spaces: serde_json::from_value(read("Spaces.enabledMetaSpaces")).ok(),
             announcements: serde_json::from_value(read("releaseAnnouncementData")).ok(),
             sidebar: Sidebar {

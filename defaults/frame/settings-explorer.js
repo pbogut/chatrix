@@ -51,6 +51,7 @@ const settings = [
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
   ["SpotlightSearch.recentSearches", "SpotlightSearch.recentSearches"],
   ["breadcrumb_rooms", "breadcrumb_rooms"],
+  ["room_directory_servers", "room_directory_servers"],
   ["RoomList.showSections", "RoomList.showSections"],
   ["RoomList.panelSize", "RoomList.panelSize"],
   ["RoomList.isPanelCollapsed", "RoomList.isPanelCollapsed"],
@@ -121,7 +122,7 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
-      } else if (value !== null && definition?.type === "roomIds") {
+      } else if (value !== null && ["roomIds", "serverNames"].includes(definition?.type)) {
         if (!Array.isArray(value) || value.some(id => typeof id !== "string")) throw new Error("Enter an array of strings or null to inherit");
       } else if (value !== null && definition?.type === "mediaPolicy") {
         if (typeof value !== "object" || Array.isArray(value)) throw new Error("Enter a media policy object or null to inherit");
@@ -232,6 +233,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "showMediaEventIds", el => el.child(label("Replace this device’s media choices by event ID. True shows a preview, false hides it. Use null to clear all choices.")))
         .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))
         .when(this.setting[0] === "breadcrumb_rooms", el => el.child(label("Enter up to twenty distinct room IDs, newest first. Use [] to clear visits or null to inherit any legacy list.")))
+        .when(this.setting[0] === "room_directory_servers", el => el.child(label("Enter a list of server names. Your homeserver checks each new directory before saving. Reset keeps directories supplied by your deployment.")))
         .when(this.setting[0] === "mediaPreviewConfig", el => el.child(label('Use "on" or "off" for invite_avatars and "on", "private" or "off" for media_previews. Omitted fields inherit. These choices sync across devices.')))
         .when(this.setting[0] === recipients, el => el.child(label("Only send encrypted messages to verified devices. Room overrides are available in encrypted chats.")))
         .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))

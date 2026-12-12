@@ -256,6 +256,8 @@ All five `--timestamps` checks pass. The explorer set `ircDisplayNameWidth` to 1
 
 `--element-directory` checks the public room filter against both room names and topics. Element enabled the account switch. One Chatrix device hid both matches across restart while the laptop showed them. Clearing the device override restored the results in the open list. Resetting the account hid them again in both clients.
 
+`--directory-servers` replaces `room_directory_servers` in the explorer and opens the saved directory after restart. Reset returns the picker to the homeserver and keeps configured directories. Forbidden and duplicate entries fail validation.
+
 The explorer edits `Pill.shouldShowPillAvatar` using inverse `Pill.shouldHidePillAvatar` storage, and `useOnlyCurrentProfiles`. `--mention-images` and `--historical-profiles` set device overrides through the explorer, restart and verify the resulting pictures and names in room and thread messages. Removing account overrides in the explorer restores the defaults in both clients. Event links, spoilers, historical membership pictures and the original draft still pass.
 
 `--settings-explorer` checks both profile keys alongside the nine composer and media settings. It writes account values in Element, changes them in Chatrix, reads them back in Element and removes the overrides without losing unrelated fields.
