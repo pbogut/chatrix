@@ -3329,6 +3329,8 @@ const BASE: &str = r#"  /** A row. */
     set_value(next: string | InputContent): void;
     /** `selection` follows rendered range/position changes; `paste_other` means a non-text paste. */
     on(event: "change" | "selection" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
+    /** Change the hint shown while empty without editing the text or selection. */
+    set_placeholder(text: string): void;
     /** Shows this many rows. */
     set_rows(rows: number): void;
     /** Treat Enter as submit without inserting a newline. Shift+Enter still inserts one. */

@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
-import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage } from "chatrix";
+import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -18,7 +18,7 @@ export default class Composer extends View {
     this.linkPreview = new ComposerLinkPreview();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-file", context:"ChatrixRoomComposer"}]);
     cx.bind_keys([{keystroke:"secondary-;", action:"open-stickers", context:"ChatrixRoomComposer"}]);
-    this.input = TextareaState.new({placeholder: "Write a message…"});
+    this.input = TextareaState.new();
     this.input.set_auto_grow(1, 8);
     this.formatting = new Formatting(this.input, cx);
     this.emoji = new EmojiPicker(this.input, cx);
@@ -94,6 +94,9 @@ export default class Composer extends View {
           .when(registration, el => el.child(action("guest-register", "Create account to chat", "register"))));
     }
     const draft = composerDraft();
+    const unencrypted = selectedRoomEncrypted() === false;
+    const warning = t("Messages in this room are not end-to-end encrypted");
+    this.input.set_placeholder(t(unencrypted ? "Send an unencrypted message…" : "Send a message…"));
     if (this.room !== room || this.lastDraft !== draft) {
       this.room = room;
       this.lastDraft = draft;
@@ -127,7 +130,9 @@ export default class Composer extends View {
            .when(!!room && draft !== null && showStickersButton, el => el.child(Button.new("stickers")
               .accessibility_label(t("Stickers")).tooltip(t("Stickers")).p(4).cursor_pointer().on_click(() => openStickerPicker(room))
               .child(svg("shipped/icons/sticker.svg").w(18).h(18)))))
-          .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
+           .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
+              .when(unencrypted, el => el.child(div().id("unencrypted-room").role("status").accessibility_label(warning)
+                .tooltip(warning).flex_none().text_color(colors.accent).child(svg("shipped/icons/unencrypted.svg").w(16).h(16))))
               .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).min_h(40 + Math.max(0, fontDelta) * 2).max_h(220).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null, null, cx), colors))
            .child(Button.new("send").accessibility_label(t("Send message")).disabled(!!this.busy || draft === null || (!draft.trim() && !file))
              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()

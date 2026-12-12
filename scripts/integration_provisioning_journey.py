@@ -423,8 +423,7 @@ def test_manager_window(app, server, until, owner):
             widget = {"id":"garden", "content":{"type":"m.integration_manager", "url":base+"/ui", "data":{"api_url":base+"/api"}}}
             account_data(server, session, "m.widgets", {"garden":widget})
             account_data(server, session, EVENT, {"enabled":False})
-            app.click("Write", left=440, right=800)
-            app.xdo("type", "ManagerDraft")
+            app.type_room_draft("ManagerDraft")
             app.press_button("Add extensions")
             app.see("disabled")
             app.press_button("OK")

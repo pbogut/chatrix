@@ -6489,6 +6489,7 @@ globalThis.__gpui = (() => {
     __handle: handle,
     value: () => __textarea_value(handle),
     set_value: setValue(handle, __textarea_set_value, __textarea_token_call),
+    set_placeholder: (text) => __textarea_set_placeholder(handle, String(text)),
     on: (event, handler) => __textarea_on(handle, String(event), handler),
     set_rows: (rows) => __textarea_set_rows(handle, oneBased(rows, "set_rows(rows)")),
     set_submit_on_enter: (submit) => __textarea_set_submit_on_enter(handle, Boolean(submit)),

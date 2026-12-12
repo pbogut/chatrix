@@ -628,8 +628,7 @@ def thread_activity(alice, bob, other, api, until):
 
     bob.press_button("All threads")
     bob.see("Candle", left=800)
-    bob.click("Write", left=440, right=800)
-    bob.xdo("type", "LanternDraft")
+    bob.type_room_draft("LanternDraft")
     bob.see("LanternDraft", left=440, right=800)
     second = send(noisy, "Wax")
     wick = send(noisy, "Wick", noisy_root, True)

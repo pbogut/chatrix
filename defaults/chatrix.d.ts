@@ -277,6 +277,8 @@ declare module "chatrix" {
   export function readMarkerRow(): string | null;
   export function advanceReadMarker(roomId: string, eventId: string): Promise<void>;
   export function selectedRoom(): string;
+  /** Current room encryption, or null until known. */
+  export function selectedRoomEncrypted(): boolean | null;
   /** Show Home. The selected room becomes empty; its draft remains saved. */
   export function openHome(): void;
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */

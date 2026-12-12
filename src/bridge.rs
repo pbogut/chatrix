@@ -546,6 +546,7 @@ pub fn chat(
         "members",
         "typingUsers",
         "selectedRoom",
+        "selectedRoomEncrypted",
         "composerDraft",
         "messageEditDraft",
         "composerDraftError",
@@ -692,6 +693,8 @@ pub fn chat(
                     json!(users.into_iter().flatten().collect::<Vec<_>>())
                 }
                 "selectedRoom" => json!(s.selection.room),
+                "selectedRoomEncrypted" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
+                    .and_then(|r| r.access.encrypted)),
                 "roomNotificationMode" => {
                     let room = args.string(0)?;
                     json!(s.push_rules.as_ref().map(|rules| crate::backend::room_notification_mode(rules, room)))

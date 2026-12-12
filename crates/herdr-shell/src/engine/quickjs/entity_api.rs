@@ -333,6 +333,20 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         ),
     )?;
 
+    let placeholder_runtime = runtime.clone();
+    globals.set(
+        "__textarea_set_placeholder",
+        Func::from(
+            move |ctx: Ctx<'_>, handle: EntityHandle, text: String| -> JsResult<()> {
+                let state = live_textarea(&ctx, &placeholder_runtime, handle)?;
+                scope::with_current(|window, cx| {
+                    state.update(cx, |state, cx| state.set_placeholder(text, window, cx));
+                })
+                .ok_or_else(|| needs_call(&ctx, "set_placeholder()"))
+            },
+        ),
+    )?;
+
     let subscribe_textarea = runtime.clone();
     globals.set(
         "__textarea_on",

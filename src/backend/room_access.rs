@@ -23,7 +23,7 @@ pub struct RoomAccess {
     join: String,
     history: HistoryVisibility,
     guests: bool,
-    pub(super) encrypted: Option<bool>,
+    pub(crate) encrypted: Option<bool>,
     state_encrypted: bool,
     #[serde(flatten)]
     join_versions: JoinRuleVersions,

@@ -116,8 +116,7 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
     fresh.see("Verified")
     assert fresh.session()["session"]["device_id"] == second["device_id"]
     fresh.press_button("Back to chat")
-    fresh.click("Write", left=440)
-    fresh.xdo("type", "Hyacinth")
+    fresh.type_room_draft("Hyacinth")
     fresh.xdo("key", "Return")
     app.see("Hyacinth", left=440)
     print("PASS: MAS approved the scanned login. The new device decrypted history, restarted verified with the same device ID and sent an encrypted message back to the original session.", flush=True)

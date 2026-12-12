@@ -42,7 +42,7 @@ export default class Members extends View {
     cx.bind_keys([{keystroke:"secondary-;", action:"thread-stickers", context:"ChatrixThread"}]);
     cx.bind_keys([{keystroke:"escape", action:"cancel-thread-edit", context:"ChatrixThreadEdit > Input"}]);
     bindEditKeys(cx, "ChatrixThreadEdit", true);
-    this.reply = TextareaState.new({placeholder: "Reply in thread…"});
+    this.reply = TextareaState.new();
     this.formatting = new Formatting(this.reply, cx, "Thread text formatting");
     this.editReply = TextareaState.new({rows:2, placeholder:"Edit reply…"});
     this.editReply.on("change", (_, cx) => {
@@ -273,6 +273,9 @@ export default class Members extends View {
         .child(button("close", "Close", () => closeRoomPanel()));
       const thread = threadConversation();
       if (thread) {
+        const unencrypted = room.access.encrypted === false;
+        const warning = t("Messages in this room are not end-to-end encrypted");
+        this.reply.set_placeholder(t(unencrypted ? "Reply to unencrypted thread…" : "Reply to thread…"));
         if (previousRoot !== thread.root || this.replyRoom !== room.id) {
           this.spoilers = new Spoilers();
           this.linkPreviews = new LinkPreviews();
@@ -541,6 +544,8 @@ export default class Members extends View {
             .child(this.emoji.render(room.id, thread.root, colors)))
            .when(!file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
            .child(h_flex().items_center().gap(4)
+               .when(unencrypted, el => el.child(div().id("unencrypted-thread").role("status").accessibility_label(warning)
+                 .tooltip(warning).flex_none().text_color(colors.accent).child(svg("shipped/icons/unencrypted.svg").w(16).h(16))))
                .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root, cx), colors))
             .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));

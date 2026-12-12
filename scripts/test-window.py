@@ -458,14 +458,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         return pixel[:3].hex()
 
     def type_message(self, body, left=0, right=None):
-        button = self.see("Send", left=left, right=right)
-        self.xdo("mousemove", "--window", self.window, int(button["left"]) - 45,
-                 int(button["top"]) + int(button["height"]) // 2, "click", 1)
-        self.xdo("type", body)
+        x, y, _, h = self.button_bounds("Send" if left >= 800 else "Send message", left, right)
+        self.xdo("mousemove", "--window", self.window, x - 45, y + h // 2, "click", 1, "type", body)
 
     def type_room_draft(self, body):
-        x, y, _, h = self.button_bounds("Send message")
-        self.xdo("mousemove", "--window", self.window, x - 45, y + h // 2, "click", 1, "type", body)
+        self.type_message(body)
 
     def send(self, body):
         self.type_message(body)
@@ -3585,8 +3582,7 @@ with ExitStack() as cleanup:
             "UIFeature.advancedSettings": False, "UIFeature.roomHistorySettings": False}}))
         alice.start()
         alice.see("Unsaved", left=440)
-        alice.press_button("Room info")
-        alice.click("settings", left=800)
+        alice.press_button("Open room settings")
         alice.see("General")
         def absent(word):
             return all(w["text"].casefold() != word for w in alice.words(True, enlarged=True))
@@ -3603,6 +3599,7 @@ with ExitStack() as cleanup:
         alice.click("Visibility")
         alice.see("world_readable")
         print("PASS: deployment disabled both Advanced tabs and room history controls; space history remained available.", flush=True)
+        warning = "Messages in this room are not end-to-end encrypted"
         for desktop in [alice, bob]:
             desktop.click("chat")
             desktop.click("All", right=70)
@@ -3611,11 +3608,15 @@ with ExitStack() as cleanup:
             desktop.xdo("type", "Workshop DM")
             desktop.xdo("key", "Return")
             until("opened the existing DM", lambda: "Room info: Workshop DM" in json.loads(desktop.accessible_controls()))
-            desktop.see("without", left=440, right=800)
+            desktop.see("without", left=440)
+            until("unencrypted composer warning", lambda: warning in json.loads(desktop.accessible_controls("--status")))
+        bob.type_room_draft("PrimroseDraft")
+        bob.see("PrimroseDraft", left=440)
+        assert warning in json.loads(bob.accessible_controls("--status"))
         assert not any(w["text"] == "Enable" for w in bob.words() if int(w["left"]) >= 440)
-        alice.click("Enable", left=440, right=800)
+        alice.press_button("Enable encryption in settings")
         alice.see("Privacy")
-        bob.click("settings", left=800)
+        bob.press_button("Open room settings")
         bob.click("Privacy")
         bob.see("disabled")
         assert not any(w["text"] == "Enable" for w in bob.words(True, enlarged=True))
@@ -3635,6 +3636,9 @@ with ExitStack() as cleanup:
         alice.click("chat")
         for desktop in [alice, bob]:
             assert not any(w["text"] == "without" for w in desktop.words() if int(w["left"]) >= 440)
+            until("encryption cleared composer warning", lambda: warning not in json.loads(desktop.accessible_controls("--status")))
+        bob.see("PrimroseDraft", left=440)
+        print("PASS: the unencrypted warning stayed visible while typing. Enabling encryption removed it on both devices and preserved Bob's draft.", flush=True)
         alice.send("Moonflower")
         bob.see("Moonflower", left=440)
         dm_path = quote(alice.selected(), safe="")
@@ -5721,7 +5725,7 @@ with ExitStack() as cleanup:
                 until("send finished and draft cleared", lambda:
                       alice.accessible_controls("--can-press", "Attach a file").strip() == "true" and
                       alice.accessible_controls("--can-press", "Send message").strip() == "false")
-                alice.see("Write", left=440)
+                alice.button_bounds("Send message")
             alice.type_message("  Ivy  ", left=440)
             alice.see("Ivy", left=440)
             check_composer("  Ivy  ")
@@ -6640,9 +6644,7 @@ with ExitStack() as cleanup:
     until("Matrix member avatar", lambda: alice.swatch((42, 191, 206)))
     print("PASS: authenticated room and member thumbnails rendered their fixture colors", flush=True)
     alice.click("Close", left=800)
-    button = alice.see("Send")
-    alice.xdo("mousemove", "--window", alice.window, int(button["left"]) - 45,
-              int(button["top"]) + 4, "click", 1, "type", "Draft")
+    alice.type_room_draft("Draft")
     alice.see("Draft", left=440)
     x, y, w, h = json.loads(alice.accessible_controls("--bounds", "Room info"))
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)

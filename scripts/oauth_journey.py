@@ -126,8 +126,7 @@ def run(app, root, cleanup, server, until, new_desktop=None):
         from identity_journey import enable_recovery
         from qr_login_journey import link
 
-        app.click("Write", left=440)
-        app.xdo("type", "Foxgloves")
+        app.type_room_draft("Foxgloves")
         app.xdo("key", "Return")
         app.see("Foxgloves", left=440)
         app.xdo("type", "ClematisDraft")
@@ -144,8 +143,7 @@ def run(app, root, cleanup, server, until, new_desktop=None):
         app.press_button("Cancel QR sign-in")
         link(app, new_desktop, root, capture, code, issuer, pin, provider_session, until)
         return
-    app.click("Write", left=440)
-    app.xdo("type", "Iceland poppies")
+    app.type_room_draft("Iceland poppies")
     app.see("poppies", left=440)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0

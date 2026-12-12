@@ -403,6 +403,8 @@ Element saw Chatrix's account opt-out for invitation warnings and turned warning
 The Threads button in the room header opens and closes the right panel. `--thread-activity` checks the header's red indicator and screen-reader label for an unread mention. Reading the reply clears both.
 
 The header uses named icon buttons for Search, Threads and Room info. `--accessibility` measures the Search and Room info buttons at 36 × 36 px, opens search with the mouse and opens Room info by its screen-reader action. `--visual` captures the header at both widths in light and dark.
+
+The room and thread composers show a crossed-out lock beside unencrypted drafts. `--formatting` found both warnings with a personal composer and the thread open. `--room-settings` kept Bob's draft while Alice enabled encryption. Both warnings cleared, Bob read the next message and Synapse stored ciphertext.
 - [ ] **Media and search:** attach by picker, paste or drop; preview, caption, send, cancel, retry and download images, files, audio and video. Add gallery, voice messages, stickers, location sharing, room and global search, jump to result and local encrypted-history search. `scripts/test-synapse --element-media` verifies an encrypted image round trip with Element Desktop, including the native picker, caption and decoded pixels.
 
 `--attachments` also covers dropped and pasted files, image paste, downloads and older files in the gallery. In the viewer, rotating an encrypted image leaves the downloaded original unchanged. With autoplay off, `--gif-autoplay` plays a GIF reply on hover or keyboard focus and checks that the room image stays still. The viewer's timestamp jumps to that reply, and Image options copies its permalink.

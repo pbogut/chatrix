@@ -30,9 +30,7 @@ def run(app, server, until):
         app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "type", text)
     def empty_room_draft():
         try:
-            until("visible empty room draft", lambda: any(
-                int(word["left"]) >= 440 and word["text"].casefold().replace("vv", "w").startswith("write")
-                for word in app.words()))
+            until("empty room draft", lambda: app.accessible_controls("--can-press", "Send message").strip() == "false")
         except AssertionError:
             app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/empty-draft-failure.png")
             print("Visible after clearing:", " ".join(word["text"] for word in app.words()), flush=True)
@@ -190,6 +188,8 @@ def run(app, server, until):
     app.press_button("Threads")
     app.click("Beech", left=800)
     app.button_bounds("Thread text formatting")
+    warning = "Messages in this room are not end-to-end encrypted"
+    until("unencrypted room and thread indicators", lambda: json.loads(app.accessible_controls("--text")).count(warning) == 2)
     type_in("Meadow Poppy", True)
     app.xdo("key", "shift+Return")
     app.xdo("type", "Clover")
