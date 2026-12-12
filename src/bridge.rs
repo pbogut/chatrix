@@ -2132,6 +2132,8 @@ pub fn account(
                 "showMediaEventIds" => Command::MediaEventOverrides(arg(1)?),
                 "roomUrlPreviews" => Command::RoomUrlPreviews(arg(1)?, args.boolean(2).ok()),
                 "serversInRoom" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::Servers),
+                "allowedWidgets" => Command::WidgetApprovals { room:arg(1)?, scope:arg(2)?, input:arg(3)? },
+                "widgetOpenIDPermissions" => Command::WidgetOpenIdPermissions(if args.len() > 1 { Some(arg(1)?) } else { None }),
                 "widgetPlacementSettings" => Command::WidgetPlacementSettings {
                     room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
                 },

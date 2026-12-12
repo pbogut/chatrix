@@ -427,6 +427,8 @@ All nine `--audio` checks pass. The room player expands two amplitudes to 39 bar
 
 Iris negotiated `m.capability.screenshot` in the live widget window. `--widget-permissions` checks account and device preferences, restart, invalid replies and revocation. The green image appeared in the composer, and the peer decrypted it with the Dahlia caption only after Send.
 
+`--widget-permissions` also edits remembered OpenID choices and room load approvals in the explorer. Resetting the identity decision restored the prompt without losing the approved message type. Holly loaded on one device after restart. A synced denial closed the viewer and resetting both maps restored the load prompt.
+
 `--integration-provisioning` checks the same account manager in Chatrix and Element. A cancelled connection makes no request. The manager verifies the Matrix ID with Synapse and receives the selected room. If the manager requires terms, cancelling sends no agreement. Changing a policy during review requires a new selection. Restart reuses previously accepted policy URLs.
 
 `--widgets` adds two custom widgets with `/addwidget`, one from a URL and one from an iframe embed. Another member sees both in Element's Extensions panel. A member without the state-event permission cannot add a third. Disabling `UIFeature.widgets` blocks the command even for the owner.

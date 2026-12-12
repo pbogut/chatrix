@@ -4,6 +4,7 @@ import { details, perform } from "account";
 
 const desktopNotifications = ["notificationsEnabled", "notificationBodyEnabled", "audioNotificationsEnabled"];
 const recipients = "blacklistUnverifiedDevices";
+const openId = "widgetOpenIDPermissions";
 const settings = [
   [recipients, recipients],
   ["showRedactions", "hideRedactions"], ["showJoinLeaves", "hideJoinLeaves"],
@@ -73,6 +74,8 @@ const settings = [
   ["Spaces.showPeopleInSpace", "Spaces.showPeopleInSpace"],
   ["developerMode", "developerMode"],
   ["enableWidgetScreenshots", "enableWidgetScreenshots"],
+  [openId, openId],
+  ["allowedWidgets", "allowedWidgets"],
   ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
   ["analyticsOptIn", "analyticsOptIn"],
   ["pseudonymousAnalyticsOptIn", "pseudonymousAnalyticsOptIn"],
@@ -108,11 +111,14 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        [this.data, this.badges, this.recipients, this.placements] = await Promise.all([
+        [this.data, this.badges, this.recipients, this.placements, this.openId, this.approvals] = await Promise.all([
           perform("roomTimelineSettings", this.room, "read", "", ""),
           perform("badgeCountSettings", this.room, "read", ""),
           perform("recipientSettings", this.room),
           perform("widgetPlacementSettings", this.room, "read", "", ""),
+          perform(openId).catch(error => ({locked:true, scopes:["device"], default:{allow:[], deny:[]},
+            lockReason:"Could not read widget permissions: " + error})),
+          perform("allowedWidgets", this.room, "read", ""),
         ]);
       }
       catch (e) { this.error = String(e.message || e); }
@@ -129,7 +135,7 @@ export class SettingsExplorer {
   }
   save(cx) {
     const [name, key] = this.setting, scope = this.scope;
-    const state = details(this.room), definition = name === recipients ? this.recipients : this.placements[name] ?? state.scopedSettings[name];
+    const state = details(this.room), definition = state.scopedSettings[name] ?? this.definitions[name];
     let value;
     try {
       if (definition?.locked || definition && !definition.scopes.includes(scope))
@@ -138,6 +144,9 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "widgetOpenId") {
+        if (!Array.isArray(value.allow) || !Array.isArray(value.deny))
+          throw new Error("Enter allow and deny arrays, or null to forget all decisions");
       } else if (value !== null && definition?.type === "panelHistory") {
         if (typeof value.isOpen !== "boolean" || !Array.isArray(value.history))
           throw new Error("Enter a boolean isOpen and an array of history cards or null to reset");
@@ -173,6 +182,10 @@ export class SettingsExplorer {
             this.recipients = await perform("recipientSettings", this.room);
           } else if (value === null) await perform("trustedRecipientsOnly");
           else await perform("trustedRecipientsOnly", value);
+        } else if (name === "allowedWidgets") {
+          this.approvals = await perform(name, this.room, scope, JSON.stringify(value));
+        } else if (name === openId) {
+          this.openId = await perform(name, JSON.stringify(value));
         } else if (name === "RightPanel.phasesGlobal") {
           await perform(name, JSON.stringify(value));
         } else if (name === "RightPanel.phases") {
@@ -239,7 +252,8 @@ export class SettingsExplorer {
     });
   }
   render(page, button, label, field, state, close) {
-    this.definitions = {...state.scopedSettings, ...this.placements, [recipients]:this.recipients};
+    this.definitions = {...state.scopedSettings, ...this.placements, [recipients]:this.recipients,
+      [openId]:this.openId, allowedWidgets:this.approvals};
     page.child(div().font_semibold().child("Settings explorer"))
       .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
     if (this.error) page.child(label(this.error));
@@ -286,6 +300,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(this.setting[0] === "showMediaEventIds", el => el.child(label("Replace this device’s media choices by event ID. True shows a preview, false hides it. Use null to clear all choices.")))
         .when(this.setting[0] === "Widgets.pinned", el => el.child(label("Legacy map of widget IDs to booleans. A pin applies only when neither a personal nor a shared placement chooses a container.")))
+        .when(this.setting[0] === openId, el => el.child(label("Allow lets a widget verify your Matrix ID without asking again. Deny blocks verification. Each key encodes the room or user ID, two colons and the widget template URL. Use null to ask again.")))
+        .when(this.setting[0] === "allowedWidgets", el => el.child(label("True allows loading a widget without asking again. False withdraws approval. Use widget event IDs. A nonempty room account map replaces this device's map. Null clears the selected map.")))
         .when(this.setting[0] === "RightPanel.phasesGlobal", el => el.child(label("Stored for compatibility. Element keeps this history separate and does not use it to open a room's panel.")))
         .when(definition?.type === "panelHistory", el => el.child(label('Example: {"isOpen":true,"history":[{"phase":"MemberList"}]}. The last card opens. Use RoomSummary, MemberList, FilePanel, PinnedMessages, Extensions or ThreadPanel. Widget needs state.widgetId and ThreadView needs state.threadHeadEventId.')))
         .when(this.setting[0] === "Widgets.layout", el => el.child(label('Replace placements with an object such as {"widgets":{"garden":{"container":"top"}}}. Use top, right or center. If the room has a shared layout, overrides must match its event ID.')))

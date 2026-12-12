@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 use tokio::sync::oneshot;
 
@@ -50,7 +50,10 @@ impl Instance {
 #[serde(default)]
 struct Saved {
     capabilities: BTreeMap<String, BTreeSet<String>>,
-    open_id: BTreeMap<String, bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open_id: Option<BTreeMap<String, bool>>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_json::Value>,
 }
 
 pub struct Decision {
@@ -121,22 +124,95 @@ impl Drop for Pending<'_> {
     }
 }
 
-impl Provider {
-    fn load(&self) -> Result<Saved> {
-        match fs::read(self.directory.join("widget-permissions.json")) {
+impl Saved {
+    fn load(directory: &Path) -> Result<Self> {
+        match fs::read(directory.join("widget-permissions.json")) {
             Ok(data) => Ok(serde_json::from_slice(&data)?),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::default()),
             Err(e) => Err(e.into()),
         }
     }
 
-    fn save(&self, saved: &Saved) -> Result<()> {
+    fn update(directory: &Path, change: impl FnOnce(&mut Self)) -> Result<Self> {
+        // A permission prompt can stay open while the explorer changes another grant.
+        static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = WRITER.lock().unwrap();
+        let mut saved = Self::load(directory)?;
+        change(&mut saved);
         crate::config::write_file(
-            &self.directory.join("widget-permissions.json"),
-            &serde_json::to_vec(saved)?,
-        )
+            &directory.join("widget-permissions.json"),
+            &serde_json::to_vec(&saved)?,
+        )?;
+        Ok(saved)
+    }
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct OpenIdChoices {
+    allow: Vec<String>,
+    deny: Vec<String>,
+}
+
+// Element's WidgetPermissionStore uses encodeURIComponent(location + "::" + templateUrl).
+fn packed(location: &str, template: &str) -> String {
+    use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+    const ESCAPE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.')
+        .remove(b'!').remove(b'~').remove(b'*').remove(b'\'').remove(b'(').remove(b')');
+    utf8_percent_encode(&format!("{location}::{template}"), ESCAPE).to_string()
+}
+
+impl OpenIdChoices {
+    fn from_saved(saved: &BTreeMap<String, bool>) -> Result<Self> {
+        let mut choices = Self::default();
+        for (pair, allowed) in saved {
+            let (location, template): (String, String) = serde_json::from_str(pair)?;
+            let list = if *allowed { &mut choices.allow } else { &mut choices.deny };
+            list.push(packed(&location, &template));
+        }
+        Ok(choices)
     }
 
+    fn into_saved(self, user: &str) -> Result<BTreeMap<String, bool>> {
+        let mut result = BTreeMap::new();
+        for (allowed, keys) in [(true, self.allow), (false, self.deny)] {
+            for key in keys {
+                let decoded = percent_encoding::percent_decode_str(&key).decode_utf8()?;
+                let index = decoded.find("::http").context("expected an encoded widget key")?;
+                let (location, rest) = decoded.split_at(index);
+                let template = &rest[2..];
+                ensure!(location == user || matrix_sdk::ruma::RoomId::parse(location).is_ok(),
+                    "expected a room ID or your own Matrix ID");
+                let url = reqwest::Url::parse(template)?;
+                ensure!(crate::widget_viewer::loadable_url(&url) && packed(location, url.as_str()) == key,
+                    "expected an encoded widget template URL");
+                let pair = serde_json::to_string(&(location, template))?;
+                ensure!(result.insert(pair, allowed).is_none(), "duplicate widget permission");
+            }
+        }
+        Ok(result)
+    }
+}
+
+pub(super) fn open_id_setting(directory: &Path, user: &str, input: Option<String>, writable: bool) -> Result<serde_json::Value> {
+    let saved = if let Some(input) = input {
+        ensure!(writable, "widget permissions unavailable");
+        let choices = serde_json::from_str::<Option<OpenIdChoices>>(&input)?
+            .map(|c| c.into_saved(user)).transpose()?;
+        Saved::update(directory, |saved| saved.open_id = choices)?
+    } else {
+        Saved::load(directory)?
+    };
+    let device = saved.open_id.as_ref().map(OpenIdChoices::from_saved).transpose()?;
+    let default = OpenIdChoices::default();
+    Ok(serde_json::json!({
+        "type":"widgetOpenId", "scopes":["device"], "default":default,
+        "device":device, "effective":device.as_ref().unwrap_or(&default),
+        "locked":!writable, "lockReason":"Widget permissions require a signed-in account and widgets enabled by the deployment.",
+    }))
+}
+
+impl Provider {
     async fn current(&self) -> Result<()> {
         ensure!(
             self.backend.media.session_id().as_ref() == Some(&self.session)
@@ -146,7 +222,7 @@ impl Provider {
         );
         match &self.instance {
             Instance::Room(event) => {
-                widgets::check_approval(&self.room, self.settings.widget_id(), event).await
+                widgets::check_approval(&self.backend, &self.room, self.settings.widget_id(), event).await
             }
             Instance::Picker(picker, target) => {
                 ensure!(
@@ -179,7 +255,7 @@ impl Provider {
             return Ok(Capabilities::default());
         }
         self.current().await?;
-        let mut saved = self.load()?;
+        let saved = Saved::load(&self.directory)?;
         let location = match self.instance {
             Instance::Room(_) => self.room.room_id().as_str(),
             Instance::Picker(..) => self.room.own_user_id().as_str(),
@@ -189,8 +265,8 @@ impl Provider {
             self.settings.widget_id(),
             self.settings.raw_url().origin().ascii_serialization(),
         ))?;
-        let previous = saved.capabilities.entry(key).or_default();
-        let mut granted: BTreeSet<_> = requested.intersection(previous).cloned().collect();
+        let mut granted: BTreeSet<_> = saved.capabilities.get(&key)
+            .map(|previous| requested.intersection(previous).cloned().collect()).unwrap_or_default();
         if requested.contains("io.element.requires_client") {
             granted.insert("io.element.requires_client".to_owned());
         }
@@ -205,8 +281,9 @@ impl Provider {
                 let selected = decision.selected.intersection(&missing);
                 granted.extend(selected.clone().cloned());
                 if decision.remember {
-                    previous.extend(selected.cloned());
-                    self.save(&saved)?;
+                    Saved::update(&self.directory, |saved| {
+                        saved.capabilities.entry(key).or_default().extend(selected.cloned());
+                    })?;
                 }
             }
         }
@@ -215,19 +292,20 @@ impl Provider {
 
     async fn open_id(&self) -> Result<bool> {
         self.current().await?;
-        let mut saved = self.load()?;
+        let saved = Saved::load(&self.directory)?;
         let location = match self.instance {
             Instance::Room(_) => self.room.room_id().as_str(),
             Instance::Picker(..) => self.room.own_user_id().as_str(),
         };
         let key = serde_json::to_string(&(location, self.settings.raw_url().as_str()))?;
-        if let Some(allowed) = saved.open_id.get(&key) {
+        if let Some(allowed) = saved.open_id.as_ref().and_then(|map| map.get(&key)) {
             return Ok(*allowed);
         }
         let decision = self.ask(PromptKind::OpenId).await?;
         if decision.remember {
-            saved.open_id.insert(key, decision.approve);
-            self.save(&saved)?;
+            Saved::update(&self.directory, |saved| {
+                saved.open_id.get_or_insert_default().insert(key, decision.approve);
+            })?;
         }
         Ok(decision.approve)
     }

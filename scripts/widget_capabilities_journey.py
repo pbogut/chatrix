@@ -4,7 +4,7 @@ import os
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import urlopen
 
 
@@ -204,6 +204,79 @@ def run(owner, member, room, api, until):
             until("peer decrypted the reviewed screenshot", lambda: owner.color_area(green) > 4000)
             owner.see("Dahlia", left=440)
             print("PASS: only Send delivered the widget image and Dahlia caption to the encrypted peer.", flush=True)
+            permissions = member.data / member.session()["store"] / "widget-permissions.json"
+            previous = json.loads(permissions.read_text())
+            template = f"http://127.0.0.1:{service.server_port}/seed?room=$matrix_room_id&id=$matrix_widget_id"
+            packed = quote(owner.selected() + "::" + template, safe="!~*'()")
+            allow = {"allow":[packed], "deny":[]}
+            deny = {"allow":[], "deny":[packed]}
+            key = "widgetOpenIDPermissions"
+            member.press_button("Quick settings")
+            member.press_button("Developer tools")
+            member.press_button("Settings explorer")
+            member.press_button(key)
+            member.button_bounds("Edit Device")
+            assert "Value: " + json.dumps(deny, separators=(",", ":")) in json.loads(member.accessible_controls("--status"))
+            member.press_button("Close")
+            member.edit_device_only(key, allow, allow, {"allow":[packed], "deny":[packed]}, "duplicate")
+            restart()
+            member.press_button("Back to Extensions")
+            member.press_button("Open Seed seed")
+            for attempt, action in enumerate(("allowed", "blocked", "ask")):
+                if attempt:
+                    member.xdo("windowactivate", "--sync", member.window)
+                    member.edit_device_only(key, deny if attempt == 1 else None,
+                                            deny if attempt == 1 else {"allow":[], "deny":[]})
+                word = ["Amaranth", "Hyacinth", "Chicory"][attempt]
+                results.clear()
+                member.press_button("Load widget: Seed")
+                member.button_bounds(notice)
+                assert text not in buttons()
+                member.press_button("Decline all")
+                choice(True)
+                if action == "ask":
+                    member.press_button("Cancel")
+                identity("allowed" if action == "allowed" else "blocked")
+                assert token_count() == before + 2
+            after = json.loads(permissions.read_text())
+            assert "open_id" not in after and after["capabilities"] == previous["capabilities"]
+            print("PASS: the explorer showed Seed's remembered denial, rejected a duplicate key and allowed exactly one verified token after restart. Deny blocked it. Reset asked again and kept the separate message grant.", flush=True)
+            member.xdo("windowactivate", "--sync", member.window)
+            member.press_button("Back to Extensions")
+            iris = api(owner, f"rooms/{room}/state/im.vector.modular.widgets/iris", {
+                "type":"m.custom", "name":"Holly",
+                "url":f"http://127.0.0.1:{service.server_port}/holly?id=$matrix_widget_id"})["event_id"]
+            member.press_button("Open Holly iris")
+            revoke = "Revoke permissions: Holly iris"
+            allowed = f"user/{quote(user, safe='')}/rooms/{room}/account_data/im.vector.setting.allowed_widgets"
+            stored = api(member, allowed)
+            original = {event:v for event, v in stored.items() if event.startswith("$")}
+            assert original and stored["other.widget"] is True
+            scopes = ("Your account in this room", "Room on this device")
+            def approve(scope, value, effective, invalid=None):
+                member.edit_setting("allowedWidgets", scopes[scope], value, effective, scopes, invalid, "expected")
+            approve(1, {iris:True}, original, {"bad":True})
+            assert api(member, allowed) == stored and revoke not in buttons()
+            approve(0, None, {iris:True})
+            assert api(member, allowed) == {"other.widget":True}
+            member.button_bounds(revoke)
+            restart()
+            member.button_bounds(revoke)
+            results.clear()
+            member.press_button("Load widget: Holly")
+            until("device approval loaded the reviewed widget", lambda: results)
+            member.xdo("windowactivate", "--sync", member.window)
+            assert api(member, allowed) == {"other.widget":True}
+            approve(0, {iris:False}, {iris:False})
+            until("account denial closed the loaded viewer", lambda: not member.run(
+                "xdotool", "search", "--onlyvisible", "--name", "^Chatrix widget", check=False).stdout.strip())
+            assert revoke not in buttons()
+            approve(1, None, {iris:False})
+            approve(0, None, {})
+            member.press_button("Load widget: Holly")
+            member.press_button("Cancel")
+            assert api(member, allowed) == {"other.widget":True}
+            print("PASS: room account approvals masked the local map. Reset kept unrelated data. A local grant loaded Holly after restart without syncing. Account denial closed the viewer. Clearing both maps restored the prompt.", flush=True)
         finally:
             service.shutdown()
             thread.join()

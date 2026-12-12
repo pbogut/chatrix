@@ -276,6 +276,8 @@ pub struct Appearance {
     pub encrypted_url_previews: Option<bool>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub room_url_previews: BTreeMap<String, bool>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub allowed_widgets: BTreeMap<String, crate::preferences::SettingFlags>,
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub hidden_link_previews: std::collections::BTreeSet<String>,
     #[serde(

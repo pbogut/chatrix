@@ -204,6 +204,8 @@ In **Developer tools**, turn on **Enable widget screenshots on supported widgets
 
 If a widget asks to read or send Matrix events, Chatrix lists the requested permissions for the open room. Deselect any you don't want to grant. **Remember my selection for this widget** saves granted permissions on this device. A separate prompt asks whether the widget may verify your Matrix ID. That choice lasts for one request unless you choose **Remember this**.
 
+To forget remembered identity decisions on this device, set `widgetOpenIDPermissions` to `null` in the settings explorer. This keeps the widget's message permissions. `allowedWidgets` controls which widget sites may load without asking. A room's account approvals take priority over its local approvals.
+
 Under **Room info > Extensions**, choose **Add extensions** to review the integration manager for that room. **Connect to manager** shares proof of your Matrix ID with the displayed service. **Security & Privacy > Manage integrations** shows the selected service and lets you disable it for your account.
 
 Choose **Stickers** in the room or thread composer, or press Ctrl+; (Cmd+; on macOS). If you have no picker, **Add some now** opens the integration manager's sticker screen after confirmation. With a picker installed, **Choose a sticker** opens its site. Choosing an image posts it to that composer and keeps your draft.

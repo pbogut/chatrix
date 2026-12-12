@@ -46,6 +46,7 @@ impl Backend {
         // The mod runs on GPUI's executor. Use the viewer's runtime for the
         // response deadline and the Matrix request, without blocking sync.
         let current = source.clone();
+        let backend = self.clone();
         let file = source.runtime.spawn(async move {
             let encoded = tokio::time::timeout(Duration::from_secs(15), result).await
                 .context("widget screenshot timed out")?.context("widget closed or busy")?
@@ -53,7 +54,7 @@ impl Backend {
             let file = tokio::task::spawn_blocking(move || {
                 crate::media::Attachment::widget_image(&STANDARD.decode(encoded)?)
             }).await??;
-            widgets::check_approval(&current.room, &current.widget, &current.event).await?;
+            widgets::check_approval(&backend, &current.room, &current.widget, &current.event).await?;
             Ok::<_, anyhow::Error>(file)
         }).await??;
         let state = self.state.read().unwrap();

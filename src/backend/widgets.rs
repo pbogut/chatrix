@@ -5,6 +5,7 @@ use matrix_sdk::{
 };
 use serde_json::{Value, json};
 use crate::widget_viewer::loadable_url;
+use crate::preferences::SettingFlags;
 
 pub(super) const STATE_TYPE: &str = "im.vector.modular.widgets";
 const LAYOUT_EVENT: &str = "io.element.widgets.layout";
@@ -46,6 +47,13 @@ pub struct RoomWidgets {
 }
 
 impl RoomWidgets {
+    fn apply_approvals(&mut self, user: &str, allowed: &SettingFlags) {
+        for w in &mut self.items {
+            w.can_revoke_load = !w.default_pinned && allowed.get(&w.event_id).copied()
+                .unwrap_or(w.sender == user);
+        }
+    }
+
     pub fn edit_screen(&self, event: &str) -> Option<super::ManagerScreen> {
         let widget = self.items.iter().find(|w| w.can_edit_in_manager && w.event_id == event)?;
         Some(super::ManagerScreen::Edit { id:widget.id.clone(), event:event.into(), name:widget.name.clone() })
@@ -303,23 +311,96 @@ fn pinned(items: &[Widget], settings: &Value, shared: &Value) -> Vec<String> {
         .collect()
 }
 
+fn event_flags(content: &serde_json::Map<String, Value>) -> SettingFlags {
+    content.iter().filter(|(id, _)| matrix_sdk::ruma::EventId::parse(id.as_str()).is_ok())
+        .map(|(id, v)| (id.clone(), v.as_bool().unwrap_or(false))).collect()
+}
+
+async fn cached_approvals(room: &Room) -> Result<SettingFlags> {
+    let data = room.account_data(ALLOWED_EVENT.into()).await?
+        .map(|r| r.get_field("content")).transpose()?.flatten().unwrap_or_default();
+    Ok(event_flags(&data))
+}
+
+impl super::Backend {
+    fn approvals(&self, room: &Room, account: SettingFlags) -> SettingFlags {
+        if !account.is_empty() { return account; }
+        self.state.read().unwrap().appearance.allowed_widgets.get(room.room_id().as_str())
+            .cloned().unwrap_or_default()
+    }
+
+    fn approved(&self, room: &Room, content: &serde_json::Map<String, Value>, event: &str, current: &Value) -> bool {
+        self.approvals(room, event_flags(content)).get(event).copied()
+            .unwrap_or(current["sender"] == room.own_user_id().as_str())
+    }
+}
+
+impl super::Actor {
+    pub(super) async fn widget_approvals(&self, id: &str, scope: &str, input: &str) -> Result<Value> {
+        let account = self.account.as_ref().context("sign in first")?;
+        let room = account.client.get_room(&matrix_sdk::ruma::RoomId::parse(id)?)
+            .filter(|r| r.state() == matrix_sdk::RoomState::Joined).context("join the room first")?;
+        let writable = !account.guest && self.deployment.setting_defaults.widgets != Some(false);
+        let mut personal = cached_approvals(&room).await?;
+        if scope != "read" {
+            ensure!(writable, "widget approvals unavailable");
+            let flags: Option<SettingFlags> = serde_json::from_str(input)?;
+            if let Some(flags) = &flags {
+                ensure!(flags.keys().all(|id| matrix_sdk::ruma::EventId::parse(id).is_ok()),
+                    "expected a widget event ID");
+            }
+            match scope {
+                "roomDevice" => {
+                    let mut appearance = crate::appearance::Appearance::load(&account.directory)?;
+                    if let Some(flags) = flags {
+                        appearance.allowed_widgets.insert(id.into(), flags);
+                    } else {
+                        appearance.allowed_widgets.remove(id);
+                    }
+                    let saved = appearance.save(&account.directory)?;
+                    self.handle.edit(|s| s.appearance = saved);
+                }
+                "personal" => {
+                    let mut content = super::media_policy::room_account_content(&room, ALLOWED_EVENT).await?;
+                    content.retain(|key, _| matrix_sdk::ruma::EventId::parse(key.as_str()).is_err());
+                    personal = flags.unwrap_or_default();
+                    content.extend(personal.iter().map(|(k, v)| (k.clone(), Value::Bool(*v))));
+                    room.set_account_data_raw(ALLOWED_EVENT.into(),
+                        matrix_sdk::ruma::serde::Raw::new(&content)?.cast_unchecked()).await?;
+                }
+                _ => anyhow::bail!("unknown widget approval scope"),
+            }
+        }
+        let effective = self.handle.approvals(&room, personal.clone());
+        if scope != "read" {
+            self.handle.edit(|s| {
+                if s.selection.room == id && let Some(widgets) = &mut s.room_widgets {
+                    widgets.apply_approvals(&s.user, &effective);
+                }
+            });
+        }
+        let state = self.handle.state.read().unwrap();
+        Ok(json!({
+            "type":"booleanMap", "scopes":["personal","roomDevice"], "default":{},
+            "personal":(!personal.is_empty()).then_some(personal),
+            "roomDevice":state.appearance.allowed_widgets.get(id), "effective":effective,
+            "locked":!writable, "lockReason":"Widget approvals require a signed-in account and widgets enabled by the deployment.",
+        }))
+    }
+}
+
 pub(super) async fn list(
     room: &Room,
     deployment: &crate::config::Deployment,
+    backend: &super::Backend,
 ) -> Result<Option<RoomWidgets>> {
     if deployment.setting_defaults.widgets == Some(false) {
         return Ok(None);
     }
-    let mut items = definitions(room).await?;
+    let items = definitions(room).await?;
     let (pinned, pinned_widths, pinned_height, maximised) = if items.is_empty() {
         (Vec::new(), Vec::new(), None, None)
     } else {
-        let allowed = room.account_data(ALLOWED_EVENT.into()).await?
-            .map(|r| r.get_field::<Value>("content")).transpose()?.flatten().unwrap_or_default();
-        for w in &mut items {
-            w.can_revoke_load = !w.default_pinned && allowed[&w.event_id].as_bool()
-                .unwrap_or(w.sender == room.own_user_id().as_str());
-        }
         let (account, personal) = cached_placements(room).await?;
         let settings = inherit_placements(&account, personal);
         let shared = match room.get_state_event(LAYOUT_EVENT.into(), "").await? {
@@ -338,7 +419,7 @@ pub(super) async fn list(
         (pinned, widths, height, maximised)
     };
     let levels = room.power_levels_or_default().await;
-    Ok(Some(RoomWidgets {
+    let mut widgets = RoomWidgets {
         can_edit: levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into()),
         can_publish_layout: !items.is_empty()
             && levels.user_can_send_state(room.own_user_id(), LAYOUT_EVENT.into()),
@@ -348,7 +429,11 @@ pub(super) async fn list(
         pinned_widths,
         pinned_height,
         default_height_px: deployment.default_widget_container_height.unwrap_or(280),
-    }))
+    };
+    if !widgets.items.is_empty() {
+        widgets.apply_approvals(room.own_user_id().as_str(), &backend.approvals(room, cached_approvals(room).await?));
+    }
+    Ok(Some(widgets))
 }
 
 pub enum LayoutChange {
@@ -613,12 +698,12 @@ async fn current_definition(room: &Room, id: &str, event: &str) -> Result<Value>
     Ok(current.deserialize_as_unchecked()?)
 }
 
-pub(super) async fn revoke_load(room: &Room, id: &str, event: &str) -> Result<()> {
+pub(super) async fn revoke_load(backend: &super::Backend, room: &Room, id: &str, event: &str) -> Result<()> {
     let current = current_definition(room, id, event).await?;
     let kind = current["content"]["type"].as_str().context("missing widget definition")?;
     ensure!(!matches!(kind, "jitsi" | "m.jitsi"), "local call widgets have no load approval");
     let mut allowed = super::media_policy::room_account_content(room, ALLOWED_EVENT).await?;
-    ensure!(allowed.get(event).and_then(Value::as_bool).unwrap_or(current["sender"] == room.own_user_id().as_str()),
+    ensure!(backend.approved(room, &allowed, event, &current),
         "this widget has no load approval");
     allowed.insert(event.into(), Value::Bool(false));
     room.set_account_data_raw(ALLOWED_EVENT.into(), matrix_sdk::ruma::serde::Raw::new(&allowed)?.cast_unchecked()).await?;
@@ -636,15 +721,15 @@ pub(super) async fn editable_type(room: &Room, id: &str, event: &str, manager: &
     Ok(content["type"].as_str().context("missing widget type")?.to_owned())
 }
 
-pub(super) async fn check_approval(room: &Room, id: &str, event: &str) -> Result<()> {
+pub(super) async fn check_approval(backend: &super::Backend, room: &Room, id: &str, event: &str) -> Result<()> {
     let current = current_definition(room, id, event).await?;
     let allowed = super::media_policy::room_account_content(room, ALLOWED_EVENT).await?;
-    ensure!(allowed.get(event).and_then(Value::as_bool).unwrap_or(current["sender"] == room.own_user_id().as_str()),
+    ensure!(backend.approved(room, &allowed, event, &current),
         "widget load approval withdrawn");
     Ok(())
 }
 
-pub(super) async fn load_url(room: &Room, id: &str, event: &str, reviewed: &str, grant: bool, dark: bool) -> Result<(reqwest::Url, matrix_sdk::widget::WidgetSettings)> {
+pub(super) async fn load_url(backend: &super::Backend, room: &Room, id: &str, event: &str, reviewed: &str, grant: bool, dark: bool) -> Result<(reqwest::Url, matrix_sdk::widget::WidgetSettings)> {
     use matrix_sdk::widget::{ClientProperties, WidgetSettings};
     let current = current_definition(room, id, event).await?;
     let content = &current["content"];
@@ -655,8 +740,7 @@ pub(super) async fn load_url(room: &Room, id: &str, event: &str, reviewed: &str,
     let url = settings.raw_url();
     ensure!(loadable_url(url) && url.origin().ascii_serialization() == reviewed, "unsupported widget origin");
     let mut allowed = super::media_policy::room_account_content(room, ALLOWED_EVENT).await?;
-    let previous = allowed.get(event).and_then(Value::as_bool)
-        .unwrap_or(current["sender"] == room.own_user_id().as_str());
+    let previous = backend.approved(room, &allowed, event, &current);
     ensure!(previous || grant, "load permission changed; review the widget again");
     let props = ClientProperties::new("chatrix", None, Some(if dark { "dark" } else { "light" }.into()));
     let expanded = settings.generate_webview_url(room, props).await?;

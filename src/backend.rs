@@ -789,6 +789,8 @@ pub enum Command {
     ChangeWidgetLayout { room: String, id: String, change: WidgetLayoutChange },
     PublishWidgetLayout(String),
     WidgetPlacementSettings { room: String, scope: String, key: String, value: String },
+    WidgetOpenIdPermissions(Option<String>),
+    WidgetApprovals { room: String, scope: String, input: String },
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
     RoomUrlPreviews(String, Option<bool>),
     DeveloperTool(String, DeveloperTool),
@@ -2716,7 +2718,7 @@ impl Actor {
             }
             Command::RevokeWidgetLoad { room, id, event } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
-                widgets::revoke_load(self.timeline(&room)?.room(), &id, &event).await?;
+                widgets::revoke_load(&self.handle, self.timeline(&room)?.room(), &id, &event).await?;
                 if self.widget_viewer.as_ref().is_some_and(|viewer| viewer.is_widget(&event)) {
                     self.widget_viewer = None;
                 }
@@ -2730,7 +2732,7 @@ impl Actor {
                      s.appearance.dark(s.system_dark, &s.preferences, &s.setting_defaults))
                 };
                 let target = self.timeline(&room)?.room().clone();
-                let (url, settings) = widgets::load_url(&target, &review.id, &event, &origin, grant, dark).await?;
+                let (url, settings) = widgets::load_url(&self.handle, &target, &review.id, &event, &origin, grant, dark).await?;
                 self.handle.edit(|s| {
                     if let Some(widgets) = &mut s.room_widgets {
                         widgets.mark_loaded(&event);
@@ -2740,6 +2742,14 @@ impl Actor {
                     name:review.name.clone(), backend:self.handle.clone(), settings, directory:account.directory.clone() };
                 self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
                     crate::widget_viewer::Content::Widget(provider), session, url, &review.name, &self.handle).await?);
+            }
+            Command::WidgetApprovals { room, scope, input } => {
+                return self.widget_approvals(&room, &scope, &input).await;
+            }
+            Command::WidgetOpenIdPermissions(input) => {
+                let writable = !account.guest && self.deployment.setting_defaults.widgets != Some(false);
+                return widget_permissions::open_id_setting(&account.directory,
+                    client.user_id().context("signed out")?.as_str(), input, writable);
             }
             Command::WidgetPlacementSettings { room, scope, key, value } => {
                 let target = client.get_room(&RoomId::parse(&room)?)
@@ -3681,7 +3691,7 @@ impl Actor {
             self.pins = None;
             self.thread_list = None;
             self.thread_timeline = None;
-            let widgets = widgets::list(&room, &self.deployment).await?;
+            let widgets = widgets::list(&room, &self.deployment, &self.handle).await?;
             Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?, widgets))
         };
         let read_marker = navigation::ReadMarker::load(&room).await;
@@ -4022,7 +4032,7 @@ impl Actor {
                     let read_marker = navigation::ReadMarker::load(room).await;
                     let visibility = timeline_filter::RoomVisibility::read(room).await?;
                     let people = members(room, &self.handle.media).await?;
-                    let widgets = widgets::list(room, &self.deployment).await?;
+                    let widgets = widgets::list(room, &self.deployment, &self.handle).await?;
                     self.handle.edit(|s| {
                         s.read_marker = read_marker;
                         s.room_widgets = widgets;
