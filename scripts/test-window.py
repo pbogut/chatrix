@@ -5491,13 +5491,19 @@ with ExitStack() as cleanup:
         alice.xdo("type", "en")
         alice.see("Ashen", left=440)
         alice.xdo("key", "BackSpace", "BackSpace", "ctrl+k")
-        alice.see("Jump", left=300)
+        alice.button_bounds("Close room switcher")
         alice.xdo("type", "Outside")
+        alice.button_bounds("Open Outside space")
         alice.xdo("key", "Return")
-        until("opened the other room with the keyboard", lambda: alice.selected() != ROOM)
+        # selection.json changes before the previous switcher leaves the window.
+        until("Outside mounted and the first switcher closed", lambda:
+              "Room info: Outside space" in (labels := json.loads(alice.accessible_controls()))
+              and "Close room switcher" not in labels)
+        assert alice.selected() != ROOM
         alice.xdo("key", "ctrl+k")
-        alice.see("Jump", left=300)
+        alice.button_bounds("Close room switcher")
         alice.xdo("type", "Encrypted")
+        alice.button_bounds("Open Encrypted workshop")
         alice.xdo("key", "Return")
         alice.see("Ash", left=440)
         assert alice.selected() == ROOM
