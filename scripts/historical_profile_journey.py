@@ -52,8 +52,10 @@ def run(app, server, until, open_element):
     def room_profile(name, color, message="Marigold"):
         body = app.see(message, left=440, right=800)
         x, y = int(body["left"]), int(body["top"])
-        return app.color_area(color, f"45x34+{x-46}+{y-21}") > 150 and any(
-            r["text"].strip(".,:") == name and y - 28 < int(r["top"]) < y
+        # Modern uses the full gutter until opening the thread narrows the room.
+        left, top = (x - 57, y - 38) if x >= 522 else (x - 41, y - 25)
+        return app.color_area(color, f"32x32+{left}+{top}") > 300 and any(
+            r["text"].strip(".,:") == name and y - 32 < int(r["top"]) < y
             for r in app.words(region=(440, 798)))
     until("initial room name and picture", lambda: room_profile("Fern", blue))
     app.enable_device_tools()

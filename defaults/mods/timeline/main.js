@@ -656,6 +656,7 @@ export default class Timeline extends View {
     // Keep room for timestamps and receipts, but give it back when People is open.
     const tight = compact || this.listWidth < 520;
     const messageHeight = Math.round(22 * (15 + fontDelta) / 15);
+    const noticeHeight = Math.max(14, Math.round(16 * (13 + fontDelta) / 13));
     // At small text sizes the 30 px picture still needs the full sender row.
     const senderHeight = Math.max(26, Math.round(20 * (15 + fontDelta) / 15) + 6);
     const row = position => {
@@ -685,13 +686,14 @@ export default class Timeline extends View {
       if (group && index === group.summary) {
         const creator = group.creator, name = contactLabel(creator.sender) || creator.name || creator.sender;
         const toggle = t(group.open ? "Collapse" : "Expand");
-        return h_flex().id(group.summary).pl(inset).pr(trailing).pt(compact ? 12 : 48).pb(8).items_center().gap(6).cursor_pointer()
-          .child(avatar(creator.avatar, name, creator.sender, 16))
-          .child(div().flex_1().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
-            .child(t(info?.direct ? "{name} created this DM." : "{name} created and configured the room.", {name})))
+        return h_flex().id(group.summary).pl(inset).pr(trailing).pt(compact ? 12 : 48).pb(8).items_start().gap(4).cursor_pointer()
+          .when(group.open, el => el.child(div().flex_1().h(messageHeight).border_b(1).border_color(colors.border)))
+          .when(!group.open, el => el.child(avatar(creator.avatar, name, creator.sender, 14))
+            .child(div().flex_1().min_w(0).text_size(13 + fontDelta).line_height(`${messageHeight}px`).text_color(colors.muted)
+              .child(t(info?.direct ? "{name} created this DM." : "{name} created and configured the room.", {name}))))
           .child(Button.new("toggle-creation").item_action(group.summary).accessibility_label(toggle)
-            .flex_none().cursor_pointer().font_semibold().underline().text_size(14 + fontDelta).text_color(colors.text)
-            .focus(el => el.bg(colors.selected)).child(toggle));
+            .flex_none().cursor_pointer().font_semibold().underline().text_size(15 + fontDelta).line_height(`${messageHeight}px`).text_color(colors.text)
+            .focus(el => el.bg(colors.selected)).child(toggle.toLowerCase()));
       }
       const r = timelineItem(index);
       if (!r) return div();
@@ -757,7 +759,7 @@ export default class Timeline extends View {
         .top(encryption ? 26 : wideGroup ? bodyTop + 1 : grouped || stateNotice ? 2 : compact ? 23 : 35)
         .when(wideGroup, box => box.h(messageHeight).items_center()).child(clock));
       const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
-      const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(wideGroup ? 1 : 0).child(receipt));
+      const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(encryption ? 0 : 1).child(receipt));
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const body = v_flex().min_w(0).max_w_full()
            .when(encryption, el => el.flex_1().items_center())
@@ -781,7 +783,8 @@ export default class Timeline extends View {
               .when(wideGroup && highlighted, line => line.ml(-64).pl(64).rounded(8))
               .when(r.emote, el => el.child("* " + name))
               .when(stateNotice && inlineClock, el => el.child(clock))
-              .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
+               .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
+                  .when(stateNotice && !compact, text => text.line_height(`${noticeHeight}px`))
                  .child(stateNoticeContent(r, name, currentName, t, colors, this.revealedBans))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
                  : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
@@ -795,7 +798,7 @@ export default class Timeline extends View {
             .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
           .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
           .when(!gutter && !!receipt, el => el.child(h_flex().child(receipt)));
-      const size = stateNotice ? 16 : compact ? 22 : 30;
+      const size = stateNotice ? 14 : compact ? 22 : 30;
       if (wideGroup) {
         // The name and all continuations line up with the room introduction.
         // Paint the avatar after the highlight, which extends into its gutter.
@@ -815,11 +818,11 @@ export default class Timeline extends View {
            .child(h_flex().w(clockWidth).flex_none().justify_end().when(!!clock, box => box.child(clock)))
            .child(senderAvatar(r, name, ircAvatar, colors, t))
            .child(senderName(r, name, fontDelta).w(nameWidth).flex_none().justify_end().text_size(13 + fontDelta)))
-          .when(stateNotice && !encryption, el => el.pl(inset))
+          .when(stateNotice && !encryption, el => el.pl(inset).when(!compact, line => line.pt(3).pb(2)))
           .when(encryption, el => el.pl(tight ? 24 : 64).pr(tight ? 16 : 156))
           .when(encryption, el => el.py(compact ? 4 : 10))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size).flex_none()
-          : stateNotice ? avatar(r.avatar, name, r.sender, size) : senderAvatar(r, name, size, colors, t)))
+          : senderAvatar(r, name, size, colors, t)))
         .child(body)
         .when(sideClock && !grouped && !stateNotice, el => el.min_h((compact ? 23 : 35) + Math.ceil(clockSize * 1.5)))
         .when(sideClock && !!clock, withClock)

@@ -454,6 +454,8 @@ The room list replaces the dot with a 16 px badge for low priority, video or pub
 
 `--visual` checks that both clients show "alice invited bob" and that Chatrix aligns the invitation with the creator. `--reference` expands and collapses the creation summary beside People, then checks the encryption and history badges in Room info. `--moderation` checks the visible removal, ban, unban and invitation withdrawal notices and their stored reasons. All six `--membership-events` checks passed, including independent resets and a second device.
 
+The collapsed summary and membership notices use 14 px pictures. Expanding hides the summary picture and text. In both themes at 1120 and 640 px, `--visual` measured Bob's receipt 2 px above his join picture in both clients. Chatrix's invitation and join pictures start 21 px apart. The join picture opens Bob's profile.
+
 Ban notices hide the affected name until the reader selects "a user". The reason stays visible. Selecting the name hides it again. Each ban has its own reveal state, which clears on changing rooms or loading a different timeline.
 
 The room introduction uses a 24 px heading with 30 px line height and emphasizes the room name in the first paragraph. `--visual` checks the secondary text colour in both themes, compares the 28 px gap above the invitations and opens Bob's profile from the 52 px DM avatar at 640 px. `--reference` opens the topic editor and both invitation forms. The space and room buttons measured 148 × 40 and 220 × 40 px.

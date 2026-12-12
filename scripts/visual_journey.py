@@ -47,6 +47,22 @@ def check_sender_line(reference, actual, theme, width):
     assert all(abs(a - b) <= 2 for a, b in zip(expected, measured))
 
 
+def check_join_line(reference, actual, theme, width):
+    left = (440 if width == 1120 else 82) + 82
+    def measure(path):
+        data = subprocess.check_output(["convert", path, "-depth", "8", "rgb:-"])
+        def cyan(start, end):
+            return [y for y in range(565, 660)
+                    if bytes((42, 191, 206)) in data[3*(width*y+start):3*(width*y+end)]]
+        picture, receipt = cyan(left, left + 18), cyan(width - 100, width)
+        assert picture and receipt, path
+        return len(picture), len(receipt), receipt[0] - picture[0]
+    expected, measured = measure(reference), measure(actual)
+    print(f"{theme} {width} join picture, receipt and offset: Element {expected}, Chatrix {measured}", flush=True)
+    assert measured[:2] == expected[:2] == (12, 12)  # 14 px circles with antialiased edges
+    assert abs(measured[2] - expected[2]) <= 1
+
+
 def capture_element(page, shot):
     from playwright.sync_api import expect
 
@@ -415,6 +431,11 @@ def capture_chatrix(app, output, until):
             if view == "dm":
                 check_sender_line(reference, path, theme, width)
             if view == "room":
+                check_join_line(reference, path, theme, width)
+                join = app.button_bounds("View sender profile: bob")
+                invite = app.button_bounds("View sender profile: alice")
+                assert join[0] == invite[0] == left + 82 and join[2:] == invite[2:] == [14, 14], (join, invite)
+                assert join[1] - invite[1] == 21, (join, invite)
                 def clock_count():
                     return sum(s.startswith("Go to message: ") for s in json.loads(app.accessible_controls("--text")))
                 until("only the latest clock before hover", lambda: clock_count() == 1)
@@ -440,6 +461,9 @@ def capture_chatrix(app, output, until):
                 app.press_button("Close profile")
                 app.button_bounds("View profile: bob")
             if view == "room" and width == 640:
+                app.press_button("View sender profile: bob")
+                app.button_bounds("Verify identity")
+                app.press_button("Close profile")
                 app.press_button("View room picture: Encrypted workshop")
                 app.button_bounds("Download image")
                 assert not {"Image options", "View image in room"}.intersection(json.loads(app.accessible_controls()))
