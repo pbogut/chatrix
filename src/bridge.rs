@@ -556,20 +556,20 @@ pub fn chat(
                 args.string(0)?.to_owned(), args.string(1)?.to_owned(), PreviewDownload::Video))
         })
         .async_function("downloadAttachment", move |args| {
-            let state = downloads.state.read().unwrap();
-            let media = downloads.media.clone();
-            let file = state.media_row(args.string(0)?, args.string(1)?).and_then(|row| {
+            let backend = downloads.clone();
+            let room = args.string(0)?.to_owned();
+            let event = args.string(1)?.to_owned();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            Ok(save_attachment(native_files.clone(), backend.media.clone(), session, move || {
+                let state = backend.state.read().unwrap();
+                let row = state.media_row(&room, &event)?;
                 if row.sticker {
                     // The small image can be a separate thumbnail.
-                    media.image_download(row.large_image.as_deref()?, &row.body)
+                    backend.media.image_download(row.large_image.as_deref()?, &row.body)
                 } else {
                     row.attachment.clone()
                 }
-            }).ok_or_else(|| HostError::new("attachment is no longer available"))?;
-            let session = media
-                .session_id()
-                .ok_or_else(|| HostError::new("sign in first"))?;
-            Ok(save_attachment(native_files.clone(), media, session, file))
+            }))
         })
         .function("attachment", move |args| {
             Ok(host(attachments.attachment(&attachment_target(args, 1)?, |f| {
@@ -1578,12 +1578,21 @@ pub struct NativeFilePicker {
     pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<std::path::PathBuf>>>,
 }
 
-async fn save_attachment(picker: Sender<NativeFilePicker>, media: crate::media::Media, session: String, file: crate::media::Download) -> Result<HostValue, HostError> {
+async fn save_attachment(
+    picker: Sender<NativeFilePicker>,
+    media: crate::media::Media,
+    session: String,
+    resolve: impl Fn() -> Option<crate::media::Download>,
+) -> Result<HostValue, HostError> {
+    let file = resolve().ok_or_else(|| HostError::new("attachment is no longer available"))?;
     let (reply, rx) = tokio::sync::oneshot::channel();
     picker.try_send(NativeFilePicker { dialog: FileDialog::Save(file.name.clone()), reply })
         .map_err(|_| HostError::new("file chooser busy"))?;
     let Some(path) = rx.await.map_err(|_| HostError::new("window closed"))?
         .map_err(|e| HostError::new(e.to_string()))? else { return Ok(HostValue::Bool(false)) };
+    if !resolve().is_some_and(|current| file.same_source(&current)) {
+        return Err(HostError::new("attachment changed while choosing a file"));
+    }
     media.save_download(session, file, path).await.map_err(|e| HostError::new(format!("{e:#}")))?;
     Ok(HostValue::Bool(true))
 }

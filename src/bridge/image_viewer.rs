@@ -172,9 +172,9 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
             let picker = picker.clone();
             Ok(async move {
                 if !matches!(target.source, Source::Message { .. }) { return target.save_preview(&backend, picker).await; }
-                let file = target.row(&backend.state.read().unwrap(), &backend).and_then(|row| row.attachment.clone())
-                    .ok_or_else(|| HostError::new("image is no longer available"))?;
-                save_attachment(picker, backend.media.clone(), target.session.clone(), file).await
+                save_attachment(picker, backend.media.clone(), target.session.clone(), || {
+                    target.row(&backend.state.read().unwrap(), &backend)?.attachment.clone()
+                }).await
             })
         })
 }

@@ -53,6 +53,12 @@ pub struct Download {
 }
 
 impl Download {
+    pub fn same_source(&self, other: &Self) -> bool {
+        // An encrypted attachment can change keys without changing its MXC URI.
+        matches!((serde_json::to_value(&self.source), serde_json::to_value(&other.source)),
+            (Ok(a), Ok(b)) if a == b)
+    }
+
     pub fn from_message(
         message: &matrix_sdk::ruma::events::room::message::MessageType,
     ) -> Option<Self> {

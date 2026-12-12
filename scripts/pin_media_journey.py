@@ -78,3 +78,20 @@ def run(app, server, root, until):
     app.see("Newest", left=440, right=800)
     app.see("MediaDraft", left=440, right=800)
     print("PASS: the native picker saved the exact pinned file while the timeline stayed on Newest and kept MediaDraft.", flush=True)
+
+    base = server + "/_matrix/client/v3/rooms/" + quote(app.selected(), safe="")
+    headers = {"Authorization":"Bearer " + app.session()["session"]["access_token"], "Content-Type":"application/json"}
+    pins = base + "/state/m.room.pinned_events"
+    with urlopen(Request(pins, headers=headers)) as response:
+        ids = json.load(response)["pinned"]
+    click("Download Note.bin")
+    until("save dialog opened", lambda: app.xdo("getactivewindow").stdout.strip() not in ("", app.window))
+    with urlopen(Request(pins, json.dumps({"pinned":ids[:-1]}).encode(), headers, method="PUT")) as response:
+        assert json.load(response)["event_id"]
+    until("file left the pin panel", lambda: "Download Note.bin" not in json.loads(app.accessible_controls()))
+    stale = root / "Stale.bin"
+    app.pick_file(stale, save=True)
+    app.see("changed", left=800)
+    assert not stale.exists()
+    app.see("MediaDraft", left=440, right=800)
+    print("PASS: unpinning the old file while the chooser was open prevented a stale save and kept MediaDraft.", flush=True)
