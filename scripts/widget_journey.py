@@ -436,11 +436,23 @@ def run(app, server, until, open_element, other_device):
     app.press_button("Open Birch Birch")
     app.press_button("Maximise Birch")
     until("maximised the open Extensions widget", lambda: centred(app))
+    app.press_button("Remove for everyone")
+    app.button_bounds("Delete widget")
+    app.xdo("key", "Escape")
+    until("Escape returned focus to maximised widget", lambda:
+          "Remove for everyone" in json.loads(app.accessible_controls("--focused")))
+    assert "Delete widget" not in json.loads(app.accessible_controls()) and widgets() == saved
     app.press_button("Minimise")
     app.press_button("Room info: Encrypted workshop")
     app.press_button("Extensions")
     app.press_button("Open Birch Birch")
     app.press_button("Pin Birch")
+    app.button_bounds("Unpin Birch Birch")
+    app.press_button("Widget options: Birch")
+    app.press_button("Remove for everyone")
+    app.press_button("Cancel removal")
+    until("cancelled pinned widget removal", lambda: "Delete widget" not in json.loads(app.accessible_controls()))
+    assert widgets() == saved
     app.press_button("Unpin Birch Birch")
     app.press_button("Open Birch Birch")
     saved["Birch"].update(name="  Holly  ", type="calendar", avatar_url="https://widgets.example/avatar.jpg")

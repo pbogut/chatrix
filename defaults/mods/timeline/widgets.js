@@ -1,13 +1,16 @@
 import { div, svg } from "gpui-kit";
 import { Button, Popover, h_flex, v_flex } from "gpui-base";
 import { actionMenu } from "./action-menu.js";
+import { widgetRemoval } from "./widget-removal.js";
 import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, openIntegrationManager, resizePinnedWidgetPair, revokeRoomWidgetLoad, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
-import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
+import { removeRoomWidget, takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 
 export class PinnedWidgets {
   constructor(cx) {
     this.handles = [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()];
-    this.items = Array.from({length:8}, () => cx.focus_handle());
+    this.items = Array.from({length:9}, () => cx.focus_handle());
+    this.cancel = cx.focus_handle();
+    cx.bind_keys([{keystroke:"escape", action:"cancel-widget-removal", context:"WidgetRemoval"}]);
     cx.bind_keys(["escape", "tab", "shift-tab"].map(keystroke =>
       ({keystroke, action:"dismiss-pinned-widget-menu", context:"PinnedWidgetMenu"})));
     for (const [context, keys] of [["WidgetWidth", ["left", "right"]], ["WidgetHeight", ["up", "down"]]]) {
@@ -53,10 +56,11 @@ export class PinnedWidgets {
   render(room, widgets, prefs, t) {
     const {colors, fontDelta} = prefs;
     if (this.room !== room) {
-      this.open = null; this.drag = null; this.resizeError = ""; this.room = room;
+      this.open = null; this.drag = null; this.error = this.resizeError = ""; this.room = room;
     }
     const ids = widgets.pinned, widths = widgets.pinnedWidths.slice();
     if (this.open && !widgets.items.some(w => w.eventId === this.open && ids.includes(w.id))) this.open = null;
+    if (this.removal && (!widgets.canEdit || this.open !== this.removal)) this.open = this.removal = null;
     const heightKey = "height-" + JSON.stringify(ids);
     const widthKeys = ids.slice(1).map((right, i) => "width-" + JSON.stringify([ids[i], right]));
     if (this.drag && this.drag.key !== heightKey) {
@@ -71,7 +75,7 @@ export class PinnedWidgets {
       minimum + widgets.pinnedHeight / 100 * (maximum - minimum);
     const button = (id, label) => Button.new(id).accessibility_label(label).p(4).min_w(0)
       .cursor_pointer().focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field));
-    const menuAction = (label, action) => [label, null, cx => {
+    const run = (cx, action) => {
       if (this.busy) return;
       this.busy = true; this.error = ""; cx.notify();
       cx.spawn(async cx => {
@@ -79,18 +83,20 @@ export class PinnedWidgets {
         catch (e) { if (this.room === room) this.error = String(e); }
         finally { this.busy = false; cx.notify(); }
       });
-    }];
+    };
+    const menuAction = (label, action) => [label, null, cx => run(cx, action)];
     const strip = h_flex().id("pinned-widget-strip").px(12).py(4).items_start()
       .h(this.drag?.key === heightKey ? this.drag.value : height)
       .on_size_change(({width}) => { this.available = Math.max(1, width - 24 - 6 * (widths.length - 1)); });
     widgets.pinned.forEach((id, index) => {
-      const {name, origin, eventId, canLoad, canRevokeLoad, canEditInManager} = widgets.items.find(item => item.id === id);
+      const widget = widgets.items.find(item => item.id === id);
+      const {name, origin, eventId, canLoad, canRevokeLoad, canEditInManager} = widget;
       const title = v_flex().min_w(0).child(div().truncate().font_semibold().child(name))
         .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(origin));
       const open = this.open === eventId;
       const toggle = (show, cx) => {
-        if (show) { this.open = eventId; this.error = ""; }
-        else if (this.open === eventId) this.open = null;
+        if (show) { this.open = eventId; this.removal = null; this.error = ""; }
+        else if (this.open === eventId) this.open = this.removal = null;
         cx.notify();
       };
       if (index > 0) {
@@ -113,18 +119,28 @@ export class PinnedWidgets {
       }));
       actions.push(menuAction("Unpin", () => setRoomWidgetPinned(room, id, false)));
       if (canRevokeLoad) actions.push(menuAction("Revoke permissions", () => revokeRoomWidgetLoad(room, id, eventId)));
+      if (widgets.canEdit) actions.push(["Remove for everyone", null, cx => {
+        this.open = this.removal = eventId;
+        this.cancel.focus();
+        cx.notify();
+      }]);
       const close = cx => toggle(false, cx);
+      const review = this.removal === eventId;
+      const menu = review ? widgetRemoval(widget, prefs, t, this.cancel, !!this.busy, close, cx => {
+        close(cx);
+        run(cx, () => removeRoomWidget(room, id, eventId));
+      }).w(280).rounded(12).shadow_lg() : actionMenu(actions, this.items, close, prefs, t)
+        .key_context("PinnedWidgetMenu").on_action("dismiss-pinned-widget-menu", (_, cx) => close(cx));
       strip.child(h_flex().flex_basis(0).flex_grow(widths[index]).min_w(0).items_center()
         .child(hasRoomPanel() ? button("widget-" + id, t("Pinned widget: {name}", {name})).flex_1().tooltip(t("View in Extensions"))
           .on_click(() => showRoomPanel("extensions")).child(title) : title.flex_1())
         .child(Popover.new("widget-menu-" + eventId).open(open).on_open_change(toggle)
-          .track_focus(this.items[0]).anchor("top_right")
+          .track_focus(review ? this.cancel : this.items[0]).anchor("top_right")
           .trigger(button("widget-options-" + id, t("Widget options: {name}", {name}))
             .when(!open, el => el.tooltip(t("Options"))).rounded(12).text_color(colors.secondaryIcon)
             .on_click((event, cx) => { if (event.source !== "mouse") toggle(!open, cx); })
             .child(svg("shipped/icons/more.svg").w(16).h(16)))
-          .content(actionMenu(actions, this.items, close, prefs, t)
-            .key_context("PinnedWidgetMenu").on_action("dismiss-pinned-widget-menu", (_, cx) => close(cx)))));
+          .content(menu)));
     });
     return v_flex().flex_none().child(strip)
       .child(this.splitter(div().w_full().h(6).cursor_row_resize(), colors, t, {

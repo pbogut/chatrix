@@ -1,6 +1,7 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { actionMenu } from "./action-menu.js";
+import { widgetRemoval } from "./widget-removal.js";
 import { accountMenuActions, isGuest, openSettings, roomListPage, selectedDmTrust } from "chatrix";
 import { Button, Toggle, Popup, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar, ScrollHandle } from "gpui-base";
 import { Formatting } from "./formatting.js";
@@ -563,14 +564,10 @@ export default class Members extends View {
       const review = widgets?.canEdit && widgets.items.find(w => w.eventId === scope.removal);
       if (!review) scope.removal = null;
       const cancel = cx => { scope.removal = null; this.widgetTrigger.focus(); cx.notify(); };
-      const confirm = el => el.child(v_flex().flex_none().gap(8).p(12).bg(colors.eventCard)
-        .key_context("WidgetRemoval").on_action("cancel-widget-removal", (_, cx) => cancel(cx))
-        .child(div().line_clamp(3).text_ellipsis().child(t("Remove {name} for everyone in this room?", review)))
-        .child(div().truncate().text_color(colors.muted).child(review.origin))
-        .child(control("cancel", t("Cancel removal"), "Cancel", cancel).track_focus(this.widgetCancel))
-        .child(control("confirm", t("Delete widget"), "Delete widget", cx => this.run(cx, async () => {
+      const confirm = el => el.child(widgetRemoval(review, prefs, t, this.widgetCancel, !!this.busy, cancel,
+        cx => this.run(cx, async () => {
           await removeRoomWidget(room.id, review.id, review.eventId); scope.removal = null;
-        })).disabled(!!this.busy).text_color(colors.critical)));
+        })));
       const opened = event && widgets?.items.find(widget => widget.eventId === event);
       if (opened) {
         const options = this.widgetOptions(room.id, widgets, opened, prefs, t, true);

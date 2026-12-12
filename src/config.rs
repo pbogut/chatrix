@@ -412,6 +412,12 @@ pub fn install(home: &Path) -> Result<()> {
             &home.join("shipped/mods").join(name).join("language.js"),
             include_str!("../defaults/shared/language.js"),
         )?;
+        if matches!(*name, "members" | "timeline" | "widget") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("widget-removal.js"),
+                include_str!("../defaults/shared/widget-removal.js"),
+            )?;
+        }
         if *name == "edits" {
             install_shipped(
                 &home.join("shipped/mods/edits/diff.js"),

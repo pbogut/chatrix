@@ -226,7 +226,7 @@ If your role can manage room widgets, `/addwidget https://example.org/widget` ad
 
 In **Room info > Extensions**, select a widget to see its site and who added or updated it. Choose **Pin** to show its name and origin above the chat. You can pin up to three in a room. This layout follows your Matrix account. Pinning does not contact the widget.
 
-If you can manage room widgets, choose **Options > Remove for everyone** on its row. Check the name and site before choosing **Delete widget**. Escape cancels. **Set layout for everyone** shares your arrangement with the room.
+If you can manage room widgets, choose **Options > Remove for everyone** on a row, a widget card or a pinned widget. A maximised widget shows **Remove for everyone** directly. Check the name and site before choosing **Delete widget**. Escape cancels. **Set layout for everyone** shares your arrangement with the room.
 
 The settings explorer shows `Widgets.layout` and the older `Widgets.pinned` map. Each room can override either account map. Enter `{}` to ignore the account map in this room or `null` to inherit it again. A personal layout takes precedence over a shared layout only when `overrides` matches the shared layout's event ID.
 
