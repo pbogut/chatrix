@@ -185,6 +185,13 @@ pub struct Member {
     pub name: String,
     pub avatar: Option<String>,
 }
+#[derive(Clone, Serialize)]
+struct MembershipNotice {
+    kind: &'static str,
+    target: String,
+    name: Option<String>,
+    reason: Option<String>,
+}
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
@@ -193,6 +200,7 @@ pub struct Row {
     #[serde(skip)]
     profile_change: Option<Arc<sender_profiles::Change>>,
     pub self_join: bool,
+    membership: Option<MembershipNotice>,
     pub encryption_change: Option<&'static str>,
     pub hidden_by_policy: bool,
     #[serde(skip)]
@@ -4333,16 +4341,27 @@ pub(crate) fn row(
                             row.notice = timeline_filter::Notice::JoinOrLeave;
                         }
                     }
-                    let action = match m.change() {
+                    let (kind, action) = match m.change() {
                         Some(MembershipChange::Joined | MembershipChange::InvitationAccepted) => {
-                            "joined"
+                            ("join", "joined")
                         }
-                        Some(MembershipChange::Invited) => "was invited to",
-                        Some(MembershipChange::Left) => "left",
-                        Some(MembershipChange::Kicked) => "was removed from",
-                        Some(MembershipChange::Banned | MembershipChange::KickedAndBanned) => "was banned from",
-                        _ => "changed membership in",
+                        Some(MembershipChange::Invited) => ("invite", "was invited to"),
+                        Some(MembershipChange::Left) => ("leave", "left"),
+                        Some(MembershipChange::Kicked) => ("kick", "was removed from"),
+                        Some(MembershipChange::Banned | MembershipChange::KickedAndBanned) => ("ban", "was banned from"),
+                        Some(MembershipChange::Unbanned) => ("unban", "was unbanned from"),
+                        Some(MembershipChange::InvitationRejected) => ("reject", "rejected an invitation to"),
+                        Some(MembershipChange::InvitationRevoked) => ("revoke", "had an invitation revoked for"),
+                        _ => ("other", "changed membership in"),
                     };
+                    if let StateEventContentChange::Original { content, .. } = m.content() {
+                        row.membership = Some(MembershipNotice {
+                            kind,
+                            target: m.user_id().to_string(),
+                            name: m.display_name(),
+                            reason: content.reason.clone(),
+                        });
+                    }
                     format!("{} {action} the room", m.user_id())
                 }
                 TimelineItemContent::ProfileChange(p) => {

@@ -433,7 +433,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def login(self, user=None, server=SERVER):
         self.sign_in(user, server)
         self.open_room_people()
-        self.see("Members")
+        self.button_bounds("Info")
         # Use the same fixed theme for screenshots, regardless of the desktop
         # portal's reported system appearance. Exercise both choices in the UI.
         self.open_settings()
@@ -449,7 +449,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Dark")
         until("dark window background", lambda: self.corner() == "101317")
         self.click("chat")
-        self.see("Members")
+        self.button_bounds("Info")
         assert self.corner() == "101317"
 
     def corner(self):
@@ -939,6 +939,13 @@ with ExitStack() as cleanup:
         alice.click("Lab", right=68)
         alice.click("Encrypted", left=68, right=440)
         alice.see("WelcomeDraft", left=440)
+        # The workshop restores People. The summary must fit beside it.
+        alice.button_bounds("Info", 800, 1120)
+        x, _, w, _ = alice.button_bounds("Expand")
+        assert 440 <= x and x + w <= 800, (x, w)
+        alice.press_button("Expand")
+        alice.press_button("Collapse")
+        alice.press_button("Close")
         alice.see("Today", left=440)
         alice.see("joined", left=440)
         alice.see("Encryption", left=440)
@@ -967,13 +974,13 @@ with ExitStack() as cleanup:
         alice.click("topic", left=440)
         alice.see("General", buttons=True)
         alice.click("chat", buttons=True)
-        alice.click("Encrypted", left=440)
-        alice.see("Pinned", left=800)
-        alice.see("Encrypted", left=800)
-        alice.see("history", left=800)
-        alice.see("topic", left=800)
+        alice.press_button("Room info: Encrypted workshop")
+        alice.button_bounds("Pinned messages", 800, 1120)
+        until("room security badges", lambda:
+              {"Encrypted", "New members see history"} <= set(json.loads(alice.accessible_controls("--status"))))
+        alice.button_bounds("Add topic", 800, 1120)
         shot("details")
-        alice.click("topic", left=800)
+        alice.press_button("Add topic")
         alice.see("General", buttons=True)
         alice.click("chat", buttons=True)
         alice.xdo("mousemove", "--window", alice.window, 475, 32, "click", 1)
@@ -3893,6 +3900,14 @@ with ExitStack() as cleanup:
             alice.xdo("type", reason)
             alice.click("Apply")
             until(action + " membership and reason", lambda: (m := membership())["membership"] == expected and m.get("reason") == reason)
+            if action == "Kick":
+                alice.see("removed", left=440, right=800)
+                alice.see("warning", left=440, right=800)
+            elif action == "Ban":
+                alice.see("banned", left=440, right=800)
+                alice.see("spam", left=440, right=800)
+            else:
+                alice.see("unbanned", left=440, right=800)
         until("removed member no longer sees workshop", lambda: bob.selected() != ROOM)
         print("PASS: member denied; moderator cancelled, kicked, banned and unbanned with the recorded reasons", flush=True)
         # A kick can also withdraw an invitation. The owner remains in the room throughout.
@@ -3909,6 +3924,9 @@ with ExitStack() as cleanup:
                 invite_bob()
             alice.send(f"/{command} @bob:chatrix.test " + reason)
             until(command + " applied", lambda: (m := membership())["membership"] == expected and m.get("reason", "") == reason)
+            if command == "kick":
+                alice.see("withdrew", left=440, right=800)
+                alice.see("withdrawal", left=440, right=800)
         print("PASS: /remove and /kick withdrew two invitations. /ban and /unban changed the same member's state; Synapse stored the supplied reasons.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--drafts"]:

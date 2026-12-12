@@ -106,6 +106,9 @@ declare module "chatrix" {
     divider: "date" | "read" | null; stateEventType: string | null; sticker: boolean;
     encryptionChange: "enabled" | "changed" | "unsupported" | null;
     selfJoin: boolean;
+    /** The affected member can differ from the sender, for example on an invitation. */
+    membership: {kind: "join" | "invite" | "leave" | "kick" | "ban" | "unban" | "reject" | "revoke" | "other";
+      target: string; name: string | null; reason: string | null} | null;
     /** The receiving user's push rules marked this message for highlighting. */
     highlighted: boolean;
     hiddenByPolicy: boolean;

@@ -611,7 +611,8 @@ export default class Members extends View {
       if (this.report) return root.child(this.reportForm(this.report, room, colors));
       const history = {shared: "New members see history", joined: "New members don't see history",
         invited: "New members don't see history", world_readable: "Anyone can see history"}[room.access.history];
-      const badge = (label, secure = false) => h_flex().items_center().gap(4).px(12).py(4).rounded(16)
+      const badge = (label, secure = false) => h_flex().role("status").accessibility_label(label)
+        .items_center().gap(4).px(12).py(4).rounded(16)
         .bg(secure ? colors.successBadge : colors.infoBadge).text_color(secure ? colors.successText : colors.infoText)
         .text_size(13 + fontDelta).when(secure, el => el.child(svg("shipped/icons/lock.svg").w(14).h(14))).child(label);
       const control = (id, name, action) => Button.new(id).cursor_pointer().accessibility_label(name)

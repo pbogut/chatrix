@@ -62,6 +62,22 @@ function divider(row, colors, fontDelta) {
     .child(line()).child(div().text_size(13 + fontDelta).child(text)).child(line());
 }
 
+const membershipText = {
+  invite:"{sender} invited {target}", join:"{target} joined the room", leave:"{target} left the room",
+  kick:"{sender} removed {target}", ban:"{sender} banned a user", unban:"{sender} unbanned {target}",
+  reject:"{target} rejected the invitation", revoke:"{sender} withdrew {target}'s invitation",
+};
+
+function stateText(row, sender, currentName, t) {
+  const change = row.membership;
+  const template = membershipText[change?.kind];
+  if (!template) return row.body.startsWith(row.sender + " ") ? sender + row.body.slice(row.sender.length) : sender + " · " + row.body;
+  const target = change.target === row.sender ? sender :
+    contactLabel(change.target) || currentName(change.target) || change.name || change.target;
+  const text = t(template, {sender, target});
+  return change.reason && ["kick", "ban", "leave", "reject", "revoke"].includes(change.kind) ? text + ": " + change.reason : text;
+}
+
 function encryptionNotice(row, room, colors, fontDelta, t) {
   const unsupported = row.encryptionChange === "unsupported";
   let detail = t("Messages in this room are end-to-end encrypted. When people join, you can verify them in their profile.");
@@ -461,6 +477,8 @@ export default class Timeline extends View {
     }
     this.home = null;
     let roomMembers;
+    const member = id => (roomMembers ??= new Map(members().map(m => [m.id, m]))).get(id);
+    const currentName = id => prefs.useOnlyCurrentProfiles && member(id)?.name;
     if (room !== this.room) {
       this.receivedAtEnd = navigation.received;
       this.spoilers = new Spoilers();
@@ -587,11 +605,14 @@ export default class Timeline extends View {
           .border(1).border_color(colors.border).font_semibold().text_size(14 + fontDelta).child(action.label));
       if (group && index === group.summary) {
         const creator = group.creator, name = contactLabel(creator.sender) || creator.name || creator.sender;
+        const toggle = t(group.open ? "Collapse" : "Expand");
         return h_flex().id(group.summary).pl(inset).pr(16).pt(compact ? 8 : 24).pb(8).items_center().gap(6).cursor_pointer()
           .child(avatar(creator.avatar, name, creator.sender, 16))
-          .child(div().flex_1().text_size(13 + fontDelta).text_color(colors.muted)
+          .child(div().flex_1().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
             .child(t(info?.direct ? "{name} created this DM." : "{name} created and configured the room.", {name})))
-          .child(div().text_size(13 + fontDelta).text_color(colors.accent).child(t(group.open ? "Collapse" : "Expand")));
+          .child(Button.new("toggle-creation").item_action(group.summary).accessibility_label(toggle)
+            .flex_none().cursor_pointer().font_semibold().underline().text_size(14 + fontDelta).text_color(colors.text)
+            .focus(el => el.bg(colors.selected)).child(toggle));
       }
       const r = timelineItem(index);
       if (!r) return div();
@@ -645,8 +666,7 @@ export default class Timeline extends View {
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
              .when(r.emote, el => el.child("* " + name))
              .child(stateNotice ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
-               .child((clock ? clock + " · " : "") +
-                 (r.body.startsWith(r.sender + " ") ? name + r.body.slice(r.sender.length) : name + " · " + r.body))
+                .child((clock ? clock + " · " : "") + stateText(r, name, currentName, t))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
                 : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
                 : div().min_w(0).text_size(bodySize).child(r.body))))
@@ -658,10 +678,9 @@ export default class Timeline extends View {
             .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
           .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
           .when(showReadReceipts && r.readBy.length > 0, el => {
-            roomMembers ??= new Map(members().map(m => [m.id, m]));
             const readers = r.readBy.slice(0, 3).map(id => {
-              const member = roomMembers.get(id);
-              return { id, name: contactLabel(id) || member?.name || id, avatar: member?.avatar };
+              const reader = member(id);
+              return { id, name: contactLabel(id) || reader?.name || id, avatar: reader?.avatar };
             });
             const more = r.readBy.length - readers.length;
             return el.child(h_flex().items_center().gap(3)
@@ -677,7 +696,8 @@ export default class Timeline extends View {
            .child(div().w(clockWidth).flex_none().text_right().text_size(12 + fontDelta).text_color(colors.muted).child(clock))
            .child(avatar(r.avatar, name, r.sender, ircAvatar))
            .child(div().w(nameWidth).flex_none().truncate().text_right().text_size(13 + fontDelta).text_color(colors.accent).child(name)))
-        .when(encryption, el => el.pl(compact ? 24 : 64).py(compact ? 4 : 12))
+         .when(stateNotice, el => el.pl(inset))
+         .when(encryption, el => el.py(compact ? 4 : 12))
         .when(layout !== "irc" && !encryption, el => el.child(grouped ? div().w(size) : avatar(r.avatar, name, r.sender, size)))
         .child(body);
     };

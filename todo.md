@@ -404,6 +404,8 @@ The Threads button in the room header opens and closes the right panel. `--threa
 
 The header uses named icon buttons for Search, Threads and Room info. `--accessibility` measures the Search and Room info buttons at 36 × 36 px, opens search with the mouse and opens Room info by its screen-reader action. `--visual` captures the header at both widths in light and dark.
 
+`--visual` checks that both clients show "alice invited bob" and that Chatrix aligns the invitation with the creator. `--reference` expands and collapses the creation summary beside People, then checks the encryption and history badges in Room info. `--moderation` checks the visible removal, ban, unban and invitation withdrawal notices and their stored reasons. All six `--membership-events` checks passed, including independent resets and a second device.
+
 The room and thread composers show a crossed-out lock beside unencrypted drafts. `--formatting` found both warnings with a personal composer and the thread open. `--room-settings` kept Bob's draft while Alice enabled encryption. Both warnings cleared, Bob read the next message and Synapse stored ciphertext.
 - [ ] **Media and search:** attach by picker, paste or drop; preview, caption, send, cancel, retry and download images, files, audio and video. Add gallery, voice messages, stickers, location sharing, room and global search, jump to result and local encrypted-history search. `scripts/test-synapse --element-media` verifies an encrypted image round trip with Element Desktop, including the native picker, caption and decoded pixels.
 

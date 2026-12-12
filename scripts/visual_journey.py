@@ -31,6 +31,8 @@ def capture_element(page, shot):
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_have_count(0)
             if view == "room":
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_contain_text("2")
+            if view != "home":
+                expect(page.locator(".mx_RoomView_body")).to_contain_text("alice invited bob")
             for selector in (".mx_ThreadsActivityCentreButton", ".mx_QuickSettingsButton"):
                 button = page.locator(selector)
                 expect(button).to_be_visible()
@@ -89,6 +91,21 @@ def capture_chatrix(app, output, until):
         for width in WIDTHS:
             app.xdo("windowsize", "--sync", app.window, width, HEIGHT)
             app.see(marker, left=440 if width == 1120 else 80)
+            if view != "home":
+                warning = "Messages in this room are not end-to-end encrypted"
+                until("composer encryption status", lambda:
+                      (warning in json.loads(app.accessible_controls("--status"))) == (view == "dm"))
+                def invitation():
+                    words = app.words(enlarged=True, region=(440 if width == 1120 else 84, width))
+                    for i, word in enumerate(words):
+                        if word["text"].lower() != "invited" or not i or i+1 == len(words):
+                            continue
+                        sender = words[i-1]
+                        if sender["text"].lower() == "alice" and words[i+1]["text"].lower() == "bob":
+                            return any(abs(int(w["left"]) - int(sender["left"])) <= 3 and
+                                       w["text"].lower() == "alice" and int(w["top"]) < int(sender["top"])
+                                       for w in words)
+                until("invitation names aligned with the creator", invitation)
             if view == "dm":
                 color = (37, 39, 31) if theme == "dark" else (255, 248, 224)
                 message, area = None, None
