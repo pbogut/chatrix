@@ -520,7 +520,12 @@ def capture(root, output, mode):
                         # Dismiss the session toast without moving focus out of the F6 cycle.
                         page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
                         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
-                        composer.focus()
+                        # The deep-linked workshop can open with Home still excluding Lab's rooms.
+                        # Start F6 on a room that actually has a row in the active list.
+                        page.locator('.mx_SpaceButton[aria-label="Home"]').click()
+                        page.get_by_test_id("room-name").filter(has_text="Outside space").click()
+                        expect(page.locator(".mx_RoomHeader")).to_contain_text("Outside space")
+                        expect(composer).to_be_focused()
                         landmarks = [
                             page.locator(".mx_SpaceButton_active").first,
                             page.locator("#room-list-search-button"),
@@ -602,6 +607,7 @@ def capture(root, output, mode):
                         header = page.locator(".mx_RoomHeader")
                         rows.get_by_text("Outside space", exact=True).click()
                         expect(header).to_contain_text("Outside space")
+                        expect(composer).to_be_focused()
                         names = rows.get_by_test_id("room-name").all_text_contents()
                         assert "Meadow" in names and len(names) >= 2
                         index = names.index("Outside space")

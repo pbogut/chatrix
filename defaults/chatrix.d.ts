@@ -379,7 +379,7 @@ declare module "chatrix" {
   export function recentRoomSearches(): string[];
   /** Rooms visited on this account, newest first. Includes the current room if visited. */
   export function recentlyViewedRooms(): string[];
-  /** Open a room and add it to the account's recent searches. */
+  /** Open a room, focus its composer and add it to the account's recent searches. */
   export function selectRoomSearchResult(id: string): void;
   export function clearRecentRoomSearches(): Promise<void>;
   export function accountMenuOpen(): boolean;
@@ -387,7 +387,7 @@ declare module "chatrix" {
   export function spaceRailExpanded(): boolean;
   export function expandSpaceRail(expanded: boolean): void;
   /** Open a joined room's timeline, including a space's diagnostic timeline.
-   * selectSpace() only changes the room-list group. */
+   * The visible composer receives focus-chat. selectSpace() only changes the room-list group. */
   export function selectRoom(id: string): void;
   export function selectSpace(id: string): void;
   export function members(limit?: number): Member[];

@@ -31,7 +31,7 @@ Register `.on_item_hover((key, hovered, cx) => …)` on the list to show control
 
 Use `.on_focused_item((key, cx) => …)` for keyboard focus. After paint, the list reports a change to the row containing the focused control, or `null` when focus leaves the painted rows. Moving between controls in the same row keeps the same key. The observer adds no tab stops. Clear the stored key when replacing the list.
 
-After cancelling an inline reply or edit, call `focusComposer(roomId)` to return typing to the room draft. The visible composer receives `focus-chat` while that room is open. Focus the existing editor so it keeps its selection. A thread panel should focus its own reply field after cancelling a thread edit.
+After `selectRoom(id)` or `selectRoomSearchResult(id)` opens a room, the window sends `focus-chat` to the visible composer. Focus the existing editor so it keeps its selection. After cancelling an inline reply or edit, call `focusComposer(roomId)` to return typing to the room draft. A thread panel should focus its own reply field after cancelling a thread edit.
 
 ## Layout files
 

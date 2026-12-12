@@ -146,6 +146,8 @@ The explorer edits `RightPanel.phases` for a room on this device. `--layout` ope
 
 `--keyboard` runs Ctrl+K, the DM name, Enter, `/whois @bob:chatrix.test` and Escape in Element Desktop and Chatrix. Both return to typing in the DM. Chatrix repeats the journey with a hot-reloaded personal room list and keeps the workshop draft.
 
+Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` types into the DM and appends to the workshop draft without clicking either editor.
+
 `--visual` checks the 64 px search row above the room-list title. Search opens the same switcher as Ctrl+K. Only Home shows the compass beside Search. It opens the public room directory. Room Options > Filter rooms focuses the local filter, and closing it restores the full list.
 
 `--visual` compares the filter order, 8 px gaps and 28 px expand button. In Element, selecting Invites and collapsing the list puts Invites first. In Chatrix, `--invites` checks the same action after restart. Dragging the divider with Mentions selected moves it first, then widening restores the usual order. `--sections` checks keyboard expansion and the Low priority filter when sections are off.

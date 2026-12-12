@@ -321,6 +321,7 @@ pub struct State {
     preview_pages: std::collections::BTreeSet<String>,
     preview_event: Option<matrix_sdk::ruma::OwnedEventId>,
     pub room_switcher_open: bool,
+    pub focus_room_draft: Option<String>,
     pub account_menu_open: bool,
     pub space_rail_expanded: bool,
     pub room_panel: Option<RoomPanel>,
@@ -2758,6 +2759,7 @@ impl Actor {
                 if entering { self.record_room_view(&id); }
                 self.handle.edit(|s| {
                     s.narrow_navigation = false;
+                    s.focus_room_draft = Some(id.clone());
                     if s.room_switcher_open || matches!(s.room_list_page, RoomListPage::LinkedRoom(_)) {
                         s.room_switcher_open = false;
                         s.room_list_page = RoomListPage::Rooms;
