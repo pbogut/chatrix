@@ -54,6 +54,8 @@ The guest room composer offers sign-in and registration instead of send and atta
 
 The guest Threads panel offers the same authentication routes without making a thread-list request, which Synapse rejects for guests. `--guest` cancels both routes and keeps the room and guest session. `--threads` still passes its authenticated history, draft, receipt, image, voice, location and navigation checks.
 
+`--threads` also checks that the room and its open thread each keep their latest clock. Hovering an earlier reply shows its time. Clicking the latest thread clock highlighted OrchardReply in the thread and kept the unsent room draft.
+
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
 All 50 `--guest` checks pass. Synapse recorded guest sync across registration and restart without requests for the secret-storage key or backup version. `--guest-session` restored guest membership and read public history. With `UIFeature.registration` off, Create space offers sign-in instead. `--registration` checks registration and password reset independently, and `--registration-token` restores the newly registered device.

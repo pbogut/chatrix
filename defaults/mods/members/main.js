@@ -17,7 +17,7 @@ import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
-import { formatTimestamp } from "chatrix";
+import { eventClock } from "./timestamp.js";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
@@ -278,14 +278,16 @@ export default class Members extends View {
         if (previousRoot !== thread.root || this.replyRoom !== room.id) {
           this.spoilers = new Spoilers();
           this.linkPreviews = new LinkPreviews();
+          this.hoveredReply = this.highlightReply = this.revealReply = null;
         }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
         this.replyRoot = thread.root; this.replyRoom = room.id;
         if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
-        const scrollTo = this.threadEdge === "first" ? 0 : this.threadEdge === "last" || revealEnd ? rows.length : null;
-        this.threadEdge = null;
+        const reveal = this.revealReply ? rows.findIndex(row => row.id === this.revealReply) : -1;
+        const scrollTo = this.threadEdge === "first" ? 0 : this.threadEdge === "last" || revealEnd ? rows.length : reveal >= 0 ? reveal : null;
+        this.threadEdge = this.revealReply = null;
         const edit = messageEditDraft(thread.root);
         const menuRow = takeMessageMenuRequest(room.id, thread.root);
         if (menuRow) this.threadMenu = {root:thread.root, key:menuRow};
@@ -374,14 +376,17 @@ export default class Members extends View {
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
            const row = rows[i], name = contactLabel(row.sender) || row.name || row.sender;
+           const showTime = timestamps || layout === "irc" || i === rows.length - 1
+             || this.hoveredReply === row.id || target?.id === row.id;
+           const clock = showTime && eventClock(row, 12 + fontDelta, colors, t);
            const reactions = Object.entries(row.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
            return v_flex().id(row.id).gap(2).py(3)
+            .when(this.highlightReply === row.id, el => el.bg(colors.selected))
             .child(h_flex().items_center().gap(6).child(senderAvatar(row, name, 20, colors, t))
                .child(senderName(row, name, fontDelta))
-               .when(timestamps || layout === "irc", el => el.child(div().text_size(12 + fontDelta)
-                 .text_color(colors.muted).child(formatTimestamp(row.timestamp)?.clock || ""))))
+               .when(!!clock, el => el.child(clock)))
                .when(!!preview, el => el.child(preview))
               .when(!row.sticker || !preview, el => el.child(h_flex().gap(4).items_start().when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
                 .when(row.emojiOnly && bigEmoji, el => el.text_size(48))
@@ -398,6 +403,11 @@ export default class Members extends View {
              .when(!!reactions && !row.hiddenByPolicy, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
+          .on_item_hover((key, hovered, cx) => {
+            if (!hovered && key !== this.hoveredReply) return;
+            this.hoveredReply = hovered ? key : null;
+            if (!timestamps && layout !== "irc") cx.notify();
+          })
           .on_item_secondary_click((key, event, cx) => {
             if (this.busy) return;
             this.threadMenu = {root:thread.root, key, selection:event.selection};
@@ -408,7 +418,12 @@ export default class Members extends View {
                   this.run(cx, () => openMatrixLink(key));
                   return;
                 }
-                if (seekWithArrow(room.id, key)) return;
+                 if (seekWithArrow(room.id, key)) return;
+                 if (key.startsWith("time:")) {
+                   this.highlightReply = this.revealReply = key.slice(5);
+                   cx.notify();
+                   return;
+                 }
                 if (key.startsWith("sender:")) { this.run(cx, () => openProfile(key.slice(7))); return; }
                if (key.startsWith("open-image:")) { openImage(room.id, key.slice(11), thread.root); return; }
               if (this.spoilers.toggle(key, cx) || this.linkPreviews.toggle(key, cx, room.id, thread.root)) return;

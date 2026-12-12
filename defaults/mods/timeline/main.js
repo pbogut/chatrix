@@ -3,6 +3,7 @@ import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
+import { eventClock } from "./timestamp.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
@@ -68,16 +69,6 @@ const membershipText = {
   kick:"{sender} removed {target}", ban:"{sender} banned", unban:"{sender} unbanned {target}",
   reject:"{target} rejected the invitation", revoke:"{sender} withdrew {target}'s invitation",
 };
-
-function eventClock(row, time, size, colors, t) {
-  const label = `${time.date} ${time.clock}`;
-  const clock = row.eventId
-    ? Button.new("time-" + row.id).item_action("time:" + row.id).cursor_pointer()
-      .accessibility_label(t("Go to message: {time}", {time:label})).tooltip(label)
-      .hover(el => el.underline()).focus(el => el.bg(colors.selected))
-    : div();
-  return clock.flex_none().text_color(colors.muted).text_size(size).child(time.clock);
-}
 
 function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
   const change = row.membership;
@@ -707,8 +698,7 @@ export default class Timeline extends View {
         && clockSize * (twelveHour ? 4.4 : 3) <= clockSpace;
       const showTime = timestamps || layout === "irc" || index === count - 1
         || this.hoveredRow === r.id || this.target === r.id;
-      const time = showTime && r.timestamp != null && formatTimestamp(r.timestamp);
-      const clock = time && eventClock(r, time, sideClock ? clockSize : 12 + fontDelta, colors, t);
+      const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
       const withClock = line => line.relative().child(div().absolute()
         .left(clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
