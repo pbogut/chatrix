@@ -4,6 +4,7 @@ import { rooms, forwardMessage, presentation, selectRoom, forwardTarget, closeFo
   avatarFallback, messageSpoilers, myProfile } from "chatrix";
 import { avatar, roomAvatar } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
+import { formattedMessage } from "./spoilers.js";
 import { matchesChat } from "./spaces.js";
 import { translator } from "./language.js";
 
@@ -75,8 +76,7 @@ export default class Forward extends View {
     const caption = !picture || !row.sticker && (formatted || row.body !== row.attachment?.name);
     const body = v_flex().min_w(0)
       .when(!!picture, box => box.child(picture))
-      .when(!!caption, box => box.child(formatted ? TextView.html("forward-body", formatted.html).scrollable(false)
-        .text_color(colors.text).text_size(15 + fontDelta)
+      .when(!!caption, box => box.child(formatted ? formattedMessage("forward-body", formatted.html, 15 + fontDelta, prefs)
         : div().line_height(`${(layout === "group" ? 22 : 20) + fontDelta}px`).child(row.body)));
     const preview = div().id("preview").flex_none().max_h(maxHeight).overflow_y_scroll();
     if (layout === "bubble") {

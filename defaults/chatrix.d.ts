@@ -519,6 +519,7 @@ declare module "chatrix" {
   export function endPoll(roomId: string, row: string): Promise<void>;
   export function createPoll(roomId: string, question: string, answers: string[], hidden: boolean, threadRoot?: string): Promise<void>;
   export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
+  /** Queue a standalone copy. Rust derives mentions from the current body or caption. */
   export function forwardMessage(roomId: string, row: string, destinationRoomId: string): Promise<void>;
   /** Show the replaceable Forward dialog for a visible room, thread or pin row. */
   export function openForward(roomId: string, row: string): void;

@@ -4557,22 +4557,7 @@ pub(crate) fn row(
             row.editable = e.is_editable() && matches!(msg.msgtype(), MessageType::Text(_));
             // The SDK sanitizes the HTML and removes reply fallbacks when it
             // constructs timeline messages, including edits and local echoes.
-            let formatted = match msg.msgtype() {
-                MessageType::Text(c) => c.formatted.as_ref(),
-                MessageType::Notice(c) => c.formatted.as_ref(),
-                MessageType::Emote(c) => c.formatted.as_ref(),
-                MessageType::Image(c) => c.formatted_caption(),
-                MessageType::File(c) => c.formatted_caption(),
-                MessageType::Audio(c) => c.formatted_caption(),
-                MessageType::Video(c) => c.formatted_caption(),
-                _ => None,
-            };
-            row.formatted_body = formatted
-                .filter(|f| {
-                    f.format == matrix_sdk::ruma::events::room::message::MessageFormat::Html
-                        && !f.body.trim().is_empty()
-                })
-                .map(|f| f.body.clone());
+            row.formatted_body = messages::message_text(msg.msgtype()).1.map(str::to_owned);
             row.emoji_only = matches!(msg.msgtype(), MessageType::Text(_) | MessageType::Notice(_))
                 && crate::appearance::emoji_only(row.formatted_body.as_deref().unwrap_or_else(|| msg.body()));
             if matches!(msg.msgtype(), MessageType::Text(_) | MessageType::Notice(_) | MessageType::Emote(_)) {

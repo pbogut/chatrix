@@ -548,6 +548,8 @@ At 1120 × 740, Forward on Branch placed Close at `(816,58)` in both clients. Ch
 
 The Forward preview follows the message layout. In Bubbles, Branch started at x=653 in Chatrix and x=652 in Element, with the sender's 30 px avatar on the right. In IRC, the 14 px avatar started at x=351 and the name at x=370 in both clients. The message started at x=451 and x=450 respectively.
 
+In `--mention-images`, both copies contained `m.mentions` for Bob and the room. Neither included the forwarding account or an unrelated user from the original metadata. Forward showed Bob's picture, respected the device override on a room link and kept a revealed spoiler concealed. Element's rounded mention labels still differ from the inline links in Chatrix.
+
 In `--addresses`, Bob found Encrypted workshop by its alternative address in Ctrl+K and Forward after Alice cleared its main address. Deleting the address removed the result from the open dialog. In `--roles`, the same room showed Lab beside its name while Send was disabled.
 
 `--location` forwarded two locations from the encrypted workshop into a DM. Synapse stored both as `m.pin` without a source relation. The named pin kept `Sundial`. The device location kept its coordinates and dropped the original sender's `My location` description.

@@ -6,6 +6,14 @@ export function messageSummary(row) {
   return row.formattedBody ? messageSpoilers(row.formattedBody, []).text : row.body;
 }
 
+// Call only after masking spoilers so concealed links never load a picture.
+export function formattedMessage(id, body, size, {colors, showMentionAvatars}) {
+  const mentions = /matrix\.to\/#\/|matrix:/i.test(body) ? messageMentionImages(body, showMentionAvatars) : null;
+  const view = TextView.html(id, mentions?.html ?? body).scrollable(false).text_size(size).text_color(colors.text);
+  for (const asset of mentions?.assets ?? []) view.embedded_image(asset);
+  return view;
+}
+
 // Keep the full text in one selection run, including whitespace around links.
 export function plainMessage(id, body, index, colors) {
   const text = SelectableText.new(id, body, index).min_w(0);
@@ -22,16 +30,12 @@ export class Spoilers {
   constructor() {
     this.rows = new Map();
   }
-  render(id, html, size, {colors, showMentionAvatars, showCodeLineNumbers, expandCodeByDefault, enableSyntaxHighlightLanguageDetection}) {
-    const text = body => {
-      const mentions = /matrix\.to\/#\/|matrix:/i.test(body) ? messageMentionImages(body, showMentionAvatars) : null;
-      const view = TextView.html(id, mentions?.html ?? body).scrollable(false).copy_code_blocks()
-        .item_link("https://matrix.to/#/").item_link("matrix:")
-        .code_line_numbers(showCodeLineNumbers).expandable_code_blocks(expandCodeByDefault)
-        .highlight_code_blocks(enableSyntaxHighlightLanguageDetection).text_size(size).text_color(colors.text);
-      for (const asset of mentions?.assets ?? []) view.embedded_image(asset);
-      return view;
-    };
+  render(id, html, size, prefs) {
+    const {colors, showCodeLineNumbers, expandCodeByDefault, enableSyntaxHighlightLanguageDetection} = prefs;
+    const text = body => formattedMessage(id, body, size, prefs).copy_code_blocks()
+      .item_link("https://matrix.to/#/").item_link("matrix:")
+      .code_line_numbers(showCodeLineNumbers).expandable_code_blocks(expandCodeByDefault)
+      .highlight_code_blocks(enableSyntaxHighlightLanguageDetection);
     if (!/data-mx-spoiler/i.test(html)) {
       this.rows.delete(id);
       return text(html);

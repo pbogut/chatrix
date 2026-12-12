@@ -83,6 +83,95 @@ pub(super) fn static_pin_body(location: &LocationMessageEventContent) -> Option<
         .then(|| format!("Location: {}", location.geo_uri()))
 }
 
+/// The timeline and Forward use the same body or caption. A filename
+/// alone isn't message text and can't trigger a mention.
+pub(super) fn message_text(message: &MessageType) -> (Option<&str>, Option<&str>) {
+    use matrix_sdk::ruma::events::room::message::MessageFormat;
+    let (text, formatted) = match message {
+        MessageType::Text(c) => (Some(c.body.as_str()), c.formatted.as_ref()),
+        MessageType::Notice(c) => (Some(c.body.as_str()), c.formatted.as_ref()),
+        MessageType::Emote(c) => (Some(c.body.as_str()), c.formatted.as_ref()),
+        MessageType::Image(c) => (c.caption(), c.formatted_caption()),
+        MessageType::File(c) => (c.caption(), c.formatted_caption()),
+        MessageType::Audio(c) => (c.caption(), c.formatted_caption()),
+        MessageType::Video(c) => (c.caption(), c.formatted_caption()),
+        _ => (None, None),
+    };
+    let html = formatted
+        .filter(|f| f.format == MessageFormat::Html && !f.body.trim().is_empty())
+        .map(|f| f.body.as_str());
+    (text, html)
+}
+
+fn forwarded_mentions(
+    message: &MessageType,
+    sender: &matrix_sdk::ruma::UserId,
+) -> matrix_sdk::ruma::events::Mentions {
+    use matrix_sdk::ruma::{events::Mentions, html::Html, matrix_uri::MatrixId};
+
+    // A bare user ID such as @room:example.org is not a room notification.
+    let at_room = |text: &str| {
+        text.split_whitespace().any(|word| {
+            word.trim_matches(['(', ')', '[', ']', '"', '\'', ',', '.', ':', '!', '?', ';']) == "@room"
+        })
+    };
+    let mut mentions = Mentions::new();
+    let (plain, formatted) = message_text(message);
+    let Some(source) = formatted else {
+        mentions.room = plain.is_some_and(at_room);
+        return mentions;
+    };
+
+    let html = Html::parse(source);
+    html.sanitize();
+    let mut pending: Vec<_> = html.children().collect();
+    while let Some(node) = pending.pop() {
+        if let Some(text) = node.as_text() {
+            mentions.room |= at_room(&text.borrow());
+        } else if let Some(element) = node.as_element() {
+            let attrs = element.attrs.borrow();
+            match element.name.local.as_ref() {
+                "mx-reply" | "pre" | "code" => continue,
+                "span" | "div" if attrs.iter().any(|a| a.name.local.as_ref() == "data-mx-maths") => continue,
+                "a" => {
+                    if let Some(href) = attrs.iter().find(|a| a.name.local.as_ref() == "href")
+                        && let Ok((target, _)) = super::navigation::parse_link(&href.value)
+                    {
+                        match target {
+                            MatrixId::User(id) => {
+                                if id != sender {
+                                    mentions.user_ids.insert(id);
+                                }
+                                continue;
+                            }
+                            MatrixId::RoomAlias(_) => continue,
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+            pending.extend(node.children());
+        }
+    }
+    mentions
+}
+
+#[test]
+fn forwarding_does_not_notify_from_plain_ids_fallbacks_or_code() {
+    let sender = matrix_sdk::ruma::user_id!("@alice:example.org");
+    let plain = MessageType::text_plain("@room:example.org @bob:example.org https://matrix.to/#/@bob:example.org");
+    let html = MessageType::text_html(
+        "@room",
+        r#"<mx-reply><a href="https://matrix.to/#/@bob:example.org">Bob</a></mx-reply>
+           <span data-mx-maths="x">@room</span><a href="https://matrix.to/#/%23test:example.org">@room</a>
+           <pre>@room</pre><code><a href="matrix:u/bob:example.org">Bob</a></code>"#,
+    );
+    for msg in [plain, html] {
+        assert_eq!(json!(forwarded_mentions(&msg, sender)), json!({}));
+    }
+}
+
 fn forwarded_message(message: &MessageType) -> MessageType {
     use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, events::location::AssetType};
 
@@ -591,7 +680,8 @@ impl Actor {
                     },
                 };
                 let source = event_id()?;
-                // Copy the current content without source-room relations or notifications.
+                // Rebuild mentions from the copy. A reply can name its original
+                // sender in m.mentions without mentioning them in the body.
                 let content: AnyMessageLikeEventContent =
                     if let Some(sticker) = event.content().as_sticker() {
                         let mut content = sticker.content().clone();
@@ -603,7 +693,9 @@ impl Actor {
                             .as_message()
                             .context("this event cannot be forwarded")?;
                         let mut content = RoomMessageEventContent::new(forwarded_message(message.msgtype()));
-                        content.mentions = Some(Default::default());
+                        content.mentions = Some(forwarded_mentions(
+                            &content.msgtype, timeline.room().own_user_id(),
+                        ));
                         content.into()
                     };
                 let target = timeline

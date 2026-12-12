@@ -488,15 +488,15 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/message-tools.js"),
             )?;
             install_shipped(
-                &home.join("shipped/mods").join(name).join("spoilers.js"),
-                include_str!("../defaults/shared/spoilers.js"),
-            )?;
-            install_shipped(
                 &home.join("shipped/mods").join(name).join("audio.js"),
                 include_str!("../defaults/shared/audio.js"),
             )?;
         }
         if matches!(*name, "timeline" | "members" | "forward") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("spoilers.js"),
+                include_str!("../defaults/shared/spoilers.js"),
+            )?;
             install_shipped(
                 &home.join("shipped/mods").join(name).join("picture.js"),
                 include_str!("../defaults/shared/picture.js"),
