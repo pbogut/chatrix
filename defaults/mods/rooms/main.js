@@ -570,7 +570,7 @@ export default class Rooms extends View {
     }
     const group = selectedSpace(), space = joined.find(r => r.id === group);
     const { roomsReady, allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen } = sidebar();
-    const offline = connection() === "offline";
+    const status = connection();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
     const parents = new Set([...spaces.values()].flatMap(s => s.children));
     const descendants = descendantsOf(space, spaces);
@@ -1007,7 +1007,7 @@ export default class Rooms extends View {
           : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
       .child(this.roomOptions(prefs, sections, t, directory))
       .when(sections.length > 0, el => el.child(this.sectionToggle(sections, colors, t)))
-      .child(this.composeMenu(space, prefs, t, !isGuest() && !sectionsAnnouncementSeen && connection() === "online"
+      .child(this.composeMenu(space, prefs, t, !isGuest() && !sectionsAnnouncementSeen && status === "online"
         && !target && !this.optionsOpen && !this.spaceMenu && !this.composeOpen)))
       .when(this.filterOpen, el => el.child(h_flex().items_center().gap(4)
         .child(Input.new(this.find).flex_1().min_w(0).h(searchHeight).px(8).rounded(6).bg(colors.field))
@@ -1018,7 +1018,7 @@ export default class Rooms extends View {
             this.searchFocus.focus(); cx.notify();
           }).child("×"))))
       .child(this.primaryFilters(prefs, t))
-      .when(offline, el => el.child(div().role("status").accessibility_label(t("Offline"))
+      .when(status === "offline", el => el.child(div().role("status").accessibility_label(t("Offline"))
         .text_color(colors.listMuted).pb(8).child(t("Offline"))))
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
       .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
@@ -1048,7 +1048,7 @@ export default class Rooms extends View {
         .child(chip("Leave room", false, cx => { this.contextRoom = null; cx.notify(); openRoomSettings(target.id, "leave"); }, "Leave " + target.name))
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }, "Close menu for " + target.name))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
-      .when(!roomsReady && !offline, el => el.child(this.loadingList(colors, t)))
+      .when(!roomsReady && (status === "syncing" || status === "online"), el => el.child(this.loadingList(colors, t)))
       .when(roomsReady && !visible.length, el => el.child(this.emptyList(space, text, prefs, t)))
       .when(visible.length > 0, el => el.child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12)
         .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex, reorder}).size_full()

@@ -88,6 +88,8 @@ const polish = {
   "Show all chats":"Pokaż wszystkie czaty",
   "See all activity":"Zobacz całą aktywność",
   "Offline":"Brak połączenia",
+  "Connectivity to the server has been lost.":"Utracono połączenie z serwerem.",
+  "Sent messages will be stored until your connection has returned.":"Wysłane wiadomości będą przechowywane aż do momentu odzyskania połączenia.",
   "Online":"Dostępny",
   "Away":"Zaraz wracam",
   "Busy":"Zajęty",

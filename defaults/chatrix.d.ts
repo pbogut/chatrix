@@ -187,7 +187,7 @@ declare module "chatrix" {
    * createSpaceIn opens subspace creation for that space.
    */
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
-  export function connection(): "" | "syncing" | "online" | "offline";
+  export function connection(): "" | "syncing" | "online" | "offline" | "blocked";
   export function sidebar(): { roomsReady: boolean; home: boolean; allRoomsInHome: boolean; accountAllRoomsInHome: boolean; allRoomsInHomeDeviceOverride: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };
   /** Acknowledge the room-list introduction for this account, without changing its sections. */
   export function dismissSectionsAnnouncement(): Promise<void>;

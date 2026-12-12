@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 
 
 def run(app, server, until, cleanup):
-    release, offline = Event(), Event()
+    release, offline, limited = Event(), Event(), Event()
+    sends = []
 
     class Proxy(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -17,13 +18,19 @@ def run(app, server, until, cleanup):
 
         def forward(self):
             if urlsplit(self.path).path.endswith("/sync"):
-                if not release.wait(45) or offline.is_set():
+                if not release.wait(45) or offline.is_set() or limited.is_set():
                     self.send_response(400)
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
-                    self.wfile.write(b'{"errcode":"M_UNKNOWN","error":"Sync unavailable"}')
+                    if limited.is_set():
+                        self.wfile.write(b'{"errcode":"M_RESOURCE_LIMIT_EXCEEDED","error":"Test limit",'
+                                         b'"admin_contact":"mailto:admin@chatrix.test"}')
+                    else:
+                        self.wfile.write(b'{"errcode":"M_UNKNOWN","error":"Sync unavailable"}')
                     return
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            if "/send/m.room.message/" in self.path:
+                sends.append(json.loads(body)["body"])
             upstream = HTTPConnection(urlsplit(server).netloc, timeout=40)
             try:
                 upstream.request(self.command, self.path, body, dict(self.headers))
@@ -91,13 +98,43 @@ def run(app, server, until, cleanup):
     offline.set()
     release.set()
     until("offline with cached rooms", lambda: "Offline" in statuses())
+    lost = "Connectivity to the server has been lost. Sent messages will be stored until your connection has returned."
+    assert lost in statuses()
+    assert app.button_bounds("Filter by Unreads")[1] == 124
+    title = app.see("Connectivity", left=440)
+    assert abs(int(title["left"]) - 493) <= 2, title
+    red = (255, 91, 101) if app.corner() == "101317" else (189, 7, 19)
+    assert 40 < app.color_area(red, f"24x24+457+{int(title['top'])-5}") < 155
     app.run("import", "-window", app.window, str(output / "offline.png"))
     app.press_button("Filter by People")
     app.button_bounds("Workshop DM, 1 mentions")
     assert "Encrypted workshop" not in json.loads(app.accessible_controls())
     app.press_button("Filter by People")
-    app.button_bounds("Encrypted workshop")
+    app.press_button("Outside space")
+    app.button_bounds("Room info: Outside space")
+    app.send("Nightshade")
+    until("queued local echo", lambda: [int(w["top"]) < 660 for w in app.words()
+          if w["text"] == "Nightshade" and int(w["left"]) >= 440] == [True])
+    assert not sends
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    until("restored offline banner", lambda: lost in statuses())
+    app.see("Nightshade", left=440)
+    app.xdo("windowsize", "--sync", app.window, 640, 740)
+    app.see("Connectivity", left=82)
+    app.run("import", "-window", app.window, str(output / "offline-narrow.png"))
+    assert not sends
+    limited.set()
     offline.clear()
+    app.see("resource")
+    assert lost not in statuses() and not sends
+    limited.clear()
+    until("sent only after reconnect", lambda: sends == ["Nightshade"])
+    app.xdo("windowsize", "--sync", app.window, 1120, 740)
+    app.press_button("Encrypted workshop")
     until("online again", lambda: "Offline" not in statuses())
     app.see("Freesia", left=440)
+    assert sends == ["Nightshade"]
     print("PASS: restart showed cached rooms before sync. People filtered them offline and the workshop draft survived reconnection.", flush=True)
+    print("PASS: the offline banner survived a narrow restart. A server limit replaced it. Nightshade stayed queued until reconnect and was sent once.", flush=True)

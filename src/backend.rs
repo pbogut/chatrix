@@ -743,7 +743,7 @@ enum Event {
     VisitsSaved(String, Vec<String>, Result<Vec<String>>),
     SpaceMembers(String),
     Incoming(String, VerificationRequest),
-    SyncError(String, String),
+    SyncError(String, Option<String>),
     Revoked(String),
     AccountPreferences(String),
     IdentityServer(String),
@@ -1271,8 +1271,16 @@ impl Actor {
                 }
                 Event::Synced(device, changed, presence) if self.matches(&device) => {
                     let reconnected = self.handle.state.read().unwrap().connection != "online";
+                    // A recipient policy change pauses sends until a new client
+                    // with that policy has been built.
+                    if reconnected && !self.handle.state.read().unwrap().restart_requested {
+                        self.account.as_ref().unwrap().client.send_queue().set_enabled(true).await;
+                    }
                     self.handle.edit(|s| {
                         s.connection = "online";
+                        if s.notice.starts_with("Sync:") {
+                            s.notice.clear();
+                        }
                         presence::apply(&mut s.rooms, presence);
                     });
                     self.publish_visits();
@@ -1297,10 +1305,21 @@ impl Actor {
                     Ok(())
                 }
                 Event::SyncError(device, message) if self.matches(&device) => {
+                    let queue = self.account.as_ref().unwrap().client.send_queue();
+                    if queue.is_enabled() {
+                        queue.set_enabled(false).await;
+                    }
                     self.handle.edit(|s| {
                         s.typing_users.clear();
-                        s.connection = "offline";
-                        s.notice = message;
+                        if let Some(message) = message {
+                            s.connection = "blocked";
+                            s.notice = format!("Sync: {message}");
+                        } else {
+                            s.connection = "offline";
+                            if s.notice.starts_with("Sync:") {
+                                s.notice.clear();
+                            }
+                        }
                     });
                     Ok(())
                 }
@@ -1438,6 +1457,9 @@ impl Actor {
     async fn attach(&mut self, account: Arc<Account>) {
         let guest = account.guest;
         let client = account.client.clone();
+        // Keep local echoes in the SDK store until the first successful sync,
+        // including messages composed before an offline restart.
+        client.send_queue().set_enabled(false).await;
         let mut send_updates = client.send_queue().subscribe();
         self.handle.media.attach(&account);
         let device = client.device_id().unwrap().to_string();
@@ -1686,7 +1708,6 @@ impl Actor {
         }
         let activity_handle = self.handle.clone();
         let mut timings = send_timing::Timings::new(self.deployment.setting_defaults.send_timing);
-        client.send_queue().set_enabled(true).await;
         let mut session_changes = client.subscribe_to_session_changes();
         self.sync = Some(tokio::spawn(async move {
             match send_failures::SendFailures::load(&client, &mut timings).await {
@@ -2093,8 +2114,16 @@ impl Actor {
                         break;
                     }
                     Err(e) => {
+                        use matrix_sdk::ruma::api::error::ErrorKind;
+                        let message = match e.client_api_error_kind() {
+                            Some(ErrorKind::ResourceLimitExceeded(limit)) => Some(format!(
+                                "The homeserver has reached its resource limit. Contact {}", limit.admin_contact
+                            )),
+                            None | Some(ErrorKind::Unknown) => None,
+                            Some(_) => Some(e.to_string()),
+                        };
                         tokio::time::sleep(Duration::from_secs(2)).await;
-                        Event::SyncError(device.clone(), format!("Sync: {e}"))
+                        Event::SyncError(device.clone(), message)
                     }
                 };
                 if tx.send(event).is_err() {
@@ -4189,9 +4218,6 @@ impl Actor {
         self.handle.edit(|s| {
             s.verified = verification == VerificationState::Verified;
             s.can_pair_qr = verification != VerificationState::Unknown;
-            if s.notice.starts_with("Sync:") {
-                s.notice.clear();
-            }
         });
         self.update_verification().await
     }

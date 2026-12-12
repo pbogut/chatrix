@@ -416,6 +416,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--send-queue` makes Synapse reject new messages in a room and its thread. Cancel removes the failed message locally. Once the owner restores sending permission, Retry delivers the other message once, with its original thread relation or as an ordinary room message.
 
+`--room-loading` checks the connection warning above the composer at 1120 and 640 px. A message queued offline survives restart. A homeserver resource limit replaces the warning and keeps the message queued. The first successful sync releases it once.
+
 The same journey rejects a thumbs-up reaction on a thread reply and on a room message. Resending from each message's menu delivers one reaction to the original event and preserves both drafts.
 
 The rail shows a red `!` for these failures, including in a muted room. `--send-queue` checks the alert beside the room, in Unreads and on the collapsed section. A personal rail still opens the failed room after restart. Cancelling or successfully retrying clears the alert and keeps the muted bell. Rust observes the SDK queue and restores parked failures without relying on an open timeline or mod.

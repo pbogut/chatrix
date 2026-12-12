@@ -83,6 +83,18 @@ function typingIndicator(ids, member, {colors, fontDelta, compact}, t) {
       .font_semibold().text_color(colors.muted).text_size(15 + fontDelta).child(label));
 }
 
+function offlineBanner({colors, fontDelta}, t) {
+  const title = t("Connectivity to the server has been lost.");
+  const detail = t("Sent messages will be stored until your connection has returned.");
+  const guest = isGuest();
+  return h_flex().id("connection-lost").role("status").accessibility_label(guest ? title : `${title} ${detail}`)
+    .flex_none().items_start().border_t(1).border_color(colors.critical).px(17).py(16).gap(12)
+    .child(svg("shipped/icons/alert-outline.svg").w(24).h(24).flex_none().text_color(colors.critical))
+    .child(v_flex().flex_1().min_w(0).text_size(15 + fontDelta).line_height(`${Math.round(23 * (15 + fontDelta) / 15)}px`)
+      .child(div().text_color(colors.critical).font_medium().child(title))
+      .when(!guest, el => el.child(div().child(detail))));
+}
+
 function divider(row, colors, fontDelta, t) {
   if (row.divider === "read") {
     return div().id(row.id).role("status").accessibility_label(t("Read up to here"))
@@ -617,7 +629,8 @@ export default class Timeline extends View {
         cx.notify();
       }
     };
-    const reading = connection() === "online" && !navigation.historical && !prefs.lowBandwidth;
+    const status = connection();
+    const reading = status === "online" && !navigation.historical && !prefs.lowBandwidth;
     const readPosition = (key, cx, send) => {
       if (room !== selectedRoom() || timelineNavigation().generation !== navigation.generation) return;
       const index = group && (key === "intro-encryption" || key === "intro-invites" || group.actions.has(key)) ? group.start :
@@ -1003,6 +1016,7 @@ export default class Timeline extends View {
            })
           .when(!navigation.historical && roomEffects().length > 0, el => el.child(div().absolute().inset_0().child(this.effects)))
           .when(layout === "irc", el => el.child(this.senderDivider(room, nameLeft + nameWidth, nameWidth, maxNameWidth, colors))))
+        .when(status === "offline", el => el.child(offlineBanner(prefs, t)))
         .when(typing.length > 0, el => el.child(typingIndicator(typing, member, prefs, t)))
         .when(!!this.widthError, el => el.child(this.widthError))
         .when(navigation.historical, el => {
