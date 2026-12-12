@@ -28,7 +28,7 @@ import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
-import { openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
+import { messageSpoilers, openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, unpinAllMessages, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
@@ -110,8 +110,8 @@ export default class Members extends View {
       });
     });
   }
-  threadButton(icon, label, colors, action) {
-    return Button.new("threads-" + icon).accessibility_label(label).tooltip(label)
+  panelButton(icon, label, colors, action, id = "panel-" + icon) {
+    return Button.new(id).accessibility_label(label).tooltip(label)
       .w(28).h(28).flex_none().rounded(14).items_center().justify_center().text_color(colors.muted).cursor_pointer()
       .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
       .on_click((event, cx) => action(cx, event)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
@@ -119,14 +119,14 @@ export default class Members extends View {
   panelHeader({colors, fontDelta}, t, title, options) {
     const back = options ? "threads" : "info";
     return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
-      .child(this.threadButton("chevron-left", t(options ? "All threads" : "Back to room info"), colors,
+      .child(this.panelButton("chevron-left", t(options ? "All threads" : "Back to room info"), colors,
         () => showRoomPanel(back)).bg(colors.eventCard))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta)
         .child(title))
       .when(!!options, el => el.child(options))
-      .child(this.threadButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard));
+      .child(this.panelButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard));
   }
-  threadActions(room, root, {colors, fontDelta}, t) {
+  threadActions(room, root, prefs, t) {
     const open = this.threadOptions === root;
     const toggle = (show, cx) => { this.threadOptions = show ? root : null; cx.notify(); };
     const actions = [];
@@ -134,6 +134,9 @@ export default class Members extends View {
       actions.push(["View in room", "visible", () => openTimelineEvent(room, root)]);
     }
     actions.push(["Copy link to thread", "permalink", async cx => cx.write_to_clipboard(await threadLink(room, root))]);
+    return this.panelMenu("thread-options", t("Thread options"), open, toggle, actions, prefs, t);
+  }
+  panelMenu(id, label, open, toggle, actions, {colors, fontDelta}, t, size = 28) {
     const menu = v_flex().min_w(191).rounded(12).shadow_lg().bg(colors.panel).text_color(colors.text)
       .border(1).border_color(colors.border)
       .on_key_down((event, cx) => {
@@ -149,11 +152,36 @@ export default class Members extends View {
         .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
         .on_click((_, cx) => { toggle(false, cx); this.run(cx, action); })
         .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16)).child(t(label))));
-    return Popover.new("thread-options").open(open).on_open_change(toggle).anchor("top_right").track_focus(this.optionItems[0])
-      .trigger(this.threadButton("more", t("Thread options"), colors, (cx, event) => {
+    return Popover.new(id).open(open).on_open_change(toggle).anchor("top_right").track_focus(this.optionItems[0])
+      .trigger(this.panelButton("more", label, colors, (cx, event) => {
         if (event.source !== "mouse") toggle(!open, cx);
-      }).when(open, el => el.bg(colors.field)))
+      }, "open-" + id).w(size).h(size).when(open, el => el.bg(colors.field)))
       .content(menu);
+  }
+  pinTile(room, row, canUnpin, prefs, t) {
+    const {colors, fontDelta, lowBandwidth} = prefs;
+    const name = contactLabel(row.sender) || row.name || row.sender;
+    const open = this.pinOptions === row.eventId;
+    const toggle = (show, cx) => {
+      if (!show && this.pinOptions !== row.eventId) return;
+      this.pinOptions = show ? row.eventId : null;
+      cx.notify();
+    };
+    const actions = [["View in timeline", "visible", () => openTimelineEvent(room.id, row.eventId)]];
+    if (canUnpin) actions.push(["Unpin", "unpin", () => setMessagePinned(room.id, row.eventId, false)]);
+    const html = row.formattedBody;
+    return h_flex().id(row.id).flex_none().items_start().gap(16).text_size(15 + fontDelta)
+      .child(avatar(lowBandwidth ? null : row.avatar, name, row.sender, 32))
+      .child(v_flex().min_w(0).flex_1().gap(4)
+        .child(h_flex().items_center().gap(4)
+          .child(div().id("pin-sender-" + row.id).tooltip(name).truncate().min_w(0).flex_1()
+            .font_semibold().text_color(avatarFallback(row.sender, name).foreground).child(name))
+          .child(this.panelMenu("pin-options-" + row.id, t("Open menu"), open, toggle, actions, prefs, t, 24)))
+        .child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
+          .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body))
+        .when(row.hiddenByPolicy, el => el.child(Button.new("reveal-" + row.id).accessibility_label("Reveal message")
+          .cursor_pointer().text_color(colors.accent).child("Reveal message")
+          .on_click((_, cx) => this.run(cx, () => revealPolicyMessage(room.id, row.eventId))))));
   }
   emptyPanel({colors, fontDelta}, icon, title, hint) {
     return v_flex().flex_none().items_center().gap(16).px(4).py(16)
@@ -190,7 +218,7 @@ export default class Members extends View {
         .child(div().w(20).flex_none().child(i === current ? "✓" : ""))
         .child(v_flex().min_w(0).child(div().font_semibold().child(t(name))).child(div().text_color(colors.muted).child(t(description))))));
     return h_flex().flex_none().items_center().mx(-12).px(16).min_h(60).border_b(1).border_color(colors.border)
-      .child(this.threadButton("threads-read", mark, colors, cx => this.run(cx, () => markUnread(room, false))).disabled(!!this.busy))
+      .child(this.panelButton("threads-read", mark, colors, cx => this.run(cx, () => markUnread(room, false))).disabled(!!this.busy))
       .child(div().w(1).h(28).ml(12).mr(8).bg(colors.border))
       .child(Popover.new("thread-filters").open(open).on_open_change(toggle).track_focus(this.filterItems[current])
         .trigger(Button.new("thread-filter").accessibility_label(label).cursor_pointer().gap(2).items_center()
@@ -302,6 +330,7 @@ export default class Members extends View {
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     if (roomListPage().linkedRoom) return root.child("Join the previewed room to view its details.");
     const room = rooms().find(r => r.id === selectedRoom());
+    if (roomPanel() !== "pins" || !room?.pinnedEvents.includes(this.pinOptions)) this.pinOptions = null;
     if (roomPanel() !== "pins" || this.unpinReview?.room !== room?.id || !room?.canPin || guest) this.unpinReview = null;
     if (roomPanel() !== "extensions" || room?.id !== this.removeWidget?.room) this.removeWidget = null;
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
@@ -829,7 +858,8 @@ export default class Members extends View {
         .when(!threads.loading && threads.more, el => el.child(button("more-threads", threads.error ? "Retry" : "More threads", () => loadMoreThreads(room.id))));
     }
     if (roomPanel() === "pins" && room) {
-      const pins = pinnedMessages().filter(r => r.eventId);
+      const pins = pinnedMessages().filter(r => r.eventId && room.pinnedEvents.includes(r.eventId))
+        .sort((a, b) => a.timestamp - b.timestamp);
       const count = room.pinnedEvents.length;
       const title = count === 0 ? t("Pinned messages") : count === 1 ? t("1 Pinned message") : t("{count} Pinned messages", {count});
       const canUnpin = !guest && room.canPin;
@@ -842,15 +872,10 @@ export default class Members extends View {
             t("Pin important messages so that they can be easily discovered"),
             t("Select a message and choose “{action}” to include it here.", {action:t("Pin")}))).child(div().flex_1()))
           .when(count > 0 && !pins.length, el => el.child(div().text_color(colors.muted).child(t("Loading pinned messages…"))))
-          .children(pins.map(r =>
-          v_flex().id(r.id).py(6).border_b(1).border_color(colors.border)
-            .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
-              .child(div().child(r.body))
-              .when(r.hiddenByPolicy, el => el.child(button("reveal-" + r.id, "Reveal message", cx =>
-                this.run(cx, () => revealPolicyMessage(room.id, r.eventId)))))
-             .child(button("open-" + r.id, "Show in timeline", cx => this.run(cx, () => openTimelineEvent(room.id, r.eventId))))
-            .when(canUnpin, el => el.child(button("unpin-" + r.id, t("Unpin"), cx =>
-              this.run(cx, () => setMessagePinned(room.id, r.eventId, false))).disabled(!!this.busy || !!review))))))
+          .when(!!pins.length, el => el.py(16).gap(24).children(pins.flatMap((r, i) => {
+            const tile = this.pinTile(room, r, canUnpin && !review, prefs, t);
+            return i ? [div().flex_none().h(1).bg(colors.border), tile] : [tile];
+          }))))
         .when(!!this.error, el => el.child(div().text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))
         .when(canUnpin && !review && count > 0 && pins.length > 0, el => el.child(h_flex().flex_none().h(76).items_center().justify_center()
           .child(button("unpin-all", t("Unpin all messages"), cx => {

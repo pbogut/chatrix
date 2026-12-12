@@ -59,7 +59,13 @@ def run(app, server, until):
     snapshot("bulk-pins")
     print("PASS: a two-message pin linked to the list. Enter opened both messages in the right panel.", flush=True)
 
-    pins(second)
+    # There is a separate menu for each pin. The oldest message is first.
+    x, _, w, h = app.button_bounds("Open menu", 800, 1120)
+    assert (w, h) == (24, 24), (x, w, h)
+    app.xdo("mousemove", "--window", app.window, x + w // 2, 92, "click", 1)
+    app.button_bounds("View in timeline", 800, 1120)
+    snapshot("pin-menu")
+    app.xdo("key", "End", "Return")
     until("one pin hides the list toggle", lambda: "Close list" not in json.loads(app.accessible_controls()))
     x, y, w, h = app.button_bounds("Go to unpinned message")
     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1,
@@ -68,7 +74,7 @@ def run(app, server, until):
     app.see("Foxglove", left=800)
     until("Juniper left the panel", lambda: not any(word["text"] == "Juniper" for word in app.words(region=(800, 1120))))
     snapshot("unpinned")
-    print("PASS: clicking the unpin notice highlighted Juniper. Only Foxglove stayed in the open list.", flush=True)
+    print("PASS: End and Enter in the first pin menu unpinned Juniper. Its notice highlighted Juniper and only Foxglove stayed in the list.", flush=True)
 
     third = put("/send/m.room.message/Linden", {"msgtype": "m.text", "body": "Linden"})
     pins(second, third)
@@ -89,6 +95,12 @@ def run(app, server, until):
     app.press_button("Reveal spoiler")
     app.see("Violet", left=440)
     assert banner("Aster") and not banner("Violet")
+    app.press_button("Room info")
+    app.press_button("Pinned messages")
+    app.see("Aster", left=800)
+    assert not any(w["text"] == "Violet" for w in app.words(region=(800, 1120), enlarged=True))
+    snapshot("pin-spoiler")
+    app.press_button("Close")
     put("/send/m.room.message/Edit", {"msgtype":"m.text", "body":"* Orchid",
         "m.new_content":{"msgtype":"m.text", "body":"Orchid"},
         "m.relates_to":{"rel_type":"m.replace", "event_id":secret}})

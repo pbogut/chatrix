@@ -92,6 +92,8 @@ The pin banner measured 64 px at y=64 in Chatrix and Element Desktop. `--pins` c
 
 `--pins` followed an edit and redaction with the panel closed. In the panel, Escape cancelled Unpin all. Adding Linden during confirmation left all three pins intact. A fresh confirmation cleared the list, preserved an unrelated nested field on Synapse and displayed the empty panel.
 
+The first pinned tile has a 32 px avatar at x=817, y=80 in both desktop captures. Body text started at x=865 in Chatrix and x=866 in Element. `--pins` opened the 24 px menu with the pointer and unpinned the oldest message by keyboard. The panel and banner both kept Violet concealed while the timeline displayed it.
+
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.

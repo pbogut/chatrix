@@ -230,6 +230,8 @@ const polish = {
   "Edit":"Edytuj",
   "Pin":"Przypnij",
   "Unpin":"Odepnij",
+  "Open menu":"Otwórz menu",
+  "View in timeline":"Pokaż w rozmowie",
   "Options":"Opcje",
   "Message Actions":"Działania na wiadomości",
   "Retry":"Ponów",
