@@ -1,4 +1,4 @@
-use super::{Backend, RoomListPage, State, widget_permissions::Provider, widgets};
+use super::{Backend, State, widget_permissions::Provider, widgets};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use matrix_sdk::{Room, ruma::TransactionId};
@@ -23,8 +23,7 @@ impl State {
         let source = self.widget_screenshot.as_ref()?;
         let enabled = self.appearance.widget_screenshots.or(self.preferences.widget_screenshots)
             .or(self.setting_defaults.widget_screenshots).unwrap_or(false);
-        if !enabled || self.guest || self.setting_defaults.widgets == Some(false)
-            || matches!(self.room_list_page, RoomListPage::LinkedRoom(_))
+        if !enabled || !self.composer_available() || self.setting_defaults.widgets == Some(false)
             || self.selection.room != source.room.room_id().as_str()
             || !self.room_widgets.as_ref()?.load_review(&source.event)?.allowed {
             return None;

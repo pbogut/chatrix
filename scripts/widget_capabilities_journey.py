@@ -3,7 +3,7 @@ import json
 import os
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import urlopen
 
@@ -45,7 +45,11 @@ addEventListener("message", e => {
       canvas.width = 180; canvas.height = 85;
       const ctx = canvas.getContext("2d");
       ctx.fillStyle = "#349b73"; ctx.fillRect(0,0,180,85);
-      canvas.toBlob(blob => parent.postMessage({...msg, response:{screenshot:++screenshots === 1 ? "invalid" : blob}}, "*"));
+      canvas.toBlob(async blob => {
+        const request = ++screenshots;
+        if (request === 2) await fetch("/hold-screenshot");
+        parent.postMessage({...msg, response:{screenshot:request === 1 ? "invalid" : blob}}, "*");
+      });
       return;
     }
     parent.postMessage({...msg, response: msg.action === "capabilities" ? {capabilities:caps} : {}}, "*");
@@ -68,8 +72,15 @@ def run(owner, member, room, api, until):
             "'SELECT COUNT(*) FROM open_id_tokens WHERE user_id = ?', (sys.argv[1],)).fetchone()[0])", user]))
     before = token_count()
     word = "Hellebore"
+    requested, release = Event(), Event()
     class Garden(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path == "/hold-screenshot":
+                requested.set()
+                release.wait(timeout=14)
+                self.send_response(204)
+                self.end_headers()
+                return
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
@@ -181,6 +192,22 @@ def run(owner, member, room, api, until):
             member.press_button(take)
             member.see("image", left=800)
             assert "Remove attachment" not in buttons()
+            powers = f"rooms/{room}/state/m.room.power_levels"
+            original = api(owner, powers)
+            member.press_button(take)
+            assert requested.wait(timeout=10)
+            try:
+                api(owner, powers, {**original, "events":{**original["events"], "m.room.encrypted":50}})
+                until("read-only composer hid screenshot action", lambda: take not in buttons()
+                      and "You do not have permission to post to this room" in json.loads(member.accessible_controls("--status")))
+            finally:
+                release.set()
+            member.see("changed", left=800)
+            api(owner, powers, original)
+            member.button_bounds(take)
+            member.see("Dahlia", left=440)
+            assert "Remove attachment" not in buttons()
+            print("PASS: posting permission changed while Iris held the screenshot. The action disappeared, the late image was rejected and Dahlia returned without an attachment.", flush=True)
             member.press_button(take)
             member.button_bounds("Remove attachment")
             green = (52, 155, 115)
