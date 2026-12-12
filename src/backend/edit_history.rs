@@ -30,14 +30,16 @@ impl State {
         if self.selection.room != room || matches!(self.room_list_page, RoomListPage::LinkedRoom(_)) {
             return None;
         }
-        let rows = if row.starts_with("thread-") {
+        let message = if row.starts_with("pin-") {
+            if !matches!(self.room_panel, Some(RoomPanel::Pins)) { return None; }
+            self.loaded_pins().find(|r| r.id == row)?
+        } else if row.starts_with("thread-") {
             if !matches!(self.room_panel, Some(RoomPanel::Threads)) { return None; }
-            &self.conversation.as_ref()?.rows
+            self.conversation.as_ref()?.rows.iter().find(|r| r.id == row)?
         } else {
-            self.timeline_rows()
+            self.timeline_rows().iter().find(|r| r.id == row)?
         };
-        let message = rows.iter().find(|r| r.id == row && r.message && r.edited)?;
-        (!self.ignored_users.contains(&message.sender)
+        (message.message && message.edited && !self.ignored_users.contains(&message.sender)
             && !self.hidden_by_policy(room, &message.sender, message.event_id.as_deref()))
             .then_some(message)
     }

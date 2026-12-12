@@ -385,3 +385,27 @@ def run(app, server, until, cleanup):
     app.see("LoadDraft", left=440, right=800)
     snapshot("pin-replaced-during-load")
     print("PASS: while Beginning was still loading, Synapse replaced it with Newest. The open panel, banner and read IDs followed the new list and kept LoadDraft.", flush=True)
+
+    put("/send/m.room.message/sunrise", {"msgtype":"m.text", "body":"* Sunrise",
+        "m.new_content":{"msgtype":"m.text", "body":"Sunrise"},
+        "m.relates_to":{"rel_type":"m.replace", "event_id":held}})
+    pins(held)
+    until("old pin updated to Sunrise", lambda: banner("Sunrise"))
+    x, y, w, h = app.edit_marker(800, 1120)
+    assert 910 < x < 955, (x, y, w, h)
+    app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
+    app.button_bounds("Close message edits")
+    app.see("Beginning", left=240, right=480)
+    app.see("Sunrise", left=240, right=480)
+    snapshot("pin-edit-history")
+    app.xdo("key", "Escape")
+    until("focus returned to the pinned marker", lambda: any("view edits" in label
+          for label in json.loads(app.accessible_controls("--focused"))))
+    app.xdo("key", "Return")
+    app.button_bounds("Close message edits")
+    pins(archive["Newest"])
+    until("unpin closed edit history", lambda: "Close message edits" not in json.loads(app.accessible_controls()))
+    app.see("Newest", left=800)
+    app.see("LoadDraft", left=440, right=800)
+    assert "Return to live" not in json.loads(app.accessible_controls())
+    print("PASS: the pinned edit marker opened Sunrise and its original Beginning outside loaded history. Escape restored focus, Enter reopened it and unpinning dismissed the history.", flush=True)

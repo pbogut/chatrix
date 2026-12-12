@@ -7081,6 +7081,17 @@ with ExitStack() as cleanup:
             assert (x, w, h) == (865, 229, 54) and abs(y - 247.5) <= 2, (x, y, w, h)
             alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-pin-poll.png")
             print("PASS: Chatrix pinned Orchard from its toolbar and counted Element's encrypted Apricot vote beside Plum.", flush=True)
+            x, y, w, h = alice.edit_marker(800, 1120)
+            assert 900 <= x <= 915 and 106 <= y <= 112, (x, y, w, h)
+            alice.xdo("mousemove", "--window", alice.window, x + w//2, y + h//2, "click", 1)
+            alice.button_bounds("Close message edits")
+            alice.see("Maple", left=240, right=480)
+            # The deleted and inserted words touch, so OCR can join them.
+            assert alice.text_ink((255, 76, 85), "44x22+306+378")
+            assert alice.text_ink((26, 169, 123), "36x22+352+378")
+            alice.xdo("key", "Escape")
+            alice.button_bounds("Close list")
+            print("PASS: the pinned Birch marker opened the original encrypted Maple message and returned to the pin list.", flush=True)
             assert peer.wait(timeout=70) == 0
             sys.exit(0)
         def received_from_element():

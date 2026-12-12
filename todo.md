@@ -120,6 +120,8 @@ Room, thread and pin panels share the poll card. `--polls` checked the 16 px gap
 
 `--pins` held the request for Beginning while the open list showed Loading. The room's read IDs changed to Newest before the request finished. Releasing it showed Newest in the panel and banner without another pin change. LoadDraft stayed in the composer.
 
+The pin panel opens edit history without loading the surrounding messages. `--pins` opened Sunrise and its original Beginning, restored focus on Escape, reopened with Enter and dismissed the dialog on unpin. `--element-messages` checked the encrypted Birch edit and Maple original from the same panel.
+
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.

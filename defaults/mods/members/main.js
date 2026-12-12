@@ -237,8 +237,13 @@ export default class Members extends View {
           .justify_start().text_color(colors.accent).focus(b => b.bg(colors.selected))
           .child(svg("shipped/icons/download.svg").w(16).h(16).flex_none())
           .child(div().truncate().child(file.name))))
-        .when(!!caption && !row.poll, el => el.child(html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
-          .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body)))
+        .when(!!caption && !row.poll, el => {
+          const text = html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
+            .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body);
+          return el.child(row.edited ? h_flex().items_end().gap(4).child(text.min_w(0))
+            .child(editedMarker(row, prefs, t)) : text);
+        })
+        .when(!caption && row.edited, el => el.child(h_flex().child(editedMarker(row, prefs, t))))
         .when(!!row.poll, el => el.child(pollCard(row, room.canVote && !isGuest(), prefs, t).mr(10)))
         .when(!!row.threadRoot && !isGuest() && !row.hiddenByPolicy, el => el.child(
           Button.new("pin-thread-" + row.id).accessibility_label(t("Reply to a thread message"))
@@ -988,6 +993,10 @@ export default class Members extends View {
             if (selectedRoom() !== room.id || roomPanel() !== "pins") return;
             if (seekWithArrow(room.id, key)) return;
             if (key.startsWith("open-image:")) return openImage(room.id, key.slice(11));
+            if (key.startsWith("edits:")) {
+              if (!menu && !action && !review) openMessageEdits(room.id, key.slice(6));
+              return;
+            }
             if (key.startsWith("vote:")) {
               this.run(cx, () => activatePollVote(room, key, id => pins.find(r => r.id === id)));
               return;
