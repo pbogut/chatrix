@@ -527,7 +527,7 @@ impl Actor {
                 let added = timeline.toggle_reaction(&id, &key).await?;
                 if added && emojis::get(&key).is_some() {
                     match super::recent_emoji::record(&room.client(), &key).await {
-                        Ok(choices) => self.handle.edit(|s| s.frequent_emoji = choices),
+                        Ok(choices) => self.handle.edit(|s| s.emoji_history = choices),
                         Err(error) => self
                             .handle
                             .edit(|s| s.notice = format!("Saving frequently used emoji: {error}")),

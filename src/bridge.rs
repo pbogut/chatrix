@@ -1283,7 +1283,7 @@ pub fn chat(
         .function("emojiCatalog", |_| Ok(host(emoji_catalog())))
         .function("frequentEmoji", move |_| {
             let s = emoji_history.read().unwrap();
-            Ok(host(Value::Array(s.frequent_emoji.iter().filter_map(|glyph| {
+            Ok(host(Value::Array(s.emoji_history.frequent.iter().filter_map(|glyph| {
                 let emoji = emojis::get(glyph)?;
                 Some(json!({"emoji":glyph, "name":emoji.name(), "shortcode":emoji.shortcode()}))
             }).collect())))

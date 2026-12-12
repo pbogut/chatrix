@@ -132,3 +132,33 @@ def chatrix(alice, server, until, open_element):
     counts = account_data(server, session, EVENT)["recent_emoji"]
     assert counts == [{"emoji":"❤️","total":1}, {"emoji":"🚀","total":5}, {"emoji":"🌻","total":4}], counts
     print("PASS: selecting the heart added a reaction on Bob's message. The picker marked it for removal; removing it cleared Bob's reaction count and kept a single use in account history.", flush=True)
+
+    alice.enable_device_tools()
+    session = alice.session()["session"]
+    keep = {"other":{"keep":True}}
+    account_data(server, session, EVENT, {**keep, "recent_emoji":counts})
+    account_data(server, session, LEGACY, legacy)
+    inherited = [{"emoji":"🌻","total":3}, {"emoji":"🚀","total":2}]
+    def edit(value, expected, invalid, error):
+        alice.edit_setting("recent_emoji", "Account", value,
+                           json.dumps(expected, ensure_ascii=False, separators=(",", ":")),
+                           ("Account",), invalid=invalid, error_word=error)
+    cherry = {"emoji":"🍒","total":8}
+    entries = [cherry, {"emoji":"🌻","total":1}]
+    edit(entries, [cherry, *inherited], [cherry, cherry], "distinct")
+    assert account_data(server, session, EVENT) == {**keep, "recent_emoji":entries}
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.press_button("Choose room emoji")
+    until("saved cherries beside legacy counts", lambda: choice("frequently used cherries") and choice("frequently used sunflower"))
+    assert not choice("frequently used red heart")
+    alice.xdo("key", "Escape")
+    edit(None, inherited, [{"emoji":"🍒","total":-1}], "integer")
+    session = alice.session()["session"]
+    assert account_data(server, session, EVENT) == keep
+    assert account_data(server, session, LEGACY) == legacy
+    alice.press_button("Choose room emoji")
+    until("legacy emoji after reset", lambda: choice("frequently used rocket") and choice("frequently used sunflower"))
+    assert not choice("frequently used cherries")
+    print("PASS: the explorer rejected duplicate emoji and a negative total. Cherries survived restart. Reset restored the legacy counts and kept unrelated data.", flush=True)

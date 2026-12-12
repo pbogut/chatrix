@@ -338,6 +338,8 @@ Type `:sunflower` in a room or thread and press Tab to insert 🌻. Use the arro
 
 The smiley button beside the room or thread composer opens the emoji picker. Browse a category or search by name, shortcode, emoticon or emoji. Select a result to insert it at the cursor. The same categories are available under **React** on a message. Frequently used emoji follow your account between Chatrix and Element.
 
+In the settings explorer, `recent_emoji` accepts up to 100 distinct entries, newest first. For example, `[{"emoji":"🍒","total":8}]` records eight uses of cherries. The picker uses the higher count when an older client saved the same emoji. Reset with `null` to keep only the older history.
+
 Turn on **Automatically replace plain text Emoji** to replace faces like `:-)` when you type a space or send the message. It works in rooms and threads and follows your account.
 
 Open **Room info > Files** to browse attachments or load older ones. Choose a file there, or right-click its timeline message and choose **Download**, to save the decrypted original.

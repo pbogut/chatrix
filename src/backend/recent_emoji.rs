@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Client,
     ruma::{
@@ -7,7 +7,7 @@ use matrix_sdk::{
         serde::Raw,
     },
 };
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::{cmp::Reverse, collections::HashMap};
 
 pub(super) const EVENT: &str = "m.recent_emoji";
@@ -46,15 +46,37 @@ fn frequent(content: &RecentEmojiEventContent) -> Vec<String> {
         .collect()
 }
 
-pub(super) async fn cached(client: &Client) -> Result<Vec<String>> {
+#[derive(Default)]
+pub(crate) struct History {
+    stored: Option<Vec<RecentEmoji>>,
+    effective: Vec<RecentEmoji>,
+    pub frequent: Vec<String>,
+}
+
+impl History {
+    fn new(stored: Option<Vec<RecentEmoji>>, legacy: Vec<(String, UInt)>) -> Self {
+        let merged = merge(stored.clone().unwrap_or_default(), legacy);
+        Self { stored, frequent: frequent(&merged), effective: merged.recent_emoji }
+    }
+
+    pub(super) fn setting(&self, guest: bool) -> Value {
+        json!({
+            "type":"emojiHistory", "scopes":["account"], "default":[],
+            "account":self.stored, "effective":self.effective,
+            "locked":guest, "lockReason":"Sign in to edit frequently used emoji.",
+        })
+    }
+}
+
+pub(super) async fn cached(client: &Client) -> Result<History> {
     let account = client.account();
     let current = account
         .account_data::<RecentEmojiEventContent>()
         .await?
+        .filter(|r| r.get_field::<serde::de::IgnoredAny>("recent_emoji").ok().flatten().is_some())
         .map(|r| r.deserialize())
         .transpose()?
-        .map(|c| c.recent_emoji)
-        .unwrap_or_default();
+        .map(|c| c.recent_emoji);
     let legacy = account
         .account_data_raw(LEGACY.into())
         .await?
@@ -62,7 +84,7 @@ pub(super) async fn cached(client: &Client) -> Result<Vec<String>> {
         .transpose()?
         .flatten()
         .unwrap_or_default();
-    Ok(frequent(&merge(current, legacy)))
+    Ok(History::new(current, legacy))
 }
 
 fn increment(content: &mut RecentEmojiEventContent, emoji: &str) {
@@ -78,24 +100,48 @@ fn increment(content: &mut RecentEmojiEventContent, emoji: &str) {
     entries.insert(0, entry);
 }
 
-pub(super) async fn record(client: &Client, emoji: &str) -> Result<Vec<String>> {
-    ensure!(emojis::get(emoji).is_some(), "choose a Unicode emoji");
-    let account = client.account();
-    let mut data: Map<String, Value> = account
+async fn server_data(client: &Client) -> Result<Map<String, Value>> {
+    Ok(client.account()
         .fetch_account_data(EVENT.into())
         .await?
         .map(|r| r.deserialize_as_unchecked())
         .transpose()?
-        .unwrap_or_default();
-    let current: RecentEmojiEventContent = serde_json::from_value(Value::Object(data.clone()))?;
-    let legacy = account
+        .unwrap_or_default())
+}
+
+pub(super) async fn replace(client: &Client, value: &str) -> Result<()> {
+    let mut data = server_data(client).await?;
+    if value.is_empty() {
+        data.remove("recent_emoji");
+    } else {
+        let entries: Vec<RecentEmoji> = serde_json::from_str(value)
+            .context("enter an array of emoji and integer totals")?;
+        ensure!(entries.len() <= RecentEmojiEventContent::RECOMMENDED_MAX_LEN,
+            "enter at most 100 emoji");
+        let mut seen = std::collections::HashSet::new();
+        for entry in &entries {
+            ensure!(emojis::get(&entry.emoji).is_some(), "choose a Unicode emoji");
+            ensure!(seen.insert(&entry.emoji), "enter distinct emoji");
+        }
+        data.insert("recent_emoji".into(), json!(entries));
+    }
+    client.account().set_account_data_raw(EVENT.into(), Raw::new(&data)?.cast_unchecked()).await?;
+    Ok(())
+}
+
+pub(super) async fn record(client: &Client, emoji: &str) -> Result<History> {
+    ensure!(emojis::get(emoji).is_some(), "choose a Unicode emoji");
+    let account = client.account();
+    let legacy: Vec<(String, UInt)> = account
         .fetch_account_data(LEGACY.into())
         .await?
         .map(|r| r.get_field("recent_emoji"))
         .transpose()?
         .flatten()
         .unwrap_or_default();
-    let mut content = merge(current.recent_emoji, legacy);
+    let mut data = server_data(client).await?;
+    let current: RecentEmojiEventContent = serde_json::from_value(Value::Object(data.clone()))?;
+    let mut content = merge(current.recent_emoji, legacy.clone());
     increment(&mut content, emoji);
     data.insert(
         "recent_emoji".into(),
@@ -104,7 +150,7 @@ pub(super) async fn record(client: &Client, emoji: &str) -> Result<Vec<String>> 
     account
         .set_account_data_raw(EVENT.into(), Raw::new(&data)?.cast_unchecked())
         .await?;
-    Ok(frequent(&content))
+    Ok(History::new(Some(content.recent_emoji), legacy))
 }
 
 #[cfg(test)]

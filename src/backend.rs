@@ -309,7 +309,7 @@ pub struct State {
     pub configured_directories: Vec<String>,
     pub preferences: crate::preferences::AccountPreferences,
     recently_viewed: breadcrumbs::History,
-    pub frequent_emoji: Vec<String>,
+    pub emoji_history: recent_emoji::History,
     pub system_dark: bool,
     pub avatar_upload: Option<(usize, usize)>,
     pub contacts: std::collections::BTreeMap<String, String>,
@@ -613,6 +613,7 @@ impl State {
         }
         let inspected = room.and_then(|id| self.rooms.iter().find(|r| r.id == id));
         settings["breadcrumb_rooms"] = self.visit_setting();
+        settings["recent_emoji"] = self.emoji_history.setting(self.guest);
         settings["room_directory_servers"] = json!({
             "type":"serverNames", "scopes":["account"], "default":[],
             "account":self.preferences.directory_servers,
@@ -1517,7 +1518,7 @@ impl Actor {
                 Err(e) => s.notice = format!("Reading recently viewed rooms: {e}"),
             }
             match emoji {
-                Ok(emoji) => s.frequent_emoji = emoji,
+                Ok(emoji) => s.emoji_history = emoji,
                 Err(e) => s.notice = format!("Reading frequently used emoji: {e}"),
             }
             match media_overrides {
@@ -1741,7 +1742,7 @@ impl Actor {
                                 activity_handle.edit(|s| {
                                     if s.device == device {
                                         match choices {
-                                            Ok(choices) => s.frequent_emoji = choices,
+                                            Ok(choices) => s.emoji_history = choices,
                                             Err(e) => s.notice = format!("Reading frequently used emoji: {e}"),
                                         }
                                     }
@@ -2531,6 +2532,10 @@ impl Actor {
                 url_previews::save_account_setting(client, enabled).await?;
                 self.handle.edit(|s| s.account_url_previews = enabled);
             }
+            Command::AccountPreference(key, value) if key == "recent_emoji" => {
+                ensure!(!account.guest, "sign in to edit frequently used emoji");
+                recent_emoji::replace(client, &value).await?;
+            }
             Command::AccountPreference(key, value) if key == "room_directory_servers" => {
                 ensure!(!account.guest, "sign in to edit directory servers");
                 self.set_preferences(directory::replace_servers(client, &self.deployment.room_directory.servers, &value).await?);
@@ -2633,7 +2638,7 @@ impl Actor {
             Command::ClearRoomSearches => self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, None).await?),
             Command::RecordEmoji(emoji) => {
                 let choices = recent_emoji::record(client, &emoji).await?;
-                self.handle.edit(|s| s.frequent_emoji = choices);
+                self.handle.edit(|s| s.emoji_history = choices);
             }
             Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
             Command::OpenReadMarker(room) => self.open_read_marker(&room).await?,
