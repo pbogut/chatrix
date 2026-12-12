@@ -717,11 +717,7 @@ pub fn chat(
                 "widgetScreenshotEvent" => json!(s.screenshot_event()),
                 "openWidgetEvent" => json!(s.open_widget_event()),
                 "roomEffects" => json!(s.effect_names()),
-                "roomFiles" if s.guest => json!({"items":[], "atStart":true}),
-                "roomFiles" => json!({"items":s.timeline_rows().iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
-                    && !s.ignored_users.contains(&r.sender)
-                    && !s.hidden_by_policy(&s.selection.room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>(),
-                    "atStart":s.navigation.at_start}),
+                "roomFiles" => s.room_files(),
                 "mediaPreviewVisible" => {
                     let room = args.string(0)?;
                     let sender = args.string(1)?;
@@ -1123,9 +1119,7 @@ pub fn chat(
                 "returnToLive" => Command::ReturnToLive(room),
                 "setThreadListFilter" => Command::FilterThreads { room, mine: args.boolean(1)? },
                 "loadLaterHistory" => Command::Later(room),
-                "loadEarlierFiles" if history.state.read().unwrap().guest => {
-                    return Err(HostError::new("sign in to view files"));
-                }
+                "loadEarlierFiles" => Command::EarlierFiles(room),
                 _ => Command::Earlier(room),
             };
             let backend = history.clone();

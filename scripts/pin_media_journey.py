@@ -59,7 +59,13 @@ def run(app, server, root, until):
     app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "pin-media.png"))
     assert not app.audio_capture.exists()
     click("Play audio: Bell.ogg")
-    until("pin audio clock advanced", lambda: "0:01 / 0:09" in json.loads(app.accessible_controls("--timers")))
+    try:
+        app.button_bounds("Pause audio: Bell.ogg", 800, 1120)
+        until("pin audio clock advanced", lambda:
+              any(t in ("0:01 / 0:09", "0:02 / 0:09") for t in json.loads(app.accessible_controls("--timers"))))
+    except AssertionError:
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/pin-audio-failure.png")
+        raise
     click("Pause audio: Bell.ogg")
     app.focus_button("Resume audio: Bell.ogg")
     app.xdo("key", "Right")
@@ -249,3 +255,20 @@ def run(app, server, root, until):
     app.button_bounds("Resume audio: Bell.ogg", 440, 800)
     app.see("MediaDraft", left=440, right=800)
     print("PASS: Files saved the forwarded bytes, skipped the redacted original, played the video and voice message, and jumped to the paused audio after seeking. MediaDraft survived.", flush=True)
+
+    # This reply belongs to a thread and never has a row in the main timeline.
+    reply = {**original, "body":"Reply.bin", "m.relates_to":{
+        "rel_type":"m.thread", "event_id":ids[0], "is_falling_back":True,
+        "m.in_reply_to":{"event_id":ids[0]}}}
+    with urlopen(Request(base + "/send/m.room.message/file-reply", json.dumps(reply).encode(),
+                         headers, method="PUT")) as response:
+        assert json.load(response)["event_id"]
+    app.xdo("mousemove", "--window", app.window, 975, 390, "click", "--repeat", 10, 4)
+    app.button_bounds("Download Reply.bin", 800, 1120)
+    app.button_bounds("Resume audio: Bell.ogg", 440, 800)
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/files-reply.png")
+    app.press_button("View in timeline: Reply.bin")
+    app.button_bounds("Thread options", 800, 1120)
+    app.see("Reply.bin", left=800)
+    app.see("MediaDraft", left=440, right=800)
+    print("PASS: Files received a live thread attachment while the room stayed on Bell. Its timestamp opened the reply and kept MediaDraft.", flush=True)

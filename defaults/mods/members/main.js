@@ -569,6 +569,18 @@ export default class Members extends View {
           button("guest-files-register", t("Create account to view files"), () => openSettings("register"))));
       if (!room) return root.child(t("You must join the room to see its files"));
       const {items, atStart} = roomFiles();
+      // Check one older page before calling the gallery empty. A room can
+      // have many years of text, so leave further pages to the user.
+      if (!items.length && !atStart && !this.panelScope.checkedFiles && !this.busy) {
+        const scope = this.panelScope;
+        scope.checkedFiles = true;
+        cx.timer.after(0, cx => {
+          if (scope === this.panelScope && selectedRoom() === room.id && roomPanel() === "files")
+            this.run(cx, () => loadEarlierFiles(room.id));
+        });
+        return root.child(t("Working…"));
+      }
+      if (!items.length && this.busy) return root.child(t("Working…"));
       return root
         // Element centres the empty state inside the file timeline's content
         // column. Leave room for its end gutter and the history control.

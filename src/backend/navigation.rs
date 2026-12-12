@@ -889,7 +889,8 @@ impl Actor {
     pub(super) async fn open_event(&mut self, room: &str, event: &str) -> Result<()> {
         let reply = {
             let s = self.handle.state.read().unwrap();
-            s.loaded_pins().find(|r| s.selection.room == room && r.event_id.as_deref() == Some(event))
+            s.loaded_pins().chain(s.gallery.iter().flat_map(|g| &g.rows))
+                .find(|r| s.selection.room == room && r.event_id.as_deref() == Some(event))
                 .and_then(|r| r.thread_root.clone())
         };
         if let Some(root) = reply {

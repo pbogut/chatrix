@@ -750,6 +750,7 @@ def capture_chatrix(app, output, until):
         app.click_room_action("Files")
         title = "No files visible in this room"
         bounds = until("empty Files", lambda: app.accessible_controls("--status-bounds", title, "800", "1120").strip())
+        assert "Load earlier files" not in json.loads(app.accessible_controls())
         x, y, w, h = json.loads(bounds)
         assert abs(x + w / 2 - 940.5) <= 1 and abs(y - 311) <= 2 and h == 52, bounds
         print(f"PASS: {theme} empty Files title wrapped to two lines at {bounds}. Element used [841, 310.75, 199, 51].", flush=True)

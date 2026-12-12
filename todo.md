@@ -122,6 +122,8 @@ The same journey forwarded Note.bin to Workshop DM and confirmed deletion of the
 
 `--pin-media` also saved the forwarded bytes with Enter in Files, paged back past 65 messages and checked that the redacted original was gone. The gallery played Bay.webm and the Garden voice message. Seeking five seconds into Bell.ogg and opening its timestamp showed the same paused recording in the timeline and kept the draft.
 
+Files uses a live timeline with its own history position. `--pin-media` received Reply.bin while the room stayed on Bell.ogg. The timestamp opened the reply in its thread and kept MediaDraft. In a separate Synapse run the room stayed on Beginning, 65 messages back, while Juniper.bin appeared in Files and disappeared on redaction. `--attachments` found the older Workshop swatch automatically. `--visual` checked that the empty workshop had no more pages to request.
+
 `--polls` loaded Alice's earlier vote in a pinned poll 72 messages back. Bob lost and regained voting permission while the panel was open. He voted by keyboard and changed his vote by pointer. Synapse recorded both responses and the tally showed two votes for Morning. The hidden poll showed Bob's choice without counts until it ended.
 
 Room, thread and pin panels share the poll card. `--polls` checked the 16 px gap between answers, a tie, a changed vote and the hidden poll's final tally in both panels. Granting pin permission while the thread menu was open enabled Pin. Keyboard Unpin removed the ended poll and left both drafts intact. The guest poll check opened registration on Enter and verified that the pin menu offered only View in timeline.

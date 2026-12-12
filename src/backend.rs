@@ -8,6 +8,7 @@ mod directory;
 mod dm_trust;
 mod drafts;
 mod edit_history;
+mod files;
 pub use edit_history::EditRequest;
 mod session_reminders;
 pub use session_reminders::SessionReminder;
@@ -367,6 +368,7 @@ pub struct State {
     pub has_widget_panel: bool,
     room_list_size: Option<(f32, crate::config::Resize)>,
     pub pinned_rows: Rows,
+    gallery: Option<files::Gallery>,
     pub room_widgets: Option<widgets::RoomWidgets>,
     pub threads: threads::ThreadPage,
     pub thread_activity: Vec<thread_activity::RoomActivity>,
@@ -584,6 +586,7 @@ impl State {
         }
         self.rows
             .iter()
+            .chain(self.gallery.iter().flat_map(|g| &g.rows))
             .chain(self.loaded_pins())
             .chain(self.conversation.iter().flat_map(|c| &c.rows))
             .find(|r| r.event_id.as_deref() == Some(event))
@@ -935,6 +938,7 @@ pub enum Command {
         mentions: bool,
     },
     Earlier(String),
+    EarlierFiles(String),
     Devices,
     ListSessions,
     About,
@@ -1075,6 +1079,7 @@ impl Backend {
             space_members: None,
             active: None,
             pins: None,
+            gallery: None,
             pin_load: Default::default(),
             pin_reads: None,
             poll_history: None,
@@ -1224,6 +1229,7 @@ struct ActiveRoom {
 enum RowSource {
     Main(u64),
     Pins,
+    Files,
     Polls(String),
     Thread(String),
 }
@@ -1234,6 +1240,7 @@ impl RowSource {
                 (s.navigation.generation == *generation).then(|| s.timeline_rows_mut())
             }
             Self::Pins => Some(&mut s.pinned_rows),
+            Self::Files => s.gallery.as_mut().map(|g| &mut g.rows),
             Self::Polls(room) => s
                 .poll_history
                 .as_mut()
@@ -1268,6 +1275,7 @@ struct Actor {
     space_members: Option<JoinHandle<()>>,
     active: Option<ActiveRoom>,
     pins: Option<ActiveRoom>,
+    gallery: Option<ActiveRoom>,
     pin_load: tokio::task::JoinSet<Result<Timeline>>,
     pin_reads: Option<pin_reads::PinReads>,
     poll_history: Option<ActiveRoom>,
@@ -1538,6 +1546,7 @@ impl Actor {
         }
         self.active = None;
         self.pins = None;
+        self.gallery = None;
         self.pin_load = Default::default();
         self.pin_reads = None;
         self.poll_history = None;
@@ -3145,6 +3154,7 @@ impl Actor {
                 let at_start = self.timeline(&id)?.paginate_backwards(40).await?;
                 self.handle.edit(|s| s.navigation.at_start = at_start);
             }
+            Command::EarlierFiles(id) => Box::pin(self.earlier_files(&id)).await?,
             Command::SendAttachment {
                 target,
                 draft,
@@ -4019,6 +4029,9 @@ impl Actor {
         let can_send_messages = room_access::can_send_messages(&room, &power);
         let can_vote = room_access::can_vote(&room, &power);
         self.active = None;
+        if !same_room {
+            self.gallery = None;
+        }
         self.handle.edit(|s| {
             s.dm_trust = trust;
             if !same_room || read_marker.is_some() {
@@ -4049,6 +4062,7 @@ impl Actor {
                 s.draft = Some(draft);
                 s.room_visibility = visibility;
                 s.pinned_rows.clear();
+                s.gallery = None;
                 (s.members, s.invited_members, s.third_party_invites) = people;
             }
             s.navigation.replace(target.is_some());
@@ -4112,6 +4126,13 @@ impl Actor {
         }
         self.load_pins();
         self.read_open_pins();
+        let files = {
+            let s = self.handle.state.read().unwrap();
+            (!s.guest && matches!(s.room_panel, Some(RoomPanel::Files))).then(|| s.selection.room.clone())
+        };
+        if let Some(id) = files {
+            self.open_files(&id).await?;
+        }
         Ok(())
     }
     fn read_open_pins(&self) {
@@ -4440,6 +4461,7 @@ impl Actor {
     fn close_timeline(&mut self) {
         self.active = None;
         self.pins = None;
+        self.gallery = None;
         self.pin_load = Default::default();
         self.thread_list = None;
         self.thread_timeline = None;
@@ -4464,6 +4486,7 @@ impl Actor {
             s.draft = None;
             s.timeline_rows_mut().clear();
             s.pinned_rows.clear();
+            s.gallery = None;
             s.members.clear();
             s.invited_members.clear();
             s.third_party_invites.clear();

@@ -7974,9 +7974,6 @@ with ExitStack() as cleanup:
             alice.press_button("Outside space")
             alice.press_button("Room info")
             alice.click("Files", left=800)
-            for _ in range(4):
-                if any(w["text"] == "swatch" and int(w["left"]) > 800 for w in alice.words()): break
-                alice.click("earlier", left=800)
             alice.see("swatch", left=800)
             alice.press_button("Open image from Files: Workshop swatch")
             alice.press_button("View image in room")
