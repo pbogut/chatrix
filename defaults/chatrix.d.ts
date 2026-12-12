@@ -78,7 +78,8 @@ declare module "chatrix" {
   /** Set the IRC sender width in pixels (20–600) for the open room; pass "" for the device default. Omit width to reset. */
   export function setIrcDisplayNameWidth(roomId: string, width?: number): Promise<void>;
   export interface RoomAccess {
-    tombstone: {replacementRoom: string | null} | null;
+    /** replaced requires a joined successor with a matching creation predecessor. */
+    tombstone: {replacementRoom: string | null; replaced: boolean} | null;
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
     canEditTopic: boolean; canEditAvatar: boolean;

@@ -119,6 +119,7 @@ Both dialogs show Advanced by default. `--room-settings` restarts with `setting_
 | Invite members to the replacement | On when opening the confirmation for an invitation-only or ask-to-join room or space | Invites joined and invited members except the user doing the upgrade | In `--upgrade` Bob was a member and Charlie had a pending invitation. The replacement invited both. Turning invitations off for the space left Bob uninvited there. |
 | Report a problem | Open Debug logs without starting the upgrade | Requires a configured `bug_report_endpoint_url`; `local` offers download only | `--upgrade` opens Debug logs, checks that Send logs is absent, then returns to the confirmation with invitations still turned off. |
 | Open predecessor / replacement | Open the previous chat at its referenced event if present, or select the related room or space | Requires a related room; server controls membership | `--upgrade` follows both kinds of predecessor. Conservatory links to Snowberry in the previous timeline. Opening the replacement space keeps the current chat. |
+| Room list and Ctrl+K after an upgrade | Show the successor once joined, keep the old timeline reachable through Back | The tombstone and the new room's creation event must point to each other | `--upgrade-commands` found Myrtle before joining, only Myrtle Garden after joining and both after redaction. |
 
 ## Room settings > Bridges
 

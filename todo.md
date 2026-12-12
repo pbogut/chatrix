@@ -574,6 +574,8 @@ Element saw Chatrix's account opt-out for invitation warnings and turned warning
 
 `--upgrade-commands` checks `/upgraderoom` from an ordinary member and an owner. Cancel keeps the version 11 room. Confirm creates a version 12 replacement with the requested additional creator, an invitation and a link to the predecessor. Returning to the workshop restores its draft.
 
+The room list, rail counts and Ctrl+K skip old chats once a joined successor links back to them. In `--upgrade-commands`, Bob still saw Myrtle while invited. Both accounts saw only Myrtle Garden after joining. Back reopened the old thread. Redacting the upgrade restored both entries and kept the old conversation read-only.
+
 Both editors in the old room showed the replacement notice. Enter on the thread link accepted the invitation. Back restored the old thread. Clicking the room link reopened the new room at its creation event with `NewDraft` intact. The links fit at 640 px and with 36 px text. Redacting the upgrade removed both links and kept the old room read-only.
 
 `--polls` cancels a poll in the thread composer, posts another, votes for Fern and ends voting from the reply menu. The peer receives the thread relation and the final result. Both composers keep their drafts.

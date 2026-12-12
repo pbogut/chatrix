@@ -264,7 +264,7 @@ export default class Spaces extends View {
   }
   render(cx) {
     const prefs = sidebar();
-    const roomMap = new Map(rooms().map(r => [r.id, r]));
+    const roomMap = new Map(rooms().filter(r => r.space || !r.access.tombstone?.replaced).map(r => [r.id, r]));
     const names = {"home-space": prefs.allRoomsInHome ? "All chats" : "Home", "orphans-space": "Other", "video-rooms-space": "Video", "": "All"};
     const spaces = spaceOrder().map(id => roomMap.get(id) || {id, name:names[id]});
     const active = selectedSpace() || (prefs.home ? "home-space" : "");

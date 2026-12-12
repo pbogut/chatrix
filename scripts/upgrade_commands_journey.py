@@ -58,6 +58,9 @@ def run(alice, bob, server, request, state, until):
     assert create["room_version"] == "12" and create["predecessor"]["room_id"] == original
     assert create["additional_creators"] == [bob_id]
     assert state(replacement, "m.room.member", bob_id)["membership"] == "invite"
+    request("rooms/" + quote(replacement, safe="") + "/state/m.room.name", {"name":"Myrtle Garden"}, "PUT")
+    alice.button_bounds("Myrtle Garden", 68, 440)
+    bob.button_bounds("Myrtle", 68, 440)
     link = "The conversation continues here."
     notice = "This room has been replaced and is no longer active."
     def replaced():
@@ -76,6 +79,17 @@ def run(alice, bob, server, request, state, until):
     assert state(replacement, "m.room.member", bob_id)["membership"] == "join"
     bob.type_message("NewDraft", left=440)
     bob.see("NewDraft", left=440)
+    bob.button_bounds("Myrtle Garden", 68, 440)
+    for app in (alice, bob):
+        assert not app.accessible_controls("--bounds", "Myrtle", "68", "440").strip()
+        app.xdo("key", "ctrl+k")
+        app.button_bounds("Close room switcher")
+        app.xdo("type", "Myrtle")
+        app.button_bounds("Open Myrtle Garden")
+        assert "Open Myrtle" not in json.loads(app.accessible_controls())
+        app.xdo("key", "Escape")
+        until("closed switcher", lambda: "Close room switcher" not in json.loads(app.accessible_controls()))
+    print("PASS: the old room stayed listed before joining. Both members saw only Myrtle Garden in the room list and switcher after joining.", flush=True)
     bob.xdo("key", "alt+Left")
     until("back in Myrtle", lambda: bob.selected() == original)
     replaced()
@@ -112,6 +126,9 @@ def run(alice, bob, server, request, state, until):
     for left, right in ((440, 800), (800, 1120)):
         assert bob.accessible_controls("--status-bounds", notice, str(left), str(right)).strip()
     assert {"Send", "Send message"}.isdisjoint(json.loads(bob.accessible_controls()))
+    bob.button_bounds("Myrtle", 68, 440)
+    bob.button_bounds("Myrtle Garden", 68, 440)
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/replacement-redacted.png")
     print("PASS: the links fit the narrow thread and 36 px text. Redacting the upgrade removed both links and kept the old conversation read-only.", flush=True)
     alice.press_button("Encrypted workshop")
     alice.see("Guelder", left=440)

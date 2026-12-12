@@ -18,7 +18,7 @@ export default class Switcher extends View {
   }
   results() {
     const query = this.input.value().trim().toLowerCase(), current = selectedRoom();
-    const available = rooms().filter(r => !r.space && [r.name, r.id, r.canonicalAlias, r.dmPartner]
+    const available = rooms().filter(r => !r.space && !r.access.tombstone?.replaced && [r.name, r.id, r.canonicalAlias, r.dmPartner]
       .some(value => value && value.toLowerCase().includes(query)))
       .sort((a, b) => Number(a.id === current) - Number(b.id === current) || b.timestamp - a.timestamp);
     if (query) return {rows:available, recentCount:0, viewed:[]};

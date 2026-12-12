@@ -40,11 +40,22 @@ pub(super) fn can_vote(room: &Room, power: &RoomPowerLevels) -> bool {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Tombstone {
     replacement_room: Option<OwnedRoomId>,
+    replaced: bool,
+}
+
+// A tombstone alone can point at an unrelated room. Only retire the old
+// conversation from navigation when the joined successor links back.
+pub(super) fn joined_replacement(room: &Room, id: &matrix_sdk::ruma::RoomId) -> Option<Room> {
+    room.client().get_room(id).filter(|next| {
+        id != room.room_id() && next.state() == RoomState::Joined
+            && next.predecessor_room().is_some_and(|p| p.room_id == room.room_id())
+    })
 }
 
 impl Tombstone {
     pub(super) fn read(room: &Room) -> Option<Self> {
         room.tombstone_content().map(|event| Self {
+            replaced: event.replacement_room.as_ref().is_some_and(|id| joined_replacement(room, id).is_some()),
             replacement_room: event.replacement_room.filter(|id| id != room.room_id()),
         })
     }

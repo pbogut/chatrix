@@ -868,7 +868,7 @@ export default class Rooms extends View {
       (!r.muted && (r.mentions > 0 || r.notificationCount > 0));
     const viewingInvites = this.filter === "Invites";
     const sorted = viewingInvites ? invitations.filter(nameMatches) :
-      joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r));
+      joined.filter(r => !r.space && !r.access.tombstone?.replaced && inSpace(r) && matches(r) && nameMatches(r));
     if (!viewingInvites) sorted.push(...invitations.filter(r => nameMatches(r) &&
       (!this.filter || this.filter === "Unreads" || matches(r))));
     sorted.sort((a, b) => {

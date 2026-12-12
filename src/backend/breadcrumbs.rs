@@ -1,6 +1,6 @@
 use anyhow::{Result, ensure};
 use matrix_sdk::{
-    Client, RoomState,
+    Client,
     ruma::{RoomId, serde::Raw},
 };
 use serde_json::{Map, Value, json};
@@ -51,15 +51,8 @@ fn replacement(client: &Client, id: &str) -> String {
             break;
         }
         latest = room.room_id().to_string();
-        current = room
-            .successor_room()
-            .and_then(|next| client.get_room(&next.room_id))
-            .filter(|next| {
-                next.state() == RoomState::Joined
-                    && next
-                        .predecessor_room()
-                        .is_some_and(|p| p.room_id == room.room_id())
-            });
+        current = room.successor_room()
+            .and_then(|next| super::room_access::joined_replacement(&room, &next.room_id));
     }
     latest
 }
