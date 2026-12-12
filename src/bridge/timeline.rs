@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
-use herdr_shell::{with_current_app, HostModule};
+use herdr_shell::{current_phase, with_current_app, HostModule, ScopePhase};
 use serde_json::{json, Value};
 
 use crate::backend::{Backend, Rows, State};
@@ -16,7 +16,9 @@ struct TimelineFrame {
 
 impl TimelineFrame {
     fn matches(&self, state: &State) -> bool {
-        self.user == state.user && self.device == state.device && self.room == state.selection.room
+        self.user == state.user
+            && self.device == state.device
+            && (self.room == state.selection.room || current_phase() == Some(ScopePhase::Layout))
     }
 
     fn capture(state: &State) -> Self {
@@ -34,8 +36,9 @@ impl TimelineFrame {
 pub(super) fn register(mut module: HostModule, backend: &Backend) -> HostModule {
     // GPUI measures lazy rows one at a time. If sync moves a divider between
     // two measurements, the same event can otherwise get painted twice.
-    // Share the persistent vector until GPUI finishes this update. Keep
-    // moderation checks live and discard the snapshot on a room change.
+    // A room switch can finish while GPUI is measuring the old list. Finish
+    // that layout with its original rows. A new render or event sees the new
+    // room, and a session change always invalidates the snapshot.
     let frame = Rc::new(RefCell::new(None::<Rc<TimelineFrame>>));
     for name in [
         "timelineLength",
@@ -72,7 +75,7 @@ pub(super) fn register(mut module: HostModule, backend: &Backend) -> HostModule 
                 }
                 "timelineItem" => json!(rows
                     .get(args.integer(0)? as usize)
-                    .map(|r| state.display_row(r))),
+                    .map(|r| state.display_row_in(&snapshot.room, r))),
                 "timelineNavigation" => snapshot.navigation.clone(),
                 "readMarkerRow" => json!(rows
                     .iter()

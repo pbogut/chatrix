@@ -280,6 +280,8 @@ The explorer's numeric `autocompleteDelay` control exposes only device editing. 
 
 `--timeline-frame` sends 40 messages and moves the marker 20 times while a personal timeline draws. Each row checks its ID, index and list length again after reading its neighbours. Before Chatrix kept one row order per GPUI update, sync could change these values during layout and give two rows the same accessibility ID. The test also checks that the room preview catches up to the last message. Rust processes activity updates in the same queue as room-list rebuilds so a slow rebuild can't overwrite a newer count or preview.
 
+The same personal timeline switches six times between the DM and the encrypted workshop. It waits for a switch to finish during row measurement and checks that the old list finishes with its original rows. Moderation still checks each event against its own room.
+
 At 3200/7200 ms, the visible and offscreen markers advanced after 4.40/7.55 seconds, independently of receipts. Restart retains both overrides; a second device keeps its defaults. Explorer reset with `null` restores the deployment's 1600/4800 ms values in Preferences and preserves the draft.
 
 All six `--timezone` checks pass with the 15 px day separators. Honolulu split two messages at midnight, Tokyo grouped them on one day and disabling relative dates restored full dates after restart.
