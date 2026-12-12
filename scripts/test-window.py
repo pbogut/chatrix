@@ -2585,6 +2585,19 @@ with ExitStack() as cleanup:
             until("private threaded receipt for the visible reply", lambda: thread_receipts().get("m.read.private") == hidden)
             assert thread_receipts()["m.read"] != hidden
             print("PASS: viewing a thread sent a receipt scoped to its root. With sharing off, viewing the list left the thread unread and opening it advanced only the private threaded receipt.", flush=True)
+            bob.enable_device_tools()
+            bob.edit_device_only("lowBandwidth", True, "true")
+            before = thread_receipts()
+            send_thread_event("QuietReply", thread)
+            bob.see("QuietReply", left=800)
+            quiet = send_thread_event("QuietLeaf", thread)
+            bob.see("QuietLeaf", left=800)
+            assert thread_receipts() == before
+            bob.edit_device_only("lowBandwidth", None, "false")
+            bob.see("QuietLeaf", left=800)
+            until("reset restored private thread receipts", lambda: thread_receipts().get("m.read.private") == quiet)
+            assert thread_receipts()["m.read"] == before["m.read"]
+            print("PASS: two live replies stayed unread in low-bandwidth mode. Reset advanced the private thread receipt to QuietLeaf and left the public one in place.", flush=True)
             bob.click("Close", left=800)
             for i in range(6):
                 tree = send_thread_event("Cedar" if i == 5 else "Sapling" + str(i))
