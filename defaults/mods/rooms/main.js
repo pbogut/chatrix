@@ -30,6 +30,7 @@ export default class Rooms extends View {
   init(_, cx) {
     this.searchFocus = cx.focus_handle();
     this.roomFocus = cx.focus_handle();
+    this.dragFocus = cx.focus_handle();
     this.rowItems = Array.from({length:12}, () => cx.focus_handle());
     this.moveItems = [];
     this.moveScroll = ScrollHandle.new();
@@ -38,6 +39,9 @@ export default class Rooms extends View {
     this.announcementFocus = cx.focus_handle();
     cx.bind_keys(["up", "down", "left", "right", "home", "end"].map(key => ({
       keystroke:key, action:"list-" + key, context:"ChatrixRoomRows",
+    })));
+    cx.bind_keys(["up", "down", "space", "escape"].map(key => ({
+      keystroke:key, action:"drag-" + key, context:"ChatrixRoomDrag",
     })));
     this.query = InputState.new({placeholder: "Name, room ID or alias"});
     this.query.on("submit", (_, cx) => this.search(cx, false));
@@ -282,6 +286,28 @@ export default class Rooms extends View {
       this.confirmation = null;
       cx.notify();
     });
+  }
+  dragKeys(el, drag, destinations, drop) {
+    const step = (delta, cx) => {
+      const current = destinations.findIndex(s => s.id === drag.target);
+      const next = destinations[current + delta];
+      if (!next) return;
+      drag.target = next.id;
+      cx.notify();
+    };
+    const finish = (commit, cx) => {
+      this.keyboardDrag = null;
+      const target = destinations.find(s => s.id === drag.target);
+      this.focusedRow = commit && !drag.heading && this.collapsed.has(target.key) ? drag.target : drag.source;
+      this.roomFocus.focus();
+      if (commit && drag.target !== drag.source) drop(drag.source, drag.target, cx);
+      cx.notify();
+    };
+    return el.key_context("ChatrixRoomDrag").track_focus(this.dragFocus).tab_stop(false)
+      .on_action("drag-up", (_, cx) => step(-1, cx))
+      .on_action("drag-down", (_, cx) => step(1, cx))
+      .on_action("drag-space", (_, cx) => finish(true, cx))
+      .on_action("drag-escape", (_, cx) => finish(false, cx));
   }
   listToast({colors, fontDelta}, t, unread) {
     const message = this.confirmation?.message;
@@ -918,6 +944,7 @@ export default class Rooms extends View {
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
     const id = "room-scroll-" + group + "-" + this.filter;
+    if (page !== "rooms" || this.keyboardDrag?.list !== id || !this.dragFocus.is_focused()) this.keyboardDrag = null;
     if (this.rowAnchor && (page !== "rooms" || id !== this.rowAnchor.list || !visible.some(r => r.id === this.contextRoom))) {
       this.rowAnchor = null;
       this.contextRoom = null;
@@ -1143,6 +1170,17 @@ export default class Rooms extends View {
     const currentSection = target && customSections.find(section => target.sectionTags.includes(section.tag));
     const changedList = this.listContext !== id;
     this.listContext = id;
+    const guest = isGuest();
+    const movable = sections.filter(section => section.custom || section.tag === "chats");
+    const canDrag = r => !guest && sections.length > 1 && (!r.key || (movable.length > 1 && movable.includes(r)));
+    const source = this.keyboardDrag && visible.find(r => r.id === this.keyboardDrag.source);
+    const destinations = source?.key ? movable : sections;
+    const destination = this.keyboardDrag && destinations.find(s => s.id === this.keyboardDrag.target);
+    if (!source || !canDrag(source) || !destination) this.keyboardDrag = null;
+    const drag = this.keyboardDrag;
+    const fold = !!drag?.heading;
+    if (fold) visible = sections;
+    const title = r => r.key ? (r.custom ? r.title : t(r.title)) : r.name;
     const selectedIndex = visible.findIndex(r => r.id === selected && !r.key);
     const landmarkIndex = selectedIndex >= 0 ? selectedIndex : visible.findIndex(r => !r.key);
     const cursor = visible.findIndex(r => r.id === this.focusedRow);
@@ -1150,7 +1188,8 @@ export default class Rooms extends View {
     const end = this.visibleEnds.get(id);
     const below = end === undefined ? -1 : visible.findIndex((r, i) => i > end &&
       (r.key ? this.collapsed.has(r.key) && r.hasBadge : hasBadge(r)));
-    const revealIndex = this.scrollTarget ? visible.findIndex(r => r.id === this.scrollTarget.id)
+    const revealIndex = drag ? visible.indexOf(destination)
+      : this.scrollTarget ? visible.findIndex(r => r.id === this.scrollTarget.id)
       : changedList && visible.length ? Math.max(0, selectedIndex)
       : this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
     // The list positions the top of the row. Leave half a row above centre.
@@ -1168,7 +1207,7 @@ export default class Rooms extends View {
       this.roomFocus.focus();
       cx.notify();
     };
-    const rowKeys = el => el.key_context("ChatrixRoomRows")
+    const rowKeys = el => drag ? this.dragKeys(el, drag, destinations, reorder.onDrop) : el.key_context("ChatrixRoomRows")
       .on_action("list-up", (_, cx) => moveFocus(focusIndex - 1, cx))
       .on_action("list-down", (_, cx) => moveFocus(focusIndex + 1, cx))
       .on_action("list-home", (_, cx) => moveFocus(0, cx))
@@ -1185,13 +1224,11 @@ export default class Rooms extends View {
         else if (visible[focusIndex + 1] && !visible[focusIndex + 1].key) moveFocus(focusIndex + 1, cx);
       });
     const rowFocus = (button, i) => button.tab_stop(i === focusIndex)
+      .when(!drag && canDrag(visible[i]), el => el.item_key_action("space", "drag:" + visible[i].id))
       .when(i === focusIndex, el => el.track_focus(this.roomFocus))
       .focus(el => el.border(2).border_color(colors.accent));
-    const guest = isGuest();
-    const movable = sections.filter(section => section.custom || section.tag === "chats");
     const reorder = !guest && sections.length > 1 ? {
-      labels: Object.fromEntries(visible.filter(r => !r.key || (movable.length > 1 && movable.includes(r)))
-        .map(r => [r.id, r.key ? (r.custom ? r.title : t(r.title)) : r.name])),
+      labels: Object.fromEntries(visible.filter(canDrag).map(r => [r.id, title(r)])),
       targets: sections.map(section => section.id),
       onDrop: (source, target, cx) => {
         const destination = sections.find(section => section.id === target);
@@ -1233,7 +1270,7 @@ export default class Rooms extends View {
     const row = i => {
       const r = visible[i];
       if (r.key) {
-        const collapsed = this.collapsed.has(r.key);
+        const collapsed = fold || this.collapsed.has(r.key);
         const title = r.custom ? r.title : t(r.title);
         let label = t(collapsed ? "Expand {section}" : "Collapse {section}", {section:title});
         if (collapsed && r.unread) {
@@ -1245,6 +1282,7 @@ export default class Rooms extends View {
         const header = rowFocus(Button.new(r.id), i).item_action(r.id).flex_1().min_w(0).items_center()
           .min_h(36).pl(4).pr(8).gap(2).rounded(8).cursor_pointer().accessibility_label(label).text_size(13 + fontDelta)
           .text_color(r.unread ? colors.listText : colors.listMuted).hover(el => el.bg(colors.field).text_color(colors.listText))
+          .when(drag && r === destination, el => el.bg(colors.selected).border(2).border_color(colors.accent))
           .child(svg(`shipped/icons/chevron-${collapsed ? "right" : "down"}.svg`).w(24).h(24).flex_none().text_color(colors.listMuted))
           .child(div().min_w(0).flex_1().truncate().when(r.unread, el => el.font_semibold()).child(title))
           .when(collapsed, el => el.child(badges(r)));
@@ -1337,7 +1375,7 @@ export default class Rooms extends View {
         .on_size_change(({height}) => { this.listHeight = height; })
         .when(!!this.rowAnchor, el => el.on_scroll_wheel((_, cx) => this.closeRowMenu(cx, this.rowAnchor, false)))
         .child(list(id, visible.length, i => visible[i].id, row,
-          {scrollTo: revealIndex < 0 ? null : revealIndex, viewportFraction, reorder}).size_full()
+          {scrollTo: revealIndex < 0 ? null : revealIndex, viewportFraction, reorder:drag ? undefined : reorder}).size_full()
           .on_visible_range(({last}, cx) => {
             if (this.visibleEnds.get(id) === last) return;
             this.visibleEnds.set(id, last);
@@ -1350,6 +1388,14 @@ export default class Rooms extends View {
           })
           .on_focused_item((id, cx) => { this.focusedItem = id; cx.notify(); })
           .on_item_click((id, cx, bounds) => {
+            if (id.startsWith("drag:")) {
+              const source = id.slice(5);
+              const target = roomSections.has(source) ? "section:" + roomSections.get(source) : source;
+              this.keyboardDrag = {list:this.listContext, source, target, heading:source === target, origin:target};
+              this.dragFocus.focus();
+              cx.notify();
+              return;
+            }
             if (id.startsWith("context:")) return this.roomMenu(id.slice(8), false, cx,
               {x:bounds.x + 12, y:bounds.y + bounds.height, context:true});
             if (id.startsWith("more:")) return this.roomMenu(id.slice(5), false, cx, bounds);
@@ -1382,6 +1428,14 @@ export default class Rooms extends View {
             if (!invitedIds.has(id) || !guest) this.roomMenu(id, false, cx, {...event.position, context:true});
           }))
         .child(Scrollbar.vertical(id).absolute().inset_0())))
-      .when(!!this.confirmation || below >= 0, el => el.child(this.listToast(prefs, t, visible[below])));
+      .when(!!drag, el => {
+        const label = drag.target === drag.origin ? "Moving {name}. Use Up or Down."
+          : !drag.heading ? "Move {name} to {section}"
+          : movable.indexOf(source) < movable.indexOf(destination) ? "Move {name} after {section}" : "Move {name} before {section}";
+        const message = t(label, {name:title(source), section:title(destination)});
+        return el.child(div().role("status").accessibility_label(message).bg(colors.selected).rounded(8).p(8)
+          .text_size(13 + fontDelta).truncate().child(message));
+      })
+      .when(!drag && (!!this.confirmation || below >= 0), el => el.child(this.listToast(prefs, t, visible[below])));
   }
 }

@@ -164,6 +164,8 @@ Creating a section scrolls to its heading. Section created and Chat moved replac
 
 `--sections` drags Larch onto collapsed Grove, then Favourites and Chats. Grove stays collapsed until expanded. Synapse keeps the `u.botany` order at `0.41` and the workshop draft stays open.
 
+`--section-keys` uses Space, Down and Space to move Grove after Chats. Escape restores the original order and focus. Moving Outside space into collapsed Grove focuses the heading, where Enter reveals the room. The selected workshop and draft stay open.
+
 `--creation-policy` and `--account` open New conversation by keyboard, cancel New section, find Bob by name and return to Charlie's draft by Matrix ID. Both check the encryption state of a room created through New room. `--space-people` checks the same menu in a personal room list with and without permission to add rooms. `--guest` checks registration and cancellation for Start chat and New room.
 
 The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline. `--recent-emoji` measures the smiley button at the same size in Element and in both Chatrix composers. Selecting a sunflower inserts it at the room caret; sending a rocket in a thread leaves the room draft in place.

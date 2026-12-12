@@ -1213,6 +1213,10 @@ with ExitStack() as cleanup:
         discovered_login(alice, SERVER)
     else:
         alice.login()
+    if sys.argv[1:] == ["--section-keys"]:
+        from room_order_journey import section_keys
+        section_keys(alice, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--room-order"]:
         from room_order_journey import chatrix
         chatrix(alice, until, lambda: Desktop("laptop", root, cleanup))

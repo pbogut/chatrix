@@ -411,6 +411,68 @@ def element_sections(page, server, session):
     print("PASS: Element placed Larch under Grove. Its unrelated u.botany tag kept its order.", flush=True)
 
 
+def section_keys(alice, server, until):
+    from session_record_journey import account_data
+    session = alice.session()["session"]
+    def settings():
+        return account_data(server, session, "im.vector.web.settings")
+    def buttons():
+        return json.loads(alice.accessible_controls())
+    def moving(label):
+        try:
+            until(label, lambda: label in json.loads(alice.accessible_controls("--status")), timeout=6)
+        except AssertionError:
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/key-drag.png")
+            print(alice.accessible_controls("--focused"), alice.accessible_controls("--status"), buttons(), flush=True)
+            raise
+    alice.all_rooms()
+    workshop = alice.selected()
+    alice.type_message("SectionDraft", left=440)
+    alice.press_button("New conversation")
+    alice.press_button("New section")
+    alice.click("name", left=70, right=438)
+    alice.xdo("type", "Grove")
+    alice.press_button("Create section")
+    dismiss = "Dismiss room list notification"
+    alice.press_button(dismiss)
+    alice.button_bounds("Collapse Grove")
+    tag = next(iter(settings()["RoomList.CustomSectionData"]))
+    order = "RoomList.OrderedCustomSections"
+    assert settings()[order] == [tag, "chats"]
+    alice.focus_button("Collapse Grove")
+    alice.xdo("key", "space")
+    moving("Moving Grove. Use Up or Down.")
+    assert "Encrypted workshop" not in buttons()
+    alice.xdo("key", "Down")
+    moving("Move Grove after Chats")
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/moving-section.png")
+    alice.xdo("key", "Escape")
+    alice.button_bounds("Encrypted workshop")
+    assert settings()[order] == [tag, "chats"]
+    assert "Collapse Grove" in json.loads(alice.accessible_controls("--focused"))
+    alice.xdo("key", "space", "Down", "space")
+    until("Chats precedes Grove on the account", lambda: settings()[order] == ["chats", tag])
+    alice.button_bounds("Collapse Grove")
+    print("PASS: Space folded the headings. Escape restored their order and focus. Space, Down, Space moved Grove after Chats.", flush=True)
+    alice.press_button("Collapse Grove")
+    alice.focus_button("Outside space")
+    alice.xdo("key", "space", "Down")
+    moving("Move Outside space to Grove")
+    alice.xdo("key", "Escape")
+    alice.button_bounds("Outside space")
+    assert "Outside space" in json.loads(alice.accessible_controls("--focused"))
+    assert dismiss not in buttons()
+    alice.xdo("key", "space", "Down", "space")
+    until("Outside space moved into the collapsed heading", lambda: "Outside space" not in buttons())
+    until("focus on the heading containing the moved room", lambda: "Expand Grove" in json.loads(alice.accessible_controls("--focused")))
+    alice.xdo("key", "Return")
+    alice.button_bounds("Outside space")
+    alice.press_button(dismiss)
+    assert alice.selected() == workshop
+    alice.see("SectionDraft", left=440)
+    print("PASS: cancelling kept Outside space in Chats. Dropping moved it to collapsed Grove and kept the workshop draft.", flush=True)
+
+
 def chatrix_sections(alice, until, open_element, new_desktop):
     from session_record_journey import account_data
     def controls():

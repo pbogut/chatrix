@@ -18,6 +18,8 @@ Click **Search** above the room list or press Ctrl+K to see recent searches and 
 
 Use **+** beside the room list title to start a chat, create a room or add a section. **Start chat** accepts a name or Matrix ID. In a space, **New room** appears if you can add rooms there. **New section** appears when sections are enabled.
 
+Drag a chat onto a section heading to move it. You can also drag a custom heading or Chats to reorder sections. With the keyboard, focus the chat or heading, press Space, choose a destination with Up or Down and press Space again. Escape cancels the move.
+
 Clearing searches keeps your visits. In the settings explorer, `SpotlightSearch.recentSearches` takes up to ten distinct room IDs and `breadcrumb_rooms` takes up to twenty, newest first. Enter `[]` to clear a list. Resetting visits with `null` restores any older list saved by Element.
 
 **Continue as guest** asks the selected homeserver for a guest session. The session survives restart. In Account settings, **End guest session** returns to sign-in. Deployments can hide guest entry with `"disable_guests": true` in `config.json`.
