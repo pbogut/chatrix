@@ -737,22 +737,29 @@ impl ChatWindow {
             }
             self.frame_page = bridge::FramePage::Chat;
         }
-        if let bridge::FramePage::Share { room, session, event_link, room_link, from_message } = &self.frame_page {
+        if let bridge::FramePage::Share { target, session, event_link, link } = &self.frame_page {
+            use bridge::ShareTarget;
             let state = self.backend.state.read().unwrap();
-            let space = state.rooms.iter().any(|entry| entry.id == *room && entry.space);
-            if self.backend.media.session_id().as_ref() == Some(session)
-                && (state.selection.room == *room || (!*from_message && space))
-            {
+            let current = match target {
+                ShareTarget::Room(room) | ShareTarget::Message(room) => state.selection.room == *room,
+                ShareTarget::Space(room) => state.rooms.iter().any(|entry| entry.id == *room && entry.space),
+                ShareTarget::Profile(id) => state.profile.as_ref().is_some_and(|p| p.person.id == *id),
+            };
+            if current && self.backend.media.session_id().as_ref() == Some(session) {
                 if self.share_view.is_none() {
                     self.focus_before_viewer = window.focused(cx);
                     let view = cx.new(|cx| share_message::ShareMessage::new(
-                        event_link.clone(), room_link.clone(), *from_message, space, &state.setting_defaults,
+                        event_link.clone(), link.clone(), target, &state.setting_defaults,
                         self.frame_tx.clone(), window, cx,
                     ));
                     self.share_view = Some(view.into());
                 }
-                window.set_window_title(if *from_message { "Chatrix · Share message" }
-                    else if space { "Chatrix · Share space" } else { "Chatrix · Share room" });
+                window.set_window_title(match target {
+                    ShareTarget::Room(_) => "Chatrix · Share room",
+                    ShareTarget::Message(_) => "Chatrix · Share message",
+                    ShareTarget::Space(_) => "Chatrix · Share space",
+                    ShareTarget::Profile(_) => "Chatrix · Share profile",
+                });
                 return Ok(());
             }
             self.frame_page = bridge::FramePage::Chat;

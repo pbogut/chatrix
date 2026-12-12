@@ -499,6 +499,8 @@ The room and thread now show a hollow circle during a send, a red exclamation on
 
 ### 3. Avatars, room images and editable contacts
 
+`--message-sharing` copied Bob's Matrix ID with a private contact name set. Share profile generated links and QR codes for Bob and Alice using only their Matrix IDs. Escape returned to Share profile and kept the room draft. The Element desktop reference placed Share User's 416 × 48 px Copy link button at (352, 469.5). Chatrix placed it at (352, 469).
+
 `--avatar-commands` cancelled the Home camera, chose a photo and checked that Bob saw no change before Save picture. The saved picture survived restart and opened Alice's profile. `--visual` compares the camera on the 52 px placeholder in both themes and widths.
 
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.

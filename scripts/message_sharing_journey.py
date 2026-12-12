@@ -29,9 +29,9 @@ def run(alice, bob, until):
         alice.press_button("Share")
         checked(selected, True)
 
-    def copy_link():
+    def copy_link(width=1120):
         # Room info also offers Copy link behind the dialog.
-        x, y, w, h = alice.button_bounds("Copy link", 280, 780)
+        x, y, w, h = alice.button_bounds("Copy link", width//2 - 280, width//2 + 220)
         alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2, "click", 1)
         until("copy confirmed", lambda: "Link copied" in json.loads(alice.accessible_controls()))
         return alice.run("xclip", "-selection", "clipboard", "-o").stdout
@@ -106,6 +106,48 @@ def run(alice, bob, until):
     checked(latest, None)
     alice.button_bounds("Share room")
     print("PASS: Room info shared the room by default. Selecting the most recent message copied Larkspur's event link; closing kept the panel and draft.", flush=True)
+    alice.click_room_action("People")
+    alice.open_member("bob")
+    x, y, w, h = alice.button_bounds("Save contact")
+    alice.xdo("mousemove", "--window", alice.window, x+w//2, y-26, "click", 1, "type", "Juniper")
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/profile-label.png")
+    alice.press_button("Save contact")
+    alice.button_bounds("Remove contact")
+    for member in ("bob", "alice"):
+        if member == "alice":
+            alice.open_member(member)
+            alice.xdo("windowsize", "--sync", alice.window, 640, 740)
+            until("narrow profile", lambda: alice.button_bounds("Share profile")[0] < 640)
+        width = 1120 if member == "bob" else 640
+        user = f"@{member}:chatrix.test"
+        x, y, w, h = alice.button_bounds("Copy Matrix ID")
+        alice.xdo("mousemove", "--window", alice.window, x+w-10, y+h//2, "click", 1)
+        alice.button_bounds("Matrix ID copied")
+        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == user
+        alice.focus_button("Share profile")
+        alice.xdo("key", "Return")
+        bounds = alice.button_bounds("Copy link", 0, width)
+        assert bounds[0] == (width - 416)//2 and bounds[1] in (469, 470) and bounds[2:] == [416, 48], bounds
+        checked(selected, None)
+        checked(latest, None)
+        alice.xdo("key", "Tab")
+        until("Copy link is first", lambda: "Copy link" in json.loads(alice.accessible_controls("--focused")))
+        link = copy_link(width)
+        assert unquote(link) == "https://matrix.to/#/" + user, link
+        until("scannable profile link", lambda: scan() == link)
+        if member == "bob":
+            open_service("Reddit", "https://www.reddit.com/submit?", "url", link)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/share-{member}.png")
+        alice.xdo("key", "Escape")
+        until("returned to Share profile", lambda: "Share profile" in json.loads(alice.accessible_controls("--focused")))
+        if member == "bob":
+            alice.press_button("Remove contact")
+            until("label removed", lambda: "Remove contact" not in json.loads(alice.accessible_controls()))
+        alice.press_button("Close profile")
+        until("profile closed", lambda: "Close profile" not in json.loads(alice.accessible_controls()))
+    alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+    alice.see("MapleDraft", left=440)
+    print("PASS: Bob's private label stayed out of Copy Matrix ID and Share profile. Both profile QR codes matched their links and Escape restored focus.", flush=True)
     bob.open_directory()
     field = bob.see("Name", right=438)
     bob.xdo("mousemove", "--window", bob.window, int(field["left"]) + 4, int(field["top"]) + 4, "click", 1)

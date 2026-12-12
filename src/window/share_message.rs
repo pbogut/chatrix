@@ -1,4 +1,4 @@
-use crate::bridge::FramePage;
+use crate::bridge::{FramePage, ShareTarget};
 use gpui::{prelude::*, *};
 use gpui_base::{Button, Checkbox, Theme};
 use matrix_sdk_crypto::matrix_sdk_qrcode::qrcode::QrCode;
@@ -57,12 +57,12 @@ impl Link {
 
 pub(super) struct ShareMessage {
     event_link: Option<Link>,
-    room_link: Link,
+    base_link: Link,
     show_qr: bool,
     show_social: bool,
     specific_event: bool,
     from_message: bool,
-    space: bool,
+    title: &'static str,
     copied: Option<Task<()>>,
     focus: FocusHandle,
     first: FocusHandle,
@@ -73,9 +73,8 @@ pub(super) struct ShareMessage {
 impl ShareMessage {
     pub fn new(
         event_link: Option<String>,
-        room_link: String,
-        from_message: bool,
-        space: bool,
+        base_link: String,
+        target: &ShareTarget,
         defaults: &crate::config::SettingDefaults,
         close: async_channel::Sender<FramePage>,
         window: &mut Window,
@@ -84,14 +83,20 @@ impl ShareMessage {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let show_qr = defaults.share_qr_code.unwrap_or(true);
+        let from_message = matches!(target, ShareTarget::Message(_));
         Self {
             event_link: event_link.map(|url| Link::new(url, show_qr)),
-            room_link: Link::new(room_link, show_qr),
+            base_link: Link::new(base_link, show_qr),
             show_qr,
             show_social: defaults.share_social.unwrap_or(true),
             specific_event: from_message,
             from_message,
-            space,
+            title: match target {
+                ShareTarget::Room(_) => "Share Room",
+                ShareTarget::Message(_) => "Share Room Message",
+                ShareTarget::Space(_) => "Share Space",
+                ShareTarget::Profile(_) => "Share User",
+            },
             copied: None,
             focus,
             first: cx.focus_handle(),
@@ -102,9 +107,9 @@ impl ShareMessage {
 
     fn link(&self) -> &Link {
         if self.specific_event {
-            self.event_link.as_ref().unwrap_or(&self.room_link)
+            self.event_link.as_ref().unwrap_or(&self.base_link)
         } else {
-            &self.room_link
+            &self.base_link
         }
     }
 
@@ -127,13 +132,7 @@ impl Render for ShareMessage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = Theme::global(cx).tokens.colors;
         let delta = window.text_style().font_size.to_pixels(window.rem_size()) - px(16.);
-        let title = if self.from_message {
-            "Share Room Message"
-        } else if self.space {
-            "Share Space"
-        } else {
-            "Share Room"
-        };
+        let title = self.title;
         let choice = if self.from_message {
             "Link to selected message"
         } else {

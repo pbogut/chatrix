@@ -86,6 +86,14 @@ fn emoji_catalog() -> Value {
     }).collect())
 }
 
+#[derive(Clone)]
+pub enum ShareTarget {
+    Room(String),
+    Message(String),
+    Space(String),
+    Profile(String),
+}
+
 #[derive(Clone, Default)]
 pub enum FramePage {
     #[default]
@@ -107,7 +115,7 @@ pub enum FramePage {
     Room { id: String, tab: &'static str },
     Voice(AttachmentTarget),
     Location(AttachmentTarget),
-    Share { room: String, session: String, event_link: Option<String>, room_link: String, from_message: bool },
+    Share { target: ShareTarget, session: String, event_link: Option<String>, link: String },
     Image(ImageTarget),
     MessageSource { room: String, row: String, session: String, history: Option<u64>, source: Value },
     RoomExport { room: String, session: String, name: String },
@@ -171,6 +179,8 @@ pub fn chat(
     let share_backend = backend.clone();
     let room_share = frame.clone();
     let room_share_backend = backend.clone();
+    let profile_share = frame.clone();
+    let profile_share_backend = backend.clone();
     let source_frame = frame.clone();
     let source_backend = backend.clone();
     let export_frame = frame.clone();
@@ -420,6 +430,19 @@ pub fn chat(
         })
         .async_function("openRoomShare", move |args| {
             Ok(open_share(room_share_backend.clone(), room_share.clone(), args.string(0)?.to_owned(), None))
+        })
+        .function("openProfileShare", move |args| {
+            let id = args.string(0)?;
+            let state = profile_share_backend.state.read().unwrap();
+            if !state.profile.as_ref().is_some_and(|p| p.person.id == id) {
+                return Err(HostError::new("choose the open profile"));
+            }
+            let user = matrix_sdk::ruma::UserId::parse(id).map_err(|_| HostError::new("invalid Matrix ID"))?;
+            let session = profile_share_backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            profile_share.try_send(FramePage::Share {
+                target: ShareTarget::Profile(id.into()), session, event_link: None, link: user.matrix_to_uri().to_string(),
+            }).map_err(|_| HostError::new("share window unavailable"))?;
+            Ok(HostValue::Null)
         })
         .async_function("messageEdits", move |args| {
             let backend = edit_history.clone();
@@ -1581,7 +1604,9 @@ async fn open_share(backend: Backend, frame: Sender<FramePage>, room: String, ro
     let HostValue::Str(room_link) = execute(backend, Command::Room(RoomAction::Permalink(room.clone()))).await? else {
         return Err(HostError::new("could not create a room link"));
     };
-    frame.try_send(FramePage::Share { room, session, event_link, room_link, from_message })
+    let target = if from_message { ShareTarget::Message(room) }
+        else if sharing_space { ShareTarget::Space(room) } else { ShareTarget::Room(room) };
+    frame.try_send(FramePage::Share { target, session, event_link, link: room_link })
         .map_err(|_| HostError::new("share window unavailable"))?;
     Ok(HostValue::Null)
 }

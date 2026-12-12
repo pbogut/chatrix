@@ -564,6 +564,8 @@ declare module "chatrix" {
   export function openMessageShare(roomId: string, row: string): Promise<void>;
   /** Share the open room or a joined space without selecting it. Spaces share only their room link. */
   export function openRoomShare(roomId: string): Promise<void>;
+  /** Share the Matrix ID of the open profile. No display name or private label is included. */
+  export function openProfileShare(userId: string): void;
   export function openRoomExport(roomId: string): void;
   /** Pass a version ID from the open history in developer mode for read-only inspection. */
   export function openMessageSource(roomId: string, row: string, versionEventId?: string): Promise<void>;
