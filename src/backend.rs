@@ -801,6 +801,7 @@ pub enum Command {
         confirmed_invite: Option<(String, bool)>,
     },
     SetPin(String, String, bool),
+    UnpinAll(String, Vec<String>),
     AccountPreference(String, String),
     SetAnalyticsConsent { device: String, enabled: Option<bool>, prompt: bool },
     IntegrationProvisioning(Option<bool>),
@@ -2413,6 +2414,7 @@ impl Actor {
                 Ok(())
             })?,
             Command::SetPin(room, event, pin) => self.set_pin(&room, &event, pin).await?,
+            Command::UnpinAll(room, expected) => self.unpin_all(&room, &expected).await?,
             Command::ChangePassword(current, new) => account.change_password(current, new).await?,
             Command::RoomKeys {
                 session,

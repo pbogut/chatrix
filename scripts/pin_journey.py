@@ -100,3 +100,36 @@ def run(app, server, until):
     until("last unpin removed banner", lambda: newest not in json.loads(app.accessible_controls()))
     app.see("PinDraft", left=440)
     print("PASS: revealing Violet kept it concealed in the banner. Removing the last pin hid the banner and preserved PinDraft.", flush=True)
+
+    def state():
+        with urlopen(Request(base + "/state/m.room.pinned_events", headers=headers)) as response:
+            return json.load(response)
+
+    pins(second, first)
+    app.press_button("View all")
+    app.press_button("Unpin all messages")
+    app.button_bounds("Continue")
+    app.xdo("key", "Escape")
+    app.button_bounds("Unpin all messages")
+    assert state()["pinned"] == [second, first]
+    app.press_button("Unpin all messages")
+    app.button_bounds("Continue")
+    snapshot("confirm-unpin")
+    extra = {"org.example.keep": {"nested": True}}
+    put("/state/m.room.pinned_events", {"pinned": [second, first, third], **extra})
+    until("pin changed during confirmation", lambda: banner("Linden"))
+    app.press_button("Continue")
+    app.see("changed", left=800)
+    assert state() == {"pinned": [second, first, third], **extra}
+    print("PASS: Escape kept both pins. Adding Linden during confirmation prevented a stale Unpin all write.", flush=True)
+    app.press_button("Unpin all messages")
+    app.press_button("Continue")
+    until("empty pin panel", lambda: "Pin important messages so that they can be easily discovered"
+          in json.loads(app.accessible_controls("--status")))
+    assert state() == {"pinned": [], **extra}
+    assert "Unpin all messages" not in json.loads(app.accessible_controls())
+    snapshot("empty-pins")
+    app.press_button("Back to room info")
+    app.button_bounds("Pinned messages")
+    app.see("PinDraft", left=440, right=800)
+    print("PASS: confirming the current list removed all three pins, preserved the nested extension and showed the empty panel.", flush=True)

@@ -1019,6 +1019,7 @@ pub fn chat(
     let room_list = backend.clone();
     let home = backend.clone();
     let pins = backend.clone();
+    let unpin_all = backend.clone();
     let widget_backend = backend.clone();
     let revoke_widget = backend.clone();
     let load_widget = backend.clone();
@@ -1147,6 +1148,11 @@ pub fn chat(
                 args.boolean(2)?,
             );
             let backend = pins.clone();
+            Ok(async move { execute(backend, cmd).await })
+        })
+        .async_function("unpinAllMessages", move |args| {
+            let cmd = Command::UnpinAll(args.string(0)?.into(), string_array(args.value(1)?)?);
+            let backend = unpin_all.clone();
             Ok(async move { execute(backend, cmd).await })
         })
         .function("showRoomPanel", move |args| {

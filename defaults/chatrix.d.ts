@@ -364,6 +364,8 @@ declare module "chatrix" {
   export function showRoomPanel(page: RoomPanel): void;
   export function closeRoomPanel(): void;
   export function pinnedMessages(): Row[];
+  /** Fails if the room's pin list changed after confirmation was requested. */
+  export function unpinAllMessages(roomId: string, expectedEventIds: string[]): Promise<void>;
   /** Oldest first. Spoilers stay concealed and hidden senders are omitted. */
   export function pinnedPreviews(): {eventId: string; threadRoot: string | null; body: string}[];
   /** Definitions in the active room. Reading them does not contact the widget. */

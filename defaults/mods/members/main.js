@@ -30,7 +30,7 @@ import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraf
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { members, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
-  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
+  roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, unpinAllMessages, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
   attachment, chooseAttachment, sendAttachment, discardAttachment } from "chatrix";
@@ -42,6 +42,9 @@ export default class Members extends View {
     this.optionItems = [cx.focus_handle(), cx.focus_handle()];
     this.threadScroll = ScrollHandle.new();
     this.closeReaders = cx.focus_handle();
+    this.unpinButton = cx.focus_handle();
+    this.cancelUnpin = cx.focus_handle();
+    cx.bind_keys([{keystroke:"escape", action:"cancel-unpin-all", context:"UnpinAll"}]);
     cx.bind_keys([{keystroke:"escape", action:"close-thread-readers", context:"ThreadReaders"}]);
     this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
@@ -113,13 +116,13 @@ export default class Members extends View {
       .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
       .on_click((event, cx) => action(cx, event)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
   }
-  threadHeader({colors, fontDelta}, t, options) {
+  panelHeader({colors, fontDelta}, t, title, options) {
     const back = options ? "threads" : "info";
     return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
       .child(this.threadButton("chevron-left", t(options ? "All threads" : "Back to room info"), colors,
         () => showRoomPanel(back)).bg(colors.eventCard))
       .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta)
-        .child(t(options ? "Thread" : "Threads")))
+        .child(title))
       .when(!!options, el => el.child(options))
       .child(this.threadButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard));
   }
@@ -152,12 +155,10 @@ export default class Members extends View {
       }).when(open, el => el.bg(colors.field)))
       .content(menu);
   }
-  emptyThreads({colors, fontDelta}, t) {
-    const title = t("Threads help keep your conversations on-topic and easy to track.");
-    const hint = t("Use “{action}” when hovering over a message.", {action:t("Reply in thread")});
+  emptyPanel({colors, fontDelta}, icon, title, hint) {
     return v_flex().flex_none().items_center().gap(16).px(4).py(16)
       .child(div().w(56).h(56).rounded(8).p(12).bg(colors.eventCard).text_color(colors.text)
-        .child(svg("shipped/icons/threads.svg").size_full()))
+        .child(svg(`shipped/icons/${icon}.svg`).size_full()))
       .child(div().role("status").accessibility_label(title).text_center().font_semibold().mt(17).mb(33)
         .text_size(17 + fontDelta).line_height(`${26 + fontDelta}px`).child(title))
       .child(div().text_center().text_size(15 + fontDelta).line_height(`${23 + fontDelta}px`).child(hint));
@@ -301,6 +302,7 @@ export default class Members extends View {
       .border_l(1).border_color(colors.border).text_size(16 + fontDelta);
     if (roomListPage().linkedRoom) return root.child("Join the previewed room to view its details.");
     const room = rooms().find(r => r.id === selectedRoom());
+    if (roomPanel() !== "pins" || this.unpinReview?.room !== room?.id || !room?.canPin || guest) this.unpinReview = null;
     if (roomPanel() !== "extensions" || room?.id !== this.removeWidget?.room) this.removeWidget = null;
     if (roomPanel() !== "info" || room?.id !== this.invite?.roomId) this.invite = null;
     if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
@@ -530,7 +532,7 @@ export default class Members extends View {
           .on_action("page-down", (_, cx) => { this.threadPage = (this.threadPage ?? 0) + 1; cx.notify(); })
           .on_action("latest-message", (_, cx) => { this.threadEdge = "last"; cx.notify(); })
           .when(showStickersButton, el => el.on_action("thread-stickers", () => openStickerPicker(room.id, thread.root)))
-        .child(this.threadHeader(prefs, t, this.threadActions(room.id, thread.root, prefs, t)))
+        .child(this.panelHeader(prefs, t, t("Thread"), this.threadActions(room.id, thread.root, prefs, t)))
         .when(!thread.atStart, el => el.child(button("earlier", "Earlier replies", cx =>
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
@@ -813,38 +815,59 @@ export default class Members extends View {
       }
       this.lastThread = newest;
       return root.pt(0).pb(14)
-        .child(this.threadHeader(prefs, t))
+        .child(this.panelHeader(prefs, t, t("Threads")))
         .when(!!room && (threads.mine || threads.items.length > 0), el => el.child(this.threadControls(room.id, threads.mine, prefs, t)))
         .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.threadScroll)
           .when(!empty, el => el.ml(-4)).gap(12).child(div().flex_1())
-          .when(empty, el => el.child(this.emptyThreads(prefs, t)).child(div().flex_1()))
+          .when(empty, el => el.child(this.emptyPanel(prefs, "threads",
+            t("Threads help keep your conversations on-topic and easy to track."),
+            t("Use “{action}” when hovering over a message.", {action:t("Reply in thread")}))).child(div().flex_1()))
           .children(items.map(item => this.threadRow(room.id, item, byId, levels[item.root], prefs, t))))
         .when(threads.loading, el => el.child("Loading threads…"))
         .when(!!threads.error, el => el.child(threads.error))
         .when(!!this.error || this.busy, el => el.child(this.error || "Opening thread…"))
         .when(!threads.loading && threads.more, el => el.child(button("more-threads", threads.error ? "Retry" : "More threads", () => loadMoreThreads(room.id))));
     }
-    if (roomPanel() === "pins") {
+    if (roomPanel() === "pins" && room) {
       const pins = pinnedMessages().filter(r => r.eventId);
-      return root.gap(8)
-        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Pinned messages"))
-          .child(button("info", "Info", () => showRoomPanel("info")))
-          .child(button("close", "Close", () => closeRoomPanel())))
-        .when(!pins.length, el => el.child(div().text_color(colors.muted).child(room?.pinnedEvents.length ? "Loading pinned messages…" : "No pinned messages")))
-        .child(v_flex().id("pins-scroll").overflow_y_scrollbar().children(pins.map(r =>
+      const count = room.pinnedEvents.length;
+      const title = count === 0 ? t("Pinned messages") : count === 1 ? t("1 Pinned message") : t("{count} Pinned messages", {count});
+      const canUnpin = !guest && room.canPin;
+      const review = this.unpinReview;
+      const cancel = cx => { this.unpinReview = null; this.unpinButton.focus(); cx.notify(); };
+      return root.pt(0).pb(0)
+        .child(this.panelHeader(prefs, t, title))
+        .child(v_flex().id("pins-scroll").flex_1().min_h(0).overflow_y_scrollbar().p(4)
+          .when(!count, el => el.child(div().flex_1()).child(this.emptyPanel(prefs, "pin",
+            t("Pin important messages so that they can be easily discovered"),
+            t("Select a message and choose “{action}” to include it here.", {action:t("Pin")}))).child(div().flex_1()))
+          .when(count > 0 && !pins.length, el => el.child(div().text_color(colors.muted).child(t("Loading pinned messages…"))))
+          .children(pins.map(r =>
           v_flex().id(r.id).py(6).border_b(1).border_color(colors.border)
             .child(div().text_color(colors.accent).child(contactLabel(r.sender) || r.name || r.sender))
               .child(div().child(r.body))
               .when(r.hiddenByPolicy, el => el.child(button("reveal-" + r.id, "Reveal message", cx =>
                 this.run(cx, () => revealPolicyMessage(room.id, r.eventId)))))
              .child(button("open-" + r.id, "Show in timeline", cx => this.run(cx, () => openTimelineEvent(room.id, r.eventId))))
-            .when(room?.canPin, el => el.child(button("unpin-" + r.id, "Unpin", cx => {
-              cx.spawn(async cx => {
-                try { await setMessagePinned(room.id, r.eventId, false); } catch (e) { this.error = String(e); }
-                cx.notify();
-              });
-            }))))))
-        .child(div().text_size(12).child(this.error || ""));
+            .when(canUnpin, el => el.child(button("unpin-" + r.id, t("Unpin"), cx =>
+              this.run(cx, () => setMessagePinned(room.id, r.eventId, false))).disabled(!!this.busy || !!review))))))
+        .when(!!this.error, el => el.child(div().text_size(13 + fontDelta).text_color(colors.critical).child(this.error)))
+        .when(canUnpin && !review && count > 0 && pins.length > 0, el => el.child(h_flex().flex_none().h(76).items_center().justify_center()
+          .child(button("unpin-all", t("Unpin all messages"), cx => {
+            this.unpinReview = {room:room.id, ids:room.pinnedEvents};
+            this.cancelUnpin.focus();
+            cx.notify();
+          }).track_focus(this.unpinButton).disabled(!!this.busy))))
+        .when(!!review, el => el.child(v_flex().flex_none().gap(12).p(12).bg(colors.eventCard)
+          .key_context("UnpinAll").on_action("cancel-unpin-all", (_, cx) => cancel(cx))
+          .child(div().font_semibold().child(t("Unpin all messages?")))
+          .child(div().text_size(14 + fontDelta).child(t("This removes every pin in the room. You can’t undo this action.")))
+          .child(h_flex().justify_end().gap(8)
+            .child(button("cancel-unpin-all", t("Cancel"), cancel).track_focus(this.cancelUnpin))
+            .child(button("confirm-unpin-all", t("Continue"), cx => {
+              this.unpinReview = null;
+              this.run(cx, () => unpinAllMessages(room.id, review.ids));
+            }).text_color(colors.critical)))));
     }
     if (roomPanel() === "info") {
       if (!room) return root.child("No room selected").child(button("close", "Close", () => closeRoomPanel()));

@@ -350,26 +350,53 @@ pub(super) fn composer_action(
     Ok(ComposerAction::Send(message))
 }
 
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+struct Pins {
+    pinned: Vec<matrix_sdk::ruma::OwnedEventId>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, Value>,
+}
+
 impl Actor {
-    pub(super) async fn set_pin(&self, room_id: &str, event_id: &str, pin: bool) -> Result<()> {
-        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to pin messages");
+    async fn writable_pins(&self, room_id: &str) -> Result<(&matrix_sdk::Room, Pins)> {
         use matrix_sdk::ruma::{
-            EventId,
-            events::{StateEventType, room::pinned_events::RoomPinnedEventsEventContent},
+            api::{client::state::get_state_event_for_key, error::ErrorKind},
+            events::StateEventType,
         };
-        let timeline = self.timeline(room_id)?;
-        let room = timeline.room();
-        let event = EventId::parse(event_id)?;
-        ensure!(
-            room.power_levels()
-                .await?
-                .user_can_send_state(room.own_user_id(), StateEventType::RoomPinnedEvents),
-            "your role cannot pin messages"
+        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to pin messages");
+        let room = self.timeline(room_id)?.room();
+        let (_, levels) = super::roles::read_levels(room).await?;
+        ensure!(levels.user_can_send_state(room.own_user_id(), StateEventType::RoomPinnedEvents),
+            "your role cannot change pinned messages");
+        let request = get_state_event_for_key::v3::Request::new(
+            room.room_id().to_owned(), StateEventType::RoomPinnedEvents, String::new(),
         );
+        let pins = match room.client().send(request).await {
+            Ok(r) => r.into_content().deserialize_as_unchecked()?,
+            Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => Pins::default(),
+            Err(e) => return Err(e.into()),
+        };
+        Ok((room, pins))
+    }
+
+    pub(super) async fn unpin_all(&self, room_id: &str, expected: &[String]) -> Result<()> {
+        let (room, mut pins) = self.writable_pins(room_id).await?;
+        ensure!(pins.pinned.iter().map(|id| id.as_str()).eq(expected.iter().map(String::as_str)),
+            "Pinned messages changed. Check the list and try again.");
+        if !pins.pinned.is_empty() {
+            pins.pinned.clear();
+            room.send_state_event_raw("m.room.pinned_events", "", json!(pins)).await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn set_pin(&self, room_id: &str, event_id: &str, pin: bool) -> Result<()> {
+        let event = matrix_sdk::ruma::EventId::parse(event_id)?;
         if pin {
+            let timeline = self.timeline(room_id)?;
             let in_room = timeline.item_by_event_id(&event).await.is_some();
             let in_thread = if !in_room && let Some(thread) = &self.thread_timeline
-                && thread.timeline.room().room_id() == room.room_id()
+                && thread.timeline.room().room_id().as_str() == room_id
             {
                 thread.timeline.item_by_event_id(&event).await.is_some()
             } else {
@@ -380,15 +407,14 @@ impl Actor {
                 "message is no longer in this room's timeline"
             );
         }
-        let mut pins = room.load_pinned_events().await?.unwrap_or_default();
-        if pins.contains(&event) != pin {
+        let (room, mut pins) = self.writable_pins(room_id).await?;
+        if pins.pinned.contains(&event) != pin {
             if pin {
-                pins.push(event);
+                pins.pinned.push(event);
             } else {
-                pins.retain(|p| p != &event);
+                pins.pinned.retain(|p| p != &event);
             }
-            room.send_state_event(RoomPinnedEventsEventContent::new(pins))
-                .await?;
+            room.send_state_event_raw("m.room.pinned_events", "", json!(pins)).await?;
         }
         Ok(())
     }
