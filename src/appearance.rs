@@ -231,7 +231,11 @@ pub struct Appearance {
     pub timeline: crate::preferences::TimelineVisibility,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub room_timelines: std::collections::BTreeMap<String, crate::preferences::TimelineVisibility>,
-    pub theme: Theme,
+    #[serde(rename = "theme", skip_serializing)]
+    legacy_theme: Theme,
+    #[serde(rename = "preferredTheme", skip_serializing_if = "Option::is_none")]
+    pub theme: Option<Theme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub match_system_theme: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compact: Option<bool>,
@@ -401,6 +405,39 @@ pub enum RoomListSort {
     Unread,
 }
 
+#[cfg(test)]
+mod migration_tests {
+    use super::*;
+
+    #[test]
+    fn resetting_switches_after_upgrade_keeps_the_remembered_theme_and_font() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path();
+        std::fs::write(
+            path.join("appearance.json"),
+            r#"{"theme":"dark","font":"DejaVu Sans Mono","fontDelta":2,"compact":true}"#,
+        )?;
+        let old = Appearance::load(path)?;
+        assert!(!old.follows_system());
+        assert_eq!(old.font_family(), "DejaVu Sans Mono");
+
+        Appearance::change(path, "use_system_theme", "")?;
+        Appearance::change(path, "useSystemFont", "")?;
+        let reset = Appearance::load(path)?;
+        assert!(reset.follows_system());
+        assert_eq!(reset.font_family(), "Noto Sans");
+        assert_eq!(reset.font_delta, Some(2));
+        assert_eq!(reset.compact, Some(true));
+
+        Appearance::change(path, "use_system_theme", "false")?;
+        Appearance::change(path, "useSystemFont", "true")?;
+        let restored = Appearance::load(path)?;
+        assert!(restored.theme == Some(Theme::Dark));
+        assert_eq!(restored.font_family(), "DejaVu Sans Mono");
+        Ok(())
+    }
+}
+
 impl Appearance {
     pub(crate) fn scoped_settings(
         &self,
@@ -409,6 +446,32 @@ impl Appearance {
         private_receipts_supported: Option<bool>,
     ) -> serde_json::Value {
         let mut settings = serde_json::Map::new();
+        let mut choices = vec![
+            "light".to_owned(),
+            "dark".to_owned(),
+            "light-high-contrast".to_owned(),
+        ];
+        let themes = account
+            .custom_themes
+            .as_deref()
+            .unwrap_or(&defaults.custom_themes);
+        choices.extend(themes.iter().map(|theme| format!("custom-{}", theme.name)));
+        settings.insert(
+            "theme".into(),
+            serde_json::json!({
+                "type":"enum", "choices":choices, "default":"light",
+                "scopes":["device","account","config"], "device":self.theme,
+                "account":account.theme, "config":defaults.theme,
+                "effective":self.selected_theme(account, defaults),
+            }),
+        );
+        settings.insert(
+            "use_system_theme".into(),
+            serde_json::json!({
+                "type":"boolean", "scopes":["device"], "default":true,
+                "device":self.match_system_theme, "effective":self.follows_system(),
+            }),
+        );
         let locked = defaults.advanced_settings == Some(false);
         let reason = "Advanced settings are disabled by this deployment.";
         for (key, device, default) in [
@@ -1009,7 +1072,7 @@ impl Appearance {
             .show_stickers_button
             .or(defaults.show_stickers_button)
             .unwrap_or(true);
-        serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme == Theme::System,
+        serde_json::json!({"theme":theme,"preferredTheme":selected,"customThemes":names,"themeInherited":self.theme.is_none(),
             "dark":dark,"compact":self.compact.unwrap_or(false) && layout == crate::preferences::MessageLayout::Group,
             "layout":layout,"layoutInherited":self.layout.is_none(),
             "ircDisplayNameWidth":self.irc_width(room),
@@ -1090,6 +1153,12 @@ impl Appearance {
         match std::fs::read(directory.join("appearance.json")) {
             Ok(bytes) => {
                 let mut settings: Self = serde_json::from_slice(&bytes)?;
+                // Before system matching had its own switch, choosing a named
+                // theme implicitly stopped following the desktop.
+                if settings.legacy_theme != Theme::System && settings.theme.is_none() {
+                    settings.theme = Some(std::mem::take(&mut settings.legacy_theme));
+                    settings.match_system_theme.get_or_insert(false);
+                }
                 // Older clients applied the saved family before the separate
                 // switch existed. A reset on newer clients must stay off.
                 if !settings.legacy_font.is_empty() && settings.system_font.is_none() {
@@ -1181,15 +1250,16 @@ impl Appearance {
                     })?)
                 };
             }
-            "theme" => {
+            "theme" | "selectTheme" => {
                 next.theme = if value.is_empty() {
-                    Theme::System
+                    None
                 } else {
-                    serde_json::from_value(value.into())?
+                    Some(serde_json::from_value(value.into())?)
                 };
-                next.match_system_theme = Some(false);
+                if key == "selectTheme" {
+                    next.match_system_theme = Some(false);
+                }
             }
-            "use_system_theme" => next.match_system_theme = Some(value.parse()?),
             "urlPreviewsEnabled" | "urlPreviewsEnabled_e2ee" => {
                 let target = if key == "urlPreviewsEnabled" {
                     &mut next.url_previews
@@ -1218,6 +1288,7 @@ impl Appearance {
             | "showTypingNotifications"
             | "showHiddenEventsInTimeline"
             | "useCompactLayout"
+            | "use_system_theme"
             | "useSystemFont"
             | "useBundledEmojiFont"
             | "sendReadReceipts"
@@ -1245,6 +1316,7 @@ impl Appearance {
                     "showTypingNotifications" => &mut next.show_typing,
                     "showHiddenEventsInTimeline" => &mut next.show_hidden_events_in_timeline,
                     "useCompactLayout" => &mut next.compact,
+                    "use_system_theme" => &mut next.match_system_theme,
                     "useSystemFont" => &mut next.use_system_font,
                     "useBundledEmojiFont" => &mut next.use_bundled_emoji_font,
                     "sendReadReceipts" => &mut next.send_receipts,
@@ -1374,7 +1446,7 @@ impl Appearance {
             }
             "reset" => {
                 next = Self {
-                    theme: Theme::System,
+                    theme: None,
                     match_system_theme: None,
                     compact: None,
                     font_delta: None,
@@ -1457,8 +1529,7 @@ impl Appearance {
     }
 
     fn follows_system(&self) -> bool {
-        self.match_system_theme
-            .unwrap_or(self.theme == Theme::System)
+        self.match_system_theme.unwrap_or(true)
     }
 
     fn selected_theme(
@@ -1475,7 +1546,7 @@ impl Appearance {
             .as_deref()
             .unwrap_or(&defaults.custom_themes);
         [
-            Some(&self.theme),
+            self.theme.as_ref(),
             account.theme.as_ref(),
             deployment.as_ref(),
         ]

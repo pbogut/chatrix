@@ -159,8 +159,8 @@ Sources: [Appearance tab][appearance], [theme selector][theme], [layout switcher
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| Match system theme | On by default | Device | `--themes` switches the Linux desktop portal to dark with the chat open, restarts, then turns matching off. The room returns to its previous high-contrast theme. |
-| Theme | Light by default when not following the system; Dark, Light high contrast and configured palettes | Device override above account and deployment; hidden while following the system | `--themes` measures a configured palette's rail, room list and timeline after restart. Replacing the palette list through account data changes the open room. Resetting reveals the account choice and then the deployment default. |
+| Match system theme | On by default | Device, `use_system_theme` | `--themes` resets matching, restarts and changes the desktop scheme while a saved palette and account choice are present. Turning matching off restores the palette. |
+| Theme | Light by default when not following the system; Dark, Light high contrast and configured palettes | Device override above account and deployment. The explorer can edit `theme` while Appearance follows the desktop. | `--themes` measures Fern's rail, room list and timeline, rejects a removed palette and resets to account Dark then deployment contrast. `--settings-explorer` receives high contrast from Element and sends Dark back. |
 | Add custom theme | URL, initially empty | Custom themes Labs feature; list saved to account | Import a theme with a unique name and color, select it and inspect the room. An invalid response must leave the previous list available. |
 | Cancel theme import | Action after opening the URL editor | Dialog only | Type a URL and cancel. Reopen: the field is empty and the list is unchanged. |
 | Delete custom theme | One action per imported theme | Account, same Labs prerequisite | Remove the active theme. Check fallback on this device and disappearance from the other device's theme list. |

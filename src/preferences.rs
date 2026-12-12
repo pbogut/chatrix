@@ -249,6 +249,7 @@ impl AccountPreferences {
         let next = match (key, value) {
             (
                 "Images.size"
+                | "theme"
                 | "layout"
                 | "developerMode"
                 | "promptBeforeInviteUnknownUsers"
@@ -292,6 +293,7 @@ impl AccountPreferences {
             ("layout", value) => {
                 Some(json!(serde_json::from_value::<MessageLayout>(value.into())?))
             }
+            ("theme", value) => Some(json!(serde_json::from_value::<crate::appearance::Theme>(value.into())?)),
             ("Spaces.allRoomsInHome", "") => None,
             (
                 "home-space"

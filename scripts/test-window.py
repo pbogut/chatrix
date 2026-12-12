@@ -241,13 +241,16 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.press_button("Back to chat")
 
     def edit_device_only(self, key, value, expected, invalid=None, error_word="listed"):
+        self.edit_setting(key, "Device", value, expected, ("Device",), invalid, error_word)
+
+    def edit_setting(self, key, scope, value, expected, editors=("Device", "Account"), invalid=None, error_word="listed"):
         self.press_button("Quick settings")
         self.press_button("Developer tools")
         self.press_button("Settings explorer")
         self.press_button(key)
-        self.button_bounds("Edit Device")
-        assert [button for button in json.loads(self.accessible_controls()) if button.startswith("Edit ")] == ["Edit Device"]
-        self.press_button("Edit Device")
+        self.button_bounds("Edit " + scope)
+        assert {name for name in json.loads(self.accessible_controls()) if name.startswith("Edit ")} == {"Edit " + name for name in editors}
+        self.press_button("Edit " + scope)
         def save(choice):
             self.click("JSON", dy=34)
             self.xdo("key", "ctrl+a", "type", json.dumps(choice))
@@ -256,7 +259,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             save(invalid)
             self.see(error_word)
         save(value)
-        self.button_bounds("Edit Device")
+        try:
+            self.button_bounds("Edit " + scope)
+        except AssertionError:
+            print("Explorer after saving", key, self.accessible_controls("--text"), flush=True)
+            self.run("import", "-window", self.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/setting-save-failure.png")
+            raise
         until(key + " effective choice", lambda: "Value: " + str(expected) in json.loads(self.accessible_controls("--status")))
         self.press_button("Close")
 
@@ -4227,6 +4235,28 @@ with ExitStack() as cleanup:
         account_theme({"unrelated":"keep"})
         until("removed account palette reveals deployment default", high_contrast)
         print("PASS: selected a configured palette, measured rail, room list and timeline colors after restart, then inherited and reset a synced Compound palette.", flush=True)
+        alice.enable_device_tools()
+        alice.edit_setting("theme", "Account", "light", "light", invalid="custom-Plum")
+        until("account light theme", lambda: alice.corner() == "ffffff")
+        alice.edit_setting("theme", "Device", "custom-Fern", "custom-Fern")
+        until("device palette overrides the account", fern_colors)
+        alice.edit_device_only("use_system_theme", None, "true")
+        until("system matching follows desktop dark", lambda: alice.corner() == "101317")
+        restart()
+        alice.edit_setting("theme", "Account", "dark", "custom-Fern")
+        scheme(2)
+        until("account edit kept desktop matching", lambda: alice.corner() == "ffffff")
+        alice.edit_device_only("use_system_theme", False, "false")
+        until("desktop matching kept the device's palette", fern_colors)
+        alice.edit_setting("theme", "Device", None, "dark")
+        until("reset revealed account dark", lambda: alice.corner() == "101317")
+        alice.edit_setting("theme", "Account", None, "light-high-contrast")
+        until("deployment theme after both resets", high_contrast)
+        with urlopen(Request(url, headers={"Authorization":"Bearer " + alice.session()["session"]["access_token"]})) as response:
+            data = json.load(response)
+        assert data["unrelated"] == "keep" and "theme" not in data
+        alice.see("QuickDraft", left=440)
+        print("PASS: explorer rejected removed Plum. The Fern device override survived system matching and restart. Clearing it revealed account Dark, then account reset restored deployment contrast and kept the draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--layout"]:
         alice.xdo("mousemove", "--window", alice.window, 28, 24, "click", 1)
@@ -5702,20 +5732,7 @@ with ExitStack() as cleanup:
             alice.click("chat")
             until("bubble drawn behind Alice's image", lambda: bubbles() > normal + 1000)
             alice.enable_device_tools()
-            def edit_appearance(key, scope, value, expected):
-                alice.press_button("Quick settings")
-                alice.press_button("Developer tools")
-                alice.press_button("Settings explorer")
-                alice.press_button(key)
-                alice.button_bounds("Edit Account")
-                assert {name for name in json.loads(alice.accessible_controls()) if name.startswith("Edit ")} == {"Edit Device", "Edit Account"}
-                alice.press_button("Edit " + scope)
-                alice.click("JSON", dy=34)
-                alice.xdo("key", "ctrl+a", "type", json.dumps(value))
-                alice.press_button("Save setting value")
-                until("effective " + key, lambda: "Value: " + expected in json.loads(alice.accessible_controls("--status")))
-                alice.press_button("Close")
-            edit_appearance("Images.size", "Device", "large", "large")
+            alice.edit_setting("Images.size", "Device", "large", "large")
             until("device enlarged the image", lambda: alice.color_area(fern) > 130000)
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
@@ -5745,10 +5762,10 @@ with ExitStack() as cleanup:
             until("account image size restored", lambda: 55000 < alice.color_area(fern) < 69000)
             print("PASS: after restart, Chatrix displayed a large image while Element and the account row still showed Default. Resetting the device restored the normal image.", flush=True)
             alice.type_room_draft("FernDraft")
-            edit_appearance("layout", "Account", "irc", "group")
-            edit_appearance("layout", "Device", None, "irc")
+            alice.edit_setting("layout", "Account", "irc", "group")
+            alice.edit_setting("layout", "Device", None, "irc")
             until("account IRC after device reset", lambda: any(re.match(r"\d{1,2}:\d{2}$", r["text"]) for r in alice.words()))
-            edit_appearance("layout", "Account", None, "group")
+            alice.edit_setting("layout", "Account", None, "group")
             alice.see("FernDraft", left=440)
             print("PASS: the local Modern layout took priority over account IRC. Clearing the device revealed the IRC clock and clearing the account restored Modern with the draft intact.", flush=True)
             alice.xdo("key", "alt+F4")
@@ -5762,7 +5779,7 @@ with ExitStack() as cleanup:
             alice.click("chat")
             until("image inherited larger deployment size", lambda: alice.color_area(fern) > 130000)
             print("PASS: the explicit Default choice followed the account across restart. Removing that override enlarged the image to the deployment size.", flush=True)
-            edit_appearance("Images.size", "Device", "normal", "normal")
+            alice.edit_setting("Images.size", "Device", "normal", "normal")
             until("small device override", lambda: 55000 < alice.color_area(fern) < 69000)
             alice.open_settings()
             alice.press_button("Appearance")

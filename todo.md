@@ -428,6 +428,8 @@ The two settings explorers exchanged `layout` and `Images.size` in both directio
 
 `--fonts` measures the same message at 9 and 36 px, compares bundled and system emoji, and checks the second device stays unchanged. Restart restores the selected family and size; resetting restores the original text width.
 
+`--themes` and `--fonts` also check independent explorer resets. Matching the desktop retains the device palette. Disabling the system font retains the family name. `--settings-explorer` exchanges high contrast and Dark with Element. The migration test starts from a saved theme and font that predate both switches.
+
 - [x] **Notifications:** desktop, sound and email delivery; push rules, keywords, mentions, DMs, encrypted messages, per-room overrides and notification testing. The [notification journeys](docs/element-controls.md#user-settings--notifications) compare delivered and suppressed events in the account feed, desktop banners, recorded audio and two email inboxes. The device test covers independent channels, session silence and account mute.
 - [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
 

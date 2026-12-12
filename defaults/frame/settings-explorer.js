@@ -16,6 +16,8 @@ const settings = [
   ["showTwelveHourTimestamps", "showTwelveHourTimestamps"],
   ["ircDisplayNameWidth", "ircDisplayNameWidth"],
   ["layout", "layout"],
+  ["theme", "theme"],
+  ["use_system_theme", "use_system_theme"],
   ["useCompactLayout", "useCompactLayout"],
   ["Images.size", "Images.size"],
   ["fontSizeDelta", "fontSizeDelta"],
@@ -165,6 +167,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
         .when(this.setting[0] === "fontSizeDelta", el => el.child(label(`Text size: ${16 + definition.effective} px. Enter a change from the 16 px default.`)))
         .when(this.setting[0] === "systemFont", el => el.child(label("Set useSystemFont to true to apply this list of font families.")))
+        .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"

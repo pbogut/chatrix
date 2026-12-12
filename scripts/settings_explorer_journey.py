@@ -50,6 +50,7 @@ ALREADY_ENABLED = {"MessageComposerInput.insertTrailingColon", "developerMode"}
 APPEARANCE_SETTINGS = [
     ("layout", "bubble", "irc", "group"),
     ("Images.size", "large", "normal", "normal"),
+    ("theme", "light-high-contrast", "dark", "light"),
 ]
 
 def element(page):
@@ -122,7 +123,7 @@ def element(page):
         inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(1).input_value())["account"] == chosen, key
         close()
-    print("PASS: Element's explorer set Bubbles and Large, then read IRC and normal image size from Chatrix.", flush=True)
+    print("PASS: Element's explorer set Bubbles, Large and high contrast, then read IRC, normal image size and Dark from Chatrix.", flush=True)
     for key, _, _ in BOOLEAN_SETTINGS:
         inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(0).input_value())["account"] is (key not in ALREADY_ENABLED), key
@@ -201,6 +202,10 @@ def chatrix(app, server, until, open_element, root):
         app.press_button("Back to settings list")
     for key, initial, chosen, _ in APPEARANCE_SETTINGS:
         app.press_button(key)
+        if key == "theme":
+            # The login fixture picked Dark on this device.
+            effective("dark", "dark")
+            edit("Device", "null")
         effective(initial, initial, refresh=True)
         assert api(paths[0])[key] == initial
         edit("Account", json.dumps(chosen))

@@ -230,8 +230,8 @@ pub fn chat(
             let backend = themes.clone();
             let (key, value) = match args.string(0)? {
                 "system" => ("use_system_theme", "true"),
-                value @ ("light" | "dark" | "light-high-contrast") => ("theme", value),
-                value if value.strip_prefix("custom-").is_some_and(|name| !name.is_empty()) => ("theme", value),
+                value @ ("light" | "dark" | "light-high-contrast") => ("selectTheme", value),
+                value if value.strip_prefix("custom-").is_some_and(|name| !name.is_empty()) => ("selectTheme", value),
                 _ => return Err(HostError::new("choose a built-in or configured theme")),
             };
             let command = Command::Appearance(key.into(), value.into());
