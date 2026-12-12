@@ -386,7 +386,9 @@ The directory hides rooms with `nsfw` in the name or topic by default. Change **
 
 Right-click a message and choose **Reply in thread**. Start typing in the side panel. Your room draft stays in the main composer. If your layout has no side panel, the reply editor opens below the timeline.
 
-**Room info > Threads** lists the room's conversations. **Threads** in the spaces rail shows rooms with thread notifications. To include quiet unread replies, turn off **Only show notifications in the thread activity centre** in account notification settings.
+**Room info > Threads** shows the newest reply at the bottom of the list. Choose **Show: All threads > My threads** to see conversations you started or replied to. Reading a thread doesn't add it to **My threads**.
+
+**Threads** in the spaces rail shows rooms with thread notifications. To include quiet unread replies, turn off **Only show notifications in the thread activity centre** in account notification settings.
 
 Choose **Attach** in the thread to reply there with a file or picture. The room composer keeps its own attachment and caption. Ctrl+Shift+U, or Cmd+Shift+U on macOS, opens the picker for the composer you're typing in.
 

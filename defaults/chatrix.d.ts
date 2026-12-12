@@ -373,7 +373,8 @@ declare module "chatrix" {
   export function removeRoomWidget(roomId: string, id: string, eventId: string): Promise<void>;
   /** Reveal a policy-hidden event on this device and keep the rule in effect for other messages. */
   export function revealPolicyMessage(roomId: string, eventId: string): Promise<void>;
-  export interface ThreadSummary { root: string; sender: string; body: string; latest: string | null; count: number }
+  export interface ThreadSummary { root: string; sender: string; timestamp: number; body: string;
+    latest: string | null; latestSender: string | null; count: number }
   export function roomThreads(): {items: ThreadSummary[]; mine: boolean; more: boolean; loading: boolean; error: string};
   export function setThreadListFilter(roomId: string, participatedOnly: boolean): Promise<void>;
   /** Rooms with unread threads, sorted by notification level then by most recent reply. */

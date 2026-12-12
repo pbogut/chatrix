@@ -90,6 +90,11 @@ def element(page, server, session, shot):
     page.locator(".mx_RoomHeader").get_by_role("button", name="Threads", exact=True).click()
     panel = page.locator(".mx_ThreadPanel")
     expect(panel).to_contain_text("Garden")
+    tile = panel.locator('.mx_EventTile[data-shape="ThreadsList"]').filter(has_text="Garden")
+    rect = tile.bounding_box()
+    print("Element Garden row:", rect, flush=True)
+    assert tuple(round(rect[k]) for k in ("x", "y", "width", "height")) == (809, 637, 299, 89), rect
+    shot("thread-list")
     trigger = panel.get_by_role("button", name="Show: All threads")
     trigger.click()
     page.evaluate("document.fonts.ready")
@@ -188,6 +193,10 @@ def chatrix(alice, server, until, open_element):
     alice.open_room_threads()
     root = "Open thread: Garden 🌻"
     before = alice.button_bounds(root)
+    print("Chatrix Garden row:", before, flush=True)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-list.png")
+    assert before == [809, 637, 299, 89], before
+    assert alice.color_area((42, 191, 206), "32x32+817+645") > 700
     mark = alice.button_bounds("Mark all as read")
     x, y, w, h = alice.button_bounds("Show: All threads")
     print("Chatrix thread filter:", (x, y, w, h), "Mark all as read:", mark, flush=True)

@@ -106,8 +106,13 @@ def policies(alice, bob, api, until):
     alice.button_bounds(preview)
     alice.press_button("Room info")
     alice.click("Threads", left=800)
-    alice.see("Lavender", left=800)
-    assert hidden("Secret")
+    def list_preview():
+        return " ".join(w["text"] for w in alice.words(enlarged=True, region=(800, 1120)))
+    def visible_reply():
+        until("Lavender with the spoiler concealed", lambda: "Lavender [Spoiler]" in list_preview())
+        assert hidden("Secret")
+        assert alice.color_area((42, 191, 206), "24x24+911+694") > 300
+    visible_reply()
     api(bob, "rooms/" + dm + "/send/org.chatrix.Jasmine/diagnostic", "PUT", {"count":3})
     def diagnostic():
         return any("jasmine" in w["text"].lower() for w in alice.words(enlarged=True, region=(440,1120)))
@@ -124,6 +129,8 @@ def policies(alice, bob, api, until):
     alice.button_bounds("Open thread: Rosemary", 800, 1120)
     alice.button_bounds("Open thread: 1 reply", 440, 800)
     assert hidden("Lavender") and preview not in json.loads(alice.accessible_controls())
+    assert "Lavender" not in list_preview()
+    assert alice.color_area((42, 191, 206), "24x24+911+694") == 0
     alice.xdo("key", "ctrl+comma")
     alice.click("Ignored", buttons=True)
     alice.click("Unsubscribe")
@@ -133,8 +140,7 @@ def policies(alice, bob, api, until):
     alice.click("chat")
     until("unsubscribing revealed the same custom event", diagnostic)
     alice.button_bounds(preview)
-    alice.see("Lavender", left=800)
-    assert hidden("Secret")
+    visible_reply()
     print("PASS: Rosemary returned when the server rule cleared. Both thread previews hid Bob's reply until unsubscribe, then showed Lavender with its spoiler concealed.", flush=True)
     alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)

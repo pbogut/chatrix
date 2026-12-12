@@ -1,7 +1,7 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix";
-import { Button, Toggle, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
+import { Button, Toggle, Popover, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar, ScrollHandle } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
 import { Spoilers, plainMessage } from "./spoilers.js";
@@ -27,7 +27,7 @@ import { openStickerPicker } from "chatrix";
 import { roomWidgets, removeRoomWidget, publishRoomWidgetLayout, messageEditDraft, setMessageEditDraft, takeMessageEditFocus } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { openImage, openMatrixLink, takeMessageMenuRequest } from "chatrix";
-import { members, openProfile, contacts, contactLabel, searchPeople, presentation,
+import { members, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, openRoomSettings,
   roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, sendText, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
@@ -37,6 +37,7 @@ export default class Members extends View {
   init(_, cx) {
     this.shareMenu = new ShareMenu();
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
+    this.threadScroll = ScrollHandle.new();
     this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
     cx.bind_keys([{keystroke:"secondary-shift-u", action:"attach-thread-file", context:"ChatrixThread"}]);
@@ -103,9 +104,9 @@ export default class Members extends View {
     const title = t("Threads help keep your conversations on-topic and easy to track.");
     const hint = t("Right-click a message and choose {action}.", {action:t("Reply in thread")});
     return v_flex().flex_none().items_center().gap(16).px(4).py(16)
-      .child(div().w(56).h(56).rounded(8).p(12).bg(colors.eventCard).text_color(colors.muted)
+      .child(div().w(56).h(56).rounded(8).p(12).bg(colors.eventCard).text_color(colors.text)
         .child(svg("shipped/icons/threads.svg").size_full()))
-      .child(div().role("status").accessibility_label(title).text_center().font_semibold()
+      .child(div().role("status").accessibility_label(title).text_center().font_semibold().mt(17).mb(33)
         .text_size(17 + fontDelta).line_height(`${26 + fontDelta}px`).child(title))
       .child(div().text_center().text_size(15 + fontDelta).line_height(`${23 + fontDelta}px`).child(hint));
   }
@@ -145,6 +146,35 @@ export default class Members extends View {
           .on_click((event, cx) => { if (event.source !== "mouse") toggle(!open, cx); })
           .child(label).child(svg("shipped/icons/chevron-down.svg").w(20).h(20)))
         .content(choices));
+  }
+  threadRow(room, item, people, level, {colors, fontDelta, lowBandwidth}, t) {
+    const person = people.get(item.sender);
+    const name = contactLabel(item.sender) || person?.name || item.sender;
+    const clock = formatTimestamp(item.timestamp);
+    const latest = people.get(item.latestSender);
+    const replyName = item.latestSender && (contactLabel(item.latestSender) || latest?.name || item.latestSender);
+    const count = t(item.count === 1 ? "1 reply" : "{count} replies", {count:item.count});
+    const unread = level && t({highlight:"Unread mention", notification:"Unread notification", activity:"Unread replies"}[level]);
+    return Button.new(item.root).accessibility_label(t("Open thread: {body}", {body:item.body}))
+      .flex_none().items_start().justify_start().w_full().p(8).gap(16).rounded(8).cursor_pointer()
+      .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+      .on_click((_, cx) => this.run(cx, () => openThread(room, item.root)))
+      .child(avatar(lowBandwidth ? null : person?.avatar, name, item.sender, 32))
+      .child(v_flex().flex_1().min_w(0).text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`)
+        .child(h_flex().items_center().min_h(21 + fontDelta).gap(6)
+          .child(div().min_w(0).flex_1().truncate().font_semibold().text_size(15 + fontDelta)
+            .text_color(avatarFallback(item.sender, name).foreground).child(name))
+          .when(!!unread, el => el.child(div().role("image").accessibility_label(unread).w(8).h(8).rounded(4)
+            .bg(level === "highlight" ? colors.critical : level === "notification" ? colors.brand : colors.muted)))
+          .when(!!clock, el => el.child(div().id("clock-" + clock.date + clock.clock).tooltip(clock.date + " " + clock.clock)
+            .text_color(colors.muted).text_size(12 + fontDelta).child(clock.clock))))
+        .child(div().truncate().child(item.body))
+        .child(h_flex().mt(8).items_center().text_color(colors.muted)
+          .child(svg("shipped/icons/threads.svg").w(18).h(18).flex_none())
+          .child(div().role("status").accessibility_label(count).pl(8).pr(12).font_semibold().child(String(item.count)))
+          .when(!!replyName, el => el.child(div().id("reply-" + replyName).flex_none().mr(8).tooltip(replyName)
+            .child(avatar(lowBandwidth ? null : latest?.avatar, replyName, item.latestSender, 24))))
+          .when(!!item.latest, el => el.child(div().min_w(0).truncate().child(item.latest)))));
   }
   sendReply(cx) {
     const room = this.replyRoom, thread = this.replyRoot;
@@ -646,24 +676,27 @@ export default class Members extends View {
       }
       const threads = roomThreads();
       const empty = !threads.loading && !threads.items.length && !threads.more && !threads.error;
-      return root.pt(0)
+      const byId = new Map(people.map(person => [person.id, person]));
+      const levels = threadActivity().find(a => a.room === room?.id)?.roots ?? {};
+      // Start at the latest activity. Keep a reader's place when they scroll up.
+      const items = threads.items.reverse();
+      const newest = items.at(-1)?.root;
+      const scroll = this.threadScroll;
+      if (newest && (previousRoot || !this.lastThread || this.lastThread !== newest &&
+          scroll.offset().y + scroll.viewport_size().height >= scroll.content_size().height - 1)) {
+        scroll.scroll_to_item(items.length);
+      }
+      this.lastThread = newest;
+      return root.pt(0).pb(14)
         .child(h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
           .child(this.threadButton("chevron-left", t("Back to room info"), colors, () => showRoomPanel("info")).bg(colors.eventCard))
           .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta).child(t("Threads")))
           .child(this.threadButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard)))
         .when(!!room && (threads.mine || threads.items.length > 0), el => el.child(this.threadControls(room.id, threads.mine, prefs, t)))
-        .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().gap(8)
-          .when(empty, el => el.child(div().flex_1()).child(this.emptyThreads(prefs, t)).child(div().flex_1()))
-          .children(threads.items.map(t =>
-          Button.new(t.root).accessibility_label("Open thread: " + t.body).justify_start().w_full()
-            .border_b(1).border_color(colors.border).py(6).cursor_pointer()
-            .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-            .on_click((_, cx) => this.run(cx, () => openThread(room.id, t.root)))
-            .child(v_flex().min_w(0)
-            .child(div().text_color(colors.accent).child(contactLabel(t.sender) || people.find(m => m.id === t.sender)?.name || t.sender))
-            .child(div().font_semibold().child(t.body))
-            .child(div().text_size(13 + fontDelta).child(`${t.count} ${t.count === 1 ? "reply" : "replies"}`))
-            .when(!!t.latest, el => el.child(div().truncate().child(t.latest)))))))
+        .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.threadScroll)
+          .when(!empty, el => el.ml(-4)).gap(12).child(div().flex_1())
+          .when(empty, el => el.child(this.emptyThreads(prefs, t)).child(div().flex_1()))
+          .children(items.map(item => this.threadRow(room.id, item, byId, levels[item.root], prefs, t))))
         .when(threads.loading, el => el.child("Loading threads…"))
         .when(!!threads.error, el => el.child(threads.error))
         .when(!!this.error || this.busy, el => el.child(this.error || "Opening thread…"))

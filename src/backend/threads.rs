@@ -199,15 +199,15 @@ impl RootSummary {
 pub struct ThreadSummary {
     root: OwnedEventId,
     sender: String,
+    timestamp: matrix_sdk::ruma::MilliSecondsSinceUnixEpoch,
     body: String,
     latest: Option<String>,
+    latest_sender: Option<String>,
     count: u32,
     #[serde(skip)]
     last_activity: matrix_sdk::ruma::MilliSecondsSinceUnixEpoch,
     #[serde(skip)]
     latest_id: Option<OwnedEventId>,
-    #[serde(skip)]
-    latest_sender: Option<String>,
 }
 
 fn body(content: Option<&TimelineItemContent>) -> String {
@@ -229,6 +229,7 @@ impl From<ThreadListItem> for ThreadSummary {
         Self {
             root: item.root_event.event_id.clone(),
             sender: item.root_event.sender.to_string(),
+            timestamp: item.root_event.timestamp,
             body: body(item.root_event.content.as_ref()),
             latest: item.latest_event.as_ref().map(|event| body(event.content.as_ref())),
             count: item.num_replies,
@@ -243,6 +244,7 @@ impl ThreadSummary {
     async fn from_root(room: &matrix_sdk::Room, event: TimelineEvent) -> Option<Self> {
         let root = event.event_id()?.to_owned();
         let sender = event.sender()?.to_string();
+        let timestamp = event.timestamp()?;
         let (last_activity, latest_sender, latest, count, latest_id) = match event.thread_summary_with_latest_event() {
             Some((summary, reply)) => (
                 reply.timestamp(),
@@ -251,14 +253,14 @@ impl ThreadSummary {
                 summary.num_replies,
                 summary.latest_reply,
             ),
-            None => (event.timestamp(), None, None, 0, None),
+            None => (Some(timestamp), None, None, 0, None),
         };
-        Some(Self { root, sender, count, latest, latest_sender, latest_id, last_activity: last_activity?,
+        Some(Self { root, sender, timestamp, count, latest, latest_sender, latest_id, last_activity: last_activity?,
             body: body(TimelineItemContent::from_event(room, event).await.as_ref()) })
     }
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default)]
 pub struct ThreadPage {
     pub(super) mine: bool,
     items: imbl::Vector<ThreadSummary>,
@@ -269,15 +271,23 @@ pub struct ThreadPage {
 
 impl ThreadPage {
     pub fn display(&self, state: &super::State) -> serde_json::Value {
-        let mut page = serde_json::json!(self);
+        // Live SDK diffs replace a root in place. Keep their indices intact and
+        // sort only the references we hand to mods, newest activity first.
+        let mut items: Vec<_> = self.items.iter().collect();
+        items.sort_by_key(|item| std::cmp::Reverse(item.last_activity));
+        let mut page = serde_json::json!({
+            "items": items, "mine": self.mine, "loading": self.loading,
+            "more": self.more, "error": self.error,
+        });
         if !state.ignored_users.is_empty() || state.mjolnir_enabled() {
             let hidden = |sender: &str| state.hidden_preview_sender(&state.selection.room, sender);
-            for (i, thread) in self.items.iter().enumerate() {
+            for (i, thread) in items.iter().enumerate() {
                 if hidden(&thread.sender) {
                     page["items"][i]["body"] = serde_json::json!("Message hidden by a moderation rule");
                 }
                 if thread.latest_sender.as_deref().is_none_or(hidden) {
                     page["items"][i]["latest"] = serde_json::Value::Null;
+                    page["items"][i]["latestSender"] = serde_json::Value::Null;
                 }
             }
         }

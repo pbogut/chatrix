@@ -66,6 +66,8 @@ The guest Threads panel offers the same authentication routes without making a t
 
 The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji` measured the Show button at x=866 in both clients, y=80 in Chatrix and y=80.5 in Element. Opening the menu kept Garden in place. In `--thread-activity`, Down focused My threads and Escape kept All threads selected.
 
+`--recent-emoji` measured Garden at x=809, y=637, 299 × 89 px in both clients. In `--thread-activity`, new replies moved Candle and then Wax to the bottom. Mark all as read cleared both dots and advanced both receipts to the latest replies. `--threads` reopened FigTree with Enter and found it again above the newer roots after paging. `--mjolnir` checked that hiding Bob's reply removed his avatar too.
+
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
 All 50 `--guest` checks pass. Synapse recorded guest sync across registration and restart without requests for the secret-storage key or backup version. `--guest-session` restored guest membership and read public history. With `UIFeature.registration` off, Create space offers sign-in instead. `--registration` checks registration and password reset independently, and `--registration-token` restores the newly registered device.

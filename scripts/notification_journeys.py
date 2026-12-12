@@ -582,6 +582,10 @@ def thread_activity(alice, bob, other, api, until):
     x, y, w, h = json.loads(bob.accessible_controls("--bounds", label))
     badge_area = f"{w}x{h}+{x}+{y}"
     until("red thread indicator", lambda: bob.color_area((255, 91, 101), badge_area) >= 25)
+    def list_badge():
+        return bob.accessible_controls("--image-bounds", "Unread mention", "800", "1120").strip()
+    x, y, w, h = json.loads(until("Candle's mention beside its clock", list_badge))
+    assert (w, h) == (8, 8) and bob.color_area((255, 91, 101), f"8x8+{x}+{y}") >= 25
     summary = "Open thread: 2 replies, alice: Nightlight"
     sx, sy, sw, sh = bob.button_bounds(summary, 440, 800)
     def summary_badge():
@@ -655,9 +659,19 @@ def thread_activity(alice, bob, other, api, until):
     bob.type_room_draft("LanternDraft")
     bob.see("LanternDraft", left=440, right=800)
     second = send(noisy, "Wax")
-    wick = send(noisy, "Wick", noisy_root, True)
+    send(noisy, "Wick", noisy_root, True)
+    send(noisy, "Spark", second, True)
+    bob.see_thread_preview("Spark")
+    def row_y(name):
+        return bob.button_bounds("Open thread: " + name, 800, 1120)[1]
+    assert row_y("Candle") < row_y("Wax")
+    wick = send(noisy, "Kindling", noisy_root, True)
+    bob.see_thread_preview("Kindling")
+    assert row_y("Wax") < row_y("Candle")
     latest = send(noisy, "Flame", second, True)
-    bob.see("Flame", left=800)
+    bob.see_thread_preview("Flame")
+    until("Wax returned to the bottom", lambda: row_y("Candle") < row_y("Wax"))
+    print("PASS: live replies moved Candle, then Wax, to the bottom of the thread list.", flush=True)
     until("two unread threads in Lantern", lambda: label in json.loads(bob.accessible_controls()))
     bob.press_button("Mark all as read")
     import os
@@ -675,6 +689,7 @@ def thread_activity(alice, bob, other, api, until):
         raise AssertionError(f"{error}; expected {expected}, got {receipts()}") from error
     until("header cleared without opening either thread", lambda: "Threads" in json.loads(bob.accessible_controls())
           and bob.color_area((255, 91, 101), badge_area) == 0)
+    until("bulk receipts cleared both thread-list dots", lambda: not list_badge())
     saved = api(bob, "user/%40bob%3Achatrix.test/rooms/" + quote(noisy, safe="") + "/account_data/m.fully_read")
     assert saved["event_id"] == latest
     bob.see("LanternDraft", left=440, right=800)
@@ -693,7 +708,7 @@ def thread_activity(alice, bob, other, api, until):
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.see("LanternDraft", left=440, right=800)
-    bob.see("Flame", left=800)
+    bob.see_thread_preview("Flame")
     assert "Threads" in json.loads(bob.accessible_controls())
     trigger = "Show: All threads"
     bob.focus_button(trigger)
@@ -712,9 +727,9 @@ def thread_activity(alice, bob, other, api, until):
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/empty-my-threads.png")
     print("PASS: the thread filter marked All threads, Down focused My threads and Escape kept the original list.", flush=True)
     send(noisy, "Candlestick", noisy_root, sender=other)
-    bob.see("Candlestick", left=800)
+    bob.see_thread_preview("Candlestick")
     send(noisy, "Firelight", noisy_root)
-    bob.see("Firelight", left=800)
+    bob.see_thread_preview("Firelight")
     assert label not in json.loads(bob.accessible_controls())
     assert not any(w["text"] == "Wax" and int(w["left"]) > 800 for w in bob.words())
     bob.press_button("Show: My threads")
@@ -733,7 +748,7 @@ def thread_activity(alice, bob, other, api, until):
     bob.press_button("My threads")
     bob.press_button("More threads")
     bob.see("Wildflower", left=800)
-    bob.see("Cornflower", left=800)
+    bob.see_thread_preview("Cornflower")
     bob.see("LanternDraft", left=440, right=800)
     print("PASS: My threads paged past other people's roots and found Wildflower, started on another device without a reply by the reader.", flush=True)
 

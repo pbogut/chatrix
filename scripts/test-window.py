@@ -316,6 +316,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         x, y, w, h = until("room threads button", find_header)
         self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
 
+    def see_thread_preview(self, text):
+        # Isolate the small reply text from the count and sender avatar.
+        until(f"thread list preview: {text}", lambda: text in " ".join(
+            w["text"] for w in self.words(enlarged=True, region=(942, 1120))))
+
     def click_attachment(self, thread=False):
         name = "Attach a file to thread" if thread else "Attach a file"
         bounds = until(name, lambda: self.accessible_controls("--bounds", name).strip())
@@ -2749,7 +2754,7 @@ with ExitStack() as cleanup:
             print("PASS: starting a thread focused its draft. Back to All threads left the list empty and sent no thread receipt for the root.", flush=True)
             send_thread_event("Foliage", thread)
             bob.see("FigTree", left=800)
-            bob.see("Foliage", left=800)
+            bob.see_thread_preview("Foliage")
             def summary(replies, text):
                 label = f"Open thread: {replies}, alice: {text}"
                 try:
@@ -2761,8 +2766,8 @@ with ExitStack() as cleanup:
                     raise AssertionError(bob.accessible_controls()) from error
             summary("1 reply", "Foliage")
             send_thread_event("Harvest", thread)
-            bob.see("Harvest", left=800)
-            bob.see("replies", left=800)
+            bob.see_thread_preview("Harvest")
+            until("thread count updated in the list", lambda: "2 replies" in json.loads(bob.accessible_controls("--status")))
             x, y, w, h = summary("2 replies", "Harvest")
             bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/thread-summary.png")
             bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
@@ -2829,7 +2834,7 @@ with ExitStack() as cleanup:
             bob.see("SecondLine", left=800)
             print("PASS: returning to the DM restored its thread and draft; the workshop kept People. Restart and the panel shortcut reopened the same reply composer.", flush=True)
             bob.click("threads", left=800)
-            bob.see("OrchardReply", left=800)
+            bob.see_thread_preview("OrchardReply")
             bob.press_button("Close")
             bob.see("UnsentDraft", left=440)
             assert bob.selected() == dm
@@ -2840,7 +2845,8 @@ with ExitStack() as cleanup:
             bob.start()
             bob.see("UnsentDraft", left=440)
             thread_list()
-            bob.click("FigTree", left=800)
+            bob.focus_button("Open thread: FigTree")
+            bob.xdo("key", "Return")
             bob.click("SecondLine", left=800)
             bob.xdo("key", "ctrl+Return")
             def sent_reply():
@@ -2918,9 +2924,10 @@ with ExitStack() as cleanup:
             thread_list()
             bob.see("Cedar", left=800)
             bob.click("More", left=800)
-            bob.xdo("mousemove", "--window", bob.window, 985, 518, "click", "--repeat", 35, 5)
-            bob.see("FigTree", left=800)
+            until("older roots loaded", lambda: "More threads" not in json.loads(bob.accessible_controls()))
             bob.xdo("mousemove", "--window", bob.window, 985, 518, "click", "--repeat", 35, 4)
+            bob.see("FigTree", left=800)
+            bob.xdo("mousemove", "--window", bob.window, 985, 518, "click", "--repeat", 35, 5)
             bob.click("Cedar", left=800)
             def earliest_reply():
                 bob.xdo("mousemove", "--window", bob.window, 985, 518, "click", "--repeat", 20, 4)
