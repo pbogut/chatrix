@@ -27,6 +27,7 @@ const settings = [
   ["ircDisplayNameWidth", "ircDisplayNameWidth"],
   ["layout", "layout"],
   ["theme", "theme"],
+  ["custom_themes", "custom_themes"],
   ["use_system_theme", "use_system_theme"],
   ["useCompactLayout", "useCompactLayout"],
   ["Images.size", "Images.size"],
@@ -62,6 +63,7 @@ const settings = [
   ["recent_emoji", "recent_emoji"],
   ["room_directory_servers", "room_directory_servers"],
   ["RoomList.showSections", "RoomList.showSections"],
+  ["RoomList.backgroundImage", "RoomList.backgroundImage"],
   ["RoomList.CustomSectionData", "RoomList.CustomSectionData"],
   ["RoomList.OrderedCustomSections", "RoomList.OrderedCustomSections"],
   ["RoomList.panelSize", "RoomList.panelSize"],
@@ -144,6 +146,8 @@ export class SettingsExplorer {
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
           throw new Error(`Enter an integer from ${definition.minimum} to ${definition.maximum}, or null to inherit`);
+      } else if (value !== null && definition?.type === "palettes") {
+        if (!Array.isArray(value)) throw new Error("Enter an array of palettes or null to inherit");
       } else if (value !== null && definition?.type === "widgetOpenId") {
         if (!Array.isArray(value.allow) || !Array.isArray(value.deny))
           throw new Error("Enter allow and deny arrays, or null to forget all decisions");
@@ -284,6 +288,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "releaseAnnouncementData", el => el.child(label('Each true flag hides an announcement. Set "room_list_section" to false to see Introducing Sections again. With a device override, Ok dismisses it only here.')))
         .when(this.setting[0] === "RoomList.panelSize" && !definition.locked, el => el.child(label(`Expanded width in pixels, from ${definition.minimum} to ${definition.maximum}. Use null for the layout width.`)))
         .when(this.setting[0] === "RoomList.isPanelCollapsed", el => el.child(label("Narrow windows collapse the room list temporarily without changing this choice.")))
+        .when(this.setting[0] === "RoomList.backgroundImage", el => el.child(label("Stored for compatibility. Enter a Matrix media URL starting with mxc://. Element 1.12.25 does not paint this image behind the room list.")))
         .when(this.setting[0] === "RoomList.CustomSectionData", el => el.child(label('Replace section definitions, for example {"element.io.section.work":{"tag":"element.io.section.work","name":"Work"}}. Include the tag in RoomList.OrderedCustomSections to show it.')))
         .when(this.setting[0] === "RoomList.OrderedCustomSections", el => el.child(label('List each custom tag once, for example ["element.io.section.work","chats"]. Chats comes last if omitted. Favourites and Low priority stay pinned.')))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
@@ -297,6 +302,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "userTimezone", el => el.child(label('Enter a timezone such as "Asia/Tokyo". An empty string or null uses the system clock.')))
         .when(this.setting[0] === "userTimezonePublish", el => el.child(label("Turning this on shares this device's timezone on your public Matrix profile. Turning it off or resetting it withdraws that publication.")))
         .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))
+        .when(this.setting[0] === "custom_themes", el => el.child(label('Each palette needs a unique name. Example: [{"name":"Fern","colors":{"sidebar-color":"#21483b"}}]. Select it in Appearance. Use [] to hide inherited palettes or null to restore them.')))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(this.setting[0] === "showMediaEventIds", el => el.child(label("Replace this device’s media choices by event ID. True shows a preview, false hides it. Use null to clear all choices.")))
         .when(this.setting[0] === "Widgets.pinned", el => el.child(label("Legacy map of widget IDs to booleans. A pin applies only when neither a personal nor a shared placement chooses a container.")))

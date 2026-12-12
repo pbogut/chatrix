@@ -53,10 +53,15 @@ APPEARANCE_SETTINGS = [
     ("layout", "bubble", "irc", "group"),
     ("Images.size", "large", "normal", "normal"),
     ("theme", "light-high-contrast", "dark", "light"),
+    ("custom_themes", [{"name":"Fern", "colors":{"sidebar-color":"#21483b"}}],
+     [{"name":"Plum", "is_dark":True, "compound":{"--cpd-color-bg-canvas-default":"#372142"}}], []),
+    ("RoomList.backgroundImage", "mxc://example.org/fernTile", "mxc://example.org/plumTile", None),
 ]
 
 def element(page):
     from playwright.sync_api import expect
+    tile_requests = []
+    page.on("request", lambda r: tile_requests.append(r.url) if "fernTile" in r.url or "plumTile" in r.url else None)
     page.on("requestfailed", lambda request: print(
         "Element request failed:", request.method, urlsplit(request.url).path, request.failure, flush=True))
     page.on("response", lambda response: print(
@@ -98,7 +103,7 @@ def element(page):
         close()
     for key, chosen, _, default in APPEARANCE_SETTINGS:
         inputs = fields(key)
-        inputs.nth(0).fill(json.dumps({"account":default}))
+        inputs.nth(0).fill(json.dumps({"account":default if default is not None else "mxc://example.org/firstTile"}))
         inputs.nth(1).fill(json.dumps({"account":chosen}))
         page.get_by_role("button", name="Save setting values").click()
         expect(page.get_by_role("button", name="Edit values")).to_be_visible(timeout=60000)
@@ -125,7 +130,11 @@ def element(page):
         inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(1).input_value())["account"] == chosen, key
         close()
-    print("PASS: Element's explorer set Bubbles, Large and high contrast, then read IRC, normal image size and Dark from Chatrix.", flush=True)
+    print("PASS: Element's explorer set Bubbles, Large, high contrast and Fern, then read IRC, normal image size, Dark and the Plum palette from Chatrix.", flush=True)
+    expect(page.locator(".mx_MatrixChat--with-avatar")).to_be_visible()
+    assert not tile_requests, tile_requests
+    assert page.locator(".mx_LeftPanel").first.evaluate("el => getComputedStyle(el).backgroundImage") == "none"
+    print("PASS: Element exchanged the room list background URL and marked the panel as having an avatar. It neither fetched the image nor painted a background image.", flush=True)
     for key, _, _ in BOOLEAN_SETTINGS:
         inputs = fields(key, ctrl_enter=True)
         assert json.loads(inputs.nth(0).input_value())["account"] is (key not in ALREADY_ENABLED), key
@@ -174,9 +183,12 @@ def chatrix(app, server, until, open_element, root):
     app.press_button("Settings explorer")
     def effective(global_value, room_value, refresh=False):
         def shown():
-            matches = {
-                "Value: " + str(global_value).lower(), "Value in this room: " + str(room_value).lower()
-            }.issubset(set(json.loads(app.accessible_controls("--status"))))
+            statuses = json.loads(app.accessible_controls("--status"))
+            def matches_value(prefix, value):
+                if isinstance(value, list):
+                    return any(json.loads(status[len(prefix):]) == value for status in statuses if status.startswith(prefix))
+                return prefix + (value if isinstance(value, str) else json.dumps(value)) in statuses
+            matches = matches_value("Value: ", global_value) and matches_value("Value in this room: ", room_value)
             if not matches and refresh:
                 app.press_button("Refresh settings")
                 app.button_bounds("Edit Account")
@@ -231,6 +243,16 @@ def chatrix(app, server, until, open_element, root):
         edit("Account", "null")
         effective(default, default)
         assert key not in api(paths[0])
+        if key == "RoomList.backgroundImage":
+            app.press_button("Edit Device")
+            app.click("JSON", dy=34)
+            app.xdo("key", "ctrl+a", "type", json.dumps("https://example.org/image"))
+            app.press_button("Save setting value")
+            app.see("Matrix")
+            app.press_button("Cancel setting edit")
+            edit("Device", json.dumps("mxc://example.org/localTile"))
+            effective("mxc://example.org/localTile", "mxc://example.org/localTile")
+            assert key not in api(paths[0])
         app.press_button("Back to settings list")
     for key, stored, default in BOOLEAN_SETTINGS:
         app.press_button(key)
@@ -267,6 +289,7 @@ def chatrix(app, server, until, open_element, root):
     deployment.setdefault("setting_defaults", {})["UIFeature.widgets"] = False
     deployment["setting_defaults"]["developerMode"] = True
     deployment["setting_defaults"].update(breadcrumbs=False, useCustomFontSize=False)
+    deployment["setting_defaults"]["RoomList.backgroundImage"] = "mxc://example.org/deploymentTile"
     config.write_text(json.dumps(deployment))
     app.start()
     app.see("ExplorerDraft", left=440)
@@ -281,6 +304,12 @@ def chatrix(app, server, until, open_element, root):
         effective(False, False)
         app.press_button("Back to settings list")
     print("PASS: breadcrumbs and useCustomFontSize retained device overrides through account reset and restart. Reset exposed the deployment values.", flush=True)
+    app.press_button("RoomList.backgroundImage")
+    effective("mxc://example.org/localTile", "mxc://example.org/localTile")
+    edit("Device", "null")
+    effective("mxc://example.org/deploymentTile", "mxc://example.org/deploymentTile")
+    app.press_button("Back to settings list")
+    print("PASS: the background editor rejected HTTPS. The local Matrix URL survived restart without syncing. Reset revealed the deployment URL.", flush=True)
     for feature, enabled in (("widgets", False), ("timelineEnableRelativeDates", True), ("advancedSettings", True)):
         app.press_button("UIFeature." + feature)
         effective(enabled, enabled)

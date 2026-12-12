@@ -462,6 +462,10 @@ The two settings explorers exchanged `layout` and `Images.size` in both directio
 
 `--themes` and `--fonts` also check independent explorer resets. Matching the desktop retains the device palette. Disabling the system font retains the family name. `--settings-explorer` exchanges high contrast and Dark with Element. The migration test starts from a saved theme and font that predate both switches.
 
+`--themes` checks `custom_themes` separately from the selected theme. A local Plum palette took precedence after restart. An empty list hid the account palette. Resetting the device and account lists restored Plum and then the deployment's Fern palette.
+
+`--settings-explorer` exchanged Fern, Plum and `RoomList.backgroundImage` with Element. Element marked the room list as having an avatar but never requested or painted the image. Chatrix rejected an HTTPS address, kept a device-only Matrix URL after restart and restored the deployment URL on reset.
+
 - [x] **Notifications:** desktop, sound and email delivery; push rules, keywords, mentions, DMs, encrypted messages, per-room overrides and notification testing. The [notification journeys](docs/element-controls.md#user-settings--notifications) compare delivered and suppressed events in the account feed, desktop banners, recorded audio and two email inboxes. The device test covers independent channels, session silence and account mute.
 - [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
 

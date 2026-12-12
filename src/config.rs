@@ -184,8 +184,10 @@ pub struct SettingDefaults {
     pub low_bandwidth: Option<bool>,
     #[serde(rename = "promptBeforeInviteUnknownUsers")]
     pub prompt_before_invite: Option<bool>,
+    #[serde(rename = "RoomList.backgroundImage")]
+    pub background_image: Option<matrix_sdk::ruma::OwnedMxcUri>,
     pub theme: Option<String>,
-    pub custom_themes: Vec<crate::appearance::CustomTheme>,
+    pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
     #[serde(rename = "Notifications.tac_only_notifications")]
     pub thread_notifications_only: Option<bool>,
     #[serde(rename = "feature_hidebold")]

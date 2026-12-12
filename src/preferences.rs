@@ -10,6 +10,15 @@ pub const EVENT: &str = "im.vector.web.settings";
 pub const RECENT_SEARCHES: &str = "SpotlightSearch.recentSearches";
 pub type SettingFlags = std::collections::BTreeMap<String, bool>;
 
+pub fn background_image(value: &str) -> Result<Option<matrix_sdk::ruma::OwnedMxcUri>> {
+    if value.is_empty() {
+        return Ok(None);
+    }
+    let uri: matrix_sdk::ruma::OwnedMxcUri = value.into();
+    uri.validate().context("Enter a Matrix media URL starting with mxc://")?;
+    Ok(Some(uri))
+}
+
 pub fn default_meta_spaces() -> SettingFlags {
     SettingFlags::from([("home-space".into(), true)])
 }
@@ -124,6 +133,7 @@ pub struct AccountPreferences {
     pub widget_screenshots: Option<bool>,
     pub prompt_before_invite: Option<bool>,
     pub directory_servers: Option<Vec<String>>,
+    pub background_image: Option<matrix_sdk::ruma::OwnedMxcUri>,
     pub record_client_info: Option<bool>,
     pub theme: Option<crate::appearance::Theme>,
     pub custom_themes: Option<Vec<crate::appearance::CustomTheme>>,
@@ -180,6 +190,8 @@ impl AccountPreferences {
             widget_screenshots: read("enableWidgetScreenshots").as_bool(),
             record_client_info: read("deviceClientInformationOptIn").as_bool(),
             prompt_before_invite: read("promptBeforeInviteUnknownUsers").as_bool(),
+            background_image: read("RoomList.backgroundImage").as_str()
+                .and_then(|value| background_image(value).ok().flatten()),
             directory_servers: content.get("room_directory_servers").and_then(Value::as_array)
                 .map(|list| list.iter().filter_map(Value::as_str).map(str::to_owned).collect()),
             meta_spaces: serde_json::from_value(read("Spaces.enabledMetaSpaces")).ok(),
@@ -320,7 +332,9 @@ impl AccountPreferences {
                 Some(json!(serde_json::from_value::<MessageLayout>(value.into())?))
             }
             ("theme", value) => Some(json!(serde_json::from_value::<crate::appearance::Theme>(value.into())?)),
+            ("custom_themes", value) => crate::appearance::CustomTheme::parse_list(value)?.map(|list| json!(list)),
             (RECENT_SEARCHES, "") => None,
+            ("RoomList.backgroundImage", value) => background_image(value)?.map(|uri| json!(uri)),
             (RECENT_SEARCHES, value) => Some(json!(room_ids(value, 10)?)),
             (crate::sections::DATA | crate::sections::ORDER, value) => crate::sections::parse(key, value)?,
             ("Spaces.allRoomsInHome" | "Spaces.enabledMetaSpaces" | "releaseAnnouncementData", "") => None,

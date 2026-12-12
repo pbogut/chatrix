@@ -4393,6 +4393,31 @@ with ExitStack() as cleanup:
         assert data["unrelated"] == "keep" and "theme" not in data
         alice.see("QuickDraft", left=440)
         print("PASS: explorer rejected removed Plum. The Fern device override survived system matching and restart. Clearing it revealed account Dark, then account reset restored deployment contrast and kept the draft.", flush=True)
+        palettes = "custom_themes"
+        plum["vendor"] = {"keep":True}
+        alice.edit_setting(palettes, "Account", [plum], [plum], invalid=[plum, plum], error_word="unique")
+        alice.edit_setting("theme", "Account", "custom-Plum", "custom-Plum")
+        until("account palette applied to the rail", lambda: alice.corner() == "372142")
+        local = {"name":"Plum", "colors":{"sidebar-color":"#433556"}}
+        alice.edit_setting(palettes, "Device", [local], [local],
+                           invalid=[{"name":"Plum", "colors":{"sidebar-color":1}}], error_word="strings")
+        until("local version of Plum", lambda: alice.corner() == "433556")
+        restart()
+        until("local palette after restart", lambda: alice.corner() == "433556")
+        with urlopen(Request(url, headers={"Authorization":"Bearer " + alice.session()["session"]["access_token"]})) as response:
+            data = json.load(response)
+        assert data[palettes] == [plum] and data["unrelated"] == "keep"
+        alice.edit_setting(palettes, "Device", [], [])
+        until("empty device list hid Plum", high_contrast)
+        alice.edit_setting(palettes, "Device", None, [plum])
+        until("restored account palette without choosing it again", lambda: alice.corner() == "372142")
+        alice.edit_setting(palettes, "Account", None, [fern])
+        until("missing account palette fell back to deployment contrast", high_contrast)
+        alice.edit_setting("theme", "Account", None, "light-high-contrast")
+        quick_theme("Light", "Fern")
+        until("restored deployment palette in Quick settings", fern_colors)
+        alice.see("QuickDraft", left=440)
+        print("PASS: the explorer rejected duplicate palettes and non-string colors. Local Plum survived restart without changing the account's Compound tokens or extra fields. An empty list hid Plum. Independent resets restored account Plum and deployment Fern.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--layout"]:
         alice.xdo("mousemove", "--window", alice.window, 28, 24, "click", 1)
