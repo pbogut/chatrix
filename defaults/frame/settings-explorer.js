@@ -34,6 +34,7 @@ const settings = [
   ["RoomList.showMessagePreview", "RoomList.showMessagePreview"],
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
   ["developerMode", "developerMode"],
+  ["showHiddenEventsInTimeline", "showHiddenEventsInTimeline"],
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
   ["urlPreviewsEnabled", "urlPreviewsEnabled"],
   ["urlPreviewsEnabled_e2ee", "urlPreviewsEnabled_e2ee"],

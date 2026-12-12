@@ -221,7 +221,8 @@ pub struct Appearance {
     pub read_marker_out_of_view_threshold_ms: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub developer_mode: Option<bool>,
-    pub show_hidden_events_in_timeline: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show_hidden_events_in_timeline: Option<bool>,
     #[serde(
         rename = "promptBeforeInviteUnknownUsers",
         skip_serializing_if = "Option::is_none"
@@ -638,6 +639,14 @@ impl Appearance {
             "effective":self.send_public_receipts(account, defaults, private_receipts_supported),
         }));
         settings.insert(
+            "showHiddenEventsInTimeline".into(),
+            serde_json::json!({
+                "type":"boolean", "scopes":["device"], "default":false,
+                "device":self.show_hidden_events_in_timeline,
+                "effective":self.show_hidden_events_in_timeline.unwrap_or(false),
+            }),
+        );
+        settings.insert(
             "RoomList.showMessagePreview".into(),
             serde_json::json!({
                 "type":"boolean", "scopes":["device", "config"], "default":false,
@@ -945,7 +954,7 @@ impl Appearance {
             "ctrlFForSearch":self.ctrl_f_for_search(account, defaults),
             "developerMode":self.developer_mode.or(account.developer_mode).or(defaults.developer_mode).unwrap_or(false),
             "developerModeInherited":account.developer_mode.is_none(),"developerModeDeviceOverride":self.developer_mode.is_some(),
-            "showHiddenEventsInTimeline":self.show_hidden_events_in_timeline,
+            "showHiddenEventsInTimeline":self.show_hidden_events_in_timeline.unwrap_or(false),
             "searchShortcutInherited":account.ctrl_f_for_search.is_none(),
             "showNsfwPublicRooms":self.show_nsfw_public_rooms.or(account.show_nsfw_public_rooms).or(defaults.show_nsfw_public_rooms).unwrap_or(false),
             "nsfwPublicRoomsInherited":account.show_nsfw_public_rooms.is_none(),
@@ -1082,6 +1091,7 @@ impl Appearance {
             | "TextualBody.disableBigEmoji"
             | "dontSendTypingNotifications"
             | "showTypingNotifications"
+            | "showHiddenEventsInTimeline"
             | "sendReadReceipts"
             | "ctrlFForSearch"
             | "SpotlightSearch.showNsfwPublicRooms"
@@ -1105,6 +1115,7 @@ impl Appearance {
                     "TextualBody.disableBigEmoji" => &mut next.disable_big_emoji,
                     "dontSendTypingNotifications" => &mut next.dont_send_typing,
                     "showTypingNotifications" => &mut next.show_typing,
+                    "showHiddenEventsInTimeline" => &mut next.show_hidden_events_in_timeline,
                     "sendReadReceipts" => &mut next.send_receipts,
                     "ctrlFForSearch" => &mut next.ctrl_f_for_search,
                     "SpotlightSearch.showNsfwPublicRooms" => &mut next.show_nsfw_public_rooms,
@@ -1186,7 +1197,6 @@ impl Appearance {
                     Some(value.parse()?)
                 }
             }
-            "showHiddenEventsInTimeline" => next.show_hidden_events_in_timeline = value.parse()?,
             "RoomList.showSections" => {
                 next.show_sections = if value.is_empty() {
                     None

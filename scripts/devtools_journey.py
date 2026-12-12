@@ -176,13 +176,26 @@ def run(app, server, until, other_user):
     until("outside room opened", lambda: app.selected() != dm)
     compose("/devtools")
     app.press_button("Send message")
-    app.press_button("Show hidden events in timeline: on")
+    app.button_bounds("Show hidden events in timeline: on")
+    app.press_button("Settings explorer")
+    app.press_button("showHiddenEventsInTimeline")
+    app.button_bounds("Edit Device")
+    assert [name for name in json.loads(app.accessible_controls()) if name.startswith("Edit ")] == ["Edit Device"]
+    assert "Value: true" in json.loads(app.accessible_controls("--status"))
+    app.press_button("Edit Device")
+    app.click("JSON", dy=34)
+    app.xdo("key", "ctrl+a", "type", "null")
+    app.press_button("Save setting value")
+    until("hidden events reset", lambda: "Value: false" in json.loads(app.accessible_controls("--status")))
+    assert "showHiddenEventsInTimeline" not in json.loads((app.data / app.session()["store"] / "appearance.json").read_text())
+    app.press_button("Back to developer tools")
+    app.button_bounds("Show hidden events in timeline: off")
     app.press_button("Close")
     app.click("DM", left=70, right=438)
     app.see("Geranium", left=440)
     app.see("Peppermint", left=440)
     assert not state_visible(app)
-    print("PASS: the thread toolbox revealed Heliotrope beside Geranium in the room and kept it visible after restart. A second device of the same account saw only Geranium. Switching off from another room hid the state event and kept the DM draft.", flush=True)
+    print("PASS: the thread toolbox revealed Heliotrope beside Geranium and kept it visible after restart. A second device saw only Geranium. Explorer null in another room removed the device key, hid the event and kept the DM draft.", flush=True)
 
 
 def space_timeline(app, server, session, workshop, until, compose):

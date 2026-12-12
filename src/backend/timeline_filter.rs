@@ -128,8 +128,8 @@ impl State {
                     _ => true,
                 },
                 AnySyncTimelineEvent::State(state) if hidden_state(&state.event_type().to_string(), state.state_key()) =>
-                    self.appearance.show_hidden_events_in_timeline,
-                _ if matches!(event.event_type(), TimelineEventType::_Custom(_)) => self.appearance.show_hidden_events_in_timeline,
+                    self.appearance.show_hidden_events_in_timeline == Some(true),
+                _ if matches!(event.event_type(), TimelineEventType::_Custom(_)) => self.appearance.show_hidden_events_in_timeline == Some(true),
                 _ => true,
             }
         }).count();
@@ -139,7 +139,7 @@ impl State {
     pub(super) fn shows_event(&self, filter: TimelineVisibility, row: &super::Row, thread: bool) -> bool {
         match row.notice {
             Notice::Always => true,
-            Notice::HiddenEvent => self.appearance.show_hidden_events_in_timeline
+            Notice::HiddenEvent => self.appearance.show_hidden_events_in_timeline == Some(true)
                 && (thread || row.thread_root.is_none())
                 && !self.ignored_users.contains(&row.sender),
             Notice::Removed => filter.hide_redactions != Some(true),
