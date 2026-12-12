@@ -4674,6 +4674,21 @@ with ExitStack() as cleanup:
         alice.focus_button("Room info")
         until("only the latest time remains after leaving the link", lambda: len(clocks(alice)) == 1)
         print("PASS: the last message kept its timestamp. Hovering the earlier message revealed its clock without moving either line. Clicking that clock highlighted the earlier message.", flush=True)
+        alice.press_button("Close")
+        alice.xdo("windowsize", alice.window, 640, 740)
+        narrow = alice.see("Hourglass", left=82, right=440)
+        alice.xdo("mousemove", "--window", alice.window, int(narrow["left"]) + 4, int(narrow["top"]) + 5)
+        controls = [alice.button_bounds(label, 82, 640) for label in ("React", "Reply", "Reply in thread", "Edit", "Pin", "Options")]
+        assert all(w == h == 28 and 82 <= x <= 612 for x, _, w, h in controls), controls
+        x, y, _, _ = controls[-1]
+        alice.xdo("mousemove", "--window", alice.window, x + 14, y + 14, "click", 1)
+        alice.button_bounds("Copy link")
+        alice.press_button("Close")
+        until("narrow Options closed", lambda: "Copy link" not in json.loads(alice.accessible_controls()))
+        alice.xdo("mousemove", "--window", alice.window, 1, 1, "windowsize", alice.window, 1120, 740)
+        alice.open_room_people()
+        until("message positions restored", lambda: message_positions(alice) == normal)
+        print("PASS: all six actions fit at 640 px. Clicking Options opened Hourglass's menu and restoring the window kept the message positions.", flush=True)
         setting(alice, "Appearance", "Compact layout: off")
         compact = message_positions(alice)
         assert compact[0] < normal[0] and compact[1] < normal[1], (normal, compact)

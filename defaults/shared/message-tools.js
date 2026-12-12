@@ -83,6 +83,6 @@ export function messageTools(row, room, inThread, colors, t, focus) {
         .child(svg(`shipped/icons/${icons[name]}.svg`).w(20).h(20));
     }));
   // Keep the original message active on the diagonal path to the first icon.
-  return h_flex().id("message-tools-area").item_hover_action("tools:" + row.id)
+  return h_flex().id("message-tools-area").item_hover_action("tools:" + row.id, true)
     .absolute().right(0).top(-48).pl(58).pr(8).pt(12).pb(8).child(bar);
 }

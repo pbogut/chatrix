@@ -1579,8 +1579,9 @@ const ELEMENT_METHODS: &str = r#"    /**
      * Pass true to include the button's window bounds as a third argument for anchoring a popup.
      */
     item_action<Self extends Element>(this: Self, key: string, includeBounds?: boolean): Self;
-    /** A floating div or flex in a lazy row reports this key to on_item_hover and blocks pointer actions on covered rows. Scrolling still works. */
-    item_hover_action<Self extends Element>(this: Self, key: string): Self;
+    /** A floating div or flex in a lazy row reports this key to on_item_hover and blocks pointer actions on covered rows.
+     * Scrolling still works. Pass true to move the control down if the top of the list would clip it. */
+    item_hover_action<Self extends Element>(this: Self, key: string, keepBelowTop?: boolean): Self;
     /** Forward a right press to on_item_click instead of the row's secondary-click handler. */
     item_secondary_action<Self extends Element>(this: Self, key: string, includeBounds?: boolean): Self;
     /** Send `key` when the focused Button receives this keystroke. Pass true for the same bounds as item_action. */

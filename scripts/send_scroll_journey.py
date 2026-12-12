@@ -1,7 +1,7 @@
 """Exercise jump on send in a historical room timeline, the live room, and a thread."""
 import json
 import os
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
@@ -203,19 +203,58 @@ def chatrix(app, server, until, open_element):
     app.xdo("key", "Prior")
     assert abs(int(app.see("Sundial", left=800)["top"]) - top) < 3
     app.see("RoomDraft", left=440, right=800)
+    app.xdo("mousemove", "--window", app.window, 960, 400, "click", "--repeat", 3, 5,
+            "mousemove", "--window", app.window, 1, 1)
+    until("previous thread toolbar hidden", lambda: "Options" not in json.loads(app.accessible_controls()))
+    app.xdo("mousemove", "--window", app.window, 858, 77)
+    x, y, w, h = app.button_bounds("Options", 800, 1120)
+    assert 72 <= y <= 92, (x, y, w, h)
+    app.focus_button("Options")
+    app.xdo("mousemove", "--window", app.window, 1, 1, "key", "Home")
+    until("React focused in clipped thread row", lambda: "React" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "End", "Return")
+    app.button_bounds("Copy link", 800, 1120)
+    app.press_button("Close thread selection menu")
+    until("thread options closed", lambda: "Copy link" not in json.loads(app.accessible_controls()))
+    print(f"PASS: the first visible thread row kept Options at y={y}. Home reached React and End then Enter opened the reply menu.", flush=True)
     app.press_button("Close")
+    events = {}
     def scroll_up_from(end):
         names = "Cedar Oak Poppy Alder Larch Almond Aspen Tulip Birch Lilac Ash Coral Olive Linden Spruce Poplar Violet Iris Rowan Fuchsia Pine Lime Basil Mint Rose Juniper".split()
         for i, name in enumerate(names):
-            post(end + str(i), name)
+            events[name] = post(end + str(i), name)
         post(end, end)
         app.see(end, left=440)
-        app.xdo("mousemove", "--window", app.window, 650, 400, "click", "--repeat", 4, 4)
+        if end == "Acacia":
+            # The live window can contain just twenty items. Load a page so
+            # that scrolling up reveals continuations, not the date divider.
+            app.press_button("Load earlier messages")
+            app.type_message("", left=440)
+            app.xdo("key", "ctrl+End")
+            visible_message(end, 440)
+        app.xdo("mousemove", "--window", app.window, 650, 400, "click", "--repeat", 1 if end == "Acacia" else 4, 4,
+                "mousemove", "--window", app.window, 1, 1)
         rows = app.words(region=(440, 1120))
         assert all(r["text"] != end for r in rows), rows
         anchor = next(r for r in rows if r["text"] in names and 150 < int(r["top"]) < 550)
         return anchor["text"], int(anchor["top"])
     anchor, top = scroll_up_from("Acacia")
+    _, y, _, h = app.button_bounds("Load earlier messages")
+    edge = y + h
+    until("previous toolbar hidden", lambda: "Options" not in json.loads(app.accessible_controls()))
+    candidates = [r for r in app.words(enlarged=True, region=(440, 1120)) if r["text"] in events]
+    row = next((r for r in candidates if edge <= int(r["top"]) < edge + 35), None)
+    assert row, (edge, [(r["text"], r["top"]) for r in candidates])
+    app.xdo("mousemove", "--window", app.window, int(row["left"]) + 4, int(row["top"]) + 5)
+    options = app.button_bounds("Options", 440, 1120)
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/top-message.png")
+    assert edge <= options[1] <= edge + 18, (options, edge)
+    app.xdo("mousemove", "--window", app.window, options[0] + 14, options[1] + 14, "click", 1)
+    app.press_button("Copy link")
+    until("first visible message menu closed", lambda: "Copy link" not in json.loads(app.accessible_controls()))
+    until("permalink for the hovered event", lambda: events[row["text"]] in unquote(
+        app.run("xclip", "-selection", "clipboard", "-o").stdout))
+    print(f"PASS: Options on {row['text']} opened at y={options[1]} inside the list starting at y={edge} and copied its permalink.", flush=True)
     app.press_button("Send message")
     assert "m.relates_to" not in until("live room send", lambda: sent("RoomDraft"))
     assert abs(int(app.see(anchor, left=440)["top"]) - top) < 3

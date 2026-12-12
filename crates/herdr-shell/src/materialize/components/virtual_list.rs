@@ -55,7 +55,7 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, AppContext as _, Axis, Bounds, Context, ElementId, Empty, EntityId,
+    AnyElement, App, AppContext as _, Axis, Bounds, Context, ElementId, Empty, EntityId, GlobalElementId, InspectorElementId,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Refineable as _, Render, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled as _, Window, canvas, div,
 };
@@ -103,6 +103,53 @@ pub(in crate::materialize) fn warn_lazy_list_misuse(
             "state styles are ignored on a {name}: it has no interactive state of its own. \
              Put them on the rows the item renderer returns, or on an element around the list"
         );
+    }
+}
+
+/// A floating control above a row can fall outside the list's clip. Only
+/// defer a displaced control: the rows below it would otherwise paint over
+/// its buttons. Keep the original layout so hovering never moves a message.
+pub(in crate::materialize) struct RowOverlay(pub(in crate::materialize) Option<AnyElement>);
+
+impl IntoElement for RowOverlay {
+    type Element = Self;
+    fn into_element(self) -> Self { self }
+}
+
+impl gpui::Element for RowOverlay {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> { None }
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> { None }
+
+    fn request_layout(
+        &mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App,
+    ) -> (gpui::LayoutId, ()) {
+        (self.0.as_mut().unwrap().request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>,
+        _: &mut (), window: &mut Window, cx: &mut App,
+    ) {
+        let clip = window.content_mask();
+        if bounds.top() < clip.bounds.top() && bounds.size.height <= clip.bounds.size.height {
+            let mut offset = window.element_offset();
+            offset.y += clip.bounds.top() - bounds.top();
+            window.defer_draw(self.0.take().unwrap(), offset, 0, Some(clip));
+        } else {
+            self.0.as_mut().unwrap().prepaint(window, cx);
+        }
+    }
+
+    fn paint(
+        &mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>,
+        _: &mut (), _: &mut (), window: &mut Window, cx: &mut App,
+    ) {
+        if let Some(child) = &mut self.0 {
+            child.paint(window, cx);
+        }
     }
 }
 

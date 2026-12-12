@@ -353,7 +353,7 @@ struct Behavior {
     /// own, so without this it announces nothing.
     accessibility_label: Option<SharedString>,
     item_action: Option<(SharedString, bool)>,
-    item_hover_action: Option<SharedString>,
+    item_hover_action: Option<(SharedString, bool)>,
     item_secondary_action: Option<(SharedString, bool)>,
     item_key_actions: Vec<(gpui::KeybindingKeystroke, SharedString, bool)>,
     item_text_actions: Vec<(std::ops::Range<usize>, SharedString, gpui::Hsla)>,
@@ -1206,7 +1206,9 @@ fn materialize_flex_component(
         Component::VFlex => v_flex(),
         _ => unreachable!(),
     };
-    if let (Some(callback), Some(key)) = (list_hover, behavior.item_hover_action.clone()) {
+    let mut keep_below_top = false;
+    if let (Some(callback), Some((key, keep_visible))) = (list_hover, behavior.item_hover_action.clone()) {
+        keep_below_top = keep_visible;
         // A floating row control may cover a different row. Let the wheel
         // reach the list, but keep the covered row from taking hover or clicks.
         base = base.block_mouse_except_scroll();
@@ -1217,7 +1219,12 @@ fn materialize_flex_component(
             }
         });
     }
-    flex_element(runtime, base, id, refinement, behavior, states, children, window, cx)
+    let element = flex_element(runtime, base, id, refinement, behavior, states, children, window, cx);
+    if keep_below_top {
+        components::virtual_list::RowOverlay(Some(element)).into_any_element()
+    } else {
+        element
+    }
 }
 
 #[inline(never)]
@@ -4095,18 +4102,15 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         return;
     }
     match name {
-        "item_hover_action" => {
-            behavior.item_hover_action = args.first().and_then(|value| value.as_str().ok()).map(Into::into);
-        }
-        "item_action" | "item_secondary_action" => {
+        "item_action" | "item_secondary_action" | "item_hover_action" => {
             let action = args
                 .first()
                 .and_then(|value| value.as_str().ok())
                 .map(|key| (key.into(), matches!(args.get(1), Some(Bridged::Bool(true)))));
-            if name == "item_action" {
-                behavior.item_action = action;
-            } else {
-                behavior.item_secondary_action = action;
+            match name {
+                "item_action" => behavior.item_action = action,
+                "item_hover_action" => behavior.item_hover_action = action,
+                _ => behavior.item_secondary_action = action,
             }
         }
         "item_key_action" => {
