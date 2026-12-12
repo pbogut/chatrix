@@ -742,7 +742,7 @@ impl ChatWindow {
             self.frame_page = bridge::FramePage::Chat;
         }
         if let bridge::FramePage::Stickers { target, session, .. } = &self.frame_page
-            && (self.backend.media.session_id().as_ref() != Some(session) || !target.is_open(&self.backend.state.read().unwrap()))
+            && (self.backend.media.session_id().as_ref() != Some(session) || !target.can_post(&self.backend.state.read().unwrap()))
         {
             self.frame_page = bridge::FramePage::Chat;
         }

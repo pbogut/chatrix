@@ -147,7 +147,12 @@ def run(app, peer, server, until):
             app.pick_file(saved, save=True)
             until("saved original thread sticker", lambda: saved.exists() and saved.read_bytes() == sample)
             print("PASS: the thread sticker toolbar saved the original PNG byte for byte.", flush=True)
-            app.xdo("mousemove", "--window", app.window, 800 + x + 3, 70 + y + 3, "click", 3)
+            # The download toolbar can cover the top edge of the sticker.
+            app.xdo("mousemove", "--window", app.window, 1, 1)
+            until("download toolbar closed", lambda: "Options" not in json.loads(app.accessible_controls()))
+            pixels = subprocess.check_output(["import", "-window", app.window, "-crop", thread_area, "-depth", "8", "rgb:-"], env=app.env)
+            y, x = divmod(pixels.index(bytes(color) * 4) // 3, 320)
+            app.xdo("mousemove", "--window", app.window, 800 + x + 24, 70 + y + 40, "click", 3)
             app.press_button("Hide preview")
             app.see("Hibiscus", left=800)
             assert app.color_area(color, thread_area) == 0 and sticker_visible(room_area)
@@ -160,6 +165,31 @@ def run(app, peer, server, until):
             app.see("Sorrel", left=440, right=800)
             print("PASS: Ctrl+semicolon opened the empty thread picker. The manager installed the picker without loading it. Cancel made no request. The recipient received Hibiscus in the thread and Marigold in the room as m.sticker; both composer drafts survived.", flush=True)
             print("PASS: the room and thread each displayed one 64 px sticker. Hiding the thread preview showed Hibiscus and kept the room image visible. Resetting that event restored the thread image.", flush=True)
+            picker = account_data(server, app.session()["session"], "m.widgets")["garden-picker"]
+            account_data(server, peer.session()["session"], "m.widgets", {"garden-picker":picker})
+            peer.click("DM", left=70, right=438)
+            until("Bob opened the DM", lambda: peer.selected() == room)
+            peer.type_message("Parsley")
+            peer.see("Parsley", left=440)
+            powers = prefix + "state/m.room.power_levels"
+            original = api(app, powers)
+            restricted = {**original, "events":{**original["events"], "m.room.message":50}}
+            def peer_viewer():
+                return peer.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix widget", check=False).stdout.strip()
+            for load in (False, True):
+                peer.press_button("Stickers")
+                peer.button_bounds("Choose a sticker")
+                if load:
+                    peer.press_button("Choose a sticker")
+                    until("Bob opened the live picker", peer_viewer)
+                api(app, powers, restricted)
+                until("posting restriction closed the picker", lambda: not peer_viewer()
+                      and "You do not have permission to post to this room" in json.loads(peer.accessible_controls("--status")))
+                assert "Choose a sticker" not in json.loads(peer.accessible_controls())
+                api(app, powers, original)
+                peer.see("Parsley", left=440)
+                assert len(stickers()) == 2
+            print("PASS: revoking posting permission closed both the sticker review and the live picker. Bob kept Parsley and sent no sticker.", flush=True)
         finally:
             service.shutdown()
             thread.join()

@@ -391,7 +391,7 @@ pub fn chat(
         .function("openStickerPicker", move |args| {
             let target = attachment_target(args, 1)?;
             let state = sticker_backend.state.read().unwrap();
-            if !target.is_open(&state) || !state.stickers_enabled() { return Err(HostError::new("stickers unavailable here")); }
+            if !target.can_post(&state) || !state.stickers_enabled() { return Err(HostError::new("stickers unavailable here")); }
             let session = sticker_backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
             stickers.try_send(FramePage::Stickers { target, session, picker:state.sticker_picker.clone(), manager:state.integration_manager.clone() })
                 .map_err(|_| HostError::new("window closed"))?;

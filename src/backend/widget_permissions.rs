@@ -38,7 +38,7 @@ impl Instance {
                 .and_then(|w| w.load_review(event))
                 .is_some_and(|r| r.allowed),
             Self::Picker(picker, target) => {
-                target.is_open(state)
+                target.can_post(state)
                     && state.stickers_enabled()
                     && state.sticker_picker.as_ref() == Some(picker)
             }
@@ -226,7 +226,7 @@ impl Provider {
             }
             Instance::Picker(picker, target) => {
                 ensure!(
-                    target.is_open(&self.backend.state.read().unwrap()),
+                    target.can_post(&self.backend.state.read().unwrap()),
                     "sticker target changed"
                 );
                 picker.check(&self.room.client()).await

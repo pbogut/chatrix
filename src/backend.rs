@@ -2799,7 +2799,7 @@ impl Actor {
                 ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");
                 let dark = {
                     let state = self.handle.state.read().unwrap();
-                    ensure!(target.is_open(&state) && state.stickers_enabled(), "sticker picker is not available here");
+                    ensure!(target.can_post(&state) && state.stickers_enabled(), "sticker picker is not available here");
                     state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults)
                 };
                 let room = self.timeline(&target.room)?.room().clone();

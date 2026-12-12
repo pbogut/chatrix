@@ -623,6 +623,8 @@ Disabling `enableEventIndexing` deleted the saved index and key. The encrypted w
 
 `--element-media` also receives a sticker in a DM with previews disabled. Chatrix shows its description until the user reveals it. Forwarding it to the encrypted room displays the same sticker in Element. In `--stickers`, the thread shortcut opens the empty picker. The integration manager installs a picker without loading it. After cancellation and two selections, the recipient sees one `m.sticker` in the thread and one in the room, with independent drafts intact.
 
+Alice restricted Bob's posting twice, first during sticker review and then with the picker window open. Each time the picker closed. Restoring permission brought back `Parsley` and the room still contained just the two earlier stickers.
+
 `--audio` plays an encrypted WAV attachment on the receiving device, records its 625 Hz tone, pauses and resumes playback, and switches rooms while paused. `--element-media` records a voice message through Element's composer and checks the 810 Hz microphone tone at Chatrix's audio output. In the other direction, Chatrix cancels a recording, records again, listens before sending, and Element plays the 725 Hz tone from the encrypted voice message.
 
 All nine `--audio` checks pass. The room player expands two amplitudes to 39 bars. Paused progress survives restart on the listening device only. A thread voice reply with no samples shows a flat baseline and a moving progress color. Space plays and pauses it. The shared renderer also passed all 47 `--guest` checks.
