@@ -58,7 +58,7 @@ window.mainloop()
             return next((e["content"] for e in json.load(response)["chunk"] if e["content"].get("body") == "Mulberry"), None)
     message = until("plain text delivered", received)
     assert message["msgtype"] == "m.text" and "formatted_body" not in message
-    app.click("All", right=68)
+    app.all_rooms()
     app.press_button("Encrypted workshop")
     app.see("Leaves", left=440)
     assert app.selected() == source

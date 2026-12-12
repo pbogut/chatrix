@@ -89,7 +89,7 @@ def run(alice, server, original, until):
     assert "m.room.encryption" not in state(public)
     api("rooms/" + quote(original, safe="") + "/leave", bob, {})
     cannot_join(original)
-    alice.click("All", right=70)
+    alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.see("Bluebell", left=440)
     print("PASS: cancelling creation kept the room list. Bob joined the new public Glasshouse without an invitation but could not join the encrypted Seedlings or rejoin the workshop. The workshop kept its draft and Glasshouse stayed unencrypted.", flush=True)

@@ -14,8 +14,8 @@ def run(alice, bob, server, request, state, until):
         return not any(e["type"] == "m.room.tombstone" for e in events)
 
     alice.type_message("Guelder")
-    alice.click("All", right=69)
-    bob.click("All", right=69)
+    alice.all_rooms()
+    bob.all_rooms()
     bob_id = bob.session()["session"]["user_id"]
     original = request("createRoom", {"name":"Myrtle", "room_version":"11", "invite":[bob_id],
                        "power_level_content_override":{"events":{"m.room.tombstone":50}}})["room_id"]

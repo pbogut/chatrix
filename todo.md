@@ -164,7 +164,7 @@ The explorer controls quiet room and thread activity separately. All three `--ro
 
 `--visual` also measures the Threads and Quick settings buttons in every paired view. Both clients use 32 × 32 px buttons and 24 px icons. Chatrix's icons follow the light and dark text colours.
 
-The collapsed Home control now uses an 18 px house icon inside a 40 px selection outline. `--visual` checks those dimensions in Element and the visible icon in Chatrix across all 12 paired views. The expanded rail keeps its Home label.
+At 1× the 68 px rail places the account avatar at (18, 12), Home's 40 px outline at (14, 68) and the first space avatar at (18, 120). `--visual` checks the rail in all 12 paired views. `--account-menu` checks that hovering the rail or focusing Expand spaces reveals the toggle. Enter expands the rail.
 
 Collapsed spaces use 32 px avatars inside the same 40 px selection outline, with their names in tooltips. `--visual` compares the dimensions and selected outline in both themes and widths. `--space-tree` clicks the collapsed branch arrow, then checks independent parent paths, cycles, restart and notification navigation in the expanded rail.
 
@@ -186,7 +186,7 @@ In `--element-sidebar`, a device override kept the workshop in All chats across 
 
 Enter and Space on the rail's Home control select its room group and retain focus. Shift+F10, Menu and right-click open its context menu with Show all rooms focused. `--account-menu` toggles that choice with Enter and Space, cancels with Escape and keeps the original chat and draft.
 
-Each visible space path has its own persistent focus handle. Switching between All and Home no longer leaves Home tied to All's handle. `--account-menu` verifies the change alongside `--space-tree`'s nested branches, cycles, restart and notification navigation.
+Home's menu offers **All rooms** when Home excludes space children. `--account-menu` selects it with Down and Enter or Space, then returns to Home without changing the saved preference. `--keyboard` reaches Home with F6 while browsing All rooms. `--spaces` selects Lab with Ctrl+2 and Home with Ctrl+1. `--element-sidebar` checks that hiding Home restores a separate All button.
 
 The same journey opens Security & Privacy directly and follows Link new device on a homeserver without QR login. `--login-qr` starts QR linking from the account menu on MAS. It expires an unused code, rejects a wrong check code and completes sign-in using both confirmation codes from the accessibility tree. The new device decrypts history, restarts verified and sends an encrypted reply.
 
@@ -402,7 +402,7 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 The same journey rejects a thumbs-up reaction on a thread reply and on a room message. Resending from each message's menu delivers one reaction to the original event and preserves both drafts.
 
-The rail shows a red `!` for these failures, including in a muted room. `--send-queue` installs a personal rail and restarts with a parked message. The indicator still opens the failed room. Cancelling or successfully retrying clears it, including for failed reactions. Rust observes the SDK queue and restores parked failures without relying on an open timeline or mod.
+The rail shows a red `!` for these failures, including in a muted room. `--send-queue` checks the alert beside the room, in Unreads and on the collapsed section. A personal rail still opens the failed room after restart. Cancelling or successfully retrying clears the alert and keeps the muted bell. Rust observes the SDK queue and restores parked failures without relying on an open timeline or mod.
 
 `--send-scroll` checks the viewport after sending from older history, a manually scrolled room and a thread. Disabling jump on send in Element leaves the old message in place in Chatrix. Enabling it reveals the new message. A room send while reading a historical thread reply has no thread relation.
 

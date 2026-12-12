@@ -61,7 +61,7 @@ def run(alice, other_device, server, until):
     assert saved["debug_registration"] and not any(key in saved for key in keys[:3])
     before = diagnostics(alice)
     send_effect(alice, "Hibiscus")
-    alice.press_button("All")
+    alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.button_bounds("Room info: Encrypted workshop")
     assert diagnostics(alice) == before

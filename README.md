@@ -12,7 +12,7 @@ cargo run --locked
 
 On Linux the build needs a C/C++ toolchain, CMake, pkg-config, ALSA, fontconfig, OpenSSL, X11/XCB, Wayland, xkbcommon, GTK 3, Enchant 2 and WebKitGTK 4.1 development files. Install Hunspell dictionaries for the languages you write in. Run in a graphical session with a working GPU driver or Vulkan software renderer. There is no Node runtime, Ghostty, or Herdr daemon to install.
 
-Enter your Matrix ID and password. Chatrix looks up the homeserver for the domain in your ID. You can also enter a server name or URL; a username without a domain defaults to matrix.org. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
+Enter your Matrix ID and password. Chatrix looks up the homeserver for the domain in your ID. You can also enter a server name or URL; a username without a domain defaults to matrix.org. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
 
 Click **Search** above the room list or press Ctrl+K to see recent searches and recently viewed rooms. On Home, the compass beside Search opens the public room directory. To narrow the current list by name or room ID, choose **Room Options > Filter rooms**. Closing the filter clears the text.
 
@@ -88,7 +88,7 @@ Space badges include nested rooms, counting a shared child once. DM notification
 
 A red **!** means a send failed on this device, including in a muted room. Click it to open the room and retry or cancel the failed item.
 
-With Home focused, Enter or Space selects its room group. Shift+F10 or the Menu key opens **Show all rooms in Home**. Escape closes that menu and returns focus to Home.
+Home shows DMs, invitations and rooms outside spaces. Right-click Home or press Shift+F10 or Menu while it has focus. Choose **All rooms** to browse every room without changing your preferences. Select Home again to return to its usual list. To include rooms from spaces by default, turn on **Show all rooms in Home**. If you hide Home in Sidebar settings, the rail shows **All** instead.
 
 Right-click a space avatar, or focus it and press Shift+F10, to open **Preferences** for that space without switching your room group. The People choice controls whether its members' DMs appear in that space's room list.
 

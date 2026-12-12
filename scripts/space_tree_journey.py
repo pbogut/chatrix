@@ -102,7 +102,7 @@ def run(app, second_device, server, until):
           and json.loads(selection.read_text())["space"] == spaces["Nursery"])
     until("reading cleared every shared ancestor", lambda: not any(
         name.startswith(("Orchard:", "Nursery:", "Alder:", "Sapling:")) for name in controls(app)))
-    app.press_button("All")
+    app.all_rooms()
     app.click("Encrypted", left=180, right=560)
     app.see("Grafting")
     api("PUT", marked, {"unread":True})

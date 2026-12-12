@@ -98,7 +98,7 @@ def run(app, server, workshop, forced_private, until):
     until("created Courtyard", lambda: "Room info: Courtyard" in json.loads(app.accessible_controls()))
     events = check(app.selected(), False)
     assert any(e["type"] == "m.room.join_rules" and e["content"]["join_rule"] == "public" for e in events)
-    app.click("All", right=70)
+    app.all_rooms()
     app.click("Encrypted", left=70, right=438)
     until("returned to workshop", lambda: app.selected() == workshop)
     print(f"PASS: Home created a private group and a direct invitation with encryption {'required' if forced_private else 'disabled'}. The directory created an unencrypted public room under the same discovery policy.", flush=True)

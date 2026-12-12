@@ -479,7 +479,7 @@ impl State {
             .into_iter()
             .filter(|id| sidebar.includes_space(id))
             .collect();
-        if !sidebar.home || !self.all_rooms_in_home() || self.selection.space.is_empty() {
+        if !sidebar.home {
             order.push("");
         }
         order.extend(space_tree::roots(&self.rooms));

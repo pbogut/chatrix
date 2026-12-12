@@ -100,7 +100,7 @@ def run(app, server, until, open_element, new_desktop):
 
     garden = api("createRoom", {"name": "Marjoram", "preset": "private_chat"})["room_id"]
     app.click("Close", left=70, right=438)
-    app.click("All", right=68)
+    app.all_rooms()
     app.press_button("Marjoram")
     until("command room selected", lambda: app.selected() == garden)
     command = "/invite @fern:chatrix.test Field survey"
@@ -117,7 +117,7 @@ def run(app, server, until, open_element, new_desktop):
                          if e["state_key"] == "@fern:chatrix.test"), None))
     assert invited_fern["content"]["reason"] == "Field survey"
     assert key not in account_data(server, session, event)
-    app.click("All", right=68)
+    app.all_rooms()
     app.click("Encrypted", left=70, right=438)
     app.see("InviteDraft", left=440)
     print("PASS: cancelling /invite kept the command in its composer. Confirming invited Fern with the supplied reason and preserved the workshop draft.", flush=True)

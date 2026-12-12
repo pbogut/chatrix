@@ -279,7 +279,7 @@ def links(alice, bob, api, until):
     visit("matrix:roomid/" + quote(source[1:], safe=":"))
     alice.see("MapleDraft", left=440)
     print("PASS: cancelled leaving the current room, rejected an unknown alias, then confirmed /part #clover from a DM. Only Clover was left.", flush=True)
-    alice.click("All", right=68)
+    alice.all_rooms()
     for action in ("Cancel", "Confirm leave"):
         room_menu(alice, "Juniper")
         alice.press_button("Leave Juniper")

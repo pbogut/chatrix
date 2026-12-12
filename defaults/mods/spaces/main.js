@@ -11,6 +11,7 @@ export default class Spaces extends View {
   init(_, cx) {
     this.spaceFocus = new Map();
     this.homeItem = cx.focus_handle();
+    this.allRoomsItem = cx.focus_handle();
     this.spaceItems = Array.from({length:8}, () => cx.focus_handle());
     this.accountItems = Array.from({length:7}, () => cx.focus_handle());
     this.treeLimit = 128;
@@ -62,7 +63,7 @@ export default class Spaces extends View {
           }).child((id === selected ? "✓ " : "") + name)))))
         .when(!!this.themeError, el => el.child(this.themeError)));
   }
-  homeContext(trigger, prefs, colors) {
+  homeContext(trigger, prefs, colors, t) {
     const showAll = prefs.accountAllRoomsInHome;
     const label = "Show all rooms in Home" + (prefs.allRoomsInHomeDeviceOverride ? " for this account" : "") + (showAll ? ": on" : ": off");
     return Popover.new("home-options").mouse_button("right").open(!!this.homeOptions)
@@ -70,6 +71,15 @@ export default class Spaces extends View {
       .on_open_change((open, cx) => { this.homeOptions = open; this.homeError = ""; cx.notify(); })
       .trigger(trigger)
       .content(v_flex().w(prefs.allRoomsInHomeDeviceOverride ? 340 : 230).p(8).rounded(8).bg(colors.field).text_color(colors.text)
+        .when(!prefs.allRoomsInHome, el => el.on_key_down((event, cx) => {
+          if (event.modifiers.alt || event.modifiers.control || event.modifiers.platform) return;
+          if (event.key === "home") this.homeItem.focus();
+          else if (event.key === "end") this.allRoomsItem.focus();
+          else if (event.key === "up" || event.key === "down") {
+            (this.homeItem.is_focused() ? this.allRoomsItem : this.homeItem).focus();
+          } else return;
+          cx.stop_propagation();
+        }))
         .child(Button.new("home-show-all").accessibility_label(label).track_focus(this.homeItem)
           .p(6).cursor_pointer().disabled(!!this.savingHome)
           .focus(el => el.bg(colors.selected)).on_click((_, cx) => {
@@ -81,6 +91,11 @@ export default class Spaces extends View {
               this.savingHome = false; cx.notify();
             });
           }).child(label))
+        .when(!prefs.allRoomsInHome, el => el.child(Button.new("all-rooms").track_focus(this.allRoomsItem)
+          .accessibility_label(t("All rooms")).justify_start().p(6).cursor_pointer()
+          .hover(b => b.bg(colors.selected)).focus(b => b.bg(colors.selected))
+          .on_click((_, cx) => { this.homeOptions = false; cx.notify(); selectSpace(""); })
+          .child(t("All rooms"))))
         .when(prefs.allRoomsInHomeDeviceOverride, el => el.child(div().p(6).text_color(colors.muted)
           .child("This device: " + (prefs.allRoomsInHome ? "on" : "off") + ". Change it in Sidebar settings.")))
         .when(!!this.homeError, el => el.child(this.homeError)));
@@ -248,8 +263,9 @@ export default class Spaces extends View {
     const roomMap = new Map(rooms().map(r => [r.id, r]));
     const names = {"home-space": prefs.allRoomsInHome ? "All chats" : "Home", "orphans-space": "Other", "video-rooms-space": "Video", "": "All"};
     const spaces = spaceOrder().map(id => roomMap.get(id) || {id, name:names[id]});
-    const active = selectedSpace();
+    const active = selectedSpace() || (prefs.home ? "home-space" : "");
     const appearance = presentation();
+    const t = translator(appearance.language);
     const { colors, fontDelta } = appearance;
     const me = myProfile();
     const accountActions = accountMenuActions();
@@ -385,7 +401,7 @@ export default class Spaces extends View {
                 .focus(el => el.bg(colors.selected)).on_click((_, cx) => this.toggleBranch(path, !open, cx)).child(open ? "⌄" : "›");
               if (expanded) row.child(toggle);
             }
-             return row.child(home ? this.homeContext(entry, prefs, colors)
+              return row.child(home ? this.homeContext(entry, prefs, colors, t)
                 : s.space ? this.spaceContext(entry, s, key, colors, appearance.developerMode) : entry)
                .when(!expanded && !!toggle, el => el.child(toggle))
                .when(notifications.get(s.id).level > 0, el => el.child(this.notificationBadge(s, notifications.get(s.id), colors)

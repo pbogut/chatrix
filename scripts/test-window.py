@@ -453,6 +453,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.press_button("Manage rooms and invitations")
         self.button_bounds("Search public rooms")
 
+    def all_rooms(self):
+        x, y, w, h = self.button_bounds("Home", 0, 182)
+        self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 3)
+        self.press_button("All rooms")
+        until("Home menu closed", lambda: "All rooms" not in json.loads(self.accessible_controls()))
+
     def sign_in(self, user=None, server=SERVER):
         self.click("Homeserver", 30)
         self.xdo("type", server)
@@ -1110,7 +1116,7 @@ with ExitStack() as cleanup:
             alice.click("Back")
             alice.click("chat")
         def discovery_policy(app, locked=True):
-            app.click("All", right=70)
+            app.all_rooms()
             app.click("DM", left=70, right=438)
             app.button_bounds("View profile: bob")
             until("unencrypted composer", lambda: "Messages in this room are not end-to-end encrypted"
@@ -1513,7 +1519,7 @@ with ExitStack() as cleanup:
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
         print("PASS: offline room search showed two decrypted matches with their three neighbours. Heather appeared once between the matches. Opening Primrose preserved the draft.", flush=True)
-        alice.click("All", right=68)
+        alice.all_rooms()
         alice.press_button("Outside space")
         alice.button_bounds("Room info: Outside space")
         alice.see("Newest", left=440)
@@ -1964,7 +1970,7 @@ with ExitStack() as cleanup:
                            {"msgtype":"m.text", "body":"Snowberry"}, "PUT")
         request("createRoom", {"name":"Conservatory", "room_version":"11", "creation_content":{
             "m.federate":False, "predecessor":{"room_id":outside, "event_id":landmark["event_id"]}}})
-        alice.click("All", right=70)
+        alice.all_rooms()
         if any(w["text"] == "Back" and 70 < int(w["left"]) < 438 for w in alice.words()):
             alice.click("Back", left=70, right=438)
         alice.click("Conservatory", left=70, right=438)
@@ -2047,7 +2053,7 @@ with ExitStack() as cleanup:
             with urlopen(Request(url, headers=headers)) as response:
                 return json.load(response)
         alice.type_message("Seedling")
-        alice.xdo("key", "ctrl+3")
+        alice.xdo("key", "ctrl+2")
         alice.see("contents", left=70, right=440)
         lab = selected_space()
         assert lab.startswith("!")
@@ -2055,8 +2061,6 @@ with ExitStack() as cleanup:
         alice.xdo("type", "s")
         alice.see("Seedlings", left=440)
         assert selected_space() == lab
-        alice.xdo("key", "ctrl+2")
-        until("All from the composer", lambda: selected_space() == "")
         alice.xdo("key", "ctrl+1")
         until("Home from the composer", lambda: selected_space() == "home-space")
         assert alice.selected() == ROOM
@@ -3085,7 +3089,7 @@ with ExitStack() as cleanup:
             print("PASS: a signed-out client reset the password using verified email, signed in only with the new password, and kept the previous device signed in.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--message-notifications"]:
-            alice.click("All", right=68)
+            alice.all_rooms()
             bob.xdo("key", "ctrl+comma")
             bob.click("Preferences")
             bob.press_button("Send public receipts: on")
@@ -3179,7 +3183,7 @@ with ExitStack() as cleanup:
                 assert not api(bob, room_data(room, "m.marked_unread"))["unread"]
             bob.xdo("mousemove", "--window", bob.window, 550, 320, "click", "--repeat", 15, 4)
             bob.click("chat")
-            bob.click("All", right=68)
+            bob.all_rooms()
             bob.click("Unreads", left=70, right=438)
             bob.see("matching")
             assert bob.selected() == original
@@ -3203,7 +3207,7 @@ with ExitStack() as cleanup:
             return api(alice, "rooms/" + path + "/send/m.room.message/" + text, "PUT", content)["event_id"]
         def notices():
             return {n["event"]["event_id"] for n in api(bob, "notifications?limit=40")["notifications"]}
-        bob.click("All", right=68)
+        bob.all_rooms()
         bob.click("Encrypted", left=70, right=438)
         bob.button_bounds("Room info: Encrypted workshop")
         bob.type_room_draft("Chervil")
@@ -3721,7 +3725,7 @@ with ExitStack() as cleanup:
         warning = "Messages in this room are not end-to-end encrypted"
         for desktop in [alice, bob]:
             desktop.click("chat")
-            desktop.click("All", right=70)
+            desktop.all_rooms()
             desktop.xdo("key", "ctrl+k")
             desktop.see("Jump", left=300)
             desktop.xdo("type", "Workshop DM")
@@ -4064,7 +4068,7 @@ with ExitStack() as cleanup:
             alice.see(text, left=440)
         def composer_words():
             return {r["text"] for r in alice.words() if int(r["top"]) > 665 and int(r["left"]) >= 440}
-        alice.click("All")
+        alice.all_rooms()
         for message in ("Primrose", "Cedar"):
             alice.send(message)
             until("queued " + message, lambda: message not in composer_words() and any(
@@ -4148,7 +4152,7 @@ with ExitStack() as cleanup:
             desktop.press_button("Preferences")
             desktop.press_button("Use default preview setting" if word == "default" else "Show message previews: on")
             desktop.press_button("Back to chat")
-        alice.click("All", right=68)
+        alice.all_rooms()
         alice.send("Clematis")
         alice.see("Clematis", left=440)
         assert not sidebar_has(alice, "Clematis")
@@ -4167,7 +4171,7 @@ with ExitStack() as cleanup:
         until("message previews after restart", lambda: sidebar_has(alice, "Clematis"))
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice")
-        laptop.click("All")
+        laptop.all_rooms()
         laptop.see("Encrypted")
         # Use a new event so both devices have its keys.
         alice.send("Marigold")
@@ -4290,7 +4294,7 @@ with ExitStack() as cleanup:
         alice.press_button("Send message")
         other_column = sender_column(alice)[0]
         assert abs(other_column - initial) <= 1, (other_column, initial)
-        alice.click("All", right=68)
+        alice.all_rooms()
         alice.click("Encrypted", left=70, right=438)
         alice.see("IrcDraft", left=440)
         alice.xdo("key", "alt+F4")
@@ -4715,7 +4719,7 @@ with ExitStack() as cleanup:
         alice.xdo("windowsize", alice.window, 640, 740)
         until("narrow window automatically collapsed sidebar", lambda: sidebar_end() == 84)
         alice.click("Lab", right=70)
-        alice.click("All", right=70)
+        alice.all_rooms()
         alice.click("Outside")
         until("room selected and narrow list collapsed", lambda: alice.selected() != ROOM and sidebar_end() == 84)
         alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-narrow.png"))
@@ -4858,7 +4862,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--keyboard"]:
         alice.click("Close", left=800)
-        alice.click("All", right=68)
+        alice.all_rooms()
         alice.type_message("Ced")
         def focus_key(key, name):
             alice.xdo("key", key)
@@ -4868,7 +4872,7 @@ with ExitStack() as cleanup:
             except AssertionError as error:
                 raise AssertionError(f"{error}; focused: {alice.accessible_controls('--focused')}") from error
         def room_landmarks():
-            focus_key("F6", "All")
+            focus_key("F6", "Home")
             focus_key("F6", "Jump to room")
             focus_key("F6", "Encrypted workshop")
             alice.xdo("key", "F6")
@@ -4876,7 +4880,7 @@ with ExitStack() as cleanup:
             alice.see("Cedar", left=440)
             focus_key("shift+F6", "Encrypted workshop")
             focus_key("shift+F6", "Jump to room")
-            focus_key("shift+F6", "All")
+            focus_key("shift+F6", "Home")
             alice.xdo("key", "shift+F6", "BackSpace", "BackSpace")
             alice.see("Ced", left=440)
         room_landmarks()
@@ -4951,7 +4955,7 @@ with ExitStack() as cleanup:
         jump("Encrypted")
         alice.see("Cedar", left=440)
         print("PASS: Alt+Left and Alt+Right restored the room, space and both drafts. Opening Home after going back replaced the old forward branch.", flush=True)
-        alice.click("All", right=68)
+        alice.all_rooms()
         alice.press_button("Filter by Rooms")
         def visit_neighbours():
             names = {"Encrypted", "Outside", "Meadow", "Invitation"}
@@ -5067,7 +5071,7 @@ with ExitStack() as cleanup:
         source.write_text(source.read_text().replace('"All rooms"', '"Orchard"'))
         layout = alice.config / "layout.json"
         layout.write_text(layout.read_text().replace('"mod":"rooms"', '"mod":"personal-rooms"'))
-        alice.click("All", right=68)
+        alice.all_rooms()
         alice.see("Orchard", left=70, right=438)
         alice.click("Close", left=800)
         alice.send("Calendula")
@@ -6080,7 +6084,7 @@ with ExitStack() as cleanup:
                 print("Room settings:", " ".join(r["text"] for r in alice.words()), flush=True)
                 raise
             alice.click("chat")
-            alice.click("All", right=68)
+            alice.all_rooms()
             alice.room_notification_menu("Encrypted", "Encrypted workshop")
             alice.see("Mute", left=70, right=438)
             alice.press_button("All messages")
@@ -6226,6 +6230,8 @@ with ExitStack() as cleanup:
             local = {"orphans-space":True}
             edit_groups("Device", local, local, invalid={"home-space":"no"})
             until("device hides Home", lambda: rail(alice) == {"Other"})
+            alice.press_button("All")
+            until("All still includes space children without Home", lambda: "encrypted" in sidebar_names())
             alice.press_button("Other")
             until("outside rooms including Studio", lambda: sidebar_names() == {"outside", "studio"})
             assert rail(laptop) == {"Home", "Other"} and stored_groups() == reset
@@ -6598,7 +6604,7 @@ with ExitStack() as cleanup:
         bob.click("Pause", left=440)
         bob.click("DM", left=70, right=438)
         bob.see("Welcome", left=440)
-        bob.click("All", right=68)
+        bob.all_rooms()
         bob.click("Encrypted", left=70, right=438)
         bob.see("Bluebell", left=440)
         bob.see("Play", left=440)
@@ -6652,7 +6658,7 @@ with ExitStack() as cleanup:
             alice.xdo("type", "Encrypted workshop")
             alice.click("here", left=440)
             alice.see("Queued", left=440)
-            alice.click("All", right=68)
+            alice.all_rooms()
             alice.click("Encrypted", left=70, right=438)
             alice.see("voice", left=440)
             alice.click("Play", left=440)
@@ -6749,7 +6755,7 @@ with ExitStack() as cleanup:
             bob.press_button("Files")
             bob.see("No", left=800)
             assert not any(w["text"] == "Hawthorn" for w in bob.words())
-            alice.click("All", right=68)
+            alice.all_rooms()
             alice.click("Outside", left=70, right=438)
             alice.press_button("Room info")
             alice.click("Files", left=800)
@@ -6830,9 +6836,9 @@ with ExitStack() as cleanup:
     alice.click("Close")
     until("saved member label", lambda: any(r["text"] == "Juniper" for r in alice.words(True, True)))
     assert not any(row["text"] == "Juniper" for row in bob.words())
-    alice.click("Lab")
+    alice.click("Lab", right=68)
     until("space hides rooms outside it", lambda: not any(r["text"] == "Outside" for r in alice.words()))
-    alice.click("All")
+    alice.all_rooms()
     alice.see("Outside")
     row = alice.see("Outside")
     alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)

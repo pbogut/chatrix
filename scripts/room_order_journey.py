@@ -189,7 +189,7 @@ def chatrix_sections(alice, until, open_element, new_desktop):
         alice.xdo("key", "ctrl+comma")
         alice.press_button("Preferences")
 
-    alice.click("All", right=68)
+    alice.all_rooms()
     alice.type_message("SectionDraft", left=440)
     event = "im.vector.web.settings"
     server, session = os.environ["CHATRIX_TEST_SERVER"], alice.session()["session"]
@@ -248,7 +248,7 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.see("SectionDraft", left=440)
     alice.click("Lab", right=68)
     until("lone Chats section is flat", lambda: "Collapse Chats" not in controls())
-    alice.click("All", right=68)
+    alice.all_rooms()
     alice.press_button("Expand Favourites, 1 unread")
     print("PASS: collapsing Favourites put Willow's unread count in the heading. Expanding it cleared the heading badge and restored Willow.", flush=True)
     assert alice.button_bounds("Collapse all sections")[2:] == [28, 28]
@@ -314,7 +314,7 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.press_button("Collapse Grove")
     alice.click("Lab", right=68)
     until("empty Home section hidden in Lab", lambda: "Expand Grove" not in controls() and "Collapse Grove" not in controls())
-    alice.click("All", right=68)
+    alice.all_rooms()
     alice.press_button("Expand Grove")
     alice.press_button("Edit section Orchard")
     until("section editor opened", lambda: "Save section name" in controls())
@@ -471,7 +471,7 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     assert "Collapse Grove" not in controls()
     laptop = new_desktop()
     laptop.sign_in("alice")
-    laptop.click("All", right=68)
+    laptop.all_rooms()
     laptop.button_bounds("Collapse Grove")
     assert "Filter by Favourites" not in json.loads(laptop.accessible_controls())
     assert account_data(server, session, event)["RoomList.showSections"] is True
@@ -508,7 +508,7 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     until("introduction closed on this device", lambda: dismiss not in controls())
     alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
-    alice.press_button("All")
+    alice.all_rooms()
     alice.see("SectionDraft", left=440)
     print("PASS: the announcement sat beside New conversation at 1120 px and below it at 640 px. Enter and a pointer click both dismissed it.", flush=True)
     assert account_data(server, alice.session()["session"], event) == before

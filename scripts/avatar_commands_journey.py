@@ -49,7 +49,7 @@ def run(alice, bob, server, root, until):
     alice.press_button("My profile")
     alice.press_button("Close profile")
     print("PASS: cancelling the Home camera and previewing a file left Alice's profile unchanged. Save published the picture to Bob. The picture reopened Alice's profile after restart.", flush=True)
-    alice.click("All", right=68)
+    alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.send("/myavatar " + bob_picture)
     until("Alice's global picture changed", lambda: api(bob, profile).get("avatar_url") == bob_picture)

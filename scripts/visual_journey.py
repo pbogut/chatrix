@@ -304,7 +304,7 @@ def capture_chatrix(app, output, until):
             until("red Home notification badge", lambda: app.color_area(color, f"{bw}x{bh}+{bx}+{by}") > 60)
             assert not any(name.startswith("Lab:") for name in json.loads(app.accessible_controls())), "DM counted outside Home"
             lx, ly, lw, lh = app.button_bounds("Lab")
-            assert (lx, lw, lh) == (12, 44, 48) and add_top == ly + 52, (lx, ly, lw, lh, add_top)
+            assert (lx, ly, lw, lh) == (12, 112, 44, 48) and add_top == 164, (lx, ly, lw, lh, add_top)
             if view == "room":
                 color = (236,237,239) if theme == "dark" else (23,25,28)
                 until("selected space outline", lambda: app.color_area(color, f"40x40+{lx+2}+{ly+4}") > 180)

@@ -34,7 +34,7 @@ def run(alice, other_device, server, until):
     def open_room(device):
         if "Dismiss sections announcement" in json.loads(device.accessible_controls()):
             device.press_button("Dismiss sections announcement")
-        device.press_button("All")
+        device.all_rooms()
         room_button = until("Sundial in the room list", lambda: next((name for name in
             json.loads(device.accessible_controls()) if name.split(",")[0] == "Sundial"), None))
         device.press_button(room_button)

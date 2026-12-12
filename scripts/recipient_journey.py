@@ -21,7 +21,7 @@ def recipients(alice, desktop, room, until):
     other = desktop("unverified")
     other.login("bob")
     # Contact verification opens its DM. Return explicitly to the encrypted room.
-    alice.click("All", left=0, right=70)
+    alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     until("encrypted workshop selected", lambda: alice.selected() == room)
     device = alice.session()["session"]["device_id"]
@@ -64,7 +64,7 @@ def recipients(alice, desktop, room, until):
                                        "content":{"algorithm":"m.megolm.v1.aes-sha2"}}]})["room_id"]
     post(bob, "join/" + quote(herbarium, safe=""), {})
     def select(app, name):
-        app.click("All", right=70)
+        app.all_rooms()
         app.click(name, left=70, right=438)
         expected = herbarium if name == "Herbarium" else room
         until(f"{app.name}: {name} selected", lambda: app.selected() == expected)

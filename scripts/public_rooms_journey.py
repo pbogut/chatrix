@@ -29,7 +29,7 @@ def element(page, server, session):
 
 def chatrix(app, server, workshop, until, other):
     token = app.session()["session"]["access_token"]
-    app.click("All", right=70)
+    app.all_rooms()
     app.click("Encrypted", left=70, right=438)
     until("selected the seeded workshop", lambda: app.selected() == workshop)
     original_room = workshop
@@ -60,7 +60,7 @@ def chatrix(app, server, workshop, until, other):
         state = room_state(room)
         assert state["m.room.join_rules"]["join_rule"] == "invite"
         assert state["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
-        app.click("All", right=70)
+        app.all_rooms()
         app.click("Encrypted", left=70, right=438)
         app.see("HeatherDraft", left=440)
     restart(False)

@@ -99,7 +99,7 @@ def run(alice, other_user, server, until):
         assert response["kind"] == "send_time" and started <= begin <= response["responseTs"] <= time.time_ns() // 1_000_000
     print("PASS: timing defaulted off. With the read-only deployment flag on, Bob saw matching start and response timestamps for a message, reply, thread and captioned upload.", flush=True)
 
-    alice.press_button("All")
+    alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.button_bounds("Room info: Encrypted workshop")
     ids = {e["event_id"] for e in history(encrypted)}

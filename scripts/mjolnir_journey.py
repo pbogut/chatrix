@@ -93,7 +93,7 @@ def policies(alice, bob, api, until):
     assert api(bob, member)["membership"] == "leave"
     alice.click("chat")
     until("unsubscribing revealed the same custom event", diagnostic)
-    alice.click("All", right=68)
+    alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.see("Horehound", left=440)
     print("PASS: the custom Jasmine event appeared with hidden events enabled, disappeared under the server rule, and reappeared after unsubscribing.", flush=True)

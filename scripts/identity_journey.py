@@ -87,7 +87,7 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     def signed_by_bob():
         return peer_keys()["master_keys"][owner].get("signatures", {}).get("@bob:chatrix.test", {})
     until("Bob signed Alice's original identity", signed_by_bob)
-    alice.click("All", left=0, right=70)
+    alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.see("Coriander", left=440)
     open_settings(alice)

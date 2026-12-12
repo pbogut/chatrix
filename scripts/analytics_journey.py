@@ -77,7 +77,7 @@ def run(alice, server, until, open_element, new_member):
         alice.see("Botany")
         alice.press_button("Close")
         assert read() == original
-        alice.click("All", right=69)
+        alice.all_rooms()
         visit("DM")
         visit("Encrypted")
         assert not visits

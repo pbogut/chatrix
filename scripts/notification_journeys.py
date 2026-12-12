@@ -203,7 +203,7 @@ def grouped_notifications(alice, bob, api, until, second_device):
     open_notifications(alice)
     alice.see("rules", buttons=True)
     alice.click("chat")
-    alice.click("All", right=68)
+    alice.all_rooms()
     def select(name):
         alice.click(name, left=70, right=438)
         alice.see(name, left=440)
@@ -426,7 +426,7 @@ def room_activity(alice, bob, api, until):
     escaped = quote(room, safe="")
     api(bob, "join/" + escaped, "POST", {})
     api(bob, "pushrules/global/room/" + escaped, "PUT", {"actions":[]})
-    bob.click("All", right=68)
+    bob.all_rooms()
     # Sync can still show "Invitation to Orchard" just after the HTTP join.
     bob.press_button("Orchard")
     bob.see("Orchard", left=440)
@@ -496,7 +496,7 @@ def room_activity(alice, bob, api, until):
     badge(None)
     bob.press_button("Collapse spaces")
     bob.press_button("Filter by Unreads")
-    bob.press_button("All")
+    bob.all_rooms()
     bob.click("Encrypted", left=70, right=438)
     bob.see("HomeCounterDraft", left=440)
     menu()

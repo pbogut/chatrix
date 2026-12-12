@@ -97,7 +97,7 @@ def run(alice, bob, api, until):
                 bob.start()
                 bob.see("Chestnut", left=left, right=right)
                 failed(True)
-                bob.press_button("All")
+                bob.all_rooms()
                 bob.click("Encrypted", left=70, right=438)
                 until("left the failed room", lambda: bob.selected() != room)
                 bob.press_button(failed_label)

@@ -309,7 +309,7 @@ def chatrix(app, server, until, open_element):
     until("dismissed marker reached the read receipt", lambda: fully_read() == newest)
     app.see("MarkerDraftIntact", left=440, right=800)
     print("PASS: Escape brought the room back to live Dogwood, advanced m.fully_read and preserved the draft.", flush=True)
-    app.click("All", right=68)
+    app.all_rooms()
     app.press_button("Encrypted workshop")
     app.see("Sorrel", left=440)
     print("PASS: sending Fern after restart kept the old thread reply at the same height. After resetting the preference, sending Rhododendron jumped to it. Both were room messages and the workshop draft survived.", flush=True)

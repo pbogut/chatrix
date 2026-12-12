@@ -278,7 +278,7 @@ def run(app, root, server, until):
             payload = json.dumps({"name":"Potting shed", "preset":"private_chat"}).encode()
             with urlopen(Request(server + "/_matrix/client/v3/createRoom", payload, headers)) as response:
                 garden = json.load(response)["room_id"]
-            app.click("All", right=68)
+            app.all_rooms()
             app.press_button("Potting shed")
             until("new invitation room opened", lambda: app.selected() == garden)
             # A disconnected account must opt in before using the deployment default.

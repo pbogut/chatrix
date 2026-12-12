@@ -157,7 +157,7 @@ def run(app, server, until, open_element):
     app.press_button("Confirm forget")
     until("left room disappeared from past rooms", lambda: "Forget" not in controls(app) and "Confirm forget" not in controls(app))
     app.press_button("Back to rooms")
-    app.click("All", right=68)
+    app.all_rooms()
     app.click("Encrypted", left=70, right=438)
     app.see("DirectoryDraft", left=440)
     assert app.selected() == original
