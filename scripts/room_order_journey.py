@@ -28,6 +28,13 @@ def element_long_list(page, shot):
     print("Element unread button:", bounds, flush=True)
     before = page.url
     notice.press("Enter")
+    first = rows.filter(has_text="Grove 14")
+    expect(first).to_be_in_viewport()
+    shot("first-unread")
+    bounds = first.bounding_box()
+    assert abs(bounds["y"] + bounds["height"] / 2 - 457) < 2, bounds
+    expect(notice).to_be_visible()
+    notice.press("Enter")
     expect(rows.filter(has_text="Workshop DM")).to_be_in_viewport()
     expect(notice).to_be_hidden()
     assert page.url == before
@@ -65,12 +72,21 @@ def long_list(app, server, until):
     capture("unread.png")
     app.focus_button("Unread messages")
     app.xdo("key", "Return")
+    first = "Grove 14, 1 mentions"
+    x, y, w, h = app.button_bounds(first)
+    capture("first-unread.png")
+    assert abs(y + h / 2 - 457) < 2, (x, y, w, h)
+    assert "Unread messages" in buttons() and app.selected() == original
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 3)
+    app.press_button("Mark Grove 14 as read")
+    app.button_bounds("Grove 14")
+    app.press_button("Unread messages")
     dm = "Workshop DM, 1 mentions"
     app.button_bounds(dm)
     until("toast dismissed on reaching the DM", lambda: "Unread messages" not in buttons())
     assert app.selected() == original
     app.see("AcaciaDraft", left=440)
-    print("PASS: Return on Unread messages scrolled past the manual unread mark to the DM mention without opening it.", flush=True)
+    print("PASS: Return skipped the manual mark and centred Grove 14 as in Element. After marking it read, the next jump revealed the DM mention without opening it.", flush=True)
 
     session = app.session()["session"]
     headers = {"Authorization": "Bearer " + session["access_token"], "Content-Type":"application/json"}

@@ -239,10 +239,19 @@ if sys.argv[5:] == ["--element-media"]:
         + "/account_data/io.element.msc4278.media_preview_config", {"media_previews": "off"}, tokens[0])
 if sys.argv[5:] == ["--long-list"]:
     for i in range(24):
-        grove = api("POST", "createRoom", {"name": f"Grove {i:02}"}, tokens[0])["room_id"]
+        details = {"name": f"Grove {i:02}"}
+        if i == 14:
+            details.update(is_direct=True, invite=[b["user_id"]])
+        grove = api("POST", "createRoom", details, tokens[0])["room_id"]
         if i == 12:
             api("PUT", "user/" + quote(a["user_id"], safe="") + "/rooms/" + quote(grove, safe="")
                 + "/account_data/m.marked_unread", {"unread":True}, tokens[0])
+        if i == 14:
+            api("POST", "join/" + quote(grove, safe=""), {}, tokens[1])
+            api("PUT", "user/" + quote(a["user_id"], safe="") + "/account_data/m.direct",
+                {b["user_id"]: [dm, grove]}, tokens[0])
+            api("PUT", "rooms/" + quote(grove, safe="") + "/send/m.room.message/leaf",
+                {"msgtype":"m.text", "body":"Leaf", "m.mentions":{"user_ids":[a["user_id"]]}}, tokens[1])
 else:
     api("POST", "createRoom", {"name": "Workshop invitation", "invite": [a["user_id"]]}, tokens[1])
 if sys.argv[5:] == ["--element-sidebar"]:

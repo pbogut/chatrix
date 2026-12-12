@@ -120,7 +120,7 @@ export default class Rooms extends View {
         .on_click((_, cx) => {
           cx.stop_propagation();
           this.revealRoom = null;
-          this.scrollTarget = unread.id;
+          this.scrollTarget = {id:unread.id, center:true};
           cx.notify();
         })
         .child(svg("shipped/icons/arrow-down.svg").w(20).h(20).flex_none())
@@ -144,7 +144,7 @@ export default class Rooms extends View {
         this.confirmSection(task, "Chat moved", form.space);
       } else {
         const tag = await createRoomListSection(name, form.space);
-        if (this.sectionForm === form) this.scrollTarget = "section:" + tag;
+        if (this.sectionForm === form) this.scrollTarget = {id:"section:" + tag};
         this.confirmSection(task, "Section created", form.space);
       }
       if (this.sectionForm === form) this.sectionForm = null;
@@ -969,8 +969,12 @@ export default class Rooms extends View {
     const end = this.visibleEnds.get(id);
     const below = end === undefined ? -1 : visible.findIndex((r, i) => i > end &&
       (r.key ? this.collapsed.has(r.key) && r.hasBadge : hasBadge(r)));
-    const revealIndex = this.scrollTarget ? visible.findIndex(r => r.id === this.scrollTarget)
+    const revealIndex = this.scrollTarget ? visible.findIndex(r => r.id === this.scrollTarget.id)
       : this.roomFocus.is_focused() ? focusIndex : this.revealRoom === selected ? selectedIndex : -1;
+    // The list positions the top of the row. Leave half a row above centre.
+    const rowHeight = visible[revealIndex]?.key ? 44 : compact ? 38 : 52;
+    const viewportFraction = this.scrollTarget?.center && this.listHeight
+      ? Math.max(0, (1 - rowHeight / this.listHeight) / 2) : 0;
     this.scrollTarget = null;
     const moveFocus = (index, cx) => {
       if (!visible[index]) return;
@@ -1129,8 +1133,10 @@ export default class Rooms extends View {
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
       .when(!roomsReady && (status === "syncing" || status === "online"), el => el.child(this.loadingList(colors, t)))
       .when(roomsReady && !visible.length, el => el.child(this.emptyList(space, text, prefs, t)))
-      .when(visible.length > 0, el => el.child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12)
-        .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex, reorder}).size_full()
+      .when(visible.length > 0, el => el.child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12).mb(-12)
+        .on_size_change(({height}) => { this.listHeight = height; })
+        .child(list(id, visible.length, i => visible[i].id, row,
+          {scrollTo: revealIndex < 0 ? null : revealIndex, viewportFraction, reorder}).size_full()
           .on_visible_range(({last}, cx) => {
             if (this.visibleEnds.get(id) === last) return;
             this.visibleEnds.set(id, last);

@@ -156,7 +156,7 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 `--room-loading` holds the first sync and measures the alternating 48 px placeholders below the filters. A failed sync shows Offline. After restart the list shows cached rooms immediately, People still filters them offline and reconnecting keeps the workshop draft.
 
-`--long-list` adds 24 rooms, sorts by name and scrolls to the first notification below the visible rows. Unread messages ignores a manual mark and respects the People and Rooms filters. If the DM is inside a collapsed section, the button reveals its heading without expanding it, opening the DM or marking it read.
+`--long-list` adds 24 rooms and sorts by name. In Element and Chatrix, Unread messages skips the manual mark on Grove 12 and centres Grove 14 at y=457, within 2 px. The next jump reveals Workshop DM. The button respects the People and Rooms filters. If the DM is inside a collapsed section, the button reveals its heading without expanding it, opening the DM or marking it read.
 
 Creating a section scrolls to its heading. Section created and Chat moved replace Unread messages for 15 seconds or until dismissed. `--sections` checks that changes made in Element don't trigger a local confirmation. `--long-list` checks the timeout and clicks Close over a room row without opening it.
 
