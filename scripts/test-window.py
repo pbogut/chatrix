@@ -516,7 +516,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
 
     def open_room_people(self):
         self.press_button("Room info")
-        self.click("People", left=710)
+        x, y, w, h = self.button_bounds("People", 710, 1120)
+        self.xdo("mousemove", "--window", self.window, x + w // 2, y + h // 2, "click", 1)
 
     def member_text_x(self):
         layout = json.loads((self.config / "layout.json").read_text())
@@ -4981,7 +4982,7 @@ with ExitStack() as cleanup:
         folder = alice.config / "mods/personal-rooms"
         shutil.copytree(alice.config / "shipped/mods/rooms", folder)
         source = folder / "main.js"
-        source.write_text(source.read_text().replace('"Jump"', '"Orchard"').replace(
+        source.write_text(source.read_text().replace('t("Search")', '"Orchard"').replace(
             "const root = v_flex()", "visible.reverse(); const root = v_flex()"))
         layout = alice.config / "layout.json"
         layout.write_text(layout.read_text().replace('"mod":"rooms"', '"mod":"personal-rooms"'))

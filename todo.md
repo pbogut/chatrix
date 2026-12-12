@@ -146,6 +146,8 @@ The explorer edits `RightPanel.phases` for a room on this device. `--layout` ope
 
 `--keyboard` runs Ctrl+K, the DM name, Enter, `/whois @bob:chatrix.test` and Escape in Element Desktop and Chatrix. Both return to typing in the DM. Chatrix repeats the journey with a hot-reloaded personal room list and keeps the workshop draft.
 
+`--visual` checks the 64 px search row above the room-list title. Search opens the same switcher as Ctrl+K. Only Home shows the compass beside Search. It opens the public room directory. Room Options > Filter rooms focuses the local filter, and closing it restores the full list.
+
 The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline. `--recent-emoji` measures the smiley button at the same size in Element and in both Chatrix composers. Selecting a sunflower inserts it at the room caret; sending a rocket in a thread leaves the room draft in place.
 
 `--recent-emoji` also checks the explorer against the picker after restart. Reset removes only the current emoji list. The legacy counts and unrelated account data survive.

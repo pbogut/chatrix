@@ -40,6 +40,11 @@ def capture_element(page, shot):
             if width == 640 and not collapsed:
                 separator.dblclick()
             expect(separator).to_have_attribute("data-separator-type", "border" if width == 1120 else "bar")
+            if width == 1120:
+                search = page.get_by_test_id("room-list-search")
+                expect(search).to_have_css("min-height", "64px")
+                expect(search.locator("kbd")).to_have_text("Ctrl K")
+                expect(search.get_by_role("button")).to_have_count(1 if view == "room" else 2)
             if theme == "dark" and width == 1120 and view == "home":
                 item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
                 expect(item.get_by_test_id("notification-decoration")).to_contain_text("1")
@@ -137,6 +142,15 @@ def capture_chatrix(app, output, until):
         for width in WIDTHS:
             app.xdo("windowsize", "--sync", app.window, width, HEIGHT)
             app.see(marker, left=440 if width == 1120 else 80)
+            if width == 1120:
+                jump = app.button_bounds("Jump to room")
+                assert jump[0] == 80 and abs(jump[1] - 14) <= 1 and jump[3] == 36, jump
+                if view == "room":
+                    assert "Explore public rooms" not in json.loads(app.accessible_controls())
+                    assert 345 <= jump[2] <= 348, jump
+                else:
+                    explore = app.button_bounds("Explore public rooms")
+                    assert explore[0] - jump[0] - jump[2] == 8 and explore[1:] == [jump[1], 36, 36], (jump, explore)
             if view != "home":
                 warning = "Messages in this room are not end-to-end encrypted"
                 until("composer encryption status", lambda:
@@ -301,6 +315,26 @@ def capture_chatrix(app, output, until):
         app.click("Encrypted", left=68, right=440)
         capture_sizes(theme, "room", "Encryption")
     print("Captured 12 pairs: Home, DM and encrypted room in both themes at 1120 and 640 px.", flush=True)
+    app.click("Home", right=68)
+    app.press_button("Explore public rooms")
+    app.button_bounds("Search public rooms")
+    app.press_button("Back to rooms")
+    app.press_button("Room Options")
+    app.press_button("Filter rooms")
+    app.button_bounds("Close room filter")
+    app.xdo("type", "Outside")
+    until("only Outside remains", lambda: "Outside space" in (labels := json.loads(app.accessible_controls()))
+          and "Workshop DM" not in labels)
+    app.press_button("Close room filter")
+    app.button_bounds("Workshop DM")
+    app.click("Search", left=80, right=360)
+    app.button_bounds("Close room switcher")
+    app.xdo("key", "Escape")
+    until("closed room search", lambda: "Close room switcher" not in json.loads(app.accessible_controls()))
+    app.click("Lab", right=68)
+    app.click("Encrypted", left=68, right=440)
+    app.button_bounds("Room info: Encrypted workshop")
+    print("PASS: Search opened the switcher. Home's compass opened the directory. Filter rooms took focus and narrowed the list to Outside. Closing restored the DM.", flush=True)
     x, y, _, h = app.button_bounds("Send message")
     app.xdo("mousemove", "--window", app.window, x - 45, y + h // 2, "click", 1, "type", "HomeBadgeDraft")
     app.press_button("Home: 1 notifications, mentions or invitations. Open first unread room")

@@ -11,6 +11,8 @@ mod audio_seek_bar;
 mod video_preview;
 use image_viewer::ImageTarget;
 
+const SHORTCUT_MODIFIER: &str = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+
 fn host(value: Value) -> HostValue {
     match value {
         Value::Null => HostValue::Null,
@@ -620,6 +622,7 @@ pub fn chat(
                     let mut presentation = s.appearance
                         .presentation(s.system_dark, &s.preferences, &s.setting_defaults, s.timeline_filter(), &s.selection.room);
                     presentation["language"] = json!(s.window_settings.language(s.configured_language()));
+                    presentation["shortcutModifier"] = SHORTCUT_MODIFIER.into();
                     presentation
                 }
                 "connection" => json!(s.connection),
@@ -1955,7 +1958,7 @@ pub fn account(
                     .map(|r| json!({"id":r.id,"space":r.space,"tab":tab}))),
                 "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device,
                 "feedbackSettings":feedback, "manageAccountSettings":manage_account, "avatarSettings":account_avatar,
-                "shortcutModifier":if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" },
+                "shortcutModifier":SHORTCUT_MODIFIER,
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),

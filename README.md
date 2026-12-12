@@ -14,7 +14,9 @@ On Linux the build needs a C/C++ toolchain, CMake, pkg-config, ALSA, fontconfig,
 
 Enter your Matrix ID and password. Chatrix looks up the homeserver for the domain in your ID. You can also enter a server name or URL; a username without a domain defaults to matrix.org. The room list shows your joined rooms. Use **All** to see rooms outside a space. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
 
-Press Ctrl+K to see recent searches and recently viewed rooms. Clearing searches keeps your visits. In the settings explorer, `SpotlightSearch.recentSearches` takes up to ten distinct room IDs and `breadcrumb_rooms` takes up to twenty, newest first. Enter `[]` to clear a list. Resetting visits with `null` restores any older list saved by Element.
+Click **Search** above the room list or press Ctrl+K to see recent searches and recently viewed rooms. On Home, the compass beside Search opens the public room directory. To narrow the current list by name or room ID, choose **Room Options > Filter rooms**. Closing the filter clears the text.
+
+Clearing searches keeps your visits. In the settings explorer, `SpotlightSearch.recentSearches` takes up to ten distinct room IDs and `breadcrumb_rooms` takes up to twenty, newest first. Enter `[]` to clear a list. Resetting visits with `null` restores any older list saved by Element.
 
 **Continue as guest** asks the selected homeserver for a guest session. The session survives restart. In Account settings, **End guest session** returns to sign-in. Deployments can hide guest entry with `"disable_guests": true` in `config.json`.
 

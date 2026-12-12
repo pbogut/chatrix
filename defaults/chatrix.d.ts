@@ -7,6 +7,7 @@ declare module "chatrix" {
     theme: "system" | "light" | "dark" | "light-high-contrast" | `custom-${string}`;
     /** Application language on this device. Independent of spell check. */
     language: "en" | "pl";
+    shortcutModifier: "Cmd" | "Ctrl";
     preferredTheme: "light" | "dark" | "light-high-contrast" | `custom-${string}`; customThemes: string[];
     themeInherited: boolean; dark: boolean; compact: boolean; fontDelta: number; font: string;
     useSystemFont: boolean; systemFont: string; useBundledEmojiFont: boolean;
