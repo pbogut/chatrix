@@ -95,3 +95,44 @@ def run(app, bob, until, server):
     app.xdo("key", "Escape")
     expect_editor("ThreadDraft")
     print("PASS: the thread toolbar wrapped to React and skipped Reply in thread. Enter edited Cedar and Escape restored ThreadDraft.", flush=True)
+
+    app.press_button("Close")
+    original = message(bob, "Primrose")
+    def replace(sender, text, html=None):
+        body = {"msgtype":"m.text", "body":text}
+        if html:
+            body.update({"format":"org.matrix.custom.html", "formatted_body":html})
+        return api(sender, "send/m.room.message/edit" + text.split()[0], {
+            "msgtype":"m.text", "body":"* " + text, "m.new_content":body,
+            "m.relates_to":{"rel_type":"m.replace", "event_id":original}})["event_id"]
+
+    for i in range(10):
+        replace(bob, "Clover" + str(i))
+    replace(bob, "Marigold Secret", '<b>Marigold</b> <span data-mx-spoiler>Secret</span>')
+    replace(app, "Impostor")
+    replace(bob, "Trillium")
+    word = app.see("Trillium", left=440)
+    x, y = int(word["left"]) + int(word["width"]), int(word["top"])
+    app.xdo("mousemove", "--window", app.window, x + 12, y + 6, "click", 1)
+    try:
+        app.button_bounds("Close message edits")
+        app.see("Marigold", left=440)
+        assert not {"Secret", "Impostor", "Primrose"}.intersection(w["text"] for w in app.words(region=(440, 1120), enlarged=True))
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-first.png")
+        def bottom():
+            app.xdo("mousemove", "--window", app.window, 560, 560, "click", "--repeat", 12, 5)
+        bottom()
+        app.press_button("Earlier edits")
+        until("last page of edits", lambda: "Earlier edits" not in json.loads(app.accessible_controls()))
+        bottom()
+        app.see("Primrose", left=440)
+        app.see("Original", left=440)
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-last.png")
+        print("PASS: the first history page masked Secret and excluded another sender's edit. Earlier edits reached Primrose.", flush=True)
+        api(bob, "redact/" + quote(original, safe="") + "/removed", {})
+        until("redaction closed history", lambda: "Close message edits" not in json.loads(app.accessible_controls()))
+        app.see("RoomDraft", left=440)
+        print("PASS: redacting Primrose closed its history and kept the room draft.", flush=True)
+    except AssertionError:
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-failure.png")
+        raise

@@ -262,6 +262,15 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def press_button(self, name):
         until(f"{self.name}: accessible button {name}", lambda: self.accessible_controls("--press-if-present", name).strip() == "pressed")
 
+    def edit_marker(self, left, right):
+        def find():
+            for label in json.loads(self.accessible_controls()):
+                if label.startswith("Edited at ") or label == "Click to view edits":
+                    bounds = self.accessible_controls("--bounds", label, str(left), str(right)).strip()
+                    if bounds:
+                        return json.loads(bounds)
+        return until("inline edited marker", find)
+
     def enable_device_tools(self):
         self.open_settings()
         self.press_button("Preferences")
@@ -6957,8 +6966,21 @@ with ExitStack() as cleanup:
             alice.type_message("/html <strong>Dogwood</strong>", left=440)
             alice.press_button("Send message")
             row = alice.see("Birch", left=440)
-            alice.see("Edited")
+            x, y, w, h = alice.edit_marker(440, 800)
+            print("Chatrix edited marker:", (x, y, w, h), flush=True)
+            assert 4 <= x - int(row["left"]) - int(row["width"]) < 12 and abs(y + h // 2 - int(row["top"]) - 6) < 6, (row, x, y, w, h)
             assert not any(r["text"] == "Maple" for r in alice.words())
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+            try:
+                alice.button_bounds("Close message edits")
+                alice.see("Maple", left=440, right=800)
+                alice.see("Original", left=440, right=800)
+            finally:
+                alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-edits.png")
+            alice.xdo("key", "Escape")
+            until("closed message history", lambda: "Close message edits" not in json.loads(alice.accessible_controls()))
+            print("PASS: the inline marker opened Element's encrypted Birch edit with the Maple original. Escape closed the history.", flush=True)
+            row = alice.see("Birch", left=440, right=800)
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
             alice.press_button("Pin")
@@ -6987,6 +7009,8 @@ with ExitStack() as cleanup:
             alice.see("Branch", left=800)
             leaf = alice.see("Leaflet", left=800)
             pin_x, pin_y = pinned_badge(800, 1120)
+            x, y, w, h = alice.edit_marker(800, 1120)
+            assert 895 < x < 930 and y < pin_y, (x, y, w, h, pin_y)
             assert pin_x == 865 and int(alice.see("Birch", left=800)["top"]) < pin_y < int(leaf["top"])
             print("PASS: Birch showed a 26 px Pinned message badge in the room and under the root in the thread.", flush=True)
             assert 0 < alice.button_bounds("Choose thread emoji")[1] - int(leaf["top"]) < 65, leaf

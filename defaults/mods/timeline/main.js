@@ -3,6 +3,7 @@ import { translator } from "./language.js";
 import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
+import { EditHistory, editedMarker } from "./edit-history.js";
 import { continuesMessage, dateDivider, eventClock } from "./timestamp.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
@@ -308,6 +309,7 @@ export default class Timeline extends View {
     this.input.on("submit", (_, cx) => this.submit(cx));
     this.reactionPicker = new ReactionPicker(cx);
     this.toolFocus = new MessageToolFocus(cx);
+    this.edits = new EditHistory(cx);
     this.reactionChoices = new EmojiChoices((emoji, cx) => {
       if (this.mode === "React" && !this.busy) { this.input.set_value(emoji); this.submit(cx); }
     }, cx);
@@ -660,6 +662,7 @@ export default class Timeline extends View {
     if (newTimeline || room !== this.room) {
       this.reactionPicker.close();
       this.revealedBans = new Set();
+      this.edits.page = null;
       this.receiptRow = null;
       this.hoveredRow = this.focusedRow = null;
     }
@@ -885,6 +888,7 @@ export default class Timeline extends View {
             .when(encryption, el => el.child(encryptionNotice(r, rooms().find(item => item.id === room), colors, fontDelta, t))
               .when(inlineClock, box => box.child(clock)))
             .when(!encryption && (!r.sticker || !preview), el => el.child(h_flex().gap(4).items_start()
+              .when(r.edited, line => line.items_end())
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
               .when(wideGroup, line => line.pt(1).pb(3))
               .when(wideGroup && (highlighted || tools), line => line.ml(-64).pl(64).rounded(8))
@@ -897,8 +901,8 @@ export default class Timeline extends View {
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
                  : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
                    .when(wideGroup && bodySize !== 48, text => text.line_height(`${messageHeight}px`))
-                : div().min_w(0).text_size(bodySize).child(r.body))))
-            .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
+                 : div().min_w(0).text_size(bodySize).child(r.body))
+              .when(r.edited, line => line.child(editedMarker(r, prefs, t)))))
             .when(r.hasPreviewLinks && !!r.eventId, el => el.child(this.linkPreviews.render(room, r, null, colors)))
              .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, room, colors)))
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
@@ -969,6 +973,10 @@ export default class Timeline extends View {
     const receiptEvent = receiptIndex === null ? null : timelineItem(receiptIndex);
     if (!receiptEvent?.readReceipts.length) this.receiptRow = null;
     const closeReceipts = cx => { this.receiptRow = null; cx.notify(); };
+    if (target || picker || this.receiptRow) this.edits.page = null;
+    const historyIndex = this.edits.page && timelineIndex(this.edits.page.id);
+    const history = this.edits.page && this.edits.render(historyIndex == null ? null : timelineItem(historyIndex),
+      prefs, t, () => focusComposer(room));
     const widgets = roomWidgets();
     const pins = pinnedPreviews();
     if (this.pinCount !== pins.length) {
@@ -1085,6 +1093,13 @@ export default class Timeline extends View {
                     if (event) markerAction(cx, () => openTimelineEvent(room, event), false);
                     return;
                   }
+                 if (id.startsWith("edits:")) {
+                   if (selectedRoom() !== room || target || picker) return;
+                   const index = timelineIndex(id.slice(6));
+                   this.receiptRow = null;
+                   if (index !== null) this.edits.open(room, timelineItem(index), cx);
+                   return;
+                 }
                  if (id.startsWith("readers:")) {
                    const key = id.slice(8);
                    this.receiptRow = this.receiptRow === key ? null : key;
@@ -1213,6 +1228,7 @@ export default class Timeline extends View {
           .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
        .when(!!target, el => el.child(this.actions(target, colors, t)))
        .when(!!picker, el => el.child(picker))
+       .when(!!history, el => el.child(history))
        .when(!!this.receiptRow, el => el.child(receiptPanel(receiptEvent, member, colors, fontDelta, t, closeReceipts)));
   }
 }

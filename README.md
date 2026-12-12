@@ -358,6 +358,8 @@ Click an image in a room or thread to open the viewer. Use the wheel to zoom aro
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 
+Select **(edited)** beside a message or thread reply to see its earlier versions. The newest edit appears first. **Earlier edits** loads another page, and Escape closes the history.
+
 Select message text and right-click to copy it. If the selection is within one message, **Quote** inserts it at the cursor in the room or thread draft. You can edit the quote before sending.
 
 In an open thread, hover over a message and choose **Reply** to answer that message. Your room and thread drafts stay in their composers. Right-click a reply to copy its link, share it, inspect its source or forward it to another room. You can edit your own text and remove messages your role permits. The source viewer shows the reply's event ID and thread root ID.

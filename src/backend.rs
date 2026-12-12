@@ -7,6 +7,7 @@ mod dehydration;
 mod directory;
 mod dm_trust;
 mod drafts;
+mod edit_history;
 mod session_reminders;
 pub use session_reminders::SessionReminder;
 mod third_party_ids;
@@ -260,6 +261,7 @@ pub struct Row {
     pub editable: bool,
     pub own: bool,
     pub edited: bool,
+    pub edited_at: Option<u64>,
     pub message: bool,
     pub reply_to: Option<String>,
     pub related_event: Option<String>,
@@ -763,6 +765,7 @@ enum Event {
     LoginQr(Result<()>),
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>),
+    MessageEdits { session: String, room: String, row: String, from: Option<String>, reply: Reply },
     Synced(String, bool, presence::Updates),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
     TrustChanged(String),
@@ -1299,6 +1302,18 @@ impl Actor {
                     .await;
                     self.handle.edit(|s| s.browser_login_url = None);
                     result
+                }
+                Event::MessageEdits { session, room, row, from, reply } => {
+                    let active = self.timeline(&room).map(|t| t.room().clone());
+                    let handle = self.handle.clone();
+                    tokio::spawn(async move {
+                        let result = match active {
+                            Ok(room) => edit_history::page(&handle, &session, room, row, from).await,
+                            Err(error) => Err(error),
+                        };
+                        let _ = reply.send(result);
+                    });
+                    continue;
                 }
                 Event::Request(command, reply) => {
                     let before = if matches!(command, Command::NavigateHistory { .. }) { None } else {
@@ -4467,6 +4482,7 @@ pub(crate) fn row(
             row.emote = matches!(msg.msgtype(), MessageType::Emote(_));
             row.attachment = crate::media::Download::from_message(msg.msgtype());
             row.edited = msg.is_edited();
+            row.edited_at = e.latest_edit_json().and_then(|raw| raw.get_field("origin_server_ts").ok().flatten());
             row.editable = e.is_editable() && matches!(msg.msgtype(), MessageType::Text(_));
             // The SDK sanitizes the HTML and removes reply fallbacks when it
             // constructs timeline messages, including edits and local echoes.

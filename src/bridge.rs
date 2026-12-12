@@ -132,6 +132,7 @@ pub fn chat(
     let media = backend.media.clone();
     let attachments = media.clone();
     let downloads = backend.clone();
+    let edit_history = backend.clone();
     let images = backend.clone();
     let image_frame = frame.clone();
     let room_pictures = backend.clone();
@@ -418,6 +419,16 @@ pub fn chat(
         })
         .async_function("openRoomShare", move |args| {
             Ok(open_share(room_share_backend.clone(), room_share.clone(), args.string(0)?.to_owned(), None))
+        })
+        .async_function("messageEdits", move |args| {
+            let backend = edit_history.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let room = args.string(0)?.to_owned();
+            let row = args.string(1)?.to_owned();
+            let from = args.get(2).filter(|v| !v.is_null()).map(|_| args.string(2).map(str::to_owned)).transpose()?;
+            Ok(async move {
+                backend.message_edits(session, room, row, from).await.map(host).map_err(|e| HostError::new(format!("{e:#}")))
+            })
         })
         .async_function("openMessageSource", move |args| {
             let room = args.string(0)?.to_owned();

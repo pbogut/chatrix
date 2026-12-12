@@ -130,7 +130,7 @@ declare module "chatrix" {
     eventId: string | null; attachment: {name: string; audio:boolean; video:boolean; voice:boolean; durationMs:number|null;
       /** 39 normalized voice amplitude samples in [0, 1], or empty when absent. */
       waveform: number[]} | null;
-    edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
+    edited: boolean; editedAt: number | null; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
     /** In SDK order, with distinct visible Matrix IDs for each key. */
     reactionGroups: {key: string; shortcode: string | null; senders: string[]}[];
     /** A thread root can have a count even when its latest reply is unavailable or hidden. */
@@ -507,6 +507,10 @@ declare module "chatrix" {
   export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
   export function forwardMessage(roomId: string, row: string, destinationRoomId: string): Promise<void>;
   export function editText(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
+  export function messageEdits(roomId: string, row: string, from?: string | null): Promise<{
+    versions: {eventId: string; timestamp: number; original: boolean; body: string; formattedBody: string | null}[];
+    next: string | null;
+  }>;
   export function toggleReaction(roomId: string, row: string, key: string): Promise<boolean>;
   export function redactMessage(roomId: string, row: string, reason: string): Promise<void>;
   export function reportMessage(roomId: string, row: string, reason: string): Promise<void>;

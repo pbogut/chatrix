@@ -352,6 +352,18 @@ def run(alice, bob, until, server):
     replacements = api("/relations/" + quote(thread_id, safe="") + "/m.replace/m.room.message", version="v1")
     assert len(replacements["chunk"]) == 1 and not replacements.get("next_batch"), replacements
     print("PASS: the thread edit survived restart with both composer drafts. Confirm sent one replacement of the original reply and a further restart kept the editor closed.", flush=True)
+    x, y, w, h = alice.edit_marker(800, 1120)
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+    try:
+        alice.button_bounds("Close message edits", 800, 1120)
+        alice.see("Original", left=800)
+    finally:
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/thread-edits.png")
+    alice.xdo("key", "Escape")
+    until("closed thread history", lambda: "Close message edits" not in json.loads(alice.accessible_controls()))
+    alice.see("NextReply", left=800)
+    alice.see("RoomDraft", left=440, right=800)
+    print("PASS: the thread marker opened the original reply after restart. Escape kept both drafts.", flush=True)
     thread_menu("Remove", "Violet")
     close_thread_prompt("Cancel thread Remove")
     alice.see("Violet", left=800)
