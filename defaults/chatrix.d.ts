@@ -316,6 +316,8 @@ declare module "chatrix" {
   export function selectedRoom(): string;
   /** Current room encryption, or null until known. */
   export function selectedRoomEncrypted(): boolean | null;
+  /** Current room and thread posting permission, or null until the room is available. */
+  export function selectedRoomCanSendMessages(): boolean | null;
   /** Identity and device trust for the selected DM. Independent of message encryption. */
   export function selectedDmTrust(): "verified" | "untrusted" | null;
   /** Show Home. The selected room becomes empty; its draft remains saved. */

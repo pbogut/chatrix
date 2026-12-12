@@ -480,7 +480,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def open_settings(self):
         self.button_bounds("Quick settings")
         self.xdo("key", "ctrl+comma")
-        self.see("Appearance", buttons=True)
+        self.button_bounds("Appearance")
 
     def open_directory(self):
         self.press_button("Room Options")
@@ -514,7 +514,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         # Use the same fixed theme for screenshots, regardless of the desktop
         # portal's reported system appearance. Exercise both choices in the UI.
         self.open_settings()
-        self.click("Appearance")
+        self.press_button("Appearance")
         self.click("Match")
         self.click("Light")
         until("light window background", lambda: self.corner() == "ffffff")
@@ -522,7 +522,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             self.click("chat")
             until("Alice's light fallback avatar", lambda: self.color_area((241, 239, 255), "68x54+0+0") > 500)
             self.open_settings()
-            self.click("Appearance")
+            self.press_button("Appearance")
         self.click("Dark")
         until("dark window background", lambda: self.corner() == "101317")
         self.click("chat")
@@ -1840,6 +1840,9 @@ with ExitStack() as cleanup:
             alice.click(label, buttons=True)
             alice.click("Cancel" if cancel else "Confirm", buttons=True)
         alice.send("Peony")
+        bob.see("Peony", left=440)
+        bob.type_message("PeonyDraft", left=440, right=800)
+        bob.see("PeonyDraft", left=440, right=800)
         peony = bob.see("Peony", left=440)
         bob.xdo("mousemove", "--window", bob.window, int(peony["left"]) + 4, int(peony["top"]) + 4)
         bob.button_bounds("Options", 440, 800)
@@ -1855,11 +1858,15 @@ with ExitStack() as cleanup:
             return {"Options", "React"} <= buttons and {"Reply", "Reply in thread"}.isdisjoint(buttons)
         try:
             until("encrypted send permission revoked on the toolbar", replies_hidden)
+            until("encrypted composer replaced", lambda: "You do not have permission to post to this room"
+                  in json.loads(bob.accessible_controls("--status")))
+            assert "Send message" not in json.loads(bob.accessible_controls())
             bob.xdo("key", "Return")
             bob.button_bounds("Copy link")
             assert {"Reply", "Reply in thread"}.isdisjoint(json.loads(bob.accessible_controls()))
             state(alice, ROOM, "m.room.power_levels", original)
             bob.button_bounds("Reply in thread")
+            bob.see("PeonyDraft", left=440, right=800)
         except AssertionError:
             bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/permission-failure.png")
             print("Focus:", bob.accessible_controls("--focused"), "Actions:", bob.accessible_controls(), flush=True)
@@ -1968,7 +1975,8 @@ with ExitStack() as cleanup:
         print("PASS: cancelling a group promotion left both roles alone. A stale selection changed neither role; retry promoted both members and preserved other power levels.", flush=True)
         alice.click("chat")
         alice.click("Lab", right=70)
-        space = json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
+        space = until("Lab selection saved", lambda:
+            json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"])
         alice.space_menu("Space settings")
         alice.click("Roles")
         change_role("Moderator")
@@ -1988,15 +1996,22 @@ with ExitStack() as cleanup:
             desktop.press_button("Send message")
         role_command(alice, "/deop " + user)
         until("removed explicit moderator level", lambda: user not in levels()["users"])
-        role_command(alice, "/op " + user)
-        until("default /op level", lambda: levels()["users"].get(user) == 50)
-        role_command(alice, "/op " + user + " -1")
-        until("custom negative level", lambda: levels()["users"].get(user) == -1)
+        # A regular member can use the composer but cannot promote Charlie.
+        bob.see("PeonyDraft", left=440)
+        bob.type_message("", left=440)
+        bob.xdo("key", "ctrl+a", "BackSpace")
         role_command(bob, "/op @charlie:chatrix.test 100")
         bob.see("permit", left=440)
         assert levels()["users"]["@charlie:chatrix.test"] == 50
         bob.type_message("", left=440)
         bob.xdo("key", "ctrl+a", "BackSpace")
+        role_command(alice, "/op " + user)
+        until("default /op level", lambda: levels()["users"].get(user) == 50)
+        role_command(alice, "/op " + user + " -1")
+        until("custom negative level", lambda: levels()["users"].get(user) == -1)
+        until("negative power level blocked posting", lambda: "You do not have permission to post to this room"
+              in json.loads(bob.accessible_controls("--status")))
+        assert "Send message" not in json.loads(bob.accessible_controls())
         role_command(alice, "/op " + user + " 100")
         until("promoted Bob to admin", lambda: levels()["users"].get(user) == 100)
         for action in ("Cancel", "Change my power level"):

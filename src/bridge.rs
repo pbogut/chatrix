@@ -601,6 +601,7 @@ pub fn chat(
         "typingUsers",
         "selectedRoom",
         "selectedRoomEncrypted",
+        "selectedRoomCanSendMessages",
         "selectedDmTrust",
         "composerDraft",
         "messageEditDraft",
@@ -752,6 +753,8 @@ pub fn chat(
                 "selectedDmTrust" => json!(s.dm_trust),
                 "selectedRoomEncrypted" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
                     .and_then(|r| r.access.encrypted)),
+                "selectedRoomCanSendMessages" => json!(s.rooms.iter().find(|r| r.id == s.selection.room)
+                    .map(|r| !s.guest && r.can_send_messages)),
                 "roomNotificationMode" => {
                     let room = args.string(0)?;
                     json!(s.push_rules.as_ref().map(|rules| crate::backend::room_notification_mode(rules, room)))

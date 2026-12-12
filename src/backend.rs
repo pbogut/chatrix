@@ -462,10 +462,12 @@ impl State {
     }
 
     fn sends_typing(&self) -> bool {
-        !self.low_bandwidth() && !self.appearance.dont_send_typing
-            .or(self.preferences.dont_send_typing)
-            .or(self.setting_defaults.dont_send_typing)
-            .unwrap_or(false)
+        !self.guest && !self.low_bandwidth()
+            && !self.appearance.dont_send_typing
+                .or(self.preferences.dont_send_typing)
+                .or(self.setting_defaults.dont_send_typing)
+                .unwrap_or(false)
+            && self.rooms.iter().any(|r| r.id == self.selection.room && r.can_send_messages)
     }
 
     pub fn shows_typing(&self) -> bool {
@@ -3806,6 +3808,15 @@ impl Actor {
             .context("room is no longer open")
     }
     async fn composer_timeline(&mut self, room: &str, thread: Option<&str>, sending: bool) -> Result<Arc<Timeline>> {
+        if sending {
+            let account = self.account.as_ref().context("sign in first")?;
+            ensure!(!account.guest, "sign in to send messages");
+            let target = account.client.get_room(&RoomId::parse(room)?).context("room not found")?;
+            ensure!(
+                room_access::can_send_messages(&target, &target.power_levels().await?),
+                "your role cannot send messages in this room"
+            );
+        }
         if let Some(root) = thread {
             return self.open_thread_timeline(room, root).cloned();
         }
@@ -4313,6 +4324,7 @@ impl Actor {
                     s.selection.space.clear();
                 }
                 s.rooms = rooms;
+                s.clear_disabled_typing();
                 s.room_creation = room_creation;
                 s.update_room_mutes();
                 s.other_rooms = other_rooms;

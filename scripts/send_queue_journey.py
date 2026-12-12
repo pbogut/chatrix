@@ -5,12 +5,16 @@ from room_loading_journey import matrix_proxy
 import json
 import os
 import shutil
+import subprocess
 
 
 def run(alice, bob, api, until, server, cleanup):
     pending, release = Event(), Event()
+    typing = []
     def intercept(path, body):
-        if "/send/m.reaction/" in path:
+        if "/typing/" in path:
+            typing.append(json.loads(body)["typing"])
+        if "/send/m.reaction/" in path or "/send/m.room.message/" in path:
             pending.set()
             assert release.wait(30)
     url = matrix_proxy(server, cleanup, intercept)
@@ -52,6 +56,15 @@ def run(alice, bob, api, until, server, cleanup):
     def send_permission(allow):
         api(alice, path + "state/m.room.power_levels", "PUT", original if allow else restricted)
 
+    notice = "You do not have permission to post to this room"
+    def read_only():
+        for left, right in ((440, 800), (800, 1120)):
+            bounds = until("read-only composer", lambda:
+                bob.accessible_controls("--status-bounds", notice, str(left), str(right)).strip())
+            assert json.loads(bounds)[3] == 60, bounds
+        assert {"Send", "Send message", "Attach a file", "Attach a file to thread",
+                "Choose room emoji", "Choose thread emoji"}.isdisjoint(json.loads(bob.accessible_controls()))
+
     def menu(word, left, right, action, press=True):
         row = bob.see(word, left=left, right=right)
         bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + int(row["width"]) // 2,
@@ -84,10 +97,17 @@ def run(alice, bob, api, until, server, cleanup):
         left, right = (800, None) if in_thread else (440, 800)
         retry, discard = ("Dogwood", "Privet") if in_thread else ("Chestnut", "Sumac")
         for word in (discard, retry):
-            send_permission(False)
+            # Start from a writable composer, then revoke the role between
+            # local queue acceptance and delivery to the real homeserver.
+            pending.clear()
+            release.clear()
             bob.type_message(word, left=left, right=right)
             bob.xdo("key", "Return")
+            assert pending.wait(15)
+            send_permission(False)
+            release.set()
             bob.see("Failed", left=left, right=right)
+            read_only()
             failed(True)
             assert not messages(word)
             if word == "Privet":
@@ -120,6 +140,7 @@ def run(alice, bob, api, until, server, cleanup):
                 assert bob.app.wait(timeout=15) == 0
                 bob.start()
                 bob.see("Chestnut", left=left, right=right)
+                read_only()
                 failed(True)
                 bob.all_rooms()
                 bob.click("Encrypted", left=70, right=438)
@@ -136,6 +157,7 @@ def run(alice, bob, api, until, server, cleanup):
                 failed_action(word, left, right, "Delete")
                 until("cancelled local echo removed", lambda: not any(
                     w["text"] == word for w in bob.words() if int(w["left"]) >= left))
+                send_permission(True)
             else:
                 send_permission(True)
                 failed_action(word, left, right, "Retry")
@@ -153,8 +175,45 @@ def run(alice, bob, api, until, server, cleanup):
         print(f"PASS: the homeserver rejected both sends. Toolbar Delete removed {discard}; Retry delivered {retry} once in its original {'thread' if in_thread else 'room'}.", flush=True)
 
     reaction_limit = {**original, "events":{**original.get("events", {}), "m.reaction":100}}
-    bob.type_message("RoomQueueDraft", left=440, right=800)
+    # Paste in one edit so permission can't change between queued keystrokes.
+    bob.type_message("", left=440, right=800)
+    subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"RoomQueueDraft", env=bob.env, check=True)
+    typing.clear()
+    bob.xdo("key", "ctrl+v")
+    until("typing notice for the unsent draft", lambda: typing and typing[-1])
+    send_permission(False)
+    until("posting restriction cancelled typing", lambda: not typing[-1])
+    read_only()
+    send_permission(True)
+    bob.see("RoomQueueDraft", left=440, right=800)
+    assert not typing[-1], typing
+    print("PASS: losing permission cancelled the active typing notice. Restoring the unsent draft did not announce new typing.", flush=True)
     bob.type_message("ThreadQueueDraft", left=800)
+    bob.see("ThreadQueueDraft", left=800)
+    menu("Mulberry", 440, 800, "Reply")
+    bob.button_bounds("Confirm Reply", 440, 800)
+    bob.xdo("type", "RoomAnswer")
+    bob.see("RoomAnswer", left=440, right=800)
+    menu("Orchard", 800, None, "Reply")
+    bob.button_bounds("Confirm Reply", 800, 1120)
+    bob.xdo("type", "ThreadAnswer")
+    bob.see("ThreadAnswer", left=800)
+    send_permission(False)
+    read_only()
+    assert "Confirm Reply" not in json.loads(bob.accessible_controls())
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/posting-restricted.png")
+    send_permission(True)
+    for left, right, text in [(440, 800, "RoomAnswer"), (800, 1120, "ThreadAnswer")]:
+        bob.button_bounds("Confirm Reply", left, right)
+        bob.see(text, left=left, right=right)
+        assert not messages(text)
+    bob.press_button("Cancel thread Reply")
+    x, y, w, h = bob.button_bounds("Close", 440, 800)
+    bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+    bob.see("RoomQueueDraft", left=440, right=800)
+    bob.see("ThreadQueueDraft", left=800)
+    assert not messages("RoomQueueDraft") and not messages("ThreadQueueDraft")
+    print("PASS: both composers showed 60 px notices and both open replies lost Confirm. Restoring permission recovered both replies and both unsent drafts.", flush=True)
     def reacted(target):
         events = api(alice, path + "messages?dir=b&limit=60")["chunk"]
         return [e for e in events if e["type"] == "m.reaction"

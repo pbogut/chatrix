@@ -365,12 +365,13 @@ export default class Timeline extends View {
     const button = (title, action) => Button.new("action-" + title).accessibility_label(title).cursor_pointer().p(5)
       .bg(colors.field).hover(el => el.bg(colors.selected)).rounded(4)
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
+    const permissions = rooms().find(room => room.id === this.room);
+    const blocked = (replying || this.mode === "Edit") && !permissions?.canSendMessages;
     const actions = [];
     if (this.selection?.text) actions.push("Copy");
-    if (this.canQuote) actions.push("Quote");
+    if (this.canQuote && (isGuest() || permissions?.canSendMessages)) actions.push("Quote");
     if (r.eventId) {
       if (r.hasPreviewLinks && linkPreviews(this.room, r.eventId, false)?.hidden) actions.push("Unhide preview");
-      const permissions = rooms().find(room => room.id === this.room);
       if (r.message) {
         if (isGuest() || permissions?.canSendMessages) actions.push("Reply", "Reply in thread");
         if (isGuest() || permissions?.canReact) actions.push("React");
@@ -406,7 +407,7 @@ export default class Timeline extends View {
           if (this.busy) return;
           close(cx); focusComposer(this.room);
         }))
-      .when(this.mode === "Edit" && !this.busy, el => el
+      .when(this.mode === "Edit" && !blocked && !this.busy, el => el
         .on_action("edit-previous", (_, cx) => editKey(this.input, this.room, null, r.eventId, "previous", cx))
         .on_action("edit-next", (_, cx) => {
           if (editKey(this.input, this.room, null, r.eventId, "next", cx) === "composer") focusComposer(this.room);
@@ -430,7 +431,7 @@ export default class Timeline extends View {
       .when(!!this.error, el => el.child("Could not ignore this sender: " + this.error));
     return panel
       .when(this.mode === "React", el => el.child(this.reactionChoices.render(colors, r.ownReactions,
-        rooms().find(room => room.id === this.room)?.canRedactOwn)))
+        permissions?.canRedactOwn)))
       .when(!this.mode, el => el.child(h_flex().flex_wrap().gap(5)
          .when(r.failedReactionCount > 0, bar => bar.child(button(`Resend ${r.failedReactionCount} reaction(s)`, cx => {
            const room = this.room;
@@ -487,8 +488,8 @@ export default class Timeline extends View {
       .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
          .when(warn, d => d.child(encryptionWarning("unencrypted-reply", colors, t)))
          .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin", "End poll"].includes(this.mode), d =>
-          d.child(Input.new(this.input).flex_1().h(34).px(6).bg(colors.field)))
-        .child(button("Confirm " + this.mode, cx => this.submit(cx)))))
+           d.child(Input.new(this.input).disabled(blocked).flex_1().h(34).px(6).bg(colors.field)))
+        .when(!blocked, d => d.child(button("Confirm " + this.mode, cx => this.submit(cx))))))
       .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));
   }
   searchAll(cx, more) {

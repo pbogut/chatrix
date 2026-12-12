@@ -542,6 +542,8 @@ The same journey pins, unpins, reacts to and forwards a thread reply. Bob receiv
 
 `--send-queue` makes Synapse reject new messages in a room and its thread. Cancel removes the failed message locally. Once the owner restores sending permission, Retry delivers the other message once, with its original thread relation or as an ordinary room message.
 
+Revoking posting permission replaces both editors with a read-only notice. `--roles` checks that Bob can still react in an encrypted room and that his draft returns with posting permission. `--send-queue` checks this in an unencrypted room with two replies open. Both Confirm buttons disappeared, and restoring permission recovered both replies and both drafts without sending them.
+
 `--room-loading` checks the connection warning above the composer at 1120 and 640 px. A message queued offline survives restart. A homeserver resource limit replaces the warning and keeps the message queued. The first successful sync releases it once.
 
 The same journey rejects a thumbs-up reaction on a thread reply and on a room message. Resending from each message's menu delivers one reaction to the original event and preserves both drafts.

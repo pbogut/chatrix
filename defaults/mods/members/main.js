@@ -23,7 +23,7 @@ import { openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, composerControls, encryptionWarning, mapLink, mapUrl } from "./share.js";
+import { ShareMenu, composerControls, encryptionWarning, mapLink, mapUrl, postingNotice } from "./share.js";
 import { PollEditor, activatePollVote, pollCard, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
@@ -647,14 +647,15 @@ export default class Members extends View {
           });
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
-        return root.pt(0).gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
-          .on_action("focus-chat", () => { if (!this.threadMenu) this.reply.focus(); })
-          .when(presentation().markdown, el => this.formatting.bind(el))
+        return root.pt(0).gap(8).key_context("ChatrixThread")
+          .when(room.canSendMessages, el => el.on_action("attach-thread-file", (_, cx) => choose(cx))
+            .on_action("focus-chat", () => { if (!this.threadMenu) this.reply.focus(); })
+            .when(prefs.markdown, el => this.formatting.bind(el))
+            .when(showStickersButton, el => el.on_action("thread-stickers", () => openStickerPicker(room.id, thread.root))))
           .on_action("first-message", (_, cx) => { this.threadEdge = "first"; cx.notify(); })
           .on_action("page-up", (_, cx) => { this.threadPage = (this.threadPage ?? 0) - 1; cx.notify(); })
           .on_action("page-down", (_, cx) => { this.threadPage = (this.threadPage ?? 0) + 1; cx.notify(); })
           .on_action("latest-message", (_, cx) => { this.threadEdge = "last"; cx.notify(); })
-          .when(showStickersButton, el => el.on_action("thread-stickers", () => openStickerPicker(room.id, thread.root)))
         .child(this.panelHeader(prefs, t, t("Thread"), this.threadActions(room.id, thread.root, prefs, t)))
         .when(!thread.atStart, el => el.child(button("earlier", "Earlier replies", cx =>
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
@@ -816,7 +817,7 @@ export default class Members extends View {
               if (prompt === "Edit") setMessageEditDraft(room.id, target.eventId, null, thread.root);
               this.threadMenu = null; this.reply.focus(); cx.notify();
              }))
-             .when(prompt === "Edit" && !this.busy, bar => bar
+             .when(prompt === "Edit" && room.canSendMessages && !this.busy, bar => bar
                .on_action("edit-previous", (_, cx) => moveEdit("previous", cx))
                .on_action("edit-next", (_, cx) => moveEdit("next", cx)))
             .when(prompt === "Report", bar => bar.child("Reason for reporting this message")
@@ -840,7 +841,8 @@ export default class Members extends View {
             .when(prompt === "Reply", bar => bar.child(h_flex().items_center().gap(6)
               .when(unencrypted, box => box.child(encryptionWarning("unencrypted-thread-reply", colors, t)))
               .child(div().min_w(0).truncate().child(messageSummary(target)))))
-            .when(!!promptInput, bar => bar.child(Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)))
+             .when(!!promptInput, bar => bar.child(Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)
+               .disabled((prompt === "Reply" || prompt === "Edit") && !room.canSendMessages)))
             .when(prompt === "Reply" && room.canSendMessages, bar => bar.child(button("confirm-reply", "Confirm Reply",
               cx => this.sendDirectReply(cx)).disabled(!!this.busy)))
             .when(prompt === pinAction, bar => bar.child(menuAction("Confirm " + pinAction,
@@ -877,7 +879,7 @@ export default class Members extends View {
               () => retryMessage(room.id, target.id))))
             .when(!target.eventId && !!target.status, bar => bar.child(openPrompt("Cancel send")))
             .when(!!selection?.text, bar => bar.child(menuAction("Copy", cx => cx.write_to_clipboard(selection.text), "Copy thread selection")))
-            .when(selection?.row != null && rows[selection.row]?.message && !!selection.text.trim(), bar =>
+             .when(room.canSendMessages && selection?.row != null && rows[selection.row]?.message && !!selection.text.trim(), bar =>
               bar.child(menuAction("Quote", () => {
                 this.reply.replace(quotedSelection(selection.text)); this.reply.focus();
               }, "Quote thread selection")))
@@ -914,14 +916,14 @@ export default class Members extends View {
               .when(!!target.relatedEvent && presentation().developerMode, b =>
                 b.child(menuAction("View related event", () => openTimelineEvent(room.id, target.relatedEvent)))))
             .child(menuAction("Cancel", () => {}, "Close thread selection menu"))))
-          .when(!!file, el => el.child(h_flex().items_center().gap(4)
+          .when(room.canSendMessages && !!file, el => el.child(h_flex().items_center().gap(4)
             .when(!!draftPreview, d => d.child(image(draftPreview).w(26).h(26)))
             .child(div().flex_1().truncate().child(file.name))
             .child(button("discard-thread-file", "Remove", () => {
               if (!this.busy) discardAttachment(room.id, file.id, thread.root);
             }))))
-          .when(!file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
-          .child(composerControls(cx, this, prefs, t, {
+          .when(room.canSendMessages && !file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
+          .child(!room.canSendMessages ? postingNotice(prefs, t) : composerControls(cx, this, prefs, t, {
             room:room.id, thread:thread.root, input:this.reply, draft:thread.draft, file, unencrypted,
             sendLabel:t("Send"), send:cx => this.sendReply(cx), choose,
           }).ml(-8).mr(-4))

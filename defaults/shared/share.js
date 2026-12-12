@@ -1,5 +1,5 @@
 import { div, svg } from "gpui-kit";
-import { Button, Input, InputState, Link, Popover, Textarea, h_flex, v_flex } from "gpui-base";
+import { Button, Input, InputState, Link, Popover, Textarea, TextView, h_flex, v_flex } from "gpui-base";
 import { openStickerPicker, openVoiceRecorder, openLocationShare, presentation, shareLocationPin } from "chatrix";
 
 export function encryptionWarning(id, colors, t) {
@@ -17,6 +17,15 @@ export function composerIcon(id, icon, label, colors) {
 
 export function attachButton(id, label, colors, disabled, choose) {
   return composerIcon(id, "attachment", label, colors).disabled(disabled).on_click((_, cx) => choose(cx));
+}
+
+export function postingNotice({colors, compact, fontDelta}, t) {
+  const notice = t("You do not have permission to post to this room");
+  return h_flex().role("status").accessibility_label(notice).w_full().flex_none()
+    .min_h(compact ? 50 : 60).items_center().justify_center().px(8)
+    .child(div().min_w(0).max_w_full().text_center()
+      .child(TextView.html("posting-notice", `<i>${notice}</i>`).scrollable(false)
+        .text_size(15 + fontDelta).text_color(colors.muted)));
 }
 
 export function composerControls(cx, {formatting, mentions, emoji, pollEditor, shareMenu, busy}, prefs, t,

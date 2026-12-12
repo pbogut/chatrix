@@ -1,10 +1,10 @@
 import { View, div, image } from "gpui-kit";
 import { translator } from "./language.js";
-import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage, selectedRoomEncrypted } from "chatrix";
+import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage, selectedRoomEncrypted, selectedRoomCanSendMessages } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, composerControls } from "./share.js";
+import { ShareMenu, composerControls, postingNotice } from "./share.js";
 import { PollEditor } from "./poll.js";
 import { ComposerLinkPreview } from "./link-previews.js";
 import { Formatting } from "./formatting.js";
@@ -93,6 +93,9 @@ export default class Composer extends View {
         .child(h_flex().flex_wrap().gap(6)
           .child(action("guest-sign-in", "Sign in to send messages", "signIn"))
           .when(registration, el => el.child(action("guest-register", "Create account to chat", "register"))));
+    }
+    if (room && selectedRoomCanSendMessages() === false) {
+      return postingNotice(prefs, t).id("room-composer").bg(colors.background);
     }
     const draft = composerDraft();
     const unencrypted = selectedRoomEncrypted() === false;

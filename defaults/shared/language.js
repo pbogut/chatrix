@@ -236,6 +236,7 @@ const polish = {
   "Stickers":"Naklejki",
   "Send message":"Wyślij wiadomość",
   "Send a message…":"Wyślij wiadomość…",
+  "You do not have permission to post to this room":"Nie masz uprawnień do wysyłania wiadomości w tym pokoju",
   "Send an unencrypted message…":"Wyślij niezaszyfrowaną wiadomość…",
   "Send a reply…":"Wyślij odpowiedź…",
   "Send an unencrypted reply…":"Wyślij niezaszyfrowaną odpowiedź…",
