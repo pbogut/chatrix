@@ -7582,6 +7582,7 @@ impl ShellRuntime {
                 "on_item_hover",
                 "item_action",
                 "item_key_action",
+                "item_text_action",
                 "item_link",
                 "embedded_image",
                 "on_last_visible_item",
@@ -8679,6 +8680,7 @@ impl ShellRuntime {
             | "with_item_to_measure_index"
             | "item_action"
             | "item_key_action"
+            | "item_text_action"
             | "item_link"
             | "embedded_image"
             | "content_focus_handle"
@@ -8747,6 +8749,7 @@ impl ShellRuntime {
                     "with_item_to_measure_index" => "with_item_to_measure_index",
                     "item_action" => "item_action",
                     "item_key_action" => "item_key_action",
+                    "item_text_action" => "item_text_action",
                     "item_link" => "item_link",
                     "embedded_image" => "embedded_image",
                     "content_focus_handle" => "content_focus_handle",

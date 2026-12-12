@@ -366,7 +366,9 @@ The room composer grows with its draft through content-sized layout blocks. `--f
 
 `--commands` completes a member mention and checks Bob's avatar in the picker, in the draft and after restart. Bob receives the linked Matrix ID and `m.mentions`. `--threads` checks a completed mention on a thread reply. The live suite decrypts an image with a mention in its caption.
 
-`--links` clicks a `matrix.to` mention in the DM to open Bob's profile. Clicking a `matrix:` room link inside a thread reply returns to the encrypted workshop and its unsent draft.
+All 15 `--links` checks pass. Clicking a plain ID in Bob's message opened Charlie's profile. Clicking a room alias in a thread opened Juniper's public history with a linked user ID. Closing it restored the thread without joining. A `matrix.to` mention opened Bob's profile and a `matrix:` link returned to the encrypted workshop draft.
+
+All 16 `--message-selection` checks pass. A drag inside a linked Matrix ID copied just those characters. Selecting the surrounding words copied the full ID in place. The 12 `--visual` pairs check Element's link colors in the welcome message in both themes and widths.
 
 `--mention-images` measures Bob's blue picture beside a received mention and the workshop's pink picture inside a thread reply. Both disappear when Element disables mention avatars. A Chatrix device override restores them across restart; resetting the account restores the switch in Element.
 

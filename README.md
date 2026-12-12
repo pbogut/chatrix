@@ -424,7 +424,9 @@ Choose **Poll** beside the message field to post a question with up to 20 answer
 
 Right-click a room in the list and choose **Room settings > Poll history** to see its active and past polls. You can vote there without switching chats. **Show in timeline** opens the poll alongside its original messages.
 
-Paste a `matrix:` URI or `https://matrix.to/` link into **Manage** and press Enter. User links open a profile; event links show the message in its room. If you haven't joined, Chatrix asks before joining the room.
+Click a Matrix ID such as `@bob:example.org` in a message to open the profile. A room alias such as `#garden:example.org` opens the room or previews it before you join. Drag across a link to select its text.
+
+You can also paste a `matrix:` URI or `https://matrix.to/` link into **Manage** and press Enter. Event links show the message in its room.
 
 You can also launch `chatrix 'matrix:u/alice:example.org'`. On Unix, a second launch opens the link in the window using the same data directory. On Linux, put `chatrix` on your `PATH` and install its Matrix URI handler with:
 

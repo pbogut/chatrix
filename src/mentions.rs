@@ -6,7 +6,7 @@ use matrix_sdk::ruma::{
         Mentions,
     },
     matrix_uri::MatrixId,
-    MatrixToUri, OwnedUserId, UserId,
+    MatrixToUri, MatrixUri, OwnedUserId, RoomAliasId, UserId,
 };
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
 use serde_json::{json, Value};
@@ -59,6 +59,35 @@ pub fn spans(text: &str) -> Vec<Value> {
             json!({"start":start,"end":utf16,"user":user})
         })
         .collect()
+}
+
+/// Display links only. Bare IDs in a message must not generate `m.mentions`.
+pub fn plain_links(text: &str) -> Vec<Value> {
+    let mut links = Vec::new();
+    let mut offset = 0;
+    for token in text.split_inclusive(char::is_whitespace) {
+        let word = token.trim_start_matches(['(', '<', '"', '\'', '“', '‘']);
+        let value = word.trim_end().trim_end_matches(['.', ',', ';', '!', '?', ')', '>', '"', '\'', '”', '’', ':']);
+        let start = offset + token[..token.len() - word.len()].encode_utf16().count();
+        offset += token.encode_utf16().count();
+        let url = if value.starts_with('@') {
+            UserId::parse(value).ok().filter(|id| !id.localpart().is_empty())
+                .map(|id| id.matrix_to_uri().to_string())
+        } else if value.starts_with('#') {
+            RoomAliasId::parse(value).ok().filter(|id| !id.alias().is_empty())
+                .map(|id| id.matrix_to_uri().to_string())
+        } else if (value.starts_with("https://matrix.to/#/") && MatrixToUri::parse(value).is_ok())
+            || (value.starts_with("matrix:") && MatrixUri::parse(value).is_ok())
+        {
+            Some(value.to_owned())
+        } else {
+            None
+        };
+        if let Some(url) = url {
+            links.push(json!({"start":start, "end":start + value.encode_utf16().count(), "url":url}));
+        }
+    }
+    links
 }
 
 pub fn command_user(argument: &str) -> anyhow::Result<OwnedUserId> {
@@ -124,6 +153,31 @@ pub fn format_mentions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_links_keep_utf16_offsets_and_skip_embedded_ids() {
+        let text = "🍃 (@bob:example.org),\n#room:example.org! a@bob:example.org https://example.org/@alice:elsewhere @room @bad:host:bad";
+        assert_eq!(
+            plain_links(text),
+            vec![
+                json!({"start":4,"end":20,"url":"https://matrix.to/#/@bob:example.org"}),
+                json!({"start":23,"end":40,"url":"https://matrix.to/#/%23room:example.org"}),
+            ]
+        );
+    }
+
+    #[test]
+    fn plain_permalinks_preserve_routing_and_ipv6() {
+        let matrix = "matrix:u/bob:example.org";
+        let via = "https://matrix.to/#/%21room:example.org?via=example.org&via=other.test";
+        let text = format!("@bob:[::1]: {matrix} <{via}> matrix:unknown");
+        let found = plain_links(&text);
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[0]["end"], 10);
+        assert_eq!(found[1]["url"], matrix);
+        assert_eq!(found[2]["url"], via);
+    }
+
     #[test]
     fn mentions_keep_the_matrix_id_and_skip_code() {
         let user = UserId::parse("@bob:[::1]").unwrap();

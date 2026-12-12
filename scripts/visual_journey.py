@@ -53,6 +53,8 @@ def capture_element(page, shot):
                 sender = page.locator(".mx_EventTile_highlight .mx_DisambiguatedProfile_displayName").first
                 expect(sender).to_have_text("bob")
                 expect(sender).to_have_css("color", "rgb(254, 132, 162)" if theme == "dark" else "rgb(159, 8, 80)")
+                link = line.locator("a").filter(has_text="@alice:chatrix.test")
+                expect(link).to_have_css("color", "rgb(122, 172, 244)" if theme == "dark" else "rgb(6, 74, 177)")
                 assert sender.bounding_box()["x"] - line.bounding_box()["x"] == 64
                 assert sender.bounding_box()["x"] == page.locator(".mx_NewRoomIntro h2").bounding_box()["x"]
                 expect(page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)).to_have_count(0)
@@ -179,6 +181,11 @@ def capture_chatrix(app, output, until):
                 ax, ay, aw, ah = app.button_bounds("View sender profile: bob")
                 assert (aw, ah) == (30, 30) and x - ax == 56, (x, ax, aw, ah)
                 assert sx == x and abs(int(message["left"]) - x) <= 2, (x, sx, message)
+                ink = (122, 172, 244) if theme == "dark" else (6, 74, 177)
+                area = f"150x22+{x+65}+{int(message['top'])-3}"
+                if not app.text_ink(ink, area):
+                    app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-{width}-link-failure.png"))
+                    raise AssertionError((ink, area))
                 # The last event's clock sits on the highlighted gutter.
                 area = f"60x12+{x-62}+{message['top']}"
                 background = app.color_area(color, area)

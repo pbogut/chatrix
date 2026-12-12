@@ -40,7 +40,7 @@ def run(alice, bob, until, server):
                           data=json.dumps(content).encode() if content is not None else None)
         with urlopen(request) as response:
             return json.load(response)
-    first = api("/send/m.room.message/one", {"msgtype":"m.text", "body":"Oak Willow Ash"})["event_id"]
+    first = api("/send/m.room.message/one", {"msgtype":"m.text", "body":"Oak @bob:chatrix.test Willow Ash"})["event_id"]
     second = api("/send/m.room.message/two", {"msgtype":"m.text", "body":"Lime Birch Elm"})["event_id"]
     alice.see("Birch", left=440, right=800)
     # Moving the unread divider between measuring the two mouse targets
@@ -60,6 +60,17 @@ def run(alice, bob, until, server):
     until("message menu", lambda: "Copy link" in json.loads(alice.accessible_controls()))
     assert {"Copy","Quote"}.isdisjoint(json.loads(alice.accessible_controls()))
     close_menu_with("Close")
+    x, y = edge("Oak", True)
+    drag((x + 16, y), (x + 72, y))
+    alice.xdo("click", 3)
+    close_menu_with("Copy")
+    fragment = clipboard()
+    assert len(fragment) >= 4 and fragment in "@bob:chatrix.test", repr(fragment)
+    assert "Close profile" not in json.loads(alice.accessible_controls())
+    select("Oak", "Willow")
+    close_menu_with("Copy")
+    assert clipboard() == "Oak @bob:chatrix.test Willow", repr(clipboard())
+    print("PASS: dragging inside a linked Matrix ID copied just the selected characters. A larger selection included the literal ID without opening a profile.", flush=True)
     select("Willow", "Willow")
     close_menu_with("Copy")
     copied = clipboard()

@@ -137,6 +137,7 @@ impl CustomTheme {
             ),
             ("rail", "sidebar-color", "--cpd-color-bg-canvas-default"),
             ("text", "timeline-text-color", "--cpd-color-text-primary"),
+            ("link", "link-color", "--cpd-color-text-link-external"),
             (
                 "muted",
                 "timeline-text-secondary-color",
@@ -1112,6 +1113,7 @@ impl Appearance {
                 "infoBadge":"#e8f0ff","infoText":"#184a96","successBadge":"#d9f8e9","successText":"#006348"})
         };
         colors["rail"] = colors["panel"].clone();
+        colors["link"] = if dark { "#7aacf4" } else { "#064ab1" }.into();
         colors["eventCard"] = if dark { "#1d1f24" } else { "#f0f2f5" }.into();
         colors["messageHighlight"] = if dark { "#25271f" } else { "#fff8e0" }.into();
         colors["critical"] = if dark { "#ff5b65" } else { "#bd0713" }.into();

@@ -395,6 +395,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def word_ink(self, word, color, left, right):
         bounds = self.see(word, left=left, right=right)
         crop = "{width}x{height}+{left}+{top}".format(**bounds)
+        return self.text_ink(color, crop)
+
+    def text_ink(self, color, crop):
         pixels = subprocess.check_output(["import", "-window", self.window, "-crop", crop, "-depth", "8", "rgb:-"], env=self.env)
         return sum(max(abs(channel-target) for channel, target in zip(pixel, color)) <= 10
                    for pixel in zip(pixels[::3], pixels[1::3], pixels[2::3])) >= 5

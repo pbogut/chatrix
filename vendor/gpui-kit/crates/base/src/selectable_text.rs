@@ -1,9 +1,9 @@
 use std::ops::Range;
 
 use gpui::{
-    App, BorderStyle, Bounds, Corners, Edges, Element, ElementId, GlobalElementId, Hitbox,
-    HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, PaintQuad, Pixels, Point,
-    SharedString, StyledText, TextStyleRefinement, Window, transparent_black,
+    transparent_black, App, BorderStyle, Bounds, Corners, Edges, Element, ElementId,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId,
+    PaintQuad, Pixels, Point, SharedString, StyledText, TextStyleRefinement, Window,
 };
 
 use crate::{TextSelection, TextSelectionHandle, TextSelectionRegistration, TextSelectionRun};
@@ -24,6 +24,7 @@ pub struct SelectableText {
     document_order: u64,
     text_style: Option<TextStyleRefinement>,
     selection_color: Option<Hsla>,
+    action_ranges: Vec<Range<usize>>,
 }
 
 impl SelectableText {
@@ -50,6 +51,7 @@ impl SelectableText {
             document_order: 0,
             text_style: None,
             selection_color: None,
+            action_ranges: Vec::new(),
         }
     }
 
@@ -63,6 +65,28 @@ impl SelectableText {
     pub fn text_style(mut self, style: TextStyleRefinement) -> Self {
         self.text_style = Some(style);
         self
+    }
+
+    /// Color clickable byte ranges without splitting the selectable document.
+    /// The caller handles activation using the returned layout after prepaint.
+    pub fn action_ranges(
+        mut self,
+        ranges: impl IntoIterator<Item = (Range<usize>, Hsla)>,
+    ) -> (Self, gpui::TextLayout) {
+        self.styled_text =
+            self.styled_text
+                .with_highlights(ranges.into_iter().map(|(range, color)| {
+                    self.action_ranges.push(range.clone());
+                    (
+                        range,
+                        gpui::HighlightStyle {
+                            color: Some(color),
+                            ..Default::default()
+                        },
+                    )
+                }));
+        let layout = self.styled_text.layout().clone();
+        (self, layout)
     }
 
     /// Overrides the selection background, which defaults to the theme's
@@ -202,11 +226,28 @@ impl Element for SelectableText {
         inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         handle: &mut Self::RequestLayoutState,
-        _: &mut Self::PrepaintState,
+        hitbox: &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
         let layout = self.styled_text.layout().clone();
+        if !self.action_ranges.is_empty() {
+            let ranges = std::mem::take(&mut self.action_ranges);
+            let text = layout.clone();
+            let over_link = move |position| {
+                text.index_for_position(position)
+                    .is_ok_and(|index| ranges.iter().any(|r| r.contains(&index)))
+            };
+            let hovered = over_link(window.mouse_position());
+            if hovered {
+                window.set_cursor_style(gpui::CursorStyle::PointingHand, hitbox);
+            }
+            window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, _| {
+                if phase == gpui::DispatchPhase::Capture && hovered != over_link(event.position) {
+                    window.refresh();
+                }
+            });
+        }
         let selected_text_before = handle
             .snapshot(cx)
             .map(|_| TextSelection::selected_text(window, cx));
@@ -242,8 +283,8 @@ impl Element for SelectableText {
 #[cfg(test)]
 mod tests {
     use gpui::{
-        Bounds, Context, IntoElement, Modifiers, MouseButton, ParentElement as _, Render,
-        Styled as _, TestAppContext, Window, div, point, px, size,
+        div, point, px, size, Bounds, Context, IntoElement, Modifiers, MouseButton,
+        ParentElement as _, Render, Styled as _, TestAppContext, Window,
     };
 
     use super::SelectableText;

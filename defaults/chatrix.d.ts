@@ -65,7 +65,7 @@ declare module "chatrix" {
     lowBandwidth: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; imageSizeInherited: boolean; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
-    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "muted" | "border" | "field" | "eventCard" | "selected" | "messageHighlight" | "accent" | "brand" | "critical" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
+    colors: Record<"background" | "panel" | "rail" | "listText" | "listMuted" | "text" | "link" | "muted" | "border" | "field" | "eventCard" | "selected" | "messageHighlight" | "accent" | "brand" | "critical" | "button" | "buttonText" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
   /** Format epoch milliseconds using the device clock. date is ISO; dayLabel uses the application language and deployment's relative date preference. */
@@ -446,6 +446,8 @@ declare module "chatrix" {
   export function mentionMarkup(userId: string): string;
   /** UTF-16 offsets of explicit user links outside code in the draft. */
   export function mentionSpans(text: string): {start:number, end:number, user:string}[];
+  /** UTF-16 ranges for visible Matrix IDs, aliases and permalinks in plain text. */
+  export function plainMatrixLinks(text: string): {start:number, end:number, url:string}[];
   /** Local dictionary checks for drafts up to 64 KiB. Ranges use UTF-16 offsets. */
   export function checkSpelling(text: string): {start:number, end:number, word:string}[];
   export function spellingSuggestions(word: string): string[];

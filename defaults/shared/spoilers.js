@@ -1,5 +1,16 @@
-import { Button, TextView, v_flex } from "gpui-base";
-import { messageMentionImages, messageSpoilers } from "chatrix";
+import { Button, SelectableText, TextView, v_flex } from "gpui-base";
+import { messageMentionImages, messageSpoilers, plainMatrixLinks } from "chatrix";
+
+// Keep the full text in one selection run, including whitespace around links.
+export function plainMessage(id, body, index, colors) {
+  const text = SelectableText.new(id, body, index).min_w(0);
+  if (/[@#]|matrix:/.test(body)) {
+    for (const {start, end, url} of plainMatrixLinks(body)) {
+      text.item_text_action(start, end, url, colors.link);
+    }
+  }
+  return text;
+}
 
 // Bound to one timeline. An edit replaces the old HTML and conceals it again.
 export class Spoilers {

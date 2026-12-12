@@ -1,5 +1,6 @@
 import { div, list, image } from "gpui-kit";
-import { v_flex, h_flex, Button, SelectableText, TextView } from "gpui-base";
+import { v_flex, h_flex, Button, TextView } from "gpui-base";
+import { plainMessage } from "./spoilers.js";
 import { pictureAsset } from "./picture.js";
 import { audioTime, voiceWaveform } from "./audio.js";
 import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, downloadPreviewVideo, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo, VideoPreview } from "chatrix";
@@ -191,7 +192,7 @@ export class RoomPreview {
               ? TextView.html("preview-" + message.eventId, shown.formattedBody).scrollable(false)
                 .item_link("https://matrix.to/#/").item_link("matrix:")
                 .text_size(16 + fontDelta).text_color(colors.text)
-              : SelectableText.new("preview-" + message.eventId, message.body, i).min_w(0)))
+              : plainMessage("preview-" + message.eventId, message.body, i, colors)))
             .children(shown.spoilers.map(({key, reason, visible}, index) => {
               const label = (visible ? "Hide preview spoiler" : "Reveal preview spoiler")
                 + (shown.spoilers.length > 1 ? ` ${index + 1}` : "") + (reason ? ": " + reason : "");

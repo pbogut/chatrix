@@ -1,10 +1,10 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
 import { accountMenuActions, isGuest, openSettings, roomListPage } from "chatrix";
-import { Button, v_flex, h_flex, InputState, Input, TextView, SelectableText, TextareaState, Textarea, Scrollbar } from "gpui-base";
+import { Button, v_flex, h_flex, InputState, Input, TextView, TextareaState, Textarea, Scrollbar } from "gpui-base";
 import { Formatting } from "./formatting.js";
 import { quotedSelection } from "./format.js";
-import { Spoilers } from "./spoilers.js";
+import { Spoilers, plainMessage } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
 import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
@@ -393,7 +393,7 @@ export default class Members extends View {
                .when(row.emote, el => el.child("* " + name))
                 .child(row.formattedBody ? this.spoilers.render("reply-" + row.id, row.formattedBody,
                    row.emojiOnly && bigEmoji ? 48 : 16 + fontDelta, prefs) :
-                  SelectableText.new("reply-" + row.id, row.body, i).min_w(0))))
+                  plainMessage("reply-" + row.id, row.body, i, colors))))
               .when(row.hiddenByPolicy && !!row.eventId, el => el.cursor_pointer().child(div().text_color(colors.accent).child("Reveal message")))
               .when(row.hasPreviewLinks && !!row.eventId, el => el.child(this.linkPreviews.render(room.id, row, thread.root, colors)))
                .when(!row.hiddenByPolicy && row.attachment?.audio && !!row.eventId, el => el.child(audioControl(row, room.id, colors)))

@@ -28,6 +28,15 @@ def links(alice, bob, api, until):
     alice.click("DM", left=70, right=438)
     alice.see("Welcome", left=440)
     dm_path = "rooms/" + quote(alice.selected(), safe="") + "/send/m.room.message/"
+    body = "Basil  (@charlie:chatrix.test),  Mint"
+    api(bob, dm_path + "plain-contact", "PUT", {"msgtype":"m.text", "body":body})
+    first = alice.see("Basil", left=440)
+    y = int(first["top"]) + int(first["height"]) // 2
+    alice.xdo("mousemove", "--window", alice.window, int(first["left"]) + 92, y, "click", 1)
+    alice.button_bounds("Close profile")
+    alice.see("charlie")
+    alice.press_button("Close profile")
+    print("PASS: clicking a plain Matrix ID in parentheses in Bob's message opened Charlie's profile.", flush=True)
     root = api(bob, dm_path + "mention-link", "PUT", {
         "msgtype":"m.text", "body":"Bluebell", "format":"org.matrix.custom.html",
         "formatted_body":'<a href="https://matrix.to/#/@bob:chatrix.test">Bluebell</a>',
@@ -40,6 +49,16 @@ def links(alice, bob, api, until):
               int(mention["top"]) + int(mention["height"]) // 2, "click", 1)
     alice.see("Private")
     alice.click("Close", buttons=True)
+    room = api(bob, "createRoom", "POST", {
+        "name":"Juniper", "room_alias_name":"juniper", "preset":"public_chat",
+        "initial_state":[{"type":"m.room.history_visibility","state_key":"","content":{"history_visibility":"world_readable"}}],
+    })["room_id"]
+    path = "rooms/" + quote(room, safe="") + "/send/m.room.message/"
+    api(bob, path+"preview", "PUT", {"msgtype":"m.text", "body":"Brook @bob:chatrix.test"})
+    api(bob, dm_path + "thread-alias", "PUT", {
+        "msgtype":"m.text", "body":"Grove #juniper:chatrix.test",
+        "m.relates_to":{"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}},
+    })
     api(bob, dm_path + "thread-link", "PUT", {
         "msgtype":"m.text", "body":"Lavender", "format":"org.matrix.custom.html",
         "formatted_body":'<a href="matrix:roomid/' + quote(source[1:], safe=":") + '">Lavender</a>',
@@ -47,6 +66,15 @@ def links(alice, bob, api, until):
     })
     alice.open_room_threads()
     alice.click("Bluebell", left=800)
+    grove = alice.see("Grove", left=800)
+    alice.xdo("mousemove", "--window", alice.window, int(grove["left"]) + 85, int(grove["top"]) + 5, "click", 1)
+    alice.button_bounds("Close room preview")
+    brook = alice.see("Brook", left=440)
+    assert alice.text_ink((122, 172, 244), f"126x20+{int(brook['left'])+50}+{int(brook['top'])-2}")
+    alice.press_button("Close room preview")
+    alice.see("Grove", left=800)
+    assert room not in api(alice, "joined_rooms")["joined_rooms"]
+    print("PASS: the plain room alias in a thread opened Juniper's public history with a linked user ID. Closing returned to the thread without joining.", flush=True)
     alice.click("Lavender", left=800)
     alice.see("MapleDraft", left=440)
     assert alice.selected() == source
@@ -62,11 +90,6 @@ def links(alice, bob, api, until):
     assert unquote(room_path) == "/" + source and "chatrix.test" in parse_qs(routing)["via"], source_link
     alice.click("Close", left=800)
     alice.see("MapleDraft", left=440)
-    room = api(bob, "createRoom", "POST", {
-        "name":"Juniper", "room_alias_name":"juniper", "preset":"public_chat",
-        "initial_state":[{"type":"m.room.history_visibility","state_key":"","content":{"history_visibility":"world_readable"}}],
-    })["room_id"]
-    path = "rooms/" + quote(room, safe="") + "/send/m.room.message/"
     event = api(bob, path+"marker", "PUT", {"msgtype":"m.text","body":"Obelisk"})["event_id"]
     reply = api(bob, path+"reply", "PUT", {"msgtype":"m.text","body":"Lodestone", "m.relates_to":{
         "rel_type":"m.thread", "event_id":event, "m.in_reply_to":{"event_id":event}, "is_falling_back":True,

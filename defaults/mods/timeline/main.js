@@ -4,12 +4,12 @@ import { deviceSearchEnabled, isGuest, openSettings, roomCreationPolicy, roomLis
 import { RoomPreview } from "./room-preview.js";
 import { receiptButton, receiptPanel } from "./receipts.js";
 import { eventClock } from "./timestamp.js";
-import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
+import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
-import { Spoilers } from "./spoilers.js";
+import { Spoilers, plainMessage } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
 import { Effects } from "./effects.js";
 import { PinnedWidgets } from "./widgets.js";
@@ -729,7 +729,7 @@ export default class Timeline extends View {
               .child(stateNotice || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                  .child(stateNoticeContent(r, name, currentName, t, colors, this.revealedBans))
                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
-                : r.message ? SelectableText.new("body-" + r.id, r.body, index).min_w(0).text_size(bodySize)
+                : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
                 : div().min_w(0).text_size(bodySize).child(r.body))))
             .when(r.edited, el => el.child(div().text_size(11 + fontDelta).text_color(colors.muted).child("Edited")))
             .when(r.hasPreviewLinks && !!r.eventId, el => el.child(this.linkPreviews.render(room, r, null, colors)))

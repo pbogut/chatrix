@@ -354,6 +354,7 @@ struct Behavior {
     accessibility_label: Option<SharedString>,
     item_action: Option<SharedString>,
     item_key_actions: Vec<(gpui::KeybindingKeystroke, SharedString)>,
+    item_text_actions: Vec<(std::ops::Range<usize>, SharedString, gpui::Hsla)>,
     href: Option<SharedString>,
     on_click: Option<CallbackId>,
     on_change: Option<CallbackId>,
@@ -1111,10 +1112,7 @@ fn materialize_component(
         Component::TextView(spec) => materialize_text_view(runtime, spec, parts, arena.list_click, cx),
         Component::Text(value) => materialize_text_run(value, parts),
         Component::SelectableText(id, text, order) => {
-            let run = gpui_base::SelectableText::new(id, text).document_order(order.into());
-            let mut element = div().child(run);
-            element.style().refine(&parts.refinement);
-            element.into_any_element()
+            materialize_selectable_text(runtime, id, text, order, parts, arena.list_click)
         }
         Component::Button(id) => materialize_button(runtime, id, parts, arena.list_click, None, window),
         Component::TextareaEditButton(id, handle, action) => {
@@ -1356,6 +1354,55 @@ fn materialize_text_view(
     }
     Styled::style(&mut view).refine(&refinement);
     text_view::with_policy(view, spec.policy, behavior.embedded_images).into_any_element()
+}
+
+#[inline(never)]
+fn materialize_selectable_text(
+    runtime: &Rc<ShellRuntime>,
+    id: SharedString,
+    text: SharedString,
+    order: u32,
+    parts: Box<MaterializeParts>,
+    list_click: Option<CallbackId>,
+) -> AnyElement {
+    let run = gpui_base::SelectableText::new(id.clone(), text.clone()).document_order(order.into());
+    let mut element = div();
+    element.style().refine(&parts.refinement);
+    let Some(callback) = list_click.filter(|_| !parts.behavior.item_text_actions.is_empty()) else {
+        return element.child(run).into_any_element();
+    };
+    let mut actions = Vec::new();
+    // Ranges arrive in document order. Walk even a link-heavy message once.
+    let (mut units, mut bytes) = (0, 0);
+    for (offsets, key, color) in parts.behavior.item_text_actions {
+        if offsets.start < units {
+            continue;
+        }
+        let relative = offsets.start - units..offsets.end - units;
+        let Some(range) = utf16_range_to_bytes(&text[bytes..], relative) else {
+            break;
+        };
+        if !range.is_empty() {
+            actions.push((bytes + range.start..bytes + range.end, key, color));
+        }
+        units += text[bytes..bytes + range.end].encode_utf16().count();
+        bytes += range.end;
+    }
+    let (run, layout) = run.action_ranges(actions.iter().map(|(range, _, color)| (range.clone(), *color)));
+    let runtime = Rc::downgrade(runtime);
+    element.id(id).child(run).on_click(move |event, window, cx| {
+        if let gpui::ClickEvent::Mouse(click) = event
+            && click.up.button == MouseButton::Left
+            && let Ok(start) = layout.index_for_position(click.down.position)
+            && let Ok(end) = layout.index_for_position(click.up.position)
+            && let Some((_, key, _)) = actions.iter().find(|(r, _, _)| r.contains(&start) && r.contains(&end))
+            && !gpui_base::TextSelection::has_selection(window, cx)
+            && let Some(runtime) = runtime.upgrade()
+        {
+            cx.stop_propagation();
+            runtime.dispatch_item_key(callback, key, window, cx);
+        }
+    }).into_any_element()
 }
 
 #[inline(never)]
@@ -4024,6 +4071,14 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
                 && let Ok(key) = gpui::Keystroke::parse(stroke)
             {
                 behavior.item_key_actions.push((gpui::KeybindingKeystroke::from_keystroke(key), action.into()));
+            }
+        }
+        "item_text_action" => {
+            if let [Bridged::Number(start), Bridged::Number(end), key, color] = args
+                && *start >= 0. && start < end
+                && let (Ok(key), Ok(color)) = (key.as_str(), color.as_color())
+            {
+                behavior.item_text_actions.push((*start as usize..*end as usize, key.into(), color));
             }
         }
         "item_link" => {

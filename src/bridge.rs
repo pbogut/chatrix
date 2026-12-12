@@ -1289,6 +1289,7 @@ pub fn chat(
             Ok(crate::mentions::markup(&id).into())
         })
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
+        .function("plainMatrixLinks", |args| Ok(host(Value::Array(crate::mentions::plain_links(args.string(0)?)))))
         .function("checkSpelling", move |args| {
             let appearance = &spelling.read().unwrap().appearance;
             if appearance.spellcheck == Some(false) { return Ok(host(json!([]))); }

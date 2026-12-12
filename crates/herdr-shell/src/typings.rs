@@ -2559,9 +2559,13 @@ const BASE: &str = r#"  /** A row. */
     html(id: string, html: string): TextViewElement;
     markdown(id: string, markdown: string): TextViewElement;
   };
+  export interface SelectableTextElement extends NativeElement {
+    /** In a list, color a UTF-16 range and route clicks to on_item_click. Supply disjoint ranges in order. */
+    item_text_action(start: number, end: number, key: string, color: Color): this;
+  }
   /** Plain text that can be selected across adjacent runs. Order follows the document, starting at zero. */
   export const SelectableText: {
-    new(id: string, text: string, order?: number): NativeElement;
+    new(id: string, text: string, order?: number): SelectableTextElement;
   };
   /**
    * A tab list. It holds no selection of its own — each `Tab` is told whether
