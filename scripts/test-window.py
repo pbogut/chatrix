@@ -615,8 +615,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         return 1120 - width + 46
 
     def pick_file(self, path, save=False):
+        def active_window():
+            # Openbox briefly has no active window during the focus handoff.
+            return self.run("xdotool", "getactivewindow", check=False).stdout.strip()
+
         def dialog():
-            active = self.xdo("getactivewindow").stdout.strip()
+            active = active_window()
             if active and active != self.window:
                 return active
         try:
@@ -628,9 +632,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("windowactivate", "--sync", picker)
         if path is None:
             self.xdo("key", "Escape")
-            until("file chooser cancelled", lambda: self.xdo("getactivewindow").stdout.strip() == self.window)
+            until("file chooser cancelled", lambda: active_window() == self.window)
             return
         if self.yad and not save:
+            # A dialog opened over another desktop can extend below the screen
+            # when GTK adds the location entry. Keep the OK button in view.
+            self.xdo("windowmove", "--sync", picker, 40, 40)
             geometry = dict(line.split("=", 1) for line in
                             self.xdo("getwindowgeometry", "--shell", picker).stdout.splitlines())
             # YAD embeds a GtkFileChooserWidget. Focus the file list before
@@ -640,11 +647,15 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("key", "ctrl+l", "ctrl+a")
         self.xdo("type", str(path))
         if self.yad and not save:
+            # The location entry and preview can resize the chooser after Ctrl+L.
+            geometry = dict(line.split("=", 1) for line in
+                            self.xdo("getwindowgeometry", "--shell", picker).stdout.splitlines())
+            width, height = int(geometry["WIDTH"]), int(geometry["HEIGHT"])
             self.xdo("mousemove", "--window", picker, width - 54, height - 24, "click", 1)
         else:
             self.xdo("key", "Return")
         try:
-            until("file chooser closed", lambda: self.xdo("getactivewindow").stdout.strip() == self.window)
+            until("file chooser closed", lambda: active_window() == self.window)
         except AssertionError:
             self.run("import", "-window", "root", str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "file-chooser-failure.png"))
             raise
