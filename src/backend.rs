@@ -501,6 +501,13 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         );
         self.add_preview_settings(&mut settings, room);
+        settings["deviceClientInformationOptIn"] = json!({
+            "type":"boolean", "scopes":["account"], "default":false,
+            "account":self.preferences.record_client_info,
+            "effective":self.preferences.record_client_info.unwrap_or(false),
+            "locked":self.guest || self.analytics_host.is_none(),
+            "lockReason":"Session recording requires a signed-in account and a configured analytics service.",
+        });
         let desktop = self.desktop_settings;
         settings["deviceNotificationsEnabled"] = json!({
             "type":"boolean", "scopes":["device"], "default":true,
@@ -2363,6 +2370,10 @@ impl Actor {
                 self.handle.edit(|s| s.account_url_previews = enabled);
             }
             Command::AccountPreference(key, value) => {
+                if key == "deviceClientInformationOptIn" {
+                    ensure!(!account.guest && self.handle.state.read().unwrap().analytics_host.is_some(),
+                        "session recording is unavailable");
+                }
                 ensure!(
                     key != "video-rooms-space"
                         || self.deployment.feature_enabled("feature_video_rooms"),

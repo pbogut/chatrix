@@ -50,6 +50,7 @@ const settings = [
   ["RoomList.showMessagePreview", "RoomList.showMessagePreview"],
   ["Spaces.allRoomsInHome", "Spaces.allRoomsInHome"],
   ["developerMode", "developerMode"],
+  ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
   ["showHiddenEventsInTimeline", "showHiddenEventsInTimeline"],
   ["promptBeforeInviteUnknownUsers", "promptBeforeInviteUnknownUsers"],
   ["urlPreviewsEnabled", "urlPreviewsEnabled"],
@@ -170,6 +171,7 @@ export class SettingsExplorer {
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
         .when(this.setting[0] === "deviceNotificationsEnabled", el => el.child(label("This controls banners and sounds for this session. Other sessions can also change it.")))
+        .when(this.setting[0] === "deviceClientInformationOptIn", el => el.child(label("Record each session's application name, version and web address when available. This choice is independent of analytics consent.")))
         .when(this.setting[0] === "fontSizeDelta", el => el.child(label(`Text size: ${16 + definition.effective} px. Enter a change from the 16 px default.`)))
         .when(this.setting[0] === "systemFont", el => el.child(label("Set useSystemFont to true to apply this list of font families.")))
         .when(this.setting[0] === "theme" && this.definitions.use_system_theme.effective, el => el.child(label("Following the desktop. Turn off use_system_theme to use the saved theme.")))

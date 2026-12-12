@@ -71,6 +71,16 @@ def chatrix(alice, until, open_element, server):
     assert "Record session application details: off" not in json.loads(alice.accessible_controls())
     assert not account_data(server, session, record)
     alice.press_button("Back to chat")
+    key = "deviceClientInformationOptIn"
+    alice.enable_device_tools()
+    alice.press_button("Quick settings")
+    alice.press_button("Developer tools")
+    alice.press_button("Settings explorer")
+    alice.press_button(key)
+    alice.button_bounds("Back to settings list")
+    assert not any(b.startswith("Edit ") for b in json.loads(alice.accessible_controls()))
+    alice.see("requires")
+    alice.press_button("Close")
     account_data(server, session, record, {"other":"keep"})
     (alice.config / "config.json").write_text(json.dumps({"posthog":{"project_api_key":"fixture", "api_host":server}}))
     restart()
@@ -101,3 +111,26 @@ def chatrix(alice, until, open_element, server):
     alice.press_button("Back to chat")
     alice.see("RecordDraft", left=440)
     print("PASS: recording followed account consent across restart. Reset cleared only the client's own fields and kept the draft.", flush=True)
+    def edit(value, expected):
+        alice.edit_setting(key, "Account", value, expected, editors=("Account",))
+    edit(True, "true")
+    until("explorer enabled application details", lambda:
+          account_data(server, session, record).get("name") == "Chatrix")
+    restart()
+    privacy()
+    alice.button_bounds("Record session application details: on")
+    alice.button_bounds("Send analytics data: off")
+    alice.press_button("Back to chat")
+    edit(False, "false")
+    until("explicit opt-out removed the application name", lambda:
+          account_data(server, session, record) == {"other":"keep"})
+    assert account_data(server, session, setting)[key] is False
+    edit(None, "false")
+    settings = account_data(server, session, setting)
+    assert key not in settings and settings["other"] == {"keep":True}
+    privacy()
+    alice.button_bounds("Record session application details: off")
+    assert "Use default session recording" not in json.loads(alice.accessible_controls())
+    alice.press_button("Back to chat")
+    alice.see("RecordDraft", left=440)
+    print("PASS: the explorer locked recording without a configured service. Account opt-in survived restart with analytics off. Explicit false cleared the session details and null removed only the override.", flush=True)
