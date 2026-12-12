@@ -6872,8 +6872,15 @@ with ExitStack() as cleanup:
         bob.xdo("key", "space")
         bob.see("Resume", left=440)
         paused_clock = timers()
-        until("visible paused clock matches its accessible label", lambda:
-              paused_clock[0].replace(" ", "") in "".join(w["text"] for w in bob.words()))
+        # Isolate the clock so OCR doesn't merge it with a timestamp or seek bar.
+        x, y, w, h = json.loads(bob.accessible_controls("--timer-bounds", paused_clock[0]))
+        clock = Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "paused-clock.png"
+        bob.run("import", "-window", bob.window, "-crop", f"{w}x{h}+{x}+{y}", str(clock))
+        image = subprocess.check_output(["convert", str(clock), "-resize", "400%", "-colorspace", "gray",
+                                         "-auto-level", "-negate", "-bordercolor", "white", "-border", "16", "png:-"])
+        text = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789:/"],
+                              input=image, capture_output=True, check=True).stdout.decode().strip()
+        assert text == paused_clock[0].replace(" ", ""), (text, paused_clock, clock)
         time.sleep(1.1)
         assert timers() == paused_clock
         bob.xdo("key", "space")

@@ -264,7 +264,8 @@ def settings_explorer(app, server, session, room, until, other_user):
     for scope in ("Your account in this room", "Shared room"):
         api(scope, {"org.chatrix.keep":{"nested":17}})
     app.press_button("Settings explorer")
-    x, y, _, _ = app.button_bounds("showRedactions")
+    # The filter sits directly above the first setting.
+    x, y, _, _ = app.button_bounds("blacklistUnverifiedDevices")
     app.xdo("mousemove", "--window", app.window, x + 24, y - 25, "click", 1, "type", "showJoinLeaves")
     until("only the matching setting remains", lambda: "showReadReceipts" not in json.loads(app.accessible_controls()))
     app.press_button("showJoinLeaves")
