@@ -2,6 +2,12 @@ import { div, svg } from "gpui-kit";
 import { Button, Input, InputState, Link, Popover, h_flex, v_flex } from "gpui-base";
 import { openVoiceRecorder, openLocationShare, presentation, shareLocationPin } from "chatrix";
 
+export function encryptionWarning(id, colors, t) {
+  const warning = t("Messages in this room are not end-to-end encrypted");
+  return div().id(id).role("status").accessibility_label(warning).tooltip(warning)
+    .flex_none().text_color(colors.accent).child(svg("shipped/icons/unencrypted.svg").w(16).h(16));
+}
+
 export function composerIcon(id, icon, label, colors) {
   return Button.new(id).accessibility_label(label).tooltip(label)
     .w(26).h(26).flex_none().items_center().justify_center().rounded(13).cursor_pointer()

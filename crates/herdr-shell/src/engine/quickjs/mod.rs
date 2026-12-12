@@ -6468,6 +6468,7 @@ globalThis.__gpui = (() => {
     __handle: handle,
     value: () => __input_value(handle),
     set_value: setValue(handle, __input_set_value, __input_token_call),
+    set_placeholder: (text) => __input_set_placeholder(handle, String(text)),
     on: (event, handler) => __input_on(handle, String(event), handler),
     // What makes a text state a number state. There is no `NumberInputState`:
     // the step, the bounds and the mask are fields on this one, so a plain

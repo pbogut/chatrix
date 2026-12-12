@@ -4,7 +4,7 @@ import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListP
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, attachButton } from "./share.js";
+import { ShareMenu, attachButton, encryptionWarning } from "./share.js";
 import { PollEditor } from "./poll.js";
 import { ComposerLinkPreview } from "./link-previews.js";
 import { Formatting } from "./formatting.js";
@@ -95,7 +95,6 @@ export default class Composer extends View {
     }
     const draft = composerDraft();
     const unencrypted = selectedRoomEncrypted() === false;
-    const warning = t("Messages in this room are not end-to-end encrypted");
     this.input.set_placeholder(t(unencrypted ? "Send an unencrypted message…" : "Send a message…"));
     if (this.room !== room || this.lastDraft !== draft) {
       this.room = room;
@@ -131,8 +130,7 @@ export default class Composer extends View {
               .accessibility_label(t("Stickers")).tooltip(t("Stickers")).p(4).cursor_pointer().on_click(() => openStickerPicker(room))
               .child(svg("shipped/icons/sticker.svg").w(18).h(18)))))
            .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
-              .when(unencrypted, el => el.child(div().id("unencrypted-room").role("status").accessibility_label(warning)
-                .tooltip(warning).flex_none().text_color(colors.accent).child(svg("shipped/icons/unencrypted.svg").w(16).h(16))))
+               .when(unencrypted, el => el.child(encryptionWarning("unencrypted-room", colors, t)))
               .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.input).disabled(draft === null).min_h(40 + Math.max(0, fontDelta) * 2).max_h(220).px(8).text_size(16 + fontDelta).rounded(6).bg(colors.field), colors, draft !== null, null, cx), colors))
            .child(Button.new("send").accessibility_label(t("Send message")).disabled(!!this.busy || draft === null || (!draft.trim() && !file))
              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()

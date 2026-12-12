@@ -58,7 +58,11 @@ def run(alice, other_user, server, until):
         alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
         alice.press_button(name)
         x, y, _, h = alice.button_bounds("Confirm " + name)
+        alice.see("unencrypted", left=440)
+        warning = "Messages in this room are not end-to-end encrypted"
+        until(name + " and room warnings", lambda: json.loads(alice.accessible_controls("--text")).count(warning) == 2)
         alice.xdo("mousemove", "--window", alice.window, x - 12, y + h // 2, "click", 1, "type", text)
+        assert json.loads(alice.accessible_controls("--text")).count(warning) == 2
         alice.press_button("Confirm " + name)
         return until(name + " delivered", lambda: message(text))
 

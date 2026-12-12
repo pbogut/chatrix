@@ -51,7 +51,7 @@ With a maximised widget, the `"when":"chatTimeline"` column moves to the right. 
 
 `checkSpelling(text)` checks a draft with this device's enabled local dictionaries and returns misspelled words with UTF-16 ranges. `spellingSuggestions(word)` returns up to eight corrections. Neither operation sends text over the network. The Linux backend uses Enchant; `presentation().spellcheckAvailable` lists installed language tags. An unavailable dictionary is an error, and an empty language list means no checker is available.
 
-`TextareaState.set_placeholder(text)` changes the hint shown when the editor is empty. It preserves the draft, selection, mention tokens and undo history. The shipped composers use it to update the hint when room encryption changes.
+`InputState.set_placeholder(text)` and `TextareaState.set_placeholder(text)` change the hint shown when the editor is empty. They preserve the draft, selection, mention tokens and undo history. The shipped composers and reply actions update their hints when room encryption changes.
 
 `TextareaState.set_underlines(text, ranges, color)` draws wavy underlines for that exact text snapshot. Ranges use UTF-16 offsets. Edits clear the underlines; selection, inline tokens and undo history stay intact. The shipped `spelling.js` helper combines this operation with the dictionary API. Personal composers can use the same operations.
 

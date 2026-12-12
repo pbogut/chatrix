@@ -1,6 +1,6 @@
 import { View, div, list, svg } from "gpui-kit";
 import { translator } from "./language.js";
-import { deviceSearchEnabled, isGuest, openSettings, roomListPage } from "chatrix";
+import { deviceSearchEnabled, isGuest, openSettings, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { RoomPreview } from "./room-preview.js";
 import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView, SelectableText } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
@@ -24,7 +24,7 @@ import { ForwardPicker } from "./forward.js";
 import { EmojiChoices } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
-import { mapLink, mapUrl } from "./share.js";
+import { encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { pollResults, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
 import { toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, focusComposer, openMessageShare, openMessageSource } from "chatrix";
@@ -195,7 +195,12 @@ export default class Timeline extends View {
       finally { this.busy = false; cx.notify(); }
     });
   }
-  actions(r, colors) {
+  actions(r, colors, t) {
+    const replying = this.mode === "Reply" || this.mode === "Thread";
+    const warn = replying && selectedRoomEncrypted() === false;
+    const hint = this.mode === "Thread" ? (warn ? "Reply to unencrypted thread…" : "Reply to thread…")
+      : this.mode === "Reply" ? (warn ? "Send an unencrypted reply…" : "Send a reply…") : "Enter text…";
+    this.input.set_placeholder(t(hint));
     const button = (title, action) => Button.new("action-" + title).accessibility_label(title).cursor_pointer().p(5)
       .bg(colors.field).hover(el => el.bg(colors.selected)).rounded(4)
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
@@ -325,6 +330,7 @@ export default class Timeline extends View {
         })))
       .when(this.mode === "End poll", el => el.child("Ending this poll reveals the final results and closes voting."))
       .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
+         .when(warn, d => d.child(encryptionWarning("unencrypted-reply", colors, t)))
          .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin", "End poll"].includes(this.mode), d =>
           d.child(Input.new(this.input).flex_1().h(34).px(6).bg(colors.field)))
         .child(button("Confirm " + this.mode, cx => this.submit(cx)))))
@@ -863,6 +869,6 @@ export default class Timeline extends View {
           }))
           .child(Button.new("discard-edit").accessibility_label("Discard edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))
           .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
-       .when(!!target, el => el.child(this.actions(target, colors)));
+       .when(!!target, el => el.child(this.actions(target, colors, t)));
   }
 }

@@ -70,7 +70,7 @@ def run(app, server, player, sample, until):
     word = app.see("HarbourLights", left=440)
     app.xdo("mousemove", "--window", app.window, int(word["left"]) + 4, int(word["top"]) + 4, "click", 3)
     app.press_button("Thread")
-    app.click("Enter")
+    app.button_bounds("Confirm Thread")
     app.xdo("type", "Boathouse")
     app.xdo("key", "Return")
     app.press_button("Threads")

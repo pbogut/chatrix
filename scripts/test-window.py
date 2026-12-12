@@ -6262,7 +6262,7 @@ with ExitStack() as cleanup:
             alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 3,
                       int(row["top"]) + 4, "click", 3)
             alice.click("Thread")
-            alice.click("Enter")
+            alice.button_bounds("Confirm Thread")
             alice.xdo("type", "Branch")
             alice.xdo("key", "Return")
             alice.press_button("Room info")

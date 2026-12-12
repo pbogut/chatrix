@@ -3233,6 +3233,8 @@ const BASE: &str = r#"  /** A row. */
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
     set_value(next: string | InputContent): void;
+    /** Change the hint shown while empty without editing the text or selection. */
+    set_placeholder(text: string): void;
     /** `selection` follows rendered range/position changes; `paste_other` means a non-text paste. */
     on(event: "change" | "selection" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
     /**

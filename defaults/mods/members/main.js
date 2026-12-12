@@ -20,7 +20,7 @@ import { MentionCompletion } from "./mentions.js";
 import { formatTimestamp } from "chatrix";
 import { EmojiPicker, EmojiChoices } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, attachButton, mapLink, mapUrl } from "./share.js";
+import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
@@ -274,7 +274,6 @@ export default class Members extends View {
       const thread = threadConversation();
       if (thread) {
         const unencrypted = room.access.encrypted === false;
-        const warning = t("Messages in this room are not end-to-end encrypted");
         this.reply.set_placeholder(t(unencrypted ? "Reply to unencrypted thread…" : "Reply to thread…"));
         if (previousRoot !== thread.root || this.replyRoom !== room.id) {
           this.spoilers = new Spoilers();
@@ -544,8 +543,7 @@ export default class Members extends View {
             .child(this.emoji.render(room.id, thread.root, colors)))
            .when(!file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
            .child(h_flex().items_center().gap(4)
-               .when(unencrypted, el => el.child(div().id("unencrypted-thread").role("status").accessibility_label(warning)
-                 .tooltip(warning).flex_none().text_color(colors.accent).child(svg("shipped/icons/unencrypted.svg").w(16).h(16))))
+               .when(unencrypted, el => el.child(encryptionWarning("unencrypted-thread", colors, t)))
                .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root, cx), colors))
             .child(button("send-reply", "Send", cx => this.sendReply(cx))))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));

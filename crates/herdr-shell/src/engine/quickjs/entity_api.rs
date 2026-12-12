@@ -159,6 +159,16 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         ),
     )?;
 
+    let placeholder = runtime.clone();
+    globals.set(
+        "__input_set_placeholder",
+        Func::from(
+            move |ctx: Ctx<'_>, handle: EntityHandle, text: String| -> JsResult<()> {
+                set_placeholder(&ctx, &live(&ctx, &placeholder, handle)?, text)
+            },
+        ),
+    )?;
+
     // The numeric half of a text state. There is no separate numeric state
     // type — `NumberInput` reads these fields off the same `InputState` — so
     // they are set here rather than on the element, and they survive the render
@@ -338,11 +348,11 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         "__textarea_set_placeholder",
         Func::from(
             move |ctx: Ctx<'_>, handle: EntityHandle, text: String| -> JsResult<()> {
-                let state = live_textarea(&ctx, &placeholder_runtime, handle)?;
-                scope::with_current(|window, cx| {
-                    state.update(cx, |state, cx| state.set_placeholder(text, window, cx));
-                })
-                .ok_or_else(|| needs_call(&ctx, "set_placeholder()"))
+                set_placeholder(
+                    &ctx,
+                    &live_textarea(&ctx, &placeholder_runtime, handle)?,
+                    text,
+                )
             },
         ),
     )?;
@@ -1593,6 +1603,17 @@ fn read_value<M: InputModeKind>(
 ) -> JsResult<String> {
     scope::with_current_app(|cx| state.read(cx).value().to_string())
         .ok_or_else(|| needs_call(ctx, "value()"))
+}
+
+fn set_placeholder<M: InputModeKind>(
+    ctx: &Ctx<'_>,
+    state: &gpui::Entity<InputBaseState<M>>,
+    text: String,
+) -> JsResult<()> {
+    scope::with_current(|window, cx| {
+        state.update(cx, |state, cx| state.set_placeholder(text, window, cx));
+    })
+    .ok_or_else(|| needs_call(ctx, "set_placeholder()"))
 }
 
 fn write_value<M: InputModeKind>(
