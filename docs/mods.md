@@ -86,6 +86,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | Exports | What a chat mod can do |
 |---|---|
 | `rooms()`, `selectedSpace()`, `selectSpace(id)`, `sidebar()` | Read joined rooms and spaces, their child rooms and the account's sidebar choices. A room summary includes its `canonicalAlias`, its history and encryption settings in `access`, and the member's `access.canEditTopic` permission. An empty ID selects **All**. `home-space` selects Home, `orphans-space` selects rooms outside a space, and `video-rooms-space` selects call rooms when the group is enabled. |
+| `sidebar().roomsReady` | True once Rust has built the first room list for this session, even if it's empty. A cached list can be ready while `connection()` still says `"syncing"` or `"offline"`. |
 | `rooms()[i].dmPresence` | Last known presence of `dmPartner`: `"online"`, `"unavailable"` (away), `"busy"` or `"offline"` (also the initial value). `null` outside two-person DMs or when the deployment hides presence for this homeserver. Show the indicator only while `connection()` is `"online"`. |
 | `rooms()[i].callRoom` | True for `org.matrix.msc3417.call` and `io.element.video` rooms. The room list uses this flag for the camera badge and the Video rooms group. |
 | `spaceOrder()` | Enabled room groups and root spaces, in the order used by the rail's Ctrl+1 through Ctrl+9 shortcuts (Cmd on macOS). The empty ID appears only when Home is disabled. `selectSpace("")` still opens all rooms from Home's menu. Use a space's `children` to find its nested spaces. |

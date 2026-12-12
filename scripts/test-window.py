@@ -611,6 +611,10 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"room_directory": {
             "servers": ["chatrix.test", "configured.test", "configured.test"]}}))
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--room-loading"]:
+        from room_loading_journey import run
+        run(alice, SERVER, until, cleanup)
+        sys.exit(0)
     if sys.argv[1:] == ["--presence"]:
         from presence_journey import run
         run(alice, SERVER, until)
@@ -5191,28 +5195,31 @@ with ExitStack() as cleanup:
         alice.all_rooms()
         alice.see("Orchard", left=70, right=438)
         alice.click("Close", left=800)
-        alice.send("Calendula")
-        alice.send("Midnight")
-        alice.see("Calendula", left=440)
+        for message in ("Calendula", "Midnight"):
+            alice.send(message)
+            until("queued " + message, lambda: [int(w["top"]) < 660 for w in alice.words()
+                  if w["text"] == message and int(w["left"]) >= 440] == [True])
         alice.type_message("UnsentOrchid")
         before = alice.session()["session"]["device_id"]
         def clear_page():
             alice.xdo("key", "ctrl+comma")
-            alice.click("About")
-            alice.click("Clear")
+            alice.press_button("Help & About")
+            alice.press_button("Clear timeline cache and reload")
         clear_page()
-        alice.click("Cancel")
-        alice.click("Back")
-        alice.click("chat")
+        alice.press_button("Cancel")
+        alice.press_button("Back to settings")
+        alice.press_button("Back to chat")
         alice.see("Calendula", left=440)
         clear_page()
         container = os.environ["CHATRIX_TEST_CONTAINER"]
         subprocess.run(["docker", "pause", container], check=True)
         try:
-            alice.apply_and_restart()
+            alice.apply_and_restart("Apply and restart")
             alice.see("UnsentOrchid", left=440)
             assert not any(w["text"] == "Calendula" for w in alice.words())
             alice.see("Orchard", left=70, right=438)
+            alice.button_bounds("Encrypted workshop")
+            assert "Loading rooms…" not in json.loads(alice.accessible_controls("--status"))
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
         alice.see("Calendula", left=440)

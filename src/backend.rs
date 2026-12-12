@@ -468,6 +468,9 @@ impl State {
 
     pub fn sidebar(&self) -> Value {
         let mut sidebar = json!(self.preferences.sidebar);
+        // A restored store can populate the list before sync connects. On a
+        // fresh device, sync can connect before the summaries are built.
+        sidebar["roomsReady"] = json!(self.room_state_revision != 0);
         let announcements = self.appearance.announcements.as_ref()
             .or(self.preferences.announcements.as_ref())
             .or(self.setting_defaults.announcements.as_ref());

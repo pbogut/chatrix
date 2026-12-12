@@ -251,6 +251,20 @@ export default class Rooms extends View {
       () => open(space ? {createRoomIn:space.id} : "createRoom")]);
     return items;
   }
+  loadingList(colors, t) {
+    // Element repeats a pair of rows with alternating word lengths every 96 px.
+    const shape = (w, h) => div().w(w).h(h).rounded(h / 2).flex_none().bg(colors.eventCard);
+    return v_flex().id("loading-rooms").role("status").accessibility_label(t("Loading rooms…"))
+      .flex_1().min_h(0).mx(-12).mb(-12).overflow_hidden()
+      .on_size_change(({height}, cx) => {
+        const rows = Math.ceil(height / 48);
+        if (rows !== this.loadingRows) { this.loadingRows = rows; cx.notify(); }
+      })
+      .children(Array.from({length:this.loadingRows || 1}, (_, i) =>
+        h_flex().h(48).flex_none().pl(12).items_center().gap(13)
+          .child(shape(32, 32))
+          .child(h_flex().gap(7).mt(4).flex_none().child(shape(i % 2 ? 56 : 105, 7)).child(shape(87, 7)))));
+  }
   emptyList(space, text, {colors, fontDelta}, t) {
     const actions = this.conversationActions(space);
     const filter = this.filter;
@@ -555,7 +569,8 @@ export default class Rooms extends View {
       this.showSections = showSections;
     }
     const group = selectedSpace(), space = joined.find(r => r.id === group);
-    const { allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen } = sidebar();
+    const { roomsReady, allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen } = sidebar();
+    const offline = connection() === "offline";
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
     const parents = new Set([...spaces.values()].flatMap(s => s.children));
     const descendants = descendantsOf(space, spaces);
@@ -1002,9 +1017,9 @@ export default class Rooms extends View {
             this.find.set_value(""); this.filterOpen = false;
             this.searchFocus.focus(); cx.notify();
           }).child("×"))))
-      .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child(t("Loading rooms…"))))
-      .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child(t("Offline"))))
       .child(this.primaryFilters(prefs, t))
+      .when(offline, el => el.child(div().role("status").accessibility_label(t("Offline"))
+        .text_color(colors.listMuted).pb(8).child(t("Offline"))))
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
       .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
         .child(div().font_semibold().child(target.name))
@@ -1033,7 +1048,8 @@ export default class Rooms extends View {
         .child(chip("Leave room", false, cx => { this.contextRoom = null; cx.notify(); openRoomSettings(target.id, "leave"); }, "Leave " + target.name))
         .child(chip("Close", false, cx => { this.contextRoom = null; this.notice = ""; cx.notify(); }, "Close menu for " + target.name))))
       .when(!!this.notice && !!target, el => el.child(div().text_size(12).child(this.notice)))
-      .when(!visible.length && connection() !== "syncing", el => el.child(this.emptyList(space, text, prefs, t)))
+      .when(!roomsReady && !offline, el => el.child(this.loadingList(colors, t)))
+      .when(roomsReady && !visible.length, el => el.child(this.emptyList(space, text, prefs, t)))
       .when(visible.length > 0, el => el.child(rowKeys(div()).relative().flex_1().min_h(0).mx(-12)
         .child(list(id, visible.length, i => visible[i].id, row, {scrollTo: revealIndex < 0 ? null : revealIndex, reorder}).size_full()
           .on_item_click((id, cx) => {

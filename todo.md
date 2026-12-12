@@ -154,6 +154,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 `--visual` clears empty Unreads, Mentions and Invites in both clients. `--language` checks the Polish Mentions notice and action. Empty spaces offer Start chat. `--spaces` opens New room with Iris's public default. In `--space-people`, the same account has no permission to add rooms to Cove, so its personal room list omits New room.
 
+`--room-loading` holds the first sync and measures the alternating 48 px placeholders below the filters. A failed sync shows Offline. After restart the list shows cached rooms immediately, People still filters them offline and reconnecting keeps the workshop draft.
+
 `--creation-policy` and `--account` open New conversation by keyboard, cancel New section, find Bob by name and return to Charlie's draft by Matrix ID. Both check the encryption state of a room created through New room. `--space-people` checks the same menu in a personal room list with and without permission to add rooms. `--guest` checks registration and cancellation for Start chat and New room.
 
 The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline. `--recent-emoji` measures the smiley button at the same size in Element and in both Chatrix composers. Selecting a sunflower inserts it at the room caret; sending a rocket in a thread leaves the room draft in place.
