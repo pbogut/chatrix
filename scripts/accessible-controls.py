@@ -35,7 +35,8 @@ def visit(node):
         text.append(node.get_name())
     if sys.argv[2:3] == ["--focused"] and node.get_state_set().contains(Atspi.StateType.FOCUSED):
         focused.append(node.get_name())
-    if node.get_role() == role:
+    actual = node.get_role()
+    if actual == role or (role == Atspi.Role.PUSH_BUTTON and actual == Atspi.Role.TOGGLE_BUTTON):
         # Optional horizontal bounds disambiguate a rail avatar from a child
         # with the same name in the contents panel.
         if sys.argv[2:3] != ["--bounds"] or len(sys.argv) < 6:
@@ -80,6 +81,11 @@ elif sys.argv[2:3] in (["--bounds"], ["--splitter-bounds"], ["--slider-bounds"],
         with while_present():
             rect = node.get_extents(Atspi.CoordType.WINDOW)
             print(json.dumps([rect.x, rect.y, rect.width, rect.height]))
+elif sys.argv[2:3] == ["--pressed"]:
+    node = buttons.get(sys.argv[3])
+    if node:
+        with while_present():
+            print(json.dumps(node.get_state_set().contains(Atspi.StateType.PRESSED)))
 elif sys.argv[2:3] == ["--can-press"]:
     node = buttons.get(sys.argv[3])
     if node:

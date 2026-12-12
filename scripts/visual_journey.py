@@ -45,6 +45,11 @@ def capture_element(page, shot):
                 expect(search).to_have_css("min-height", "64px")
                 expect(search.locator("kbd")).to_have_text("Ctrl K")
                 expect(search.get_by_role("button")).to_have_count(1 if view == "room" else 2)
+                filters = page.get_by_test_id("primary-filters")
+                expect(filters.get_by_role("button", name="Expand filter list")).to_have_css("width", "28px")
+                expect(filters.get_by_role("option")).to_have_text(["Unreads", "People", "Rooms", "Mentions"])
+                expect(filters.get_by_role("listbox")).to_have_css("gap", "8px")
+                expect(filters).to_have_css("padding-bottom", "20px")
             if theme == "dark" and width == 1120 and view == "home":
                 item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
                 expect(item.get_by_test_id("notification-decoration")).to_contain_text("1")
@@ -122,6 +127,16 @@ def capture_element(page, shot):
         page.evaluate("location.hash = '/home'")
         page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").wait_for()
         capture_sizes(theme, "home")
+        if theme == "dark":
+            page.locator(".mx_Separator").first.click()
+            filters = page.get_by_test_id("primary-filters")
+            filters.get_by_role("button", name="Expand filter list").click()
+            filters.get_by_role("option", name="Invites").click()
+            filters.get_by_role("button", name="Collapse filter list").click()
+            expect(filters.get_by_role("option").first).to_have_text("Invites")
+            expect(filters.get_by_role("option").first).to_have_attribute("aria-selected", "true")
+            filters.get_by_role("option", name="Invites").click()
+            expect(filters.get_by_role("option").first).to_have_text("Unreads")
         page.keyboard.press("Control+k")
         spotlight = page.locator(".mx_SpotlightDialog")
         expect(spotlight.get_by_role("textbox")).to_be_focused()
@@ -145,6 +160,12 @@ def capture_chatrix(app, output, until):
             if width == 1120:
                 jump = app.button_bounds("Jump to room")
                 assert jump[0] == 80 and abs(jump[1] - 14) <= 1 and jump[3] == 36, jump
+                more = app.button_bounds("Expand filter list")
+                assert more[2:] == [28, 28], more
+                chips = [app.button_bounds("Filter by " + name) for name in ("Unreads", "People", "Rooms", "Mentions")]
+                assert all(chip[1] + 1 == more[1] and chip[3] == 30 for chip in chips), (chips, more)
+                assert all(abs(b[0] - a[0] - a[2] - 8) <= 1 for a, b in zip(chips, chips[1:])), chips
+                assert "Filter by Invites" not in json.loads(app.accessible_controls())
                 if view == "room":
                     assert "Explore public rooms" not in json.loads(app.accessible_controls())
                     assert 345 <= jump[2] <= 348, jump
@@ -316,6 +337,19 @@ def capture_chatrix(app, output, until):
         capture_sizes(theme, "room", "Encryption")
     print("Captured 12 pairs: Home, DM and encrypted room in both themes at 1120 and 640 px.", flush=True)
     app.click("Home", right=68)
+    app.press_button("Filter by Mentions")
+    app.xdo("mousemove", "--window", app.window, 437, 360, "mousedown", 1,
+            "mousemove", "--window", app.window, 270, 360, "mouseup", 1)
+    until("Mentions promoted after narrowing", lambda:
+          (rect := app.accessible_controls("--bounds", "Filter by Mentions").strip()) and json.loads(rect)[0] == 80)
+    assert json.loads(app.accessible_controls("--pressed", "Filter by Mentions"))
+    assert "Filter by Rooms" not in json.loads(app.accessible_controls())
+    app.xdo("mousemove", "--window", app.window, 270, 360, "mousedown", 1,
+            "mousemove", "--window", app.window, 437, 360, "mouseup", 1)
+    until("default order after widening", lambda: app.button_bounds("Filter by Unreads")[0] == 80)
+    app.press_button("Filter by Mentions")
+    app.button_bounds("Outside space")
+    print("PASS: narrowing the sidebar kept Mentions selected and moved it first. Widening restored the original order.", flush=True)
     app.press_button("Explore public rooms")
     app.button_bounds("Search public rooms")
     app.press_button("Back to rooms")

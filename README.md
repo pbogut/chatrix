@@ -126,7 +126,9 @@ At the bottom of the conversation, click a typing person's picture to open their
 
 To open room search from the composer, enable **Use Ctrl+F to search the timeline** in Preferences. On macOS the shortcut uses Cmd+F. The shortcut is off by default. **Use account search shortcut** removes this device's override.
 
-**Preferences > Room list > Show sections** groups rooms under headings such as Favourites and Chats. Turn it off to use filters instead. You can choose a different view on each device. **Use account room sections** restores the account choice and your custom headings.
+Use the arrow beside the room filters to see any that don't fit. The selected filter stays visible when you collapse the list or narrow the sidebar. Select it again to clear it.
+
+**Preferences > Room list > Show sections** groups rooms under headings such as Favourites and Chats. Turn it off to use the Favourites and Low priority filters instead. You can choose a different view on each device. **Use account room sections** restores the account choice and your custom headings.
 
 The settings explorer lets you replace custom headings in `RoomList.CustomSectionData` and arrange their tags in `RoomList.OrderedCustomSections`. A heading needs both a definition and a place in the order. While this device overrides either setting, changes to headings and order stay here. Moving rooms still syncs their tags.
 

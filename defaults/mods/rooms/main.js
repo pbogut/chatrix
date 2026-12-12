@@ -1,5 +1,5 @@
 import { View, div, list, svg } from "gpui-kit";
-import { v_flex, h_flex, Button, Input, InputState, Popover, Scrollbar } from "gpui-base";
+import { v_flex, h_flex, Button, Toggle, Input, InputState, Popover, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
@@ -95,6 +95,60 @@ export default class Rooms extends View {
       } else await createRoomListSection(name, form.space);
       if (this.sectionForm === form) this.sectionForm = null;
     });
+  }
+  primaryFilters({colors, fontDelta, font, language, showSections}, t) {
+    const names = ["Unreads", "People", "Rooms", ...(!showSections ? ["Favourites"] : []),
+      "Mentions", "Invites", ...(!showSections ? ["Low priority"] : [])];
+    // Measure the translated controls once per font. Hidden filters stay out of
+    // the tab order, but their widths still count when the divider moves.
+    const style = `${language}:${font}:${fontDelta}`;
+    if (this.filterStyle !== style) {
+      this.filterStyle = style;
+      this.filterWidths = new Map();
+    }
+    const widths = this.filterWidths;
+    const count = available => {
+      let used = 0;
+      for (const [i, name] of names.entries()) {
+        used += widths.get(name) + (i ? 8 : 0);
+        if (used > available) return Math.max(1, i);
+      }
+      return names.length;
+    };
+    const available = this.filterWidth ?? Infinity;
+    const overflow = names.every(name => widths.has(name)) && count(available) < names.length;
+    const expanded = overflow && this.filtersExpanded;
+    if (overflow && !expanded) {
+      const room = available - 28 - 12;
+      const active = names.indexOf(this.filter);
+      if (active >= count(room)) names.unshift(...names.splice(active, 1));
+      names.length = count(room);
+    }
+    const label = t(expanded ? "Collapse filter list" : "Expand filter list");
+    const height = Math.max(30, 18 + 1.5 * fontDelta);
+    return h_flex().id("primary-filters").mr(4).pb(20).gap(12).flex_none()
+      .on_size_change(({width}, cx) => {
+        if (width > 0 && width !== this.filterWidth) { this.filterWidth = width; cx.notify(); }
+      })
+      .child(h_flex().flex_1().min_w(0).flex_wrap().gap(8).children(names.map(name => {
+        const selected = this.filter === name;
+        return div().id(`measure-${style}-${name}`).flex_none().max_w_full()
+          .on_size_change(({width}, cx) => {
+            if (width > 0 && widths.get(name) !== width) { widths.set(name, width); cx.notify(); }
+          })
+          .child(Toggle.new(name).pressed(selected).accessibility_label(t("Filter by") + " " + t(name))
+            .h(height).px(8).rounded(height / 2).border(1).border_color(selected ? colors.accent : colors.border)
+            .bg(selected ? colors.selected : colors.panel).text_size(13 + fontDelta).items_center().cursor_pointer()
+            .hover(el => el.bg(colors.field)).focus(el => el.border_color(colors.listText))
+            .on_change((pressed, cx) => { this.filter = pressed ? name : ""; cx.notify(); })
+            .child(div().truncate().child(t(name))));
+      })))
+      .when(overflow, el => el.child(Button.new("toggle-filters").accessibility_label(label).tooltip(label)
+        .w(28).h(28).flex_none().items_center().justify_center().rounded(14).cursor_pointer()
+        .bg(colors.field).text_color(colors.listMuted).hover(b => b.bg(colors.selected))
+        .focus(b => b.border(1).border_color(colors.accent))
+        .on_click((_, cx) => { this.filtersExpanded = !expanded; cx.notify(); })
+        .child(svg(`shipped/icons/chevron-${expanded ? "up" : "down"}.svg`).w(18).h(18))));
   }
   roomOptions(colors, previews, sort, sections, showSections, deviceCustomSections, t) {
     const previewLabel = "Show message previews: " + (previews ? "on" : "off");
@@ -341,7 +395,8 @@ export default class Rooms extends View {
   }
   render(cx) {
     const joined = rooms();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, deviceCustomSections, developerMode, language, shortcutModifier } = presentation();
+    const prefs = presentation();
+    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, deviceCustomSections, developerMode, language, shortcutModifier } = prefs;
     const t = translator(language);
     if (showSections !== this.showSections) {
       this.filter = "";
@@ -382,7 +437,7 @@ export default class Rooms extends View {
     const nameMatches = r => !text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text);
     const invitations = otherRooms().filter(r => r.membership === "invited" && inSpace(r));
     const invitedIds = new Set(invitations.map(r => r.id));
-    const viewingInvites = this.filter === "Invitations";
+    const viewingInvites = this.filter === "Invites";
     const sorted = viewingInvites ? invitations.filter(nameMatches) :
       joined.filter(r => !r.space && inSpace(r) && matches(r) && nameMatches(r));
     if (!viewingInvites) sorted.push(...invitations.filter(r => nameMatches(r) &&
@@ -790,10 +845,7 @@ export default class Rooms extends View {
           .child("Subspace: " + spaces.get(id).name))))
       .when(connection() === "syncing", el => el.child(div().text_color(colors.muted).child(t("Loading rooms…"))))
       .when(connection() === "offline", el => el.child(div().text_color(colors.muted).child(t("Offline"))))
-      .child(h_flex().flex_wrap().gap(3).py(6).children(["Unreads","People","Rooms","Mentions",
-        ...(showSections ? [] : ["Favourites", "Low priority"]),
-        ...(invitations.length || viewingInvites ? ["Invitations"] : [])].map(
-         name => chip(t(name), this.filter === name, cx => { this.filter = this.filter === name ? "" : name; cx.notify(); }, t("Filter by") + " " + t(name)))))
+      .child(this.primaryFilters(prefs, t))
       .when(!!target && this.notificationRoom === target.id, el => el.child(this.notifications(target, colors)))
       .when(!!target && this.notificationRoom !== target.id, el => el.child(v_flex().p(5).gap(3)
         .child(div().font_semibold().child(target.name))

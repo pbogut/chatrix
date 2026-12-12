@@ -148,6 +148,8 @@ The explorer edits `RightPanel.phases` for a room on this device. `--layout` ope
 
 `--visual` checks the 64 px search row above the room-list title. Search opens the same switcher as Ctrl+K. Only Home shows the compass beside Search. It opens the public room directory. Room Options > Filter rooms focuses the local filter, and closing it restores the full list.
 
+`--visual` compares the filter order, 8 px gaps and 28 px expand button. In Element, selecting Invites and collapsing the list puts Invites first. In Chatrix, `--invites` checks the same action after restart. Dragging the divider with Mentions selected moves it first, then widening restores the usual order. `--sections` checks keyboard expansion and the Low priority filter when sections are off.
+
 The room and thread composers use a paperclip for the file picker. `--video` measures each button at 26 × 26 px, opens it by pointer and sends the selected clip to the corresponding timeline. `--recent-emoji` measures the smiley button at the same size in Element and in both Chatrix composers. Selecting a sunflower inserts it at the room caret; sending a rocket in a thread leaves the room draft in place.
 
 `--recent-emoji` also checks the explorer against the picker after restart. Reset removes only the current emoji list. The legacy counts and unrelated account data survive.

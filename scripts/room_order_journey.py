@@ -152,7 +152,9 @@ def element_sections(page, server, session):
     print("PASS: Element showed the renamed Copse heading and kept Maple in the room list after Chatrix removed the section.", flush=True)
     larch = page.get_by_role("row", name="Open room Larch")
     heading = larch.locator('xpath=preceding::*[@role="row" and @aria-level="1"][1]')
-    expect(heading).to_contain_text("Grove", timeout=60000)
+    # Element can render Larch in both sections between the two tag updates.
+    expect(heading).to_have_text(["Grove"], timeout=60000)
+    expect(larch).to_have_count(1)
     headers = page.locator('[aria-level="1"][role="row"]')
     expect(headers.filter(has_text="Chats").first).to_be_visible()
     names = headers.all_text_contents()
@@ -240,8 +242,23 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     assert "Dismiss sections announcement" not in controls()
     alice.press_button("Filter by Favourites")
     until("favourites filter with sections off", lambda: trees() == ["Willow"])
+    assert "Filter by Low priority" not in controls()
+    alice.focus_button("Expand filter list")
+    alice.xdo("key", "Return")
     alice.press_button("Filter by Low priority")
     until("low priority filter", lambda: trees() == ["Larch"])
+    alice.press_button("Collapse filter list")
+    alice.button_bounds("Expand filter list")
+    low = alice.button_bounds("Filter by Low priority")
+    unread = alice.button_bounds("Filter by Unreads")
+    assert low[0] < unread[0] and low[1] == unread[1], (low, unread)
+    assert json.loads(alice.accessible_controls("--pressed", "Filter by Low priority"))
+    assert not json.loads(alice.accessible_controls("--pressed", "Filter by Unreads"))
+    assert "Filter by Favourites" not in controls()
+    alice.press_button("Filter by Low priority")
+    until("clearing promoted filter restored default order", lambda:
+          "Filter by Low priority" not in controls() and len(trees()) == 3)
+    print("PASS: Enter expanded the filters. Collapsing put active Low priority first. Clearing it restored the other filters and all three rooms.", flush=True)
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     alice.start()
@@ -286,7 +303,7 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     assert alice.app.wait(timeout=15) == 0
     (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{"RoomList.showSections":False}}))
     alice.start()
-    until("deployment default flattened sections", lambda: "Filter by Low priority" in controls())
+    until("deployment default flattened sections", lambda: "Filter by Favourites" in controls())
     prefs()
     alice.press_button("Show sections: off")
     alice.press_button("Back to chat")
@@ -523,9 +540,9 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     finally:
         subprocess.run(["docker", "unpause", container], check=True)
     alice.xdo("key", "alt+F4")
-    assert alice.app.wait(timeout=15) == 0
+    assert alice.app.wait(timeout=15) == 0, alice.app.returncode
     alice.start()
-    assert above("Ash", "Chats")
+    until("offline rename and section order after restart", lambda: above("Ash", "Chats"))
     laptop.button_bounds("Collapse Elm")
     assert saved() == synced
     replace(data_key, None, data, scope="Device")

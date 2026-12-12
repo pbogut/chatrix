@@ -3797,7 +3797,12 @@ with ExitStack() as cleanup:
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        alice.click("Invitations", left=70, right=438)
+        alice.press_button("Expand filter list")
+        alice.press_button("Filter by Invites")
+        alice.press_button("Collapse filter list")
+        until("Invites stayed visible after collapsing", lambda:
+              "Filter by Invites" in (labels := json.loads(alice.accessible_controls()))
+              and "Filter by Mentions" not in labels)
         alice.click("Aster", left=70, right=438)
         alice.see("Decline")
         assert avatar_pixels() == 0
@@ -4884,7 +4889,8 @@ with ExitStack() as cleanup:
             alice.xdo("key", "Return")
         def visit_contact():
             jump("Workshop DM")
-            until("keyboard selected DM", lambda: alice.selected() != ROOM)
+            alice.button_bounds("Room info: Workshop DM")
+            until("switcher dismissed", lambda: "Close room switcher" not in json.loads(alice.accessible_controls()))
             alice.xdo("type", "/whois @bob:chatrix.test ")
             alice.xdo("key", "Return")
             alice.see("Shared", left=810)
