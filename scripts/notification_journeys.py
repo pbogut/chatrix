@@ -537,7 +537,7 @@ def thread_activity(alice, bob, other, api, until):
         assert (w, h) == (32, 32)
         crop = f"8x8+{x + 22}+{y + 2}"
         if level:
-            color = {"unread mention":(255,91,101), "unread messages":(18,154,120), "unread activity":(163,170,178)}[level]
+            color = {"unread mention":(255,91,101), "unread messages":(18,154,120), "unread activity":(128,137,148)}[level]
             until("thread indicator colour: " + level, lambda: bob.color_area(color, crop) >= 25)
         else:
             assert bob.color_area((255,91,101), crop) == 0

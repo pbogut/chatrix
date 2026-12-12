@@ -110,6 +110,11 @@ def capture_element(page, shot):
                 expect(intro).to_have_css("margin-left", "64px")
                 expect(intro).to_have_css("margin-bottom", "48px")
                 expect(intro.locator("h2")).to_have_css("margin-top", "24px")
+                expect(intro.locator("h2")).to_have_css("font-size", "24px")
+                expect(intro.locator("h2")).to_have_css("line-height", "30px")
+                description = intro.locator("p").first
+                expect(description).to_have_css("color", "rgb(128, 137, 148)" if theme == "dark" else "rgb(101, 109, 119)")
+                expect(description.locator("strong")).to_have_text("Workshop DM" if view == "dm" else "Encrypted workshop")
                 if view == "room":
                     expect(intro.locator(".mx_NewRoomIntro_buttons")).to_have_css("margin-top", "28px")
             for selector in (".mx_ThreadsActivityCentreButton", ".mx_QuickSettingsButton"):
@@ -234,6 +239,9 @@ def capture_chatrix(app, output, until):
             if view != "home":
                 app.xdo("mousemove", "--window", app.window, width - 8, 8)
                 left = 440 if width == 1120 else 82
+                ink = (128,137,148) if theme == "dark" else (101,109,119)
+                until("secondary text in the introduction", lambda:
+                      app.word_ink("beginning" if view == "dm" else "start", ink, left, width))
                 assert app.button_bounds("Open room settings") == [left + 18, 12, 40, 40]
                 controls = [app.button_bounds(label) for label in ("Search this room", "Threads", "Room info")]
                 assert all(rect[1:] == [16, 32, 32] for rect in controls), controls
@@ -321,7 +329,7 @@ def capture_chatrix(app, output, until):
             if view == "home":
                 x, y, w, h = app.button_bounds(ADD_PHOTO)
                 assert (w, h) == (52, 52)
-                ink = (163,170,178) if theme == "dark" else (81,89,99)
+                ink = (128,137,148) if theme == "dark" else (101,109,119)
                 until("camera on the account avatar", lambda: app.color_area(ink, f"16x16+{x+37}+{y+37}") > 55)
             if width == 1120 and view == "home":
                 dm = app.see("DM", left=70, right=410)

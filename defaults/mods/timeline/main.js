@@ -120,6 +120,15 @@ function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
     .when(!!reason, el => el.child(div().min_w(0).child(reason)));
 }
 
+function introDetail(room, creator, name, t) {
+  // Only the emphasis is markup. A room or sender name can contain literal HTML.
+  const escape = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const values = {room:`<strong>${escape(room.name)}</strong>`};
+  if (room.direct) return t("This is the beginning of your direct message history with {room}.", values);
+  const created = creator.own ? t("You created this room.") : t("{name} created this room.", {name:escape(name)});
+  return created + " " + t("This is the start of {room}.", values);
+}
+
 function encryptionNotice(row, room, colors, fontDelta, t) {
   const warning = !row, unsupported = row?.encryptionChange === "unsupported";
   const title = warning ? t("End-to-end encryption isn't enabled") : unsupported ? row.body : t("Encryption enabled");
@@ -685,8 +694,9 @@ export default class Timeline extends View {
       if (!r) return div();
       if (group && index === group.start && info) {
         const name = contactLabel(r.sender) || r.name || r.sender;
-        const detail = info.direct ? t("This is the beginning of your direct message history with {room}.", {room:info.name})
-          : (r.own ? t("You created this room.") : t("{name} created this room.", {name})) + " " + t("This is the start of {room}.", {room:info.name});
+        const detail = introDetail(info, r, name, t);
+        const heading = 24 + fontDelta;
+        const lineHeight = `${Math.round((15 + fontDelta) * 1.5)}px`;
         let face = avatar(info.avatar, info.name, info.dmPartner || info.id, 52);
         if (info.dmPartner || (!info.direct && info.avatar)) {
           const label = info.dmPartner
@@ -701,9 +711,11 @@ export default class Timeline extends View {
         const afterWarning = group.at(position - 1) === "intro-encryption";
         return v_flex().id(r.id).pl(inset).pr(trailing).pt(afterWarning ? 10 : compact ? 12 : 40)
           .child(face)
-          .child(div().pt(compact ? 8 : 24).pb(compact ? 6 : 16).font_semibold().text_size(23 + fontDelta).child(info.name))
-          .child(div().text_size(15 + fontDelta).text_color(colors.muted).child(detail))
-          .when(info.direct && info.activeMemberCount === 2, el => el.child(div().text_size(15 + fontDelta).text_color(colors.muted)
+          .child(div().pt(compact ? 8 : 24).pb(compact ? 6 : 16).font_semibold().text_size(heading)
+            .line_height(`${Math.round(heading * 1.25)}px`).child(info.name))
+          .child(TextView.html("intro-detail-" + info.id, detail).scrollable(false).selectable(false)
+            .text_size(15 + fontDelta).line_height(lineHeight).text_color(colors.muted))
+          .when(info.direct && info.activeMemberCount === 2, el => el.child(div().text_size(15 + fontDelta).line_height(lineHeight).text_color(colors.muted)
             .child(t("Only the two of you are in this conversation, unless either of you invites anyone to join."))))
           .when(!info.direct && !!info.topic, el => el.child(info.formattedTopic ?
             TextView.html("intro-topic-" + info.id, info.formattedTopic).scrollable(false).text_size(16 + fontDelta).text_color(colors.text) :

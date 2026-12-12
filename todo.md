@@ -446,7 +446,7 @@ The room list replaces the dot with a 16 px badge for low priority, video or pub
 
 Ban notices hide the affected name until the reader selects "a user". The reason stays visible. Selecting the name hides it again. Each ban has its own reveal state, which clears on changing rooms or loading a different timeline.
 
-The room introduction uses Element's spacing around the heading, invitations and creation summary. `--visual` compares the 28 px gap above the invitations and opens Bob's profile from the 52 px DM avatar at 640 px in both themes. `--reference` opens the topic editor and both invitation forms. The space and room buttons measured 148 × 40 and 220 × 40 px.
+The room introduction uses a 24 px heading with 30 px line height and emphasizes the room name in the first paragraph. `--visual` checks the secondary text colour in both themes, compares the 28 px gap above the invitations and opens Bob's profile from the 52 px DM avatar at 640 px. `--reference` opens the topic editor and both invitation forms. The space and room buttons measured 148 × 40 and 220 × 40 px.
 
 `--visual` measures the encryption cards in both themes and widths. The cards use a 15 px title and 13 px detail text. Hovering over the encrypted room card shows its time in the left gutter without moving the introduction. `--room-settings` opens Security & Privacy from the warning as the owner and checks that the other member has no enable action.
 
