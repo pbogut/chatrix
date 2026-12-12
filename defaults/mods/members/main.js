@@ -38,6 +38,7 @@ export default class Members extends View {
   init(_, cx) {
     this.shareMenu = new ShareMenu();
     this.filterItems = [cx.focus_handle(), cx.focus_handle()];
+    this.optionItems = [cx.focus_handle(), cx.focus_handle()];
     this.threadScroll = ScrollHandle.new();
     this.pollEditor = new PollEditor();
     this.video = new VideoPlayer();
@@ -107,7 +108,46 @@ export default class Members extends View {
     return Button.new("threads-" + icon).accessibility_label(label).tooltip(label)
       .w(28).h(28).flex_none().rounded(14).items_center().justify_center().text_color(colors.muted).cursor_pointer()
       .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
-      .on_click((_, cx) => action(cx)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
+      .on_click((event, cx) => action(cx, event)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
+  }
+  threadHeader({colors, fontDelta}, t, options) {
+    const back = options ? "threads" : "info";
+    return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
+      .child(this.threadButton("chevron-left", t(options ? "All threads" : "Back to room info"), colors,
+        () => showRoomPanel(back)).bg(colors.eventCard))
+      .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta)
+        .child(t(options ? "Thread" : "Threads")))
+      .when(!!options, el => el.child(options))
+      .child(this.threadButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard));
+  }
+  threadActions(room, root, {colors, fontDelta}, t) {
+    const open = this.threadOptions === root;
+    const toggle = (show, cx) => { this.threadOptions = show ? root : null; cx.notify(); };
+    const actions = [];
+    if (!hasWidgetPanel() || !roomWidgets()?.maximised) {
+      actions.push(["View in room", "visible", () => openTimelineEvent(room, root)]);
+    }
+    actions.push(["Copy link to thread", "permalink", async cx => cx.write_to_clipboard(await threadLink(room, root))]);
+    const menu = v_flex().min_w(191).rounded(12).shadow_lg().bg(colors.panel).text_color(colors.text)
+      .border(1).border_color(colors.border)
+      .on_key_down((event, cx) => {
+        if (!["home", "end", "up", "down"].includes(event.key)) return;
+        const last = actions.length - 1;
+        const index = event.key === "home" ? 0 : event.key === "end" || this.optionItems[0].is_focused() ? last : 0;
+        this.optionItems[index].focus();
+        cx.stop_propagation();
+      })
+      .children(actions.map(([label, icon, action], i) => Button.new(icon).accessibility_label(t(label))
+        .track_focus(this.optionItems[i]).cursor_pointer().justify_start().gap(14).px(12).min_h(38.5).text_size(15 + fontDelta)
+        .when(i === 0, el => el.rounded_t(11)).when(i === actions.length - 1, el => el.rounded_b(11))
+        .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+        .on_click((_, cx) => { toggle(false, cx); this.run(cx, action); })
+        .child(svg(`shipped/icons/${icon}.svg`).w(16).h(16)).child(t(label))));
+    return Popover.new("thread-options").open(open).on_open_change(toggle).anchor("top_right").track_focus(this.optionItems[0])
+      .trigger(this.threadButton("more", t("Thread options"), colors, (cx, event) => {
+        if (event.source !== "mouse") toggle(!open, cx);
+      }).when(open, el => el.bg(colors.field)))
+      .content(menu);
   }
   emptyThreads({colors, fontDelta}, t) {
     const title = t("Threads help keep your conversations on-topic and easy to track.");
@@ -467,7 +507,7 @@ export default class Members extends View {
           });
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
-        return root.gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
+        return root.pt(0).gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
           .on_action("focus-chat", () => { if (!this.threadMenu) this.reply.focus(); })
           .when(presentation().markdown, el => this.formatting.bind(el))
           .on_action("first-message", (_, cx) => { this.threadEdge = "first"; cx.notify(); })
@@ -475,21 +515,7 @@ export default class Members extends View {
           .on_action("page-down", (_, cx) => { this.threadPage = (this.threadPage ?? 0) + 1; cx.notify(); })
           .on_action("latest-message", (_, cx) => { this.threadEdge = "last"; cx.notify(); })
           .when(showStickersButton, el => el.on_action("thread-stickers", () => openStickerPicker(room.id, thread.root)))
-        .child(h_flex().items_center().child(div().flex_1().font_semibold().child("Thread"))
-          .child(Button.new("thread-options").accessibility_label("Thread options").tooltip("Thread options").p(6)
-            .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-            .on_click((_, cx) => { this.threadOptions = this.threadOptions ? null : thread.root; cx.notify(); }).child("⋯"))
-          .child(button("threads", "All threads", () => showRoomPanel("threads")))
-          .child(button("close", "Close", () => closeRoomPanel())))
-        .when(this.threadOptions === thread.root, el => el.child(v_flex().items_start()
-          .when(!hasWidgetPanel() || !roomWidgets()?.maximised, menu => menu.child(button("thread-in-room", "View in room", cx => {
-            this.threadOptions = null;
-            this.run(cx, () => openTimelineEvent(room.id, thread.root));
-          })))
-          .child(button("thread-link", "Copy link to thread", cx => {
-            this.threadOptions = null;
-            this.run(cx, async task => task.write_to_clipboard(await threadLink(room.id, thread.root)));
-          }))))
+        .child(this.threadHeader(prefs, t, this.threadActions(room.id, thread.root, prefs, t)))
         .when(!thread.atStart, el => el.child(button("earlier", "Earlier replies", cx =>
           this.run(cx, () => loadEarlierReplies(room.id, thread.root)))))
         .child(list("thread-" + thread.root, rows.length, i => rows[i].id, i => {
@@ -740,10 +766,7 @@ export default class Members extends View {
       }
       this.lastThread = newest;
       return root.pt(0).pb(14)
-        .child(h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.border)
-          .child(this.threadButton("chevron-left", t("Back to room info"), colors, () => showRoomPanel("info")).bg(colors.eventCard))
-          .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta).child(t("Threads")))
-          .child(this.threadButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard)))
+        .child(this.threadHeader(prefs, t))
         .when(!!room && (threads.mine || threads.items.length > 0), el => el.child(this.threadControls(room.id, threads.mine, prefs, t)))
         .child(v_flex().id("threads-scroll").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.threadScroll)
           .when(!empty, el => el.ml(-4)).gap(12).child(div().flex_1())

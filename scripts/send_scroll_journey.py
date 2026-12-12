@@ -181,7 +181,9 @@ def chatrix(app, server, until, open_element):
         x, y, w, h = json.loads(app.accessible_controls("--bounds", name))
         app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
     click_control("Thread options")
-    click_control("Thread options")
+    app.button_bounds("View in room")
+    app.xdo("key", "Escape")
+    until("thread options dismissed", lambda: "View in room" not in json.loads(app.accessible_controls()))
     app.xdo("key", "ctrl+End")
     visible_message("Verbena", 800)
     app.xdo("key", "ctrl+Home")
@@ -195,7 +197,7 @@ def chatrix(app, server, until, open_element):
     app.xdo("key", "Prior")
     assert abs(int(app.see("Sundial", left=800)["top"]) - top) < 3
     app.see("RoomDraft", left=440, right=800)
-    app.click("Close", left=800)
+    app.press_button("Close")
     def scroll_up_from(end):
         names = "Cedar Oak Poppy Alder Larch Almond Aspen Tulip Birch Lilac Ash Coral Olive Linden Spruce Poplar Violet Iris Rowan Fuchsia Pine Lime Basil Mint Rose Juniper".split()
         for i, name in enumerate(names):

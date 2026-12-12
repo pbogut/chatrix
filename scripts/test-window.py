@@ -2782,7 +2782,9 @@ with ExitStack() as cleanup:
             fig = bob.see("FigTree", left=440, right=800)
             bob.xdo("mousemove", "--window", bob.window, int(fig["left"]) + 4, int(fig["top"]) + 4, "click", 3)
             bob.press_button("Reply in thread")
-            bob.button_bounds("Thread options")
+            for name, x in [("All threads", 817), ("Thread options", 1036), ("Close", 1076)]:
+                bounds = bob.button_bounds(name, 800, 1120)
+                assert bounds[0] == x and bounds[1] in (17, 18) and bounds[2:] == [28, 28], (name, bounds)
             bob.see("FigTree", left=800)
             bob.xdo("type", "FernDraft")
             bob.see("FernDraft", left=800)
@@ -2814,7 +2816,7 @@ with ExitStack() as cleanup:
             bob.xdo("key", "ctrl+a", "BackSpace")
             until("cleared the restored thread draft", lambda: not any(
                 w["text"] == "FernDraft" for w in bob.words(region=(800,1120))))
-            bob.see("All", left=800)
+            bob.button_bounds("All threads", 800, 1120)
             bob.see("FigTree", left=800)
             bob.see("Foliage", left=800)
             bob.see("Harvest", left=800)
@@ -2872,7 +2874,7 @@ with ExitStack() as cleanup:
             bob.xdo("key", "ctrl+period")
             bob.see("SecondLine", left=800)
             print("PASS: returning to the DM restored its thread and draft; the workshop kept People. Restart and the panel shortcut reopened the same reply composer.", flush=True)
-            bob.click("threads", left=800)
+            bob.press_button("All threads")
             bob.see_thread_preview("OrchardReply")
             bob.press_button("Close")
             bob.see("UnsentDraft", left=440)
@@ -2924,7 +2926,7 @@ with ExitStack() as cleanup:
             bob.see("Juniper", left=800)
             print("PASS: thread history recalled the wrapped mention and the two-line reply, then restored Juniper.", flush=True)
             bob.xdo("key", "ctrl+a", "BackSpace")
-            bob.click("Close", left=800)
+            bob.press_button("Close")
             bob.see("UnsentDraft", left=440)
             print("PASS: Enter inserted a line in the thread draft. After restart, Ctrl+Enter sent both lines in the original thread and preserved the room draft.", flush=True)
             bob.open_settings()
@@ -2954,7 +2956,7 @@ with ExitStack() as cleanup:
             until("reset restored private thread receipts", lambda: thread_receipts().get("m.read.private") == quiet)
             assert thread_receipts()["m.read"] == before["m.read"]
             print("PASS: two live replies stayed unread in low-bandwidth mode. Reset advanced the private thread receipt to QuietLeaf and left the public one in place.", flush=True)
-            bob.click("Close", left=800)
+            bob.press_button("Close")
             for i in range(6):
                 tree = send_thread_event("Cedar" if i == 5 else "Sapling" + str(i))
                 send_thread_event("Sprout" + str(i), tree)
@@ -2978,7 +2980,7 @@ with ExitStack() as cleanup:
                     bob.xdo("mousemove", "--window", bob.window, int(earlier["left"]) + 4, int(earlier["top"]) + 4, "click", 1)
             until("loaded and scrolled to the oldest reply", earliest_reply)
             bob.see("OldestBlossom", left=800)
-            bob.click("threads", left=800)
+            bob.press_button("All threads")
             bob.click("Encrypted", left=70, right=438)
             bob.see("Members", left=800)
             bob.press_button("Room info")
@@ -3069,8 +3071,12 @@ with ExitStack() as cleanup:
                 send_thread_event(f"Meadow{i}")
             bob.see("Meadow34", left=440, right=800)
             bob.type_message("ThreadOak", left=800)
-            bob.press_button("Thread options")
-            bob.press_button("Copy link to thread")
+            bob.focus_button("Thread options")
+            bob.xdo("key", "Return")
+            until("first thread option focused", lambda: "View in room" in json.loads(bob.accessible_controls("--focused")))
+            bob.xdo("key", "Up")
+            until("last thread option focused", lambda: "Copy link to thread" in json.loads(bob.accessible_controls("--focused")))
+            bob.xdo("key", "Return")
             def copied_root():
                 link = bob.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
                 return unquote(link).partition("?")[0] == f"https://matrix.to/#/{dm}/{tree}"
@@ -6180,7 +6186,7 @@ with ExitStack() as cleanup:
             def open_emoji_thread():
                 alice.open_room_threads()
                 alice.click("Garden", left=800)
-                alice.see("All", left=800)
+                alice.button_bounds("All threads", 800, 1120)
                 alice.see("Send", left=800)
             open_emoji_thread()
             thread_crop = "300x555+812+85"
@@ -6281,7 +6287,7 @@ with ExitStack() as cleanup:
             until("device enlarged the room and thread emoji", lambda:
                   petals() >= large_petals * .9 and petals(thread_crop) >= thread_petals * .9)
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "emoji-device.png"))
-            alice.click("Close", left=800)
+            alice.press_button("Close")
             alice.type_message("PetalDraft", left=440)
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
@@ -6315,7 +6321,7 @@ with ExitStack() as cleanup:
                 raise AssertionError(f"thread sunflower pixels before: {thread_petals}, after reset: {petals(thread_crop)}")
             assert peer.wait(timeout=45) == 0
             print("PASS: emoji size followed the account across clients and survived restart. Reset restored the original glyph size.", flush=True)
-            alice.click("Close", left=800)
+            alice.press_button("Close")
             alice.open_settings()
             alice.press_button("Preferences")
             alice.press_button("Developer mode: off")
@@ -6898,12 +6904,18 @@ with ExitStack() as cleanup:
                       int(row["top"]) + 4, "click", 3)
             alice.button_bounds("Unpin")
             alice.press_button("Reply in thread")
-            alice.button_bounds("Thread options")
+            options = alice.button_bounds("Thread options")
+            assert options[0] == 1036 and options[1] in (17, 18) and options[2:] == [28, 28], options
             alice.see("Birch", left=800)
             alice.xdo("type", "Branch")
             alice.xdo("key", "Return")
             alice.see("Branch", left=800)
             alice.see("Leaflet", left=800)
+            alice.xdo("mousemove", "--window", alice.window, 1050, 32, "click", 1)
+            alice.button_bounds("Copy link to thread")
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-options.png")
+            alice.xdo("mousemove", "--window", alice.window, 910, 32, "click", 1)
+            until("outside click closed thread options", lambda: "View in room" not in json.loads(alice.accessible_controls()))
             print("PASS: Reply in thread opened Birch and focused its composer. Element received Branch and replied with Leaflet.", flush=True)
             alice.type_message("/rainbowme sprouts!", left=800)
             alice.xdo("key", "Return")
@@ -6931,7 +6943,7 @@ with ExitStack() as cleanup:
             alice.click("DM", left=800)
             alice.see("Queued", left=800)
             alice.press_button("Cancel thread Forward")
-            alice.click("Close", left=800)
+            alice.press_button("Close")
             until("room composer expanded after closing the thread", lambda:
                   json.loads(alice.accessible_controls("--bounds", "Send message") or "[0]")[0] > 800)
             assert alice.selected() == ROOM

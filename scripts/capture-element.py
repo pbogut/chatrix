@@ -161,6 +161,14 @@ def exchange_messages(page, output):
     panel.get_by_text("Branch", exact=True).wait_for(timeout=60000)
     panel.get_by_text("Birch", exact=True).first.wait_for()
     page.screenshot(path=str(output / "element-thread.png"))
+    options = panel.locator(".mx_BaseCard_header_title_button--option")
+    bounds = options.bounding_box()
+    print("Element thread options:", bounds, flush=True)
+    assert tuple(round(bounds[k]) for k in ("x", "y", "width", "height")) == (1036, 18, 28, 28), bounds
+    options.click()
+    page.get_by_text("Copy link to thread", exact=True).wait_for()
+    page.screenshot(path=str(output / "element-thread-options.png"))
+    page.keyboard.press("Escape")
     print("PASS: Element shows Chatrix's reply inside the edited message's thread", flush=True)
     reply = panel.get_by_role("textbox").last
     reply.fill("Leaflet")

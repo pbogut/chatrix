@@ -56,6 +56,8 @@ The guest Threads panel offers the same authentication routes without making a t
 
 `--threads` checks that the room and its open thread each keep their latest clock. Harvest kept its clock while its sender had focus and OrchardReply arrived. Moving focus to Thread options hid the earlier clock. Clicking the latest clock highlighted OrchardReply in the thread and kept the room draft.
 
+The open thread shares the thread list's 64 px header. At 1120 × 740, `--element-messages` measured both Thread options buttons at x=1036 with 28 px sides. The menu opens below the button without shifting replies. `--threads` copied Cedar's link with the keyboard. Escape in `--send-scroll` and an outside click in `--element-messages` dismissed the menu.
+
 **Reply in thread** opened Birch in the side panel before anyone replied. In `--element-messages`, typing immediately sent Branch to the encrypted thread. Element replied with Leaflet and received the forwarded Branch in the DM. In `--send-timing`, Bob received Willow with Marigold as its `m.thread` root. Orchid stayed in the room draft and became the next file's caption.
 
 `--recent-emoji` measured Garden's two-reply summary at x=522 and 267 × 40 px in both apps. Bob's next message started a new sender group. In the narrower timeline, `--threads` opened FigTree from the count beside Harvest. OrchardReply updated the count and preview while the thread was open. A location pin sent after a voice recording reached that same thread without overflowing the worker stack.

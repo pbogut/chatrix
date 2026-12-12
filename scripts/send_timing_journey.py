@@ -95,7 +95,7 @@ def run(alice, other_user, server, until):
     print("PASS: the 28 px Reply and Reply in thread controls both targeted Marigold. The room draft kept Orchid.", flush=True)
     document = alice.data.parent / "orchid.txt"
     document.write_text("Test upload")
-    alice.click("Close", left=800)
+    alice.press_button("Close")
     alice.type_message("", left=440)
     subprocess.run(["xclip", "-selection", "clipboard", "-t", "text/uri-list", "-i"],
                    input=(document.as_uri() + "\r\n").encode(), env=alice.env, check=True)

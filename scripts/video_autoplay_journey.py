@@ -81,7 +81,7 @@ def run(app, server, player, sample, until):
     app.see("ThreadHarbour", left=800)
     until("the reply video advanced inside the thread", lambda: yellow("320x570+800+82"))
     assert decoding() and not player() and not app.audio_capture.exists()
-    app.click("Close", left=800)
+    app.press_button("Close")
     until("closing the thread released its decoder", lambda: not decoding())
     explorer("Account", "null", False)
     data = account_data(server, session, key)
