@@ -94,7 +94,7 @@ def chatrix(alice, until, open_element):
     alice.button_bounds("Show space members' DMs: on")
     alice.press_button("Personal back to space rooms")
     for key in ("shift+F10", "Menu"):
-        until("focus Lab", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        alice.focus_button("Lab")
         alice.xdo("key", key)
         until("space Home focused", lambda: "Space home" in json.loads(alice.accessible_controls("--focused")))
         alice.xdo("key", "Down", "Down", "Down")
@@ -105,7 +105,7 @@ def chatrix(alice, until, open_element):
     alice.see("SpaceDraft", left=440)
     print("PASS: Lab's context preferences opened without selecting Lab and survived a personal room-list reload. The personal rail's Shift+F10 and Menu focused the choice; Escape restored the avatar and kept the chat and draft.", flush=True)
     for action in ("Space home", "Manage and explore rooms"):
-        until("focus Lab for contents", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        alice.focus_button("Lab")
         alice.xdo("key", "shift+F10")
         alice.press_button(action)
         alice.button_bounds("Back to rooms")
@@ -139,7 +139,7 @@ def chatrix(alice, until, open_element):
         alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
         alice.button_bounds("Jump to room")
     for send in (False, True):
-        until("focus Lab for invitation", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        alice.focus_button("Lab")
         alice.xdo("key", "shift+F10")
         alice.press_button("Invite to Lab")
         if not send:
@@ -189,7 +189,7 @@ def chatrix(alice, until, open_element):
     assert json.loads(selection.read_text()) == bay_selection, (bay_selection, json.loads(selection.read_text()))
     alice.see("SpaceDraft", left=440)
     print("PASS: Lab's owner opened Settings from its avatar. Bay's ordinary member saw Leave instead; cancelling preserved membership, selection and the draft.", flush=True)
-    until("focus Bay for exploration", lambda: alice.accessible_controls("--focus-if-present", "Bay").strip() == "focused")
+    alice.focus_button("Bay")
     alice.xdo("key", "shift+F10")
     alice.press_button("Explore rooms")
     alice.button_bounds("Back to rooms")
@@ -209,7 +209,7 @@ def chatrix(alice, until, open_element):
     assert alice.app.wait(timeout=15) == 0
     alice.start()
     alice.see("SpaceDraft", left=440)
-    until("focus restored Lab", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+    alice.focus_button("Lab")
     alice.xdo("key", "shift+F10")
     until("space Home focused after restart", lambda: "Space home" in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "Down", "Down", "Down")
@@ -265,7 +265,7 @@ def chatrix(alice, until, open_element):
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()
-        until("focus public Cove", lambda: alice.accessible_controls("--focus-if-present", "Cove").strip() == "focused")
+        alice.focus_button("Cove")
         alice.xdo("key", "shift+F10")
         alice.button_bounds("Leave Cove")
         alice.xdo("key", "Down")
@@ -295,7 +295,7 @@ def chatrix(alice, until, open_element):
                                       "Content-Type":"application/json"}, method=method)) as result:
             return json.load(result)
     def create_form():
-        until("focus Lab for creation", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
+        alice.focus_button("Lab")
         alice.xdo("key", "shift+F10")
         alice.press_button("Create room in Lab")
         alice.button_bounds("Cancel room creation")
@@ -347,8 +347,7 @@ def chatrix(alice, until, open_element):
     print("PASS: cancelling room creation changed no membership. A personal list created one encrypted private room, retained its ID after a forbidden child link, and retried into Lab with both hierarchy links. The original draft survived.", flush=True)
     before_spaces = set(api("joined_rooms")["joined_rooms"])
     def subspace_form():
-        until("focus Lab for subspace", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
-        until("Lab focus settled", lambda: "Lab" in json.loads(alice.accessible_controls("--focused")))
+        alice.focus_button("Lab")
         alice.xdo("key", "shift+F10")
         try:
             alice.press_button("Create space in Lab")
@@ -398,8 +397,7 @@ def chatrix(alice, until, open_element):
         before_spaces.add(subspace)
         alice.see("SpaceDraft", left=440)
     api("logout", {}, token=bob_token)
-    until("focus Lab for visibility", lambda: alice.accessible_controls("--focus-if-present", "Lab").strip() == "focused")
-    until("Lab focus before visibility", lambda: "Lab" in json.loads(alice.accessible_controls("--focused")))
+    alice.focus_button("Lab")
     alice.xdo("key", "shift+F10")
     alice.press_button("Space settings")
     alice.press_button("Visibility")
