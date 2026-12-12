@@ -541,6 +541,32 @@ def capture(root, output, mode):
                         page.keyboard.press("Control+Shift+d")
                         expect(rail).to_have_class(re.compile(r"\bcollapsed\b"))
                         print(f"Element spaces rail widths: {collapsed} collapsed, {expanded} expanded", flush=True)
+                        separator = page.locator(".mx_Separator").first
+                        separator.focus()
+                        page.keyboard.press("End")
+                        expect(separator).to_have_attribute("data-separator-type", "border")
+                        maximum = separator.bounding_box()["x"]
+                        page.keyboard.press("ArrowLeft")
+                        expect(separator).to_be_focused()
+                        step = maximum - separator.bounding_box()["x"]
+                        # Element rounds a fractional panel width to a whole percentage.
+                        group = page.evaluate("innerWidth") - collapsed - 1
+                        assert 0.045 <= step / group <= 0.055, (step, group)
+                        page.keyboard.press("Enter")
+                        expect(separator).to_have_attribute("data-separator-type", "bar")
+                        page.keyboard.press("Enter")
+                        expect(separator).to_have_attribute("data-separator-type", "border")
+                        assert abs(separator.bounding_box()["x"] - maximum + step) <= group * 0.005
+                        page.keyboard.press("ArrowRight")
+                        expect(separator).to_be_focused()
+                        assert abs(separator.bounding_box()["x"] - maximum) <= group * 0.005
+                        page.keyboard.press("Home")
+                        expect(separator).to_have_attribute("data-separator-type", "bar")
+                        page.keyboard.press("End")
+                        expect(separator).to_have_attribute("data-separator-type", "border")
+                        assert abs(separator.bounding_box()["x"] - maximum) <= group * 0.005
+                        print(f"PASS: Element's focused room list divider moved {step} px per arrow, toggled with Enter and reached both limits with Home and End.", flush=True)
+                        composer.focus()
                         page.keyboard.press("Control+Backquote")
                         all_settings = page.get_by_role("menuitem", name="All settings", exact=True)
                         expect(all_settings).to_be_visible()

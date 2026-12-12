@@ -16,7 +16,8 @@ focused = []
 text = []
 role = {"--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
          "--timers": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER,
-         "--image-bounds": Atspi.Role.IMAGE, "--splitter-bounds": Atspi.Role.SEPARATOR}.get(
+         "--image-bounds": Atspi.Role.IMAGE, "--splitter-bounds": Atspi.Role.SEPARATOR,
+         "--focus-splitter": Atspi.Role.SEPARATOR}.get(
     sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
 
 
@@ -63,7 +64,7 @@ elif sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
 elif sys.argv[2:3] in (["--status"], ["--timers"]):
     print(json.dumps(sorted(buttons)))
-elif sys.argv[2:3] == ["--focus-if-present"]:
+elif sys.argv[2:3] in (["--focus-if-present"], ["--focus-splitter"]):
     node = buttons.get(sys.argv[3])
     with while_present():
         if node and node.grab_focus():

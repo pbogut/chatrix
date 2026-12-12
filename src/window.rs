@@ -95,6 +95,7 @@ pub struct ChatWindow {
     focus_before_image: Option<FocusHandle>,
     drag: Option<PanelDrag>,
     narrow: bool,
+    narrow_room_width: Option<f32>,
     last_notification_sound: Option<std::time::Instant>,
     frame_tx: async_channel::Sender<bridge::FramePage>,
     picker: async_channel::Sender<bridge::FilePicker>,
@@ -386,6 +387,7 @@ impl ChatWindow {
             focus_before_image: None,
             drag: None,
             narrow: false,
+            narrow_room_width: None,
             last_notification_sound: None,
             frame_tx,
             picker,
@@ -1221,6 +1223,9 @@ impl ChatWindow {
                     size.collapsed = false;
                 } else if self.narrow {
                     size.collapsed = !state.narrow_navigation;
+                    if id == "rooms" && let Some(width) = self.narrow_room_width {
+                        size.width = width.clamp(range.min, range.max);
+                    }
                 } else if id == "rooms"
                     && !matches!(state.room_list_page, crate::backend::RoomListPage::Rooms)
                 {
@@ -1229,6 +1234,7 @@ impl ChatWindow {
                 if let Some(drag) = self.drag.as_ref().filter(|d| d.id == id) {
                     size = drag.current;
                 }
+                let room_step = (id == "rooms" && !from_right).then(|| Rc::new(Cell::new(0.)));
                 let handle = div()
                     .id(SharedString::from(format!("resize-{id}")))
                     .role(Role::Splitter)
@@ -1251,6 +1257,36 @@ impl ChatWindow {
                     .occlude()
                     .hover(|el| el.bg(hsla(0.45, 0.45, 0.50, 0.25)))
                     .when(size.collapsed, |el| el.child("›"))
+                    .when_some(room_step.clone(), |el, step| {
+                        el.tab_index(0)
+                            .aria_orientation(Orientation::Vertical)
+                            .aria_min_numeric_value(0.)
+                            .aria_max_numeric_value(range.max.into())
+                            .aria_numeric_value(if size.collapsed { 0. } else { size.width.into() })
+                            .focus_visible(|el| el.bg(gpui_base::Theme::global(cx).tokens.colors.primary))
+                            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                                if event.keystroke.modifiers.modified() || this.drag.is_some() {
+                                    return;
+                                }
+                                let mut next = size;
+                                let step = step.get();
+                                match event.keystroke.key.as_str() {
+                                    "enter" => next.collapsed = !size.collapsed,
+                                    "home" => next.collapsed = true,
+                                    "end" => next = PanelWidth { width: range.max, collapsed: false },
+                                    "left" if size.width <= range.min => next.collapsed = true,
+                                    "left" if !size.collapsed => next.width = (size.width - step).max(range.min),
+                                    "right" if size.collapsed => next = PanelWidth { width: range.min, collapsed: false },
+                                    "right" => next.width = (size.width + step).min(range.max),
+                                    _ => return,
+                                }
+                                cx.stop_propagation();
+                                if next != size {
+                                    this.finish_resize("rooms".into(), size, next);
+                                    cx.notify();
+                                }
+                            }))
+                    })
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
@@ -1290,6 +1326,13 @@ impl ChatWindow {
                 };
                 panel
                     .relative()
+                    .when_some(room_step, |el, step| {
+                        // The space rail sits outside the resizable group.
+                        el.on_paint(move |bounds, window, _| {
+                            let available = window.viewport_size().width - bounds.origin.x;
+                            step.set((f32::from(available) * 0.05).round().max(1.));
+                        })
+                    })
                     .w(px(if size.collapsed { 16. } else { size.width }))
                     .when(from_right, |el| {
                         el.min_w(px(range.min)).max_w(relative(0.5))
@@ -1304,6 +1347,9 @@ impl ChatWindow {
     }
     fn finish_resize(&mut self, id: String, initial: PanelWidth, width: PanelWidth) {
         if self.narrow {
+            if id == "rooms" && initial.width != width.width {
+                self.narrow_room_width = Some(width.width);
+            }
             self.backend.narrow_navigation(!width.collapsed);
         } else {
             let changes = config::SavedPanelWidth {
@@ -1360,6 +1406,7 @@ impl Render for ChatWindow {
         let narrow = window.viewport_size().width <= px(768.);
         if narrow != self.narrow {
             self.narrow = narrow;
+            self.narrow_room_width = None;
             self.drag = None;
             self.backend.narrow_navigation(false);
         }
