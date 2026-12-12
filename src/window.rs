@@ -567,14 +567,15 @@ impl ChatWindow {
             while let Ok(page) = frame_rx.recv().await {
                 if this
                     .update_in(cx, |this, window, cx| {
-                        if let bridge::FramePage::FocusComposer { room, session } = &page {
+                        if let bridge::FramePage::FocusComposer { target, session } = &page {
+                            let panel = if target.thread.is_some() { "members" } else { "composer" };
                             if matches!(this.frame_page, bridge::FramePage::Chat)
                                 && this.profile_panel.is_none() && this.switcher_panel.is_none()
                                 && this.frame.is_none() && this.share_view.is_none() && !this.preview_open
                                 && this.menu.is_none() && !window.has_active_prompt()
                                 && this.backend.media.session_id().as_ref() == Some(session)
-                                && this.backend.state.read().unwrap().selection.room == *room
-                                && let Some(panel) = this.panels.get("composer")
+                                && target.is_open(&this.backend.state.read().unwrap())
+                                && let Some(panel) = this.panels.get(panel)
                                 && this.chat_focus.contains(&panel.focus, window)
                             {
                                 ShellRoot::dispatch_root_action(&panel.root, "focus-chat", window, cx);
@@ -1448,12 +1449,12 @@ impl Render for ChatWindow {
             && state.room_widgets.as_ref().is_some_and(|w| w.maximised.is_some());
         let room = !state.selection.room.is_empty();
         let requested = state.verification["phase"] == "requested";
-        let focus_draft = state.focus_room_draft.is_some();
+        let focus_draft = state.focus_draft.is_some();
         drop(state);
-        // A selection from Home can mount the composer for the first time.
+        // Opening a room or thread can mount the composer for the first time.
         // Wait for that frame, but respect any newer focus change.
         if focus_draft
-            && let Some(room) = self.backend.state.write().unwrap().focus_room_draft.take()
+            && let Some(target) = self.backend.state.write().unwrap().focus_draft.take()
             && !preview && !maximised
             && let Some(session) = self.backend.media.session_id()
         {
@@ -1461,7 +1462,7 @@ impl Render for ChatWindow {
             let previous = window.focused(cx);
             window.on_next_frame(move |window, cx| {
                 if window.focused(cx).is_none_or(|focus| Some(focus) == previous) {
-                    let _ = tx.try_send(bridge::FramePage::FocusComposer { room, session });
+                    let _ = tx.try_send(bridge::FramePage::FocusComposer { target, session });
                 }
             });
         }

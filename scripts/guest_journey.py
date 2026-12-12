@@ -767,7 +767,7 @@ def run(app, server, until, stop):
     message = app.see("GuestMarigold", left=330)
     app.xdo("mousemove", "--window", app.window, int(message["left"]) + 20,
             int(message["top"]) + int(message["height"]) // 2, "click", 3)
-    for action in ("Reply", "Thread", "React", "Forward", "Report"):
+    for action in ("Reply", "Reply in thread", "React", "Forward", "Report"):
         app.press_button(action)
         app.button_bounds("Continue to create an account")
         app.press_button("Cancel")

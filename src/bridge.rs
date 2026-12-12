@@ -90,7 +90,7 @@ fn emoji_catalog() -> Value {
 pub enum FramePage {
     #[default]
     Chat,
-    FocusComposer { room: String, session: String },
+    FocusComposer { target: AttachmentTarget, session: String },
     Account,
     AccountAvatar,
     Keyboard,
@@ -1352,9 +1352,9 @@ pub fn chat(
             })
         })
         .function("focusComposer", move |args| {
-            let room = args.string(0)?.to_owned();
+            let target = attachment_target(args, 1)?;
             let session = focus_media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-            composer_focus.try_send(FramePage::FocusComposer { room, session })
+            composer_focus.try_send(FramePage::FocusComposer { target, session })
                 .map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })

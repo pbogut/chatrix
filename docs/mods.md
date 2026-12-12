@@ -43,7 +43,9 @@ For a shortcut on a focused button, use `.item_key_action("shift-f10", key, true
 
 Use `.on_focused_item((key, cx) => …)` for keyboard focus. After paint, the list reports a change to the row containing the focused control, or `null` when focus leaves the painted rows. Moving between controls in the same row keeps the same key. The observer adds no tab stops. Clear the stored key when replacing the list.
 
-After `selectRoom(id)` or `selectRoomSearchResult(id)` opens a room, the window sends `focus-chat` to the visible composer. Focus the existing editor so it keeps its selection. After cancelling an inline reply or edit, call `focusComposer(roomId)` to return typing to the room draft. A thread panel should focus its own reply field after cancelling a thread edit.
+After `selectRoom(id)` or `selectRoomSearchResult(id)` opens a room, the window sends `focus-chat` to the visible composer. `openThread(roomId, rootEventId)` sends it to the room panel after the thread mounts, even before the first reply. Restoring a saved thread does not request focus. Focus the existing editor so it keeps its selection.
+
+After cancelling an inline reply or edit, call `focusComposer(roomId)` for the room draft or `focusComposer(roomId, rootEventId)` for the open thread. If `hasRoomPanel()` is false, a timeline can offer its own editor and submit with `replyInThread`. Opening a thread by itself does not send anything. For thread receipts, pass a visible reply to `readThrough`, never the root.
 
 ## Layout files
 

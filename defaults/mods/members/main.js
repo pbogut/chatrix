@@ -357,6 +357,7 @@ export default class Members extends View {
         const file = attachment(room.id, thread.root), draftPreview = file && thumbnail(file.id);
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
         return root.gap(8).key_context("ChatrixThread").on_action("attach-thread-file", (_, cx) => choose(cx))
+          .on_action("focus-chat", () => { if (!this.threadMenu) this.reply.focus(); })
           .when(presentation().markdown, el => this.formatting.bind(el))
           .on_action("first-message", (_, cx) => { this.threadEdge = "first"; cx.notify(); })
           .on_action("page-up", (_, cx) => { this.threadPage = (this.threadPage ?? 0) - 1; cx.notify(); })
@@ -462,7 +463,7 @@ export default class Members extends View {
           })
           .when(connection() === "online" && !prefs.lowBandwidth, el => el.on_last_visible_item((key, cx) => {
             const event = rows.find(r => r.id === key)?.eventId;
-            if (event && this.replyRoot === thread.root && selectedRoom() === room.id) {
+            if (event && event !== thread.root && this.replyRoot === thread.root && selectedRoom() === room.id) {
               cx.spawn(async () => { await readThrough(room.id, event, thread.root); });
             }
           })))

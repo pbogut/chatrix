@@ -322,7 +322,7 @@ export default class Timeline extends View {
       if (r.hasPreviewLinks && linkPreviews(this.room, r.eventId, false)?.hidden) actions.push("Unhide preview");
       const permissions = rooms().find(room => room.id === this.room);
       if (r.message) {
-        actions.push("Reply", "Thread");
+        actions.push("Reply", "Reply in thread");
         if (isGuest() || permissions?.canReact) actions.push("React");
         actions.push("Forward");
       }
@@ -391,10 +391,11 @@ export default class Timeline extends View {
              this.busy = false; cx.notify();
            });
          })))
-         .children(actions.map(name => button(name, cx => {
-           if (isGuest() && ["Quote", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) {
+         .children(actions.map(name => button(t(name), cx => {
+           if (isGuest() && ["Quote", "Reply in thread", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) {
              openSettings("register"); return;
            }
+           if (name === "Reply in thread" && !hasRoomPanel()) return choose("Thread", cx);
            if (name === "Copy" || name === "Quote") {
              if (name === "Copy") cx.write_to_clipboard(this.selection.text);
              else insertComposerText(this.room, quotedSelection(this.selection.text));
@@ -409,12 +410,13 @@ export default class Timeline extends View {
             cx.open_url(name === "Source URL" ? r.externalUrl : mapUrl(r.location));
             close(cx); return;
           }
-            if (!["Download", "Share", "View source", "View related event", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) return choose(name, cx);
+            if (!["Reply in thread", "Download", "Share", "View source", "View related event", "Hide preview", "Show preview", "Unhide preview", "Use room setting"].includes(name)) return choose(name, cx);
           const room = this.room;
           this.busy = true; this.error = ""; cx.notify();
           cx.spawn(async cx => {
             try {
-                if (name === "Share") await openMessageShare(room, r.id);
+                if (name === "Reply in thread") await openThread(room, r.threadRoot || r.eventId);
+                else if (name === "Share") await openMessageShare(room, r.id);
                 else if (name === "Unhide preview") await setLinkPreviewsHidden(room, r.eventId, false);
                 else if (name === "View source") await openMessageSource(room, r.id);
                 else if (name === "View related event") await openTimelineEvent(room, r.relatedEvent);

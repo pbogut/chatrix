@@ -53,18 +53,12 @@ def run(alice, other_user, server, until):
         alice.see(text, left=440)
         return until("received " + text, lambda: message(text))
 
-    def action(word, name, text):
+    def open_action(word, name):
         row = alice.see(word, left=440)
         alice.xdo("mousemove", "--window", alice.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
         alice.press_button(name)
-        x, y, _, h = alice.button_bounds("Confirm " + name)
-        alice.see("unencrypted", left=440)
         warning = "Messages in this room are not end-to-end encrypted"
         until(name + " and room warnings", lambda: json.loads(alice.accessible_controls("--text")).count(warning) == 2)
-        alice.xdo("mousemove", "--window", alice.window, x - 12, y + h // 2, "click", 1, "type", text)
-        assert json.loads(alice.accessible_controls("--text")).count(warning) == 2
-        alice.press_button("Confirm " + name)
-        return until(name + " delivered", lambda: message(text))
 
     inspect(False)
     assert METRICS not in send("Basil")["content"]
@@ -72,14 +66,25 @@ def run(alice, other_user, server, until):
     restart({SETTING:True})
     started = time.time_ns() // 1_000_000
     root = send("Marigold")
-    reply = action("Marigold", "Reply", "Meadow")
-    thread = action("Marigold", "Thread", "Willow")
+    open_action("Marigold", "Reply")
+    alice.xdo("type", "Meadow")
+    alice.press_button("Confirm Reply")
+    reply = until("reply delivered", lambda: message("Meadow"))
+    alice.type_room_draft("Orchid")
+    open_action("Marigold", "Reply in thread")
+    alice.see("Marigold", left=800)
+    alice.xdo("type", "Willow")
+    alice.see("Willow", left=800)
+    alice.see("Orchid", left=440, right=800)
+    alice.xdo("key", "Return")
+    thread = until("thread reply delivered", lambda: message("Willow"))
     assert reply["content"]["m.relates_to"]["m.in_reply_to"]["event_id"] == root["event_id"]
     assert thread["content"]["m.relates_to"]["event_id"] == root["event_id"]
     assert thread["content"]["m.relates_to"]["rel_type"] == "m.thread"
     document = alice.data.parent / "orchid.txt"
     document.write_text("Test upload")
-    alice.type_room_draft("Orchid")
+    alice.click("Close", left=800)
+    alice.type_message("", left=440)
     subprocess.run(["xclip", "-selection", "clipboard", "-t", "text/uri-list", "-i"],
                    input=(document.as_uri() + "\r\n").encode(), env=alice.env, check=True)
     alice.xdo("key", "ctrl+v")
@@ -113,6 +118,22 @@ def run(alice, other_user, server, until):
     alice.click("DM", left=70, right=438)
     alice.button_bounds("Room info: Workshop DM")
     restart({})
-    assert METRICS not in send("Poppy")["content"]
+    poppy = send("Poppy")
+    assert METRICS not in poppy["content"]
     assert responses == metrics()
     print("PASS: Bob read the encrypted message. Both events were encrypted on the server. Removing the flag stopped timing and restart did not replay prior responses.", flush=True)
+
+    layout = alice.config / "layout.json"
+    tree = json.loads(layout.read_text())
+    view = next(node for node in tree["children"] if node["id"] == "room-view")
+    view["children"] = [node for node in view["children"] if node["id"] != "members"]
+    layout.write_text(json.dumps(tree))
+    until("personal layout without Threads", lambda: "Room info" not in json.loads(alice.accessible_controls()))
+    open_action("Poppy", "Reply in thread")
+    alice.button_bounds("Confirm Thread")
+    alice.xdo("type", "Petal")
+    alice.press_button("Confirm Thread")
+    event = until("thread reply without a room panel", lambda: message("Petal"))
+    assert event["content"]["m.relates_to"]["event_id"] == poppy["event_id"]
+    assert event["content"]["m.relates_to"]["rel_type"] == "m.thread"
+    print("PASS: removing the room panel kept Reply in thread available. The inline editor sent Petal under Poppy.", flush=True)

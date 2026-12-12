@@ -178,6 +178,7 @@ const polish = {
   "Send a reply…":"Wyślij odpowiedź…",
   "Send an unencrypted reply…":"Wyślij niezaszyfrowaną odpowiedź…",
   "Reply to thread…":"Odpowiedz w wątku…",
+  "Reply in thread":"Odpowiedz w wątku",
   "Reply to unencrypted thread…":"Odpowiedz w nieszyfrowanym wątku…",
   "Messages in this room are not end-to-end encrypted":"Wiadomości w tym pokoju nie są szyfrowane od nadawcy do odbiorcy",
   "Send":"Wyślij",
