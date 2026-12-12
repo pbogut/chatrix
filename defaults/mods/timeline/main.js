@@ -870,7 +870,9 @@ export default class Timeline extends View {
         .top(encryption ? 26 : wideGroup ? bodyTop + 1 : grouped || stateNotice ? 2 : compact ? 23 : 35)
         .when(wideGroup, box => box.h(messageHeight).items_center()).child(clock));
       const receipt = showReadReceipts && r.readReceipts.length ? receiptButton(r, member, colors, t) : null;
-      const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(encryption ? 0 : 1).child(receipt));
+      // Centre the receipt's 14 px picture on the last line of a membership notice.
+      const receiptBottom = encryption ? 0 : stateNotice && !compact ? (noticeHeight - 18) / 2 : 1;
+      const withReceipt = line => line.relative().child(div().absolute().right(42).bottom(receiptBottom).child(receipt));
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const footer = messageFooter(r, permissions(), prefs, t, member, this.expandedReactions, this.reactionPicker.target === r.id);
       const body = v_flex().min_w(0).max_w_full()

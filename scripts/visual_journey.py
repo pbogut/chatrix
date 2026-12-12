@@ -64,6 +64,14 @@ def check_join_line(reference, actual, theme, width):
     assert abs(measured[2] - expected[2]) <= 1
 
 
+def pair_people(output, theme):
+    # Element keeps the room list collapsed after the 640 px capture. Compare
+    # the People panels alone, which have the same right edge and width.
+    panels = [output / f"{client}-{theme}-people.png" for client in ("element", "chatrix")]
+    subprocess.run(["convert", *panels, "-crop", "320x740+800+0", "+repage", "+append",
+                    output / f"pair-{theme}-people.png"], check=True)
+
+
 def capture_element(page, shot):
     from playwright.sync_api import expect
 
@@ -295,6 +303,18 @@ def capture_element(page, shot):
         page.locator(".mx_RoomHeader").get_by_text("Encrypted workshop", exact=True).wait_for()
         page.get_by_text("Encryption enabled", exact=True).first.wait_for()
         capture_sizes(theme, "room")
+        people = page.locator(".mx_RoomHeader").get_by_role("button", name="People", exact=True)
+        people.click()
+        members = page.locator(".mx_MemberTileView")
+        expect(members).to_have_count(2)
+        tile = members.first
+        expect(tile).to_have_css("height", "56px")
+        expect(tile.locator(".mx_MemberTileView_avatar")).to_have_css("width", "32px")
+        expect(tile.locator(".mx_MemberTileView_name")).to_have_css("font-size", "15px")
+        print("Element People row and name:", tile.bounding_box(), tile.locator(".mx_MemberTileView_name").bounding_box(), flush=True)
+        shot(f"{theme}-people")
+        page.locator(".mx_MemberListView .mx_BaseCard_header").get_by_role("button", name="Close", exact=True).click()
+        expect(members).to_have_count(0)
     page.locator(".mx_Separator").first.click()
     page.evaluate("location.hash = '/home'")
     page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").wait_for()
@@ -657,6 +677,16 @@ def capture_chatrix(app, output, until):
         app.click("Lab", right=68)
         app.click("Encrypted", left=68, right=440)
         capture_sizes(theme, "room", "Encryption")
+        app.press_button("2 members")
+        rows = [app.button_bounds("View member profile: " + name, 800, 1120) for name in ("alice", "bob")]
+        assert all(x == 801 and w == 309 and h == 56 for x, _, w, h in rows), rows
+        assert rows[0][1] in (176, 177), rows
+        assert rows[1][1] - rows[0][1] == 56, rows
+        until("Bob's photo in People", lambda: app.color_area((42, 191, 206), f"32x32+817+{rows[1][1]+12}") > 720)
+        app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-people.png"))
+        pair_people(output, theme)
+        app.press_button("2 members")
+        until("closed People", lambda: "View member profile: bob" not in json.loads(app.accessible_controls()))
     print("Captured 12 pairs: Home, DM and encrypted room in both themes at 1120 and 640 px.", flush=True)
     app.click("Home", right=68)
     app.press_button("Filter by Mentions")
