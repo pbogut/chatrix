@@ -58,7 +58,7 @@ export default class Forward extends View {
       });
     const caption = !picture || !row.sticker && (formatted || row.body !== row.attachment?.name);
     return div().id("preview").flex_none().max_h(maxHeight).overflow_y_scroll()
-      .child(h_flex().items_start().pl(26).pt(14).gap(26)
+      .child(h_flex().items_start().pl(8).pt(14).pb(4).gap(26)
         .child(avatar(prefs.lowBandwidth ? null : me.avatar, me.name, me.id, 30))
         .child(v_flex().flex_1().min_w(0).pt(4)
           .child(div().truncate().min_h(26).font_semibold()
@@ -112,25 +112,32 @@ export default class Forward extends View {
     };
     const {height, width} = window.viewport_size();
     const close = t("Close Forward");
-    const card = v_flex().relative().h(Math.min(height - 40, height * 0.8 + 80)).rounded(24)
+    const card = v_flex().relative().h(Math.min(height - 40, height * 0.8 + 64)).rounded(24)
       .px(width < 600 ? 16 : 40).pt(32).pb(32).bg(colors.background).text_color(colors.text)
       .text_size(15 + fontDelta).key_context("ChatrixForward")
       .on_action("forward-up", (_, cx) => move(-1, cx))
       .on_action("forward-down", (_, cx) => move(1, cx))
       .on_action("forward-escape", () => closeForward())
       .on_action("forward-tab", () => cycle(1)).on_action("forward-shift-tab", () => cycle(-1))
-      .child(div().font_semibold().text_size(24 + fontDelta).pr(36).mb(24).child(t("Forward message")))
+      .child(div().font_semibold().text_size(24 + fontDelta).line_height(`${30 + fontDelta}px`)
+        .pr(36).mb(8).child(t("Forward message")))
       .child(Button.new("close-forward").absolute().right(16).top(16).w(28).h(28).rounded(14)
         .track_focus(this.closeFocus).accessibility_label(close).tooltip(close).cursor_pointer()
         .items_center().justify_center().text_color(colors.muted).bg(colors.eventCard)
         .hover(el => el.bg(colors.selected)).focus(el => el.border(2).border_color(colors.text))
         .on_click(() => closeForward()).child(svg("shipped/icons/close.svg").w(20).h(20)))
-      .child(div().text_size(12 + fontDelta).font_semibold().text_color(colors.muted).mb(6).child(t("Message preview")))
+      .child(div().text_size(12 + fontDelta).line_height(`${15 + fontDelta}px`)
+        .font_semibold().text_color(colors.muted).mb(6).child(t("Message preview")))
       .child(this.preview(target.row, prefs))
       .child(div().h(1).my(12).bg(colors.border))
-      .child(h_flex().items_center().gap(8).rounded(8).px(12).bg(colors.field).mb(15)
+      .child(h_flex().items_center().gap(4).rounded(4).pl(11).pr(4).border(1).border_color(colors.eventCard).mb(15)
         .child(svg("shipped/icons/search.svg").w(20).h(20).text_color(colors.muted))
-        .child(Input.new(this.search).accessibility_label(placeholder).flex_1().min_w(0).min_h(36)))
+        .child(Input.new(this.search).accessibility_label(placeholder).flex_1().min_w(0).min_h(34))
+        .child(Button.new("clear-forward-search").tab_stop(false).accessibility_label(t("Clear search"))
+          .tooltip(t("Clear search")).w(26).h(26).rounded(13).items_center().justify_center()
+          .cursor_pointer().text_color(colors.muted).hover(el => el.bg(colors.selected))
+          .on_click((_, cx) => { this.search.set_value(""); this.search.focus(); cx.notify(); })
+          .child(svg("shipped/icons/close.svg").w(16).h(16))))
       .when(!!destinations.length, box => box
       .child(list("forward-destinations", destinations.length, i => destinations[i].id, i => {
         const to = destinations[i];
@@ -142,13 +149,13 @@ export default class Forward extends View {
         const denied = !status && !to.canSendMessages;
         const action = t(status || (error && !denied ? "Retry" : "Send"));
         const label = denied ? t("You don't have permission to do this") : action;
-        return h_flex().id(to.id).items_center().gap(12).min_h(44).px(6).rounded(8)
-          .when(i === index, el => el.bg(colors.selected))
+        return h_flex().id(to.id).items_center().gap(12).min_h(44).px(6).rounded(8).mr(8)
+          .when(i === index, el => el.bg(colors.field)).hover(el => el.bg(colors.field))
           .child(Button.new("open-" + to.id).item_action("open:" + to.id).tab_stop(i === index).cursor_pointer()
             .when(i === index, el => el.track_focus(this.roomFocus))
             .accessibility_label(t("Open room: {name}", {name})).tooltip(duplicate ? name : t("Open room"))
             .flex_1().min_w(0).justify_start().items_center().gap(12).rounded(6)
-            .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
+            .focus(el => el.border(1).border_color(colors.accent))
             .child(roomAvatar(to, 32, colors, t))
             .child(h_flex().flex_1().min_w(0).items_center().gap(8).child(div().truncate().child(to.name))
               .child(error ? div().role("status").accessibility_label(error).tooltip(error)
@@ -159,11 +166,13 @@ export default class Forward extends View {
             .tab_stop(i === index)
             .when(i === index, el => el.track_focus(this.sendFocus))
             .accessibility_label(t("{action}: {name}", {action:label, name})).tooltip(label)
-            .flex_none().px(10).py(5).border(1).rounded(8).text_color(denied ? colors.muted : colors.accent)
-            .border_color(denied ? colors.border : colors.accent)
-            .when(!denied && !status, b => b.cursor_pointer().hover(el => el.bg(colors.field)).focus(el => el.border(2)))
+            .flex_none().min_w(74).min_h(32).px(10).items_center().justify_center().font_semibold()
+            .border(1).rounded(99).text_color(denied ? colors.muted : status ? colors.accent : colors.text)
+            .border_color(error && !denied ? colors.critical : colors.border)
+            .when(!denied && !status, b => b.cursor_pointer().hover(el => el.bg(colors.selected))
+              .focus(el => el.border(2).border_color(colors.accent)))
             .child(action));
-      }, {scrollTo:Math.max(index, 0), viewportFraction:0.5}).flex_1().min_h(0).mr(8).on_item_click((key, cx) => {
+      }, {scrollTo:Math.max(index, 0), viewportFraction:0.5}).flex_1().min_h(0).on_item_click((key, cx) => {
         if (key.startsWith("send:")) this.send(key.slice(5), cx);
         else if (key.startsWith("open:")) {
           closeForward();

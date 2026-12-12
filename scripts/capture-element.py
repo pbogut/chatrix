@@ -247,6 +247,24 @@ def exchange_messages(page, output):
     expect(forward.get_by_text("Branch", exact=True)).to_be_visible(timeout=60000)
     page.screenshot(path=str(output / "element-forward.png"))
     print("PASS: the forwarded thread reply arrived as a message in the DM", flush=True)
+    forward.locator(".mx_EventTile_line").hover()
+    forward.get_by_role("button", name="Options", exact=True).click()
+    page.get_by_text("Forward", exact=True).last.click()
+    dialog = page.locator(".mx_ForwardDialog")
+    dialog.locator(".mx_ForwardDialog_preview").get_by_text("Branch", exact=True).wait_for()
+    entry = dialog.locator(".mx_ForwardList_entry").first
+    entry.wait_for()
+    close = dialog.locator(".mx_Dialog_cancelButton").bounding_box()
+    send = entry.locator(".mx_ForwardList_sendButton").bounding_box()
+    print("Element Forward dialog, close, preview, first result, Send:", dialog.bounding_box(), close,
+          dialog.locator(".mx_ForwardDialog_preview").bounding_box(), entry.bounding_box(), send, flush=True)
+    assert close == {"x":816, "y":58, "width":28, "height":28}
+    assert entry.bounding_box()["height"] == 44 and abs(send["y"] - 284.5) <= 1
+    assert abs(send["x"] - 732) <= 1 and abs(send["width"] - 74) <= 1 and send["height"] == 32
+    page.screenshot(path=str(output / "element-forward-dialog.png"))
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    print("PASS: Element opened Forward on Branch with a 44 px first row and a 32 px Send button.", flush=True)
 
 
 def compare_preferences(page, root, output):

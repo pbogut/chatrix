@@ -544,6 +544,8 @@ Room messages, thread replies and pins share the replaceable `mods/forward` dial
 
 `--long-list` wrapped through 24 Forward results with Up and Down. Searching by Matrix ID found both DMs. A second Grove 13 appeared while the first was highlighted. Enter twice sent one Cypress copy to the original Grove 13. Escape returned typing to GroveDraft.
 
+At 1120 × 740, Forward on Branch placed Close at `(816,58)` in both clients. Chatrix's first Send measured 74 × 32 at `(732,285)`. Element's measured 73.94 × 32 at `(732.06,284.5)`. Clicking Clear search restored Workshop DM.
+
 `--location` forwarded two locations from the encrypted workshop into a DM. Synapse stored both as `m.pin` without a source relation. The named pin kept `Sundial`. The device location kept its coordinates and dropped the original sender's `My location` description.
 
 `--code-blocks` measures the indentation and blank lines of a formatted Python block in the room. A thread reply without a language label keeps its indentation through nested HTML. Copying either block preserves its original text, including angle brackets, emoji and the final newline.

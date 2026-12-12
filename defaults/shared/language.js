@@ -270,6 +270,7 @@ const polish = {
   "Message preview":"Podgląd wiadomości",
   "Close Forward":"Zamknij przekazywanie",
   "Search for rooms or people":"Szukaj pokoi lub osób",
+  "Clear search":"Wyczyść wyszukiwanie",
   "Open room":"Otwórz pokój",
   "Open room: {name}":"Otwórz pokój: {name}",
   "You don't have permission to do this":"Nie masz uprawnień do tej czynności",
