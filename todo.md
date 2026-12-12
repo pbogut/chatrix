@@ -694,6 +694,10 @@ At 1120 × 740, the Chat title started at (797, 26) in both clients. Both divide
 
 The Chat sender picture started at x=786, the name and message at x=825, and the 24 px reader button at x=1084 in both clients. At 640 px, hovering Juniper used to wrap the message onto another line. Reserving the timestamp gutter kept the sender in place. Clicking the reader picture opened Bob's receipt at both widths.
 
+The compact Chat composer measured 56 px in both clients. At 1120 px, its draft started at x=789 and its controls at x=1016. At 640 px, Emoji, More and Send stayed on one line. With the keyboard, More > Text formatting > Bold wrapped ForestDraft at 1120 px and removed the markers at 640 px. Clicking Send posted the draft. Unmaximising restored the main editor with the next draft intact.
+
+`--notification-prompt` activated a desktop banner while Fern hid Chat and another during room search. Both opened the live conversation. A message visible beside Fern produced no duplicate banner.
+
 When the moderator revoked posting permission while Iris held a screenshot request, Take screenshot disappeared. Chatrix rejected the late image. Restoring permission brought back Dahlia without an attachment.
 
 `--widget-permissions` also edits remembered OpenID choices and room load approvals in the explorer. Resetting the identity decision restored the prompt without losing the approved message type. Holly loaded on one device after restart. A synced denial closed the viewer and resetting both maps restored the load prompt.

@@ -12,7 +12,7 @@
           {"id":"header","type":"block","when":"mainRoom","size":{"px":64},"content":{"mod":"header"}},
           {"id":"chat-header","type":"block","when":"maximisedWidget","size":{"px":64},"content":{"mod":"chat-header"}},
           {"id":"timeline","type":"block","content":{"mod":"timeline"}},
-          {"id":"composer","type":"block","when":"room","size":{"content":{"minPx":84,"maxPx":320}},"content":{"mod":"composer"}}
+          {"id":"composer","type":"block","when":"room","size":{"content":{"minPx":56,"maxPx":320}},"content":{"mod":"composer"}}
         ]}
       ]},
       {"id":"members","type":"block","when":"roomDetails","size":{"px":320},"resize":{"min":320,"max":1920},"content":{"mod":"members"}}

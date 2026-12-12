@@ -115,10 +115,10 @@ export default class Composer extends View {
     }
     const file = attachment(room), imagePreview = file && thumbnail(file.id);
     const ready = !!room && draft !== null;
-    return v_flex().id("room-composer").w_full().h_auto().min_h(84).justify_center()
+    return v_flex().id("room-composer").w_full().h_auto().min_h(chatCard ? 56 : 84).justify_center()
       .on_size_change(({width}, cx) => this.composerMenu.measure(width, 500, cx))
       .bg(colors.background).text_color(colors.text).pl(18).pr(16).py(4).text_size(16 + fontDelta)
-      .when(chatCard, el => el.border_l(1).border_color(colors.panelDivider).pl(0))
+      .when(chatCard, el => el.border_l(1).border_color(colors.panelDivider).px(8))
       .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
       .when(ready && showStickersButton, el => el.on_action("open-stickers", () => openStickerPicker(room)))
       .when(ready, el => el.on_action("focus-chat", () => this.input.focus()))
@@ -130,7 +130,7 @@ export default class Composer extends View {
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
        .when(!!room && !file, el => el.child(this.linkPreview.render(cx, room, null, draft, colors)))
         .child(composerControls(cx, this, prefs, t, {
-          room, input:this.input, draft, file, unencrypted, sendLabel:t(this.busy ? "Sending…" : "Send"),
+          room, input:this.input, draft, file, unencrypted, chatCard, sendLabel:t(this.busy ? "Sending…" : "Send"),
           send:cx => this.send(cx), choose:cx => this.choose(cx),
         }))
        .when(!!this.error || !!composerDraftError(), el => el.child(div().text_size(11).child(this.error || composerDraftError())));

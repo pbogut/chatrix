@@ -110,6 +110,7 @@ def check_chat_messages(app, until):
         assert app.button_bounds(name)[1] == y, "showing a clock rewrapped the hovered message"
         app.xdo("mousemove", "--window", app.window, 140, 320)
     app.xdo("windowsize", "--sync", app.window, 1120, 740)
+    until("Chat expanded again", lambda: app.button_bounds("Close")[0] == 1076)
     print("PASS: the Chat sender and avatar used 45 px and 6 px insets at both widths. Hovering Juniper kept the message in place.", flush=True)
 
 
@@ -451,8 +452,10 @@ def run(app, server, until, open_element, other_device):
         x, y, w, h = app.button_bounds(label, 440, 780)
         assert x + w <= 780 and (y, w, h) == (16, 32, 32), (label, x, y, w, h)
     assert app.button_bounds("Close", 780, 1120) == [1076, 17, 28, 28]
-    x, y, _, h = json.loads(app.accessible_controls("--bounds", "Send message"))
-    assert x - 40 >= 800, "the chat composer should be on the right"
+    x, y, _, h = app.button_bounds("Choose room emoji")
+    assert (x, h) == (1016, 26)
+    assert app.button_bounds("More message options")[0] == 1048
+    assert app.button_bounds("Send message") == [1080, 696, 32, 32]
     app.xdo("mousemove", "--window", app.window, x - 40, y + h // 2, "click", 1, "key", "ctrl+a", "ctrl+c")
     until("complete draft in the right-hand composer",
           lambda: app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == "Widgetdraft")

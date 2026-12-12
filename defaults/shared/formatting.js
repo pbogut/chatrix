@@ -141,6 +141,9 @@ export class Formatting {
     for (const format of formats) element = element.on_action("format-" + format.name, (_, cx) => this.apply(format, cx));
     return element;
   }
+  menuActions() {
+    return formats.map(format => [format.name, "format-" + format.icon, cx => this.apply(format, cx)]);
+  }
   editor(editor, colors) {
     const anchor = this.input.selection_anchor();
     const shown = this.selectionOpen && presentation().markdown && !this.open && anchor;

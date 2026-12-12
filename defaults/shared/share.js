@@ -66,27 +66,33 @@ export function postingNotice(owner, {colors, compact, fontDelta}, t) {
 }
 
 export function composerControls(cx, {formatting, mentions, emoji, composerMenu, busy}, prefs, t,
-  {room, thread = null, input, draft, file, unencrypted, send, sendLabel, choose}) {
+  {room, thread = null, input, draft, file, unencrypted, send, sendLabel, choose, chatCard = false}) {
   const {colors, fontDelta, markdown} = prefs;
   const ready = !!room && draft !== null;
   const attach = thread ? "Attach a file to thread" : "Attach a file";
   const editor = Textarea.new(input).disabled(!ready).min_h(40 + Math.max(0, fontDelta) * 2)
-    .max_h(220).px(4).py(8).text_size(15 + fontDelta).bg(thread ? colors.panel : colors.background);
-  return h_flex().flex_wrap().items_center().justify_end().gap(6).text_size(13 + fontDelta)
-    .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(175 + 6 * fontDelta).min_w(0)
-      .when(!thread || unencrypted, row => row.child(div().w(16).flex_none()
+    .max_h(220).px(chatCard ? 0 : 4).py(8).text_size(15 + fontDelta).bg(thread ? colors.panel : colors.background);
+  const sendButton = Button.new(thread ? "send-reply" : "send").accessibility_label(t(thread ? "Send" : "Send message"))
+    .disabled(!!busy || !ready || (!draft.trim() && !file)).cursor_pointer().on_click((_, cx) => send(cx));
+  return h_flex().when(!chatCard, row => row.flex_wrap()).items_center().justify_end().gap(6).text_size(13 + fontDelta)
+    .child(h_flex().items_center().gap(4).min_w(0)
+      .when(chatCard, row => row.flex_1()).when(!chatCard, row => row.flex_grow(1).flex_basis(175 + 6 * fontDelta))
+      .when(!chatCard && !thread || unencrypted, row => row.child(div().w(16).flex_none()
         .when(unencrypted, el => el.child(encryptionWarning(thread ? "unencrypted-thread" : "unencrypted-room", colors, t)))))
       .child(formatting.editor(mentions.editor(editor, colors, ready, thread, cx), colors))
-      .child(Button.new(thread ? "send-reply" : "send").accessibility_label(t(thread ? "Send" : "Send message"))
-        .disabled(!!busy || !ready || (!draft.trim() && !file))
-        .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
-        .on_click((_, cx) => send(cx)).child(sendLabel)))
+      .when(!chatCard, row => row.child(sendButton.px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).child(sendLabel))))
     .child(h_flex().items_center().justify_end().gap(6).max_w_full().flex_wrap().text_color(colors.muted)
-      .when(ready && markdown, el => el.child(formatting.render(colors)))
+      .when(ready && markdown && !chatCard, el => el.child(formatting.render(colors)))
       .when(ready, el => el.child(emoji.render(room, thread, colors)))
       .when(!composerMenu.narrow, el => el.child(attachButton(thread ? "attach-thread-file" : "attach",
         t(attach), colors, !!busy || !ready, choose)))
-      .when(ready, el => el.child(composerMenu.render(room, thread, prefs, t, {attach, choose, file, busy}))));
+      .when(ready, el => el.child(composerMenu.render(room, thread, prefs, t, {
+        attach, choose, file, busy, formatting:chatCard && markdown ? formatting : null,
+      })))
+      .when(chatCard, row => row.child(sendButton.w(32).h(32).flex_none().items_center().justify_center()
+        .rounded(16).tooltip(sendLabel).bg(colors.brand).text_color(colors.background)
+        .focus(b => b.border(2).border_color(colors.text))
+        .child(svg("shipped/icons/send.svg").w(16).h(16)))));
 }
 
 export function mapUrl([lat, lon]) {
@@ -103,7 +109,7 @@ export function mapLink(row, colors) {
 export class ComposerMenu {
   constructor(cx) {
     this.narrow = true;
-    this.focus = Array.from({length:6}, () => cx.focus_handle());
+    this.focus = Array.from({length:7}, () => cx.focus_handle());
     this.trigger = cx.focus_handle();
     cx.bind_keys(["escape", "tab", "shift-tab"].map(keystroke =>
       ({keystroke, action:"dismiss-composer-menu", context:"ChatrixComposerMenu"})));
@@ -114,9 +120,10 @@ export class ComposerMenu {
       cx.notify();
     }
   }
-  render(room, thread, prefs, t, {attach, choose, file, busy}) {
+  render(room, thread, prefs, t, {attach, choose, file, busy, formatting}) {
     const {colors, locationSharing, showStickersButton, showPollsButton} = prefs;
-    if ((this.form?.pin && (file || !locationSharing)) || (this.form?.poll && !showPollsButton)) this.form = null;
+    if ((this.form?.pin && (file || !locationSharing)) || (this.form?.poll && !showPollsButton)
+      || (this.form?.formats && !formatting)) this.form = null;
     const form = this.form;
     const toggle = (open, cx) => { this.form = open ? {} : null; cx.notify(); };
     const title = t(thread ? "More thread reply options" : "More message options");
@@ -152,8 +159,11 @@ export class ComposerMenu {
         if (thread) openLocationShare(room, thread); else openLocationShare(room);
       }]);
     }
+    if (formatting) actions.push(["Text formatting", "format-bold", cx => {
+      this.form = {formats:true}; this.focus[0].focus(); cx.notify();
+    }]);
     if (!actions.length) { this.form = null; return div(); }
-    return popup.content(actionMenu(actions, this.focus, cx => toggle(false, cx), prefs, t)
+    return popup.content(actionMenu(form?.formats ? formatting.menuActions() : actions, this.focus, cx => toggle(false, cx), prefs, t)
       .key_context("ChatrixComposerMenu").on_action("dismiss-composer-menu", (_, cx) => {
         toggle(false, cx);
         this.trigger.focus();

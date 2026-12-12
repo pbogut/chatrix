@@ -574,7 +574,10 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         return pixel[:3].hex()
 
     def type_message(self, body, left=0, right=None):
-        x, y, _, h = self.button_bounds("Send" if left >= 800 else "Send message", left, right)
+        x, y, w, h = self.button_bounds("Send" if left >= 800 else "Send message", left, right)
+        # Side chat places Emoji and More between the field and the round Send button.
+        if w == h == 32:
+            x = self.button_bounds("Choose room emoji")[0]
         self.xdo("mousemove", "--window", self.window, x - 45, y + h // 2, "click", 1, "type", body)
 
     def type_room_draft(self, body):
