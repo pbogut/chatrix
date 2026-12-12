@@ -18,7 +18,7 @@ import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomE
   messageLink, openMessageSource, openMessageShare, toggleReaction, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { eventClock } from "./timestamp.js";
-import { EmojiPicker, EmojiChoices } from "./emoji.js";
+import { EmojiPicker, EmojiChoices, reactionButtons, activateReaction } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { PollEditor, pollResults, voteChoices } from "./poll.js";
@@ -379,7 +379,6 @@ export default class Members extends View {
            const showTime = timestamps || layout === "irc" || i === rows.length - 1
              || this.hoveredReply === row.id || this.focusedReply === row.id || target?.id === row.id;
            const clock = showTime && eventClock(row, 12 + fontDelta, colors, t);
-           const reactions = Object.entries(row.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
            return v_flex().id(row.id).gap(2).py(3)
@@ -400,7 +399,8 @@ export default class Members extends View {
                .when(!row.hiddenByPolicy && row.attachment?.video && !!row.eventId, el => el.child(this.video.render(row, colors)))
                 .when(!!row.location, el => el.child(mapLink(row, colors)))
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollResults(row.poll, colors, fontDelta)))
-             .when(!!reactions && !row.hiddenByPolicy, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
+             .when(!!row.eventId && !row.hiddenByPolicy && Object.keys(row.reactions).length > 0,
+               el => el.child(reactionButtons(row, room, prefs, t)))
             .when(!!row.status, el => el.child(div().text_size(12).child(row.status)));
         }, {followTail:true, scrollTo, page:this.threadPage ?? 0}).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
@@ -423,6 +423,7 @@ export default class Members extends View {
                   return;
                 }
                  if (seekWithArrow(room.id, key)) return;
+                 if (key.startsWith("reaction:")) { this.run(cx, () => activateReaction(room.id, key)); return; }
                  if (key.startsWith("time:")) {
                    this.highlightReply = this.revealReply = key.slice(5);
                    cx.notify();
@@ -515,7 +516,7 @@ export default class Members extends View {
                 this.reply.replace(quotedSelection(selection.text)); this.reply.focus();
               }, "Quote thread selection")))
             .when(!!target.eventId && !target.hiddenByPolicy, bar => bar
-              .when(target.message, b => b.child(Button.new("thread-react").accessibility_label("React")
+              .when(target.message && room.canReact, b => b.child(Button.new("thread-react").accessibility_label("React")
                 .p(6).cursor_pointer().child("React").on_click((_, cx) => {
                   this.threadMenu.reacting = true;
                   this.reactions.start(cx);

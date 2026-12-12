@@ -8,29 +8,21 @@ from threading import Event, Thread
 from urllib.parse import urlsplit
 
 
-def run(app, server, until, cleanup):
-    release, offline, limited = Event(), Event(), Event()
-    sends = []
-
+def matrix_proxy(server, cleanup, intercept):
+    """Run a hook before forwarding each request to the disposable homeserver."""
     class Proxy(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def forward(self):
-            if urlsplit(self.path).path.endswith("/sync"):
-                if not release.wait(45) or offline.is_set() or limited.is_set():
-                    self.send_response(400)
-                    self.send_header("Content-Type", "application/json")
-                    self.end_headers()
-                    if limited.is_set():
-                        self.wfile.write(b'{"errcode":"M_RESOURCE_LIMIT_EXCEEDED","error":"Test limit",'
-                                         b'"admin_contact":"mailto:admin@chatrix.test"}')
-                    else:
-                        self.wfile.write(b'{"errcode":"M_UNKNOWN","error":"Sync unavailable"}')
-                    return
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            if "/send/m.room.message/" in self.path:
-                sends.append(json.loads(body)["body"])
+            error = intercept(urlsplit(self.path).path, body)
+            if error:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(error).encode())
+                return
             upstream = HTTPConnection(urlsplit(server).netloc, timeout=40)
             try:
                 upstream.request(self.command, self.path, body, dict(self.headers))
@@ -51,8 +43,25 @@ def run(app, server, until, cleanup):
     proxy = cleanup.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Proxy))
     Thread(target=proxy.serve_forever, daemon=True).start()
     cleanup.callback(proxy.shutdown)
+    return f"http://127.0.0.1:{proxy.server_port}"
+
+
+def run(app, server, until, cleanup):
+    release, offline, limited = Event(), Event(), Event()
+    sends = []
+
+    def intercept(path, body):
+        if path.endswith("/sync"):
+            if not release.wait(45) or offline.is_set() or limited.is_set():
+                if limited.is_set():
+                    return {"errcode":"M_RESOURCE_LIMIT_EXCEEDED", "error":"Test limit",
+                            "admin_contact":"mailto:admin@chatrix.test"}
+                return {"errcode":"M_UNKNOWN", "error":"Sync unavailable"}
+        if "/send/m.room.message/" in path:
+            sends.append(json.loads(body)["body"])
+
+    url = matrix_proxy(server, cleanup, intercept)
     cleanup.callback(release.set)
-    url = f"http://127.0.0.1:{proxy.server_port}"
     app.click("Homeserver", 30)
     app.xdo("type", url)
     app.click("Matrix", 30)

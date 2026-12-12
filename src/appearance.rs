@@ -1192,6 +1192,22 @@ impl Appearance {
         }
         .into();
         colors["eventCard"] = if dark { "#1d1f24" } else { "#f0f2f5" }.into();
+        colors["reaction"] = if dark {
+            "#181a1f"
+        } else if *theme == Theme::HighContrast {
+            "#f0f2f5"
+        } else {
+            "#f7f9fa"
+        }
+        .into();
+        colors["ownReaction"] = if dark {
+            "#002513"
+        } else if *theme == Theme::HighContrast {
+            "#c6eedb"
+        } else {
+            "#e3f7ed"
+        }
+        .into();
         colors["messageHighlight"] = if dark { "#25271f" } else { "#fff8e0" }.into();
         colors["critical"] = if dark { "#ff5b65" } else { "#bd0713" }.into();
         // Element gives counters a light palette even on a dark rail. Activity dots follow the theme.

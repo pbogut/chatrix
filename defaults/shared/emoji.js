@@ -1,6 +1,6 @@
 import { div, list } from "gpui-kit";
 import { Button, Input, InputState, Popup, VirtualListScrollHandle, h_flex, v_flex } from "gpui-base";
-import { emojiCatalog, frequentEmoji, recordEmojiUse } from "chatrix";
+import { emojiCatalog, frequentEmoji, recordEmojiUse, isGuest, openSettings, toggleReaction } from "chatrix";
 import { emojiForEmoticon } from "./emoticons.js";
 import { composerIcon } from "./share.js";
 
@@ -13,6 +13,32 @@ let catalog;
 const recentName = "Frequently used";
 const tabIcons = ["🕒", "😀", "🐕", "🍎", "⚽", "🚗", "💡", "⁉️", "🏁"];
 const steps = {left:-1, right:1, up:-8, down:8};
+
+export function reactionButtons(row, room, {colors, fontDelta}, t) {
+  const guest = isGuest();
+  const entries = Object.entries(row.reactions).sort((a, b) => b[1] - a[1]);
+  return h_flex().flex_wrap().items_center().gap(4).py(4).text_color(colors.text)
+    .children(entries.map(([key, count]) => {
+      const own = row.ownReactions.includes(key);
+      const allowed = guest || (own ? room?.canRedactOwn : room?.canReact);
+      const action = "reaction:" + JSON.stringify([row.id, key]);
+      const label = t(own ? "Remove {key} reaction, {count}" : "React with {key}, {count}", {key, count});
+      return Button.new(action).item_action(action).accessibility_label(label).tooltip(label)
+        .disabled(!allowed).when(allowed, el => el.cursor_pointer())
+        .px(6).py(1).rounded(10).gap(4).items_center().border(1)
+        .bg(own ? colors.ownReaction : colors.reaction).border_color(own ? colors.readMarker : colors.selected)
+        .hover(el => el.border_color(colors.muted)).focus(el => el.border_color(colors.accent))
+        .text_size(15 + fontDelta).line_height(`${20 + fontDelta}px`)
+        .child(div().max_w(100).truncate().child(key))
+        .child(div().flex_none().child(String(count)));
+    }));
+}
+
+export function activateReaction(room, action) {
+  if (isGuest()) { openSettings("register"); return; }
+  const [row, key] = JSON.parse(action.slice("reaction:".length));
+  return toggleReaction(room, row, key);
+}
 
 export class EmojiChoices {
   constructor(choose, cx) {

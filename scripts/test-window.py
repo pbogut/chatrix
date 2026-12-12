@@ -1790,6 +1790,30 @@ with ExitStack() as cleanup:
             alice.click("bob", buttons=True)
             alice.click(label, buttons=True)
             alice.click("Cancel" if cancel else "Confirm", buttons=True)
+        alice.send("Peony")
+        peony = bob.see("Peony", left=440)
+        bob.xdo("mousemove", "--window", bob.window, int(peony["left"]) + 4, int(peony["top"]) + 4, "click", 3)
+        bob.button_bounds("React")
+        original = state(alice, ROOM, "m.room.power_levels")
+        restricted = {**original, "events":{**original["events"], "m.reaction":50}}
+        state(alice, ROOM, "m.room.power_levels", restricted)
+        def reaction_restricted():
+            buttons = json.loads(bob.accessible_controls())
+            return "Reply" in buttons and "React" not in buttons
+        until("reaction permission revoked with menu open", reaction_restricted)
+        state(alice, ROOM, "m.room.power_levels", original)
+        bob.press_button("React")
+        bob.press_button("React with thumbs up")
+        alice.button_bounds("React with 👍, 1")
+        state(alice, ROOM, "m.room.power_levels", restricted)
+        peony = bob.see("Peony", left=440)
+        bob.xdo("mousemove", "--window", bob.window, int(peony["left"]) + 4, int(peony["top"]) + 4, "click", 3)
+        until("only removal allowed", reaction_restricted)
+        bob.xdo("key", "Escape")
+        bob.press_button("Remove 👍 reaction, 1")
+        until("removed reaction reached Alice", lambda: "React with 👍, 1" not in json.loads(alice.accessible_controls()))
+        state(alice, ROOM, "m.room.power_levels", original)
+        print("PASS: Bob's open menu followed the reaction permission. Losing it still let him remove his own thumbs up.", flush=True)
         alice.press_button("Room info")
         alice.click("settings", left=800)
         alice.click("Roles")
@@ -2408,7 +2432,7 @@ with ExitStack() as cleanup:
         bob = Desktop("bob", root, cleanup)
         if sys.argv[1:] == ["--notification-prompt"]:
             bob.sign_in()
-        else:
+        elif sys.argv[1:] != ["--send-queue"]:
             bob.login()
         def api(desktop, path, method="GET", data=None):
             headers = {"Authorization": "Bearer " + desktop.session()["session"]["access_token"], "Content-Type": "application/json"}
@@ -2425,7 +2449,7 @@ with ExitStack() as cleanup:
             sys.exit(0)
         if sys.argv[1:] == ["--send-queue"]:
             from send_queue_journey import run
-            run(alice, bob, api, until)
+            run(alice, bob, api, until, SERVER, cleanup)
             sys.exit(0)
         if sys.argv[1:] == ["--links"]:
             from link_journey import links

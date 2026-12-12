@@ -23,7 +23,7 @@ import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { ForwardPicker } from "./forward.js";
-import { EmojiChoices } from "./emoji.js";
+import { EmojiChoices, reactionButtons, activateReaction } from "./emoji.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
@@ -294,7 +294,12 @@ export default class Timeline extends View {
     if (this.canQuote) actions.push("Quote");
     if (r.eventId) {
       if (r.hasPreviewLinks && linkPreviews(this.room, r.eventId, false)?.hidden) actions.push("Unhide preview");
-      if (r.message) actions.push("Reply", "Thread", "React", "Forward");
+      const permissions = rooms().find(room => room.id === this.room);
+      if (r.message) {
+        actions.push("Reply", "Thread");
+        if (isGuest() || permissions?.canReact) actions.push("React");
+        actions.push("Forward");
+      }
       if (r.attachment) actions.push("Download");
       if (r.externalUrl) actions.push("Source URL");
       if (r.location) actions.push("Open in OpenStreetMap");
@@ -307,7 +312,6 @@ export default class Timeline extends View {
        actions.push("Copy link", "Share", "View source");
        if (r.relatedEvent && presentation().developerMode) actions.push("View related event");
       if (!r.own) actions.push("Report");
-      const permissions = rooms().find(room => room.id === this.room);
       const mayRedact = r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers;
       if (r.poll && !r.poll.ended && mayRedact) actions.push("End poll");
       if (r.message && permissions?.canPin) actions.push(permissions.pinnedEvents.includes(r.eventId) ? "Unpin" : "Pin");
@@ -659,6 +663,7 @@ export default class Timeline extends View {
       cx.notify();
     });
     const info = group?.room;
+    let reactionRoom = info;
     if (this.invite) {
       this.hoveredRow = this.focusedRow = null;
       const target = rooms().find(r => r.id === this.invite.roomId);
@@ -751,7 +756,6 @@ export default class Timeline extends View {
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
        const visibleMedia = (media || r.attachment?.video) && mediaPreviewVisible(room, r.sender, r.eventId || "");
        const preview = visibleMedia && timelinePicture(room, r, large, prefs);
-      const reactions = Object.entries(r.reactions).map(([key, count]) => `${key} ${count}`).join("   ");
       const bubble = layout === "bubble" && r.message;
       const stateNotice = r.stateEventType && layout !== "irc";
       const encryption = !!r.encryptionChange && layout !== "irc";
@@ -809,7 +813,8 @@ export default class Timeline extends View {
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
             .when(!!r.location, el => el.child(mapLink(r, colors)))
             .when(!!r.poll, el => el.child(pollResults(r.poll, colors, fontDelta)))
-          .when(!!reactions, el => el.child(div().text_size(13 + fontDelta).child(reactions)))
+           .when(!!r.eventId && Object.keys(r.reactions).length > 0, el => el.child(
+             reactionButtons(r, reactionRoom ??= rooms().find(item => item.id === room), prefs, t)))
           .when(!gutter && !!receipt, el => el.child(h_flex().child(receipt)));
       const size = stateNotice ? 14 : compact ? 22 : 30;
       if (wideGroup) {
@@ -914,6 +919,10 @@ export default class Timeline extends View {
                    return;
                  }
                   if (seekWithArrow(room, id)) return;
+                  if (id.startsWith("reaction:")) {
+                    markerAction(cx, () => activateReaction(room, id), false);
+                    return;
+                  }
                   if (id.startsWith("time:")) {
                     const index = timelineIndex(id.slice(5));
                     const event = index === null ? null : timelineItem(index)?.eventId;

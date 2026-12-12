@@ -180,6 +180,8 @@ pub struct Room {
     pub pinned_events: Vec<String>,
     #[serde(rename = "canPin")]
     pub can_pin: bool,
+    #[serde(rename = "canReact")]
+    pub can_react: bool,
     #[serde(rename = "canRedactOwn")]
     pub can_redact_own: bool,
     #[serde(rename = "canRedactOthers")]
@@ -4142,6 +4144,10 @@ impl Actor {
                     activity: rooms::Activity::read(&room).await,
                     section_tags: crate::sections::room_tags(&room).await?,
                     muted: false,
+                    can_react: power.user_can_send_message(
+                        room.own_user_id(),
+                        matrix_sdk::ruma::events::MessageLikeEventType::Reaction,
+                    ),
                     can_redact_own: power.user_can_redact_own_event(room.own_user_id()),
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
                     direct,

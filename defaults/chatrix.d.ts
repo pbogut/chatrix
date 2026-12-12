@@ -66,7 +66,7 @@ declare module "chatrix" {
     lowBandwidth: boolean;
     showReadReceipts: boolean; readReceiptsInherited: boolean;
     layout: "group" | "bubble" | "irc"; layoutInherited: boolean; imageSize: "normal" | "large"; imageSizeInherited: boolean; timestamps: boolean; twelveHour: boolean; markdown: boolean; markdownInherited: boolean;
-    colors: Record<"background" | "panel" | "rail" | "railTile" | "listText" | "listMuted" | "text" | "link" | "muted" | "border" | "field" | "eventCard" | "selected" | "activeMembers" | "messageHighlight" | "readMarker" | "accent" | "brand" | "critical" | "activityDot" | "notificationBadge" | "highlightBadge" | "button" | "buttonText" | "infoIcon" | "onlineIcon" | "awayIcon" | "secondaryIcon" | "verifiedIcon" | "untrustedIcon" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
+    colors: Record<"background" | "panel" | "rail" | "railTile" | "listText" | "listMuted" | "text" | "link" | "muted" | "border" | "field" | "eventCard" | "reaction" | "ownReaction" | "selected" | "activeMembers" | "messageHighlight" | "readMarker" | "accent" | "brand" | "critical" | "activityDot" | "notificationBadge" | "highlightBadge" | "button" | "buttonText" | "infoIcon" | "onlineIcon" | "awayIcon" | "secondaryIcon" | "verifiedIcon" | "untrustedIcon" | "infoBadge" | "infoText" | "successBadge" | "successText", string>;
   }
   export function presentation(): Presentation;
   /** Format epoch milliseconds using the device clock. date is ISO; dayLabel uses the application language and deployment's relative date preference. */
@@ -98,6 +98,8 @@ declare module "chatrix" {
     dmPresence: "online" | "unavailable" | "offline" | "busy" | null;
     /** Joined space where this user can change its avatar, name, topic or join rule. */
     canOpenSpaceSettings: boolean;
+    /** Permission to add reactions. Removing your own uses canRedactOwn. */
+    canReact: boolean;
     /** Display name for the preview prefix, including own emotes. Null for ordinary own messages. */
     previewSender: string | null;
     previewEmote: boolean;

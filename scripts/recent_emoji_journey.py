@@ -46,6 +46,10 @@ def element(page, server, session, shot):
     shot("reaction-preview")
     print("Element reaction preview:", item.inner_text(), flush=True)
     expect(item).to_contain_text("You reacted 🌻 to Aster")
+    sunflower = page.locator(".mx_EventTile").filter(has_text="Aster").get_by_role("button").filter(has_text="🌻")
+    expect(sunflower).to_have_css("background-color", "rgb(0, 37, 19)")
+    expect(sunflower).to_have_css("border-color", "rgb(0, 122, 98)")
+    assert sunflower.bounding_box()["height"] == 24
 
 
 def chatrix(alice, server, until, open_element):
@@ -119,6 +123,10 @@ def chatrix(alice, server, until, open_element):
     assert open_element("--recent-emoji", CHATRIX_TEST_ROOM=alice.selected(), CHATRIX_REACTION_TARGET=target).wait(timeout=120) == 0
     until("reaction from Element", lambda: {"You", "reacted", "Aster"} <= sidebar())
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-reaction-preview.png")
+    x, y, w, h = alice.button_bounds("Remove 🌻 reaction, 1", 440, 800)
+    assert h == 24 and 35 <= w <= 45, (x, y, w, h)
+    assert alice.color_area((0, 37, 19), f"{w}x{h}+{x}+{y}") > 300
+    assert alice.color_area((0, 122, 98), f"{w}x{h}+{x}+{y}") > 25
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     alice.start()
@@ -161,6 +169,19 @@ def chatrix(alice, server, until, open_element):
     counts = account_data(server, session, EVENT)["recent_emoji"]
     assert counts == [{"emoji":"❤️","total":1}, {"emoji":"🚀","total":5}, {"emoji":"🌻","total":4}], counts
     print("PASS: selecting the heart added a reaction on Bob's message. The picker marked it for removal; removing it cleared Bob's reaction count and kept a single use in account history.", flush=True)
+    bob(path + "/send/m.reaction/custom", {"m.relates_to":{"rel_type":"m.annotation", "event_id":event, "key":"Pollen"}})
+    x, y, w, h = alice.button_bounds("React with Pollen, 1", 440, 800)
+    assert alice.color_area((24, 26, 31), f"{w}x{h}+{x}+{y}") > 300
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+    def pollen():
+        events = bob(path + "/relations/" + quote(event, safe="") + "/m.annotation/m.reaction", version="v1")["chunk"]
+        return {r["sender"] for r in events if r["content"]["m.relates_to"]["key"] == "Pollen"}
+    until("both senders on the original message", lambda: pollen() == {session["user_id"], "@bob:chatrix.test"})
+    alice.focus_button("Remove Pollen reaction, 2")
+    alice.xdo("key", "Return")
+    until("only Bob's reaction remains", lambda: pollen() == {"@bob:chatrix.test"})
+    alice.button_bounds("React with Pollen, 1")
+    print("PASS: both sunflower buttons were 24 px high with the selected colors. Clicking Pollen added a second reaction. Return removed only Alice's.", flush=True)
 
     alice.enable_device_tools()
     session = alice.session()["session"]

@@ -1,11 +1,21 @@
 """Use real homeserver rejection to exercise unsent messages in both timelines."""
 from urllib.parse import quote
+from threading import Event
+from room_loading_journey import matrix_proxy
 import json
 import os
 import shutil
 
 
-def run(alice, bob, api, until):
+def run(alice, bob, api, until, server, cleanup):
+    pending, release = Event(), Event()
+    def intercept(path, body):
+        if "/send/m.reaction/" in path:
+            pending.set()
+            assert release.wait(30)
+    url = matrix_proxy(server, cleanup, intercept)
+    cleanup.callback(release.set)
+    bob.login(server=url)
     failed_label = "Home: failed sends. Open failed room"
     def failed(expected):
         until("failed-send rail indicator " + ("visible" if expected else "cleared"),
@@ -141,10 +151,14 @@ def run(alice, bob, api, until):
         return [e for e in events if e["type"] == "m.reaction"
                 and e["content"]["m.relates_to"] == {"rel_type":"m.annotation", "event_id":target, "key":"👍"}]
     for word, target, left, right in [("Orchard", reply, 800, None), ("Mulberry", thread, 440, 800)]:
-        # Select the message before the new permission notice moves the timeline.
+        # Revoke permission after Bob's local permission check, before Synapse receives the send.
+        pending.clear()
+        release.clear()
         menu(word, left, right, "React")
-        api(alice, path + "state/m.room.power_levels", "PUT", reaction_limit)
         bob.press_button("React with thumbs up")
+        assert pending.wait(15)
+        api(alice, path + "state/m.room.power_levels", "PUT", reaction_limit)
+        release.set()
         until("reaction picker closed", lambda: "React with thumbs up" not in bob.accessible_controls())
         # Wait for the rejected echo before measuring the message again.
         failed(True)

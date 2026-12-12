@@ -514,16 +514,23 @@ impl Actor {
             MessageAction::React(key) => {
                 ensure!(!key.trim().is_empty(), "enter a reaction");
                 let room = timeline.room();
+                let power = room.power_levels().await?;
                 if event
                     .reactions()
                     .get(&key)
                     .is_some_and(|users| users.contains_key(room.own_user_id()))
                 {
                     ensure!(
-                        room.power_levels()
-                            .await?
-                            .user_can_redact_own_event(room.own_user_id()),
+                        power.user_can_redact_own_event(room.own_user_id()),
                         "your role cannot remove this reaction"
+                    );
+                } else {
+                    ensure!(
+                        power.user_can_send_message(
+                            room.own_user_id(),
+                            matrix_sdk::ruma::events::MessageLikeEventType::Reaction,
+                        ),
+                        "your role cannot send reactions"
                     );
                 }
                 let added = timeline.toggle_reaction(&id, &key).await?;

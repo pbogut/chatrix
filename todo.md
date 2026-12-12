@@ -170,6 +170,8 @@ The room and thread composers use a paperclip for the file picker. `--video` mea
 
 `--recent-emoji` also checks the explorer against the picker after restart. Reset removes only the current emoji list. The legacy counts and unrelated account data survive.
 
+The room and thread timelines show a button for each reaction. `--recent-emoji` compares the 24 px sunflower and its selected colors in both apps. Clicking Pollen raised the count to two. Enter removed only Alice's reaction. `--message-selection` checks the same action on a thread reply. `--roles` revokes permission to add reactions while Bob's menu is open and checks he can still remove his own. `--send-queue` holds the outgoing request until Synapse revokes permission, then retries each rejected reaction once.
+
 `--themes` measures the collapsed rail's Quick settings button at 32 × 32 px in both clients. Chatrix's 24 px gear changes colour with the theme. The expanded rail adds the Settings label.
 
 `--thread-activity` checks the rail's 32 px Threads button, its green notification, red mention and grey activity indicators, and opening it with Enter or the pointer. After restart, choosing Lantern by its accessible name opens that room's threads. Reading the reply clears both the rail and header indicators.
