@@ -4713,7 +4713,7 @@ with ExitStack() as cleanup:
         from widget_journey import check_chat_width
         check_chat_width(alice, laptop, SERVER, until)
         alice.xdo("mousemove", "--window", alice.window, 332, 360, "click", "--repeat", 2, 1)
-        until("double click collapsed sidebar", lambda: sidebar_end() == 84)
+        until("double click collapsed sidebar", lambda: sidebar_end() == 82)
         alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
         until("single click restored saved width", lambda: sidebar_end() == 335)
         def focus_divider():
@@ -4726,27 +4726,27 @@ with ExitStack() as cleanup:
             assert "Resize rooms" in json.loads(alice.accessible_controls("--focused"))
         focus_divider()
         resize_key("Left", 282)
-        resize_key("Return", 84)
+        resize_key("Return", 82)
         resize_key("Return", 282)
         resize_key("Right", 335)
-        resize_key("Home", 84)
+        resize_key("Home", 82)
         resize_key("Right", 268)
-        resize_key("Left", 84)
+        resize_key("Left", 82)
         resize_key("End", 440)
         print("PASS: the focused divider moved by 5% of the space beside the rail. Enter restored its width. Home, End and the arrows reached collapse and both layout limits.", flush=True)
         alice.xdo("mousemove", "--window", alice.window, 437, 360, "mousedown", 1,
                   "mousemove", "--window", alice.window, 332, 360, "mouseup", 1)
         until("restored the original width", lambda: sidebar_end() == 335)
         alice.xdo("windowsize", alice.window, 640, 740)
-        until("narrow window automatically collapsed sidebar", lambda: sidebar_end() == 84)
+        until("narrow window automatically collapsed sidebar", lambda: sidebar_end() == 82)
         focus_divider()
         resize_key("Return", 335)
         resize_key("Left", 306)
-        resize_key("Return", 84)
+        resize_key("Return", 82)
         alice.click("Lab", right=70)
         alice.all_rooms()
         alice.click("Outside")
-        until("room selected and narrow list collapsed", lambda: alice.selected() != ROOM and sidebar_end() == 84)
+        until("room selected and narrow list collapsed", lambda: alice.selected() != ROOM and sidebar_end() == 82)
         alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-narrow.png"))
         alice.xdo("windowsize", alice.window, 1120, 740)
         until("wide window kept the last manual width", lambda: sidebar_end() == 335)
@@ -4776,13 +4776,13 @@ with ExitStack() as cleanup:
         alice.enable_device_tools()
         width_key, collapse_key = "RoomList.panelSize", "RoomList.isPanelCollapsed"
         alice.edit_device_only(collapse_key, True, "true")
-        until("collapsed by the explorer", lambda: sidebar_end() == 84)
+        until("collapsed by the explorer", lambda: sidebar_end() == 82)
         alice.edit_device_only(width_key, 314, 314, invalid=199, error_word="integer")
-        assert sidebar_end() == 84 and sidebar_end(laptop) == 440
+        assert sidebar_end() == 82 and sidebar_end(laptop) == 440
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        until("collapsed after restart", lambda: sidebar_end() == 84)
+        until("collapsed after restart", lambda: sidebar_end() == 82)
         alice.edit_device_only(collapse_key, None, "false")
         until("new width restored after expansion", lambda: sidebar_end() == 382)
         alice.see("BookmarkHere", left=382)
@@ -4793,7 +4793,7 @@ with ExitStack() as cleanup:
         assert "rooms" not in widths and "members" in widths
         print("PASS: the explorer rejected 199 px and saved 314 px while collapsed. Restart kept the list closed. Resetting collapse revealed 314 px and resetting width restored 372 px. The other device and draft stayed intact.", flush=True)
         alice.xdo("mousemove", "--window", alice.window, 437, 360, "click", "--repeat", 2, 1)
-        until("collapsed at inherited width", lambda: sidebar_end() == 84)
+        until("collapsed at inherited width", lambda: sidebar_end() == 82)
         alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
         until("reopened at inherited width", lambda: sidebar_end() == 440)
         assert json.loads(selection.read_text())["widths"]["rooms"] == {"collapsed":False}

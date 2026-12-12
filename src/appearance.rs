@@ -1220,6 +1220,7 @@ impl Appearance {
         colors.foreground = color("text");
         colors.surface_foreground = colors.foreground;
         colors.primary = color("accent"); // TextView links
+        colors.secondary = color("selected"); // Panel separators
         colors.muted_foreground = color("muted");
         colors.accent = color("field"); // TextView code backgrounds
         colors.border = color("border");

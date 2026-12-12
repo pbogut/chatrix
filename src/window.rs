@@ -63,6 +63,9 @@ struct CycleLandmark {
     backwards: bool,
 }
 
+// A 12 px grip between two one-pixel rules.
+const COLLAPSED_WIDTH: f32 = 14.;
+
 struct PanelDrag {
     id: String,
     start: Pixels,
@@ -1235,6 +1238,7 @@ impl ChatWindow {
                     size = drag.current;
                 }
                 let room_step = (id == "rooms" && !from_right).then(|| Rc::new(Cell::new(0.)));
+                let colors = gpui_base::Theme::global(cx).tokens.colors;
                 let handle = div()
                     .id(SharedString::from(format!("resize-{id}")))
                     .role(Role::Splitter)
@@ -1249,21 +1253,33 @@ impl ChatWindow {
                     })
                     .top_0()
                     .bottom_0()
-                    .w(px(if size.collapsed { 16. } else { 6. }))
+                    .w(px(if size.collapsed { COLLAPSED_WIDTH } else { 6. }))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor_col_resize()
                     .occlude()
-                    .hover(|el| el.bg(hsla(0.45, 0.45, 0.50, 0.25)))
-                    .when(size.collapsed, |el| el.child("›"))
+                    .map(|el| {
+                        if size.collapsed {
+                            let stroke = || div().w(px(1.)).h(px(12.)).bg(colors.foreground);
+                            el.bg(colors.surface).border_x_1().border_color(colors.secondary)
+                                .gap(px(2.)).child(stroke()).child(stroke())
+                                .hover(|el| el.bg(colors.accent))
+                                .focus_visible(|el| el.bg(colors.accent).border_color(colors.primary))
+                        } else if room_step.is_some() {
+                            el.border_r_1().border_color(colors.secondary)
+                                .hover(|el| el.border_r_2().border_color(colors.border))
+                                .focus_visible(|el| el.border_r_2().border_color(colors.primary))
+                        } else {
+                            el.hover(|el| el.bg(hsla(0.45, 0.45, 0.50, 0.25)))
+                        }
+                    })
                     .when_some(room_step.clone(), |el, step| {
                         el.tab_index(0)
                             .aria_orientation(Orientation::Vertical)
                             .aria_min_numeric_value(0.)
                             .aria_max_numeric_value(range.max.into())
                             .aria_numeric_value(if size.collapsed { 0. } else { size.width.into() })
-                            .focus_visible(|el| el.bg(gpui_base::Theme::global(cx).tokens.colors.primary))
                             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
                                 if event.keystroke.modifiers.modified() || this.drag.is_some() {
                                     return;
@@ -1333,7 +1349,7 @@ impl ChatWindow {
                             step.set((f32::from(available) * 0.05).round().max(1.));
                         })
                     })
-                    .w(px(if size.collapsed { 16. } else { size.width }))
+                    .w(px(if size.collapsed { COLLAPSED_WIDTH } else { size.width }))
                     .when(from_right, |el| {
                         el.min_w(px(range.min)).max_w(relative(0.5))
                     })
@@ -1374,7 +1390,7 @@ impl ChatWindow {
         let size = if drag.from_right {
             drag.initial.width - delta
         } else if drag.initial.collapsed {
-            delta + 16.
+            delta + COLLAPSED_WIDTH
         } else {
             drag.initial.width + delta
         };

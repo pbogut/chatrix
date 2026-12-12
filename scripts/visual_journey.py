@@ -14,7 +14,7 @@ def check_encryption_card(reference, actual, theme, view, width):
     # Measure a solid scanline through the card padding above the room avatar.
     color = bytes((29, 31, 36) if theme == "dark" else (240, 242, 245))
     run = re.compile(b"(?:" + re.escape(color) + b")+")
-    left = 440 if width == 1120 else 84
+    left = 440 if width == 1120 else 82
     def card_width(path):
         crop = f"{width-left}x175+{left}+65"
         data = subprocess.check_output(["convert", path, "-crop", crop, "-depth", "8", "rgb:-"])
@@ -40,6 +40,9 @@ def capture_element(page, shot):
             if width == 640 and not collapsed:
                 separator.dblclick()
             expect(separator).to_have_attribute("data-separator-type", "border" if width == 1120 else "bar")
+            if width == 640:
+                bounds = separator.bounding_box()
+                assert bounds["x"] == 69 and bounds["width"] == 13, bounds
             if width == 1120:
                 search = page.get_by_test_id("room-list-search")
                 expect(search).to_have_css("min-height", "64px")
@@ -190,6 +193,12 @@ def capture_chatrix(app, output, until):
         for width in WIDTHS:
             app.xdo("windowsize", "--sync", app.window, width, HEIGHT)
             app.see(marker, left=440 if width == 1120 else 80)
+            if width == 640:
+                grip = json.loads(app.accessible_controls("--splitter-bounds", "Resize rooms"))
+                assert grip == [68, 0, 14, HEIGHT], grip
+                ink = (236,237,239) if theme == "dark" else (23,25,28)
+                until("two vertical strokes on the room divider", lambda:
+                      app.color_area(ink, "1x12+73+364") == app.color_area(ink, "1x12+76+364") == 12)
             if width == 1120:
                 jump = app.button_bounds("Jump to room")
                 assert jump[0] == 80 and abs(jump[1] - 14) <= 1 and jump[3] == 36, jump
@@ -219,7 +228,7 @@ def capture_chatrix(app, output, until):
                 assert emoji[1:] == attach[1:] and attach[2:] == [26, 26], (emoji, attach)
                 assert abs(attach[1] + 13 - (HEIGHT - 42)) <= 2, attach
                 def invitation():
-                    words = app.words(enlarged=True, region=(440 if width == 1120 else 84, width))
+                    words = app.words(enlarged=True, region=(440 if width == 1120 else 82, width))
                     for i, word in enumerate(words):
                         if word["text"].lower() != "invited" or not i or i+1 == len(words):
                             continue
@@ -236,11 +245,11 @@ def capture_chatrix(app, output, until):
                 clock = until("latest event timestamp link", lambda: next((s for s in json.loads(app.accessible_controls())
                               if re.fullmatch(r"Go to message: \d{4}-\d\d-\d\d \d\d:\d\d", s)), None))
                 cx, cy, cw, ch = app.button_bounds(clock)
-                assert abs(cx + cw / 2 - (481 if width == 1120 else 125)) <= 1, (cx, cw)
+                assert abs(cx + cw / 2 - (481 if width == 1120 else 123)) <= 1, (cx, cw)
                 assert abs(cy + ch / 2 - ry - rh / 2) <= 6, (cy, ch, ry, rh)
             if view == "dm":
                 x, y, w, h = app.button_bounds("View profile: bob")
-                assert (w, h) == (52, 52) and abs(x - (522 if width == 1120 else 166)) <= 2, (x, y, w, h)
+                assert (w, h) == (52, 52) and abs(x - (522 if width == 1120 else 164)) <= 2, (x, y, w, h)
                 sx, sy, sw, sh = app.button_bounds("bob (@bob:chatrix.test)")
                 ink = (254, 132, 162) if theme == "dark" else (159, 8, 80)
                 until("Element's sender color on Bob's name", lambda: app.color_area(ink, f"{sw}x{sh}+{sx}+{sy}") > 10)

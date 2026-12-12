@@ -45,7 +45,9 @@ Personal mods live under `mods/<name>/`. The host looks there before `shipped/mo
 
 Use `"when":"room"` to hide a block on the welcome screen. The default layout uses this on the header and composer. Its timeline mod renders Home when `selectedRoom()` is empty.
 
-A horizontal panel with a fixed pixel width can set `"resize":{"min":200,"max":372}`. Drag its right edge to resize. Double-click the edge to collapse the panel and click the collapsed handle to restore its width. Chatrix saves the width and collapsed state with this device's room selection. At 768 px or narrower, the room list collapses automatically. Select a space or click the handle to open it; selecting a room closes it again. Widening the window restores the manual setting.
+A horizontal panel with a fixed pixel width can set `"resize":{"min":200,"max":372}`. Drag its right edge to resize. Double-click the edge to collapse the panel and click the 14 px handle to restore its width. Chatrix saves the width and collapsed state with this device's room selection.
+
+The `rooms` divider accepts Left, Right, Home, End and Enter when focused, including with a personal room list. At 768 px or narrower, the room list collapses automatically. Select a space or click the handle to open it. Selecting a room closes it again. Resizing here is temporary. Widening the window restores the manual setting.
 
 A resizable `"when":"roomDetails"` panel has its handle on the left. It starts at 320 px in the default layout and can grow to half its parent row, which contains the chat and details. Its configured minimum still applies in narrow windows. Closing details and restarting Chatrix both preserve the width.
 

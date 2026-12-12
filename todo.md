@@ -162,7 +162,9 @@ The room and thread composers use a paperclip for the file picker. `--video` mea
 
 The explorer controls quiet room and thread activity separately. All three `--room-activity` checks and seven `--thread-activity` checks pass. Null removed the inverse `feature_hidebold` key and hid Orchard. Resetting the thread filter brought back SilentGarden and its grey dot under a deployment that includes quiet threads.
 
-`--visual` also measures the Threads and Quick settings buttons in every paired view. Both clients use 32 × 32 px buttons and 24 px icons. Chatrix's icons follow the light and dark text colours.
+`--visual` also measures the Threads and Quick settings buttons in every paired view. Both clients use 32 × 32 px buttons and 24 px icons. The icons use `#656d77` in light mode and `#808994` in dark mode.
+
+At 640 px, the room list collapses to a two-stroke grip and the conversation starts at x=82 in both clients. `--keyboard` checks Element's divider keys. `--layout` focuses the Chatrix divider, moves it with the arrows, toggles it with Enter and checks both limits with Home and End. The narrow resize leaves the previous wide width intact.
 
 At 1× the 68 px rail places the account avatar at (18, 12), Home's 40 px outline at (14, 68) and the first space avatar at (18, 120). `--visual` checks the rail in all 12 paired views. `--account-menu` checks that hovering the rail or focusing Expand spaces reveals the toggle. Enter expands the rail.
 
