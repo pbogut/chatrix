@@ -78,18 +78,20 @@ def run(owner, member, server, until, open_element):
     member.press_button("Room info: Encrypted workshop")
     member.press_button("Extensions")
     member.press_button("Open Fern Fern")
-    revoke = "Revoke permissions: Fern Fern"
-    assert revoke not in json.loads(member.accessible_controls())
+    options = "Widget options: Fern"
+    member.button_bounds("Load widget: Fern")
+    assert options not in json.loads(member.accessible_controls())
     peer = open_element("--widget-permissions")
     def both_approved():
         assert peer.poll() is None, "Element stopped before approving both widgets"
         data = api(member, allowed)
         return all(data.get(id) is True for id in ids.values())
     until("Element approved both widget events", both_approved, timeout=90)
-    member.press_button(revoke)
+    member.press_button(options)
+    member.press_button("Revoke permissions")
     expected = {"other.widget": True, ids["Fern"]: False, ids["Mint"]: True}
     until("only Fern's approval withdrawn", lambda: api(member, allowed) == expected)
-    until("revoked action disappeared", lambda: revoke not in json.loads(member.accessible_controls()))
+    until("revoked action disappeared", lambda: options not in json.loads(member.accessible_controls()))
     assert peer.wait(timeout=45) == 0
     member.xdo("key", "alt+F4")
     assert member.app.wait(timeout=15) == 0
@@ -98,7 +100,10 @@ def run(owner, member, server, until, open_element):
     member.button_bounds("Open Mint Mint")
     assert not any(b.startswith("Extension options:") for b in json.loads(member.accessible_controls()))
     member.press_button("Open Mint Mint")
-    member.button_bounds("Revoke permissions: Mint Mint")
+    member.press_button("Widget options: Mint")
+    member.button_bounds("Revoke permissions")
+    assert "Remove for everyone" not in json.loads(member.accessible_controls())
+    member.press_button("Widget options: Mint")
     member.press_button("Back to Extensions")
     member.see("Dahlia", left=440)
     print("PASS: the member revoked only Fern's load approval. The Mint grant, unrelated account data and room draft survived restart.", flush=True)
@@ -163,7 +168,8 @@ def test_chatrix_viewer(owner, member, room, allowed, api, until):
             first = next(req for req in requests if req.path == "/Poppy")
             assert parse_qs(first.query) == {"room":[owner.selected()], "user":[member.session()["session"]["user_id"]], "id":["plant"]}
             assert api(member, allowed)[original] is True
-            member.press_button("Revoke permissions: Poppy plant")
+            member.press_button("Widget options: Poppy")
+            member.press_button("Revoke permissions")
             until("revoked Chatrix viewer closed", lambda: not viewer())
             assert api(member, allowed)[original] is False
             member.press_button("Load widget: Poppy")

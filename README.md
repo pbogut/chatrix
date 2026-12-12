@@ -230,9 +230,9 @@ If you can manage room widgets, choose **Options > Remove for everyone** on its 
 
 The settings explorer shows `Widgets.layout` and the older `Widgets.pinned` map. Each room can override either account map. Enter `{}` to ignore the account map in this room or `null` to inherit it again. A personal layout takes precedence over a shared layout only when `overrides` matches the shared layout's event ID.
 
-Choose **Load widget** to open its site in a separate Chatrix window. For a widget added by someone else, review the site and choose **Continue** or **Cancel**. **Revoke permissions** closes the window and withdraws this account's approval for that widget. A replacement has its own approval.
+Choose **Load widget** to open its site in a separate Chatrix window. For a widget added by someone else, review the site and choose **Continue** or **Cancel**. On the widget card, **Options > Revoke permissions** closes the window and withdraws this account's approval for that widget. A replacement has its own approval.
 
-In **Developer tools**, turn on **Enable widget screenshots on supported widgets** for your account or just this device. Choose **Take screenshot** on a loaded widget to request an image from it. Check the preview in the room composer, then choose **Send** or **Remove**. A screenshot cannot replace an existing attachment.
+In **Developer tools**, turn on **Enable widget screenshots on supported widgets** for your account or just this device. Choose **Options > Take screenshot** on a loaded widget to request an image from it. Check the preview in the room composer, then choose **Send** or **Remove**. A screenshot cannot replace an existing attachment.
 
 If a widget asks to read or send Matrix events, Chatrix lists the requested permissions for the open room. Deselect any you don't want to grant. **Remember my selection for this widget** saves granted permissions on this device. A separate prompt asks whether the widget may verify your Matrix ID. That choice lasts for one request unless you choose **Remember this**.
 

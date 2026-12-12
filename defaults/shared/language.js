@@ -275,7 +275,7 @@ const polish = {
   "Maximise":"Maksymalizuj",
   "Unmaximise":"Przywróć",
   "Load widget":"Wczytaj widżet",
-  "Edit widget: {name}":"Edytuj widżet: {name}",
+  "Widget options: {name}":"Opcje widżetu: {name}",
   "Added or updated by {sender}":"Dodanie lub zmiana: {sender}",
   "Boost productivity with more tools, widgets and bots":"Korzystaj z dodatkowych narzędzi, widżetów i botów",
   "Select “{action}” to browse and add extensions to this room":"Wybierz „{action}”, aby przejrzeć rozszerzenia i dodać je do tego pokoju",

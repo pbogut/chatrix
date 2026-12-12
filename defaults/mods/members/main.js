@@ -201,9 +201,22 @@ export default class Members extends View {
       }, "open-thread-options").when(open, el => el.bg(prefs.colors.field)))
       .content(actionMenu(actions, this.optionItems, cx => toggle(false, cx), prefs, t));
   }
-  widgetOptions(room, widget, maximised, trigger, prefs, t) {
+  widgetOptions(room, widgets, widget, prefs, t, card = false) {
     const scope = this.panelScope;
-    const {id, eventId} = widget;
+    const {colors} = prefs;
+    const {id, name, eventId} = widget;
+    const screenshot = (card || scope.options === eventId) && widgetScreenshotEvent() === eventId;
+    if (!widgets.canEdit && !widget.canRevokeLoad && !screenshot) {
+      if (scope.options === eventId) scope.options = null;
+      return null;
+    }
+    const size = card ? 28 : 24;
+    const trigger = Button.new("more-" + id).accessibility_label(card ?
+      t("Widget options: {name}", {name}) : t("Extension options: {name} {id}", widget))
+      .w(size).h(card ? size : 40).cursor_pointer().items_center().justify_center()
+      .text_color(colors.secondaryIcon).when(card, el => el.rounded(14))
+      .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+      .child(svg("shipped/icons/more.svg").w(size - 8).h(size - 8));
     const open = scope.options === eventId;
     const close = (cx, restore = true) => {
       if (scope.options !== eventId) return;
@@ -226,15 +239,15 @@ export default class Members extends View {
         }));
     if (!open) return entry;
     const actions = [];
-    if (maximised) actions.push(["Minimise", null, cx => this.run(cx, () => setRoomWidgetPinned(room, id, false))]);
-    if (widgetScreenshotEvent() === eventId) actions.push(["Take screenshot", null, cx => this.run(cx, () => takeWidgetScreenshot(room, eventId))]);
+    if (widgets.maximised === id) actions.push(["Minimise", null, cx => this.run(cx, () => setRoomWidgetPinned(room, id, false))]);
+    if (screenshot) actions.push(["Take screenshot", null, cx => this.run(cx, () => takeWidgetScreenshot(room, eventId))]);
     if (widget.canEditInManager) actions.push(["Edit", null, () => openIntegrationManager(room, eventId)]);
     if (widget.canRevokeLoad) actions.push(["Revoke permissions", null, cx => this.run(cx, () => revokeRoomWidgetLoad(room, id, eventId))]);
-    actions.push(["Remove for everyone", null, cx => {
+    if (widgets.canEdit) actions.push(["Remove for everyone", null, cx => {
       scope.removal = eventId; this.error = ""; this.widgetCancel.focus(); cx.notify();
     }]);
-    // Align the top of the menu with the row, 8 px left of its 24 px trigger.
-    return entry.child(Popup.new("widget-menu", div()).absolute().top(0).right(32).anchor("top_right")
+    // Align the menu with the top of the trigger, 8 px to its left.
+    return entry.child(Popup.new("widget-menu", div()).absolute().top(0).right(size + 8).anchor("top_right")
       .content(actionMenu(actions, this.optionItems, close, prefs, t)
         .key_context("ChatrixWidgetMenu").on_action("dismiss-widget-menu", (_, cx) => close(cx))
         .on_mouse_down_out((_, cx) => {
@@ -540,27 +553,33 @@ export default class Members extends View {
         .focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field)).cursor_pointer()
         .on_click((_, cx) => action(cx)).child(t(text));
       const scope = this.panelScope;
-      const review = widgets?.canEdit && widgets.items.find(w => w.eventId === scope.removal);
-      if (!widgets?.canEdit) scope.options = null;
-      if (!review) scope.removal = null;
-      const revoke = widget => control("revoke-" + widget.id, t("Revoke permissions") + ": " + widget.name + " " + widget.id,
-        "Revoke permissions", cx => this.run(cx, () => revokeRoomWidgetLoad(room.id, widget.id, widget.eventId))).disabled(!!this.busy);
-      const edit = widget => control("edit-" + widget.id, t("Edit widget: {name}", widget), "Edit",
-        () => openIntegrationManager(room.id, widget.eventId));
       const event = openWidgetEvent();
-      const snapshot = widget => control("snapshot-" + widget.id, t("Take screenshot") + ": " + widget.name,
-        "Take screenshot", cx => this.run(cx, () => takeWidgetScreenshot(room.id, widget.eventId))).disabled(!!this.busy);
+      if (scope.card !== event || scope.canEdit !== widgets?.canEdit) {
+        scope.card = event;
+        scope.canEdit = widgets?.canEdit;
+        scope.options = scope.removal = null;
+        this.error = "";
+      }
+      const review = widgets?.canEdit && widgets.items.find(w => w.eventId === scope.removal);
+      if (!review) scope.removal = null;
+      const cancel = cx => { scope.removal = null; this.widgetTrigger.focus(); cx.notify(); };
+      const confirm = el => el.child(v_flex().flex_none().gap(8).p(12).bg(colors.eventCard)
+        .key_context("WidgetRemoval").on_action("cancel-widget-removal", (_, cx) => cancel(cx))
+        .child(div().line_clamp(3).text_ellipsis().child(t("Remove {name} for everyone in this room?", review)))
+        .child(div().truncate().text_color(colors.muted).child(review.origin))
+        .child(control("cancel", t("Cancel removal"), "Cancel", cancel).track_focus(this.widgetCancel))
+        .child(control("confirm", t("Delete widget"), "Delete widget", cx => this.run(cx, async () => {
+          await removeRoomWidget(room.id, review.id, review.eventId); scope.removal = null;
+        })).disabled(!!this.busy).text_color(colors.critical)));
       const opened = event && widgets?.items.find(widget => widget.eventId === event);
       if (opened) {
-        scope.options = scope.removal = null;
+        const options = this.widgetOptions(room.id, widgets, opened, prefs, t, true);
         const details = v_flex().id("widget-details").flex_1().min_h(0).overflow_y_scrollbar().pt(16).gap(8)
-          .child(div().child(opened.origin))
+          .child(h_flex().items_center().gap(12).child(widgetAvatar(opened))
+            .child(div().min_w(0).child(opened.origin)))
           .child(div().text_size(13).text_color(colors.muted).child(t("Added or updated by {sender}", opened)))
           .when(opened.canLoad, el => el.child(control("load-widget", t("Load widget") + ": " + opened.name, "Load widget",
             cx => this.run(cx, () => loadRoomWidget(room.id, opened.eventId))).disabled(!!this.busy)))
-          .when(widgetScreenshotEvent() === opened.eventId, el => el.child(snapshot(opened)))
-          .when(opened.canRevokeLoad, el => el.child(revoke(opened)))
-          .when(opened.canEditInManager, el => el.child(edit(opened)))
           .child(control("pin", t("Pin") + " " + opened.name, "Pin", cx => this.run(cx, async () => {
             await setRoomWidgetPinned(room.id, opened.id, true);
             if (selectedRoom() === room.id && roomPanel() === "extensions") showRoomPanel("extensions");
@@ -570,11 +589,11 @@ export default class Members extends View {
             if (selectedRoom() === room.id) closeRoomPanel();
           })).disabled(!!this.busy)))
           .when(!!this.error, el => el.child(this.error));
-        return root.pt(0).child(this.panelHeader(prefs, t, opened.name, null, "extensions")).child(details);
+        return root.pt(0).child(this.panelHeader(prefs, t, opened.name, options, "extensions"))
+          .child(details).when(!!review, confirm);
       }
       const empty = !widgets?.items.length;
       const add = t("Add extensions");
-      const cancel = cx => { scope.removal = null; this.widgetTrigger.focus(); cx.notify(); };
       return root.pt(0).pb(0).when(empty, el => this.emptyBackground(el, prefs))
         .child(this.panelHeader(prefs, t, t("Extensions")))
         .child(v_flex().id("widget-list").flex_1().min_h(0).overflow_y_scrollbar().mt(24).ml(-12).mr(-2).px(16)
@@ -596,10 +615,10 @@ export default class Members extends View {
             const full = !pinned && widgets.pinned.length >= 3;
             const {id, name, eventId} = widget;
             const pinLabel = `${t(pinAction)} ${name} ${id}` + (full ? ": " + t("Unpin another widget first").toLowerCase() : "");
-            const icon = (key, label, glyph) => Button.new(key).accessibility_label(label).w(24).h(40).flex_none()
+            const pin = Button.new("pin-" + id).accessibility_label(pinLabel).w(24).h(40).flex_none()
               .cursor_pointer().items_center().justify_center().text_color(colors.secondaryIcon)
               .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-              .child(svg(`shipped/icons/${glyph}.svg`).w(16).h(16));
+              .child(svg("shipped/icons/pin-solid.svg").w(16).h(16));
             return h_flex().id(eventId).flex_none().items_center().pr(8).rounded(8).hover(el => el.bg(colors.field))
               .child(Button.new("open-" + id).accessibility_label(t("Open {name} {id}", widget)).flex_1().min_w(0).min_h(40)
                 .pl(12).pr(4).py(8).gap(12).items_center().justify_start().disabled(pinned || maximised)
@@ -608,22 +627,14 @@ export default class Members extends View {
                 .on_click((_, cx) => this.run(cx, () => openRoomWidget(room.id, eventId)))
                 .child(widgetAvatar(widget))
                 .child(div().min_w(0).font_medium().text_size(15 + fontDelta).line_clamp(2).text_ellipsis().child(name)))
-              .when(widgets.canEdit, row => row.child(this.widgetOptions(room.id, widget, maximised,
-                icon("more-" + id, t("Extension options: {name} {id}", widget), "more"), prefs, t)))
-              .child(icon("pin-" + id, pinLabel, "pin-solid").tooltip(t(full ? "Unpin another widget first" : pinAction))
+              .when(widgets.canEdit, row => row.child(this.widgetOptions(room.id, widgets, widget, prefs, t)))
+              .child(pin.tooltip(t(full ? "Unpin another widget first" : pinAction))
                 .disabled(!!this.busy || full).when(pinned, el => el.text_color(colors.accent))
                 .on_click((_, cx) => this.run(cx, () => setRoomWidgetPinned(room.id, id, !pinned))));
           }))
           .when(widgets?.canPublishLayout, el => el.child(control("publish-layout", t("Set layout for everyone"), "Set layout for everyone",
             cx => this.run(cx, () => publishRoomWidgetLayout(room.id))).disabled(!!this.busy).p(4).mt(40).underline().text_size(15 + fontDelta))))
-        .when(!!review, el => el.child(v_flex().flex_none().gap(8).p(12).bg(colors.eventCard)
-          .key_context("WidgetRemoval").on_action("cancel-widget-removal", (_, cx) => cancel(cx))
-          .child(div().line_clamp(3).text_ellipsis().child(t("Remove {name} for everyone in this room?", review)))
-          .child(div().truncate().text_color(colors.muted).child(review.origin))
-          .child(control("cancel", t("Cancel removal"), "Cancel", cancel).track_focus(this.widgetCancel))
-          .child(control("confirm", t("Delete widget"), "Delete widget", cx => this.run(cx, async () => {
-            await removeRoomWidget(room.id, review.id, review.eventId); scope.removal = null;
-          })).disabled(!!this.busy).text_color(colors.critical))))
+        .when(!!review, confirm)
         .when(!!this.error, el => el.child(this.error));
     }
     if (roomPanel() === "files") {

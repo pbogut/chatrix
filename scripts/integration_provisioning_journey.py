@@ -621,7 +621,8 @@ def test_manager_window(app, server, until, owner):
             levels["users"][session["user_id"]] = 50
             state("m.room.power_levels/", levels)
             app.press_button("Open Mint fern-card")
-            app.press_button("Edit widget: Mint")
+            app.press_button("Widget options: Mint")
+            app.press_button("Edit")
             app.press_button("Connect to manager")
             window = until("manager opened the current widget", lambda: len(screens) > 0 and
                            screens[-1].get("integ_id") == ["fern-card"] and viewer())

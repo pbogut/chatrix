@@ -160,7 +160,8 @@ def run(owner, member, room, api, until):
                     member.press_button("Continue" if attempt == 2 else "Cancel")
                 identity("allowed" if attempt == 2 else "blocked")
                 assert token_count() == before + (1 if attempt >= 2 else 0)
-            member.press_button("Revoke permissions: Bulb bulb")
+            member.press_button("Widget options: Bulb")
+            member.press_button("Revoke permissions")
             member.see("Dahlia", left=440)
             print("PASS: the peer decrypted each approved text. The widget received errors for a deselected notice and another room. Restart restored the approved type and the separate OpenID denial. A different template prompted again; its one approved token verified at Synapse. Declining all in a fresh instance sent no message and issued no token.", flush=True)
             member.xdo("windowactivate", "--sync", member.window)
@@ -185,25 +186,39 @@ def run(owner, member, room, api, until):
             member.press_button("Continue")
             until("widget received screenshot approval", lambda: results)
             assert results == [{"approved":["m.capability.screenshot"]}], results
-            take = "Take screenshot: Iris"
-            assert take not in buttons()
+            iris_options = "Widget options: Iris"
+            take = "Take screenshot"
+            def open_options(label=iris_options):
+                member.press_button(label)
+                member.button_bounds("Revoke permissions")
+            def check_hidden():
+                open_options()
+                assert take not in buttons()
+                member.press_button(iris_options)
+            check_hidden()
             member.xdo("windowactivate", "--sync", member.window)
             member.edit_setting(key, "Device", None, "true")
+            open_options()
             member.press_button(take)
             member.see("image", left=800)
             assert "Remove attachment" not in buttons()
             powers = f"rooms/{room}/state/m.room.power_levels"
             original = api(owner, powers)
+            open_options()
             member.press_button(take)
             assert requested.wait(timeout=10)
             try:
+                open_options()
+                member.button_bounds(take)
                 api(owner, powers, {**original, "events":{**original["events"], "m.room.encrypted":50}})
                 until("read-only composer hid screenshot action", lambda: take not in buttons()
                       and "You do not have permission to post to this room" in json.loads(member.accessible_controls("--status")))
+                member.press_button(iris_options)
             finally:
                 release.set()
             member.see("changed", left=800)
             api(owner, powers, original)
+            open_options()
             member.button_bounds(take)
             member.see("Dahlia", left=440)
             assert "Remove attachment" not in buttons()
@@ -214,17 +229,20 @@ def run(owner, member, room, api, until):
             until("green 180:85 thumbnail in the 26px composer slot",
                   lambda: member.color_area(green, "360x165+440+575") > 220)
             member.see("Dahlia", left=440)
+            open_options()
             member.press_button(take)
             member.see("existing", left=800)
             member.press_button("Remove attachment")
             member.edit_setting(key, "Account", None, "false")
-            assert take not in buttons()
+            check_hidden()
             member.edit_setting(key, "Device", True, "true")
+            open_options()
             member.press_button(take)
             member.button_bounds("Remove attachment")
             assert owner.color_area(green) == 0
-            member.press_button("Revoke permissions: Iris iris")
-            until("revocation removed screenshot action", lambda: take not in buttons())
+            open_options()
+            member.press_button("Revoke permissions")
+            until("revocation removed screenshot action", lambda: iris_options not in buttons())
             member.see("Dahlia", left=440)
             print("PASS: Iris negotiated screenshots. Device opt-out survived restart. Reset exposed the action. An invalid reply staged nothing, the green PNG appeared for review and another request kept the existing attachment. Account reset and revocation hid the action and kept Dahlia.", flush=True)
             member.press_button("Send message")
@@ -274,7 +292,7 @@ def run(owner, member, room, api, until):
                 "type":"m.custom", "name":"Holly",
                 "url":f"http://127.0.0.1:{service.server_port}/holly?id=$matrix_widget_id"})["event_id"]
             member.press_button("Open Holly iris")
-            revoke = "Revoke permissions: Holly iris"
+            options = "Widget options: Holly"
             allowed = f"user/{quote(user, safe='')}/rooms/{room}/account_data/im.vector.setting.allowed_widgets"
             stored = api(member, allowed)
             original = {event:v for event, v in stored.items() if event.startswith("$")}
@@ -283,12 +301,13 @@ def run(owner, member, room, api, until):
             def approve(scope, value, effective, invalid=None):
                 member.edit_setting("allowedWidgets", scopes[scope], value, effective, scopes, invalid, "expected")
             approve(1, {iris:True}, original, {"bad":True})
-            assert api(member, allowed) == stored and revoke not in buttons()
+            assert api(member, allowed) == stored and options not in buttons()
             approve(0, None, {iris:True})
             assert api(member, allowed) == {"other.widget":True}
-            member.button_bounds(revoke)
+            member.button_bounds(options)
             restart()
-            member.button_bounds(revoke)
+            open_options(options)
+            member.press_button(options)
             results.clear()
             member.press_button("Load widget: Holly")
             until("device approval loaded the reviewed widget", lambda: results)
@@ -297,7 +316,7 @@ def run(owner, member, room, api, until):
             approve(0, {iris:False}, {iris:False})
             until("account denial closed the loaded viewer", lambda: not member.run(
                 "xdotool", "search", "--onlyvisible", "--name", "^Chatrix widget", check=False).stdout.strip())
-            assert revoke not in buttons()
+            assert options not in buttons()
             approve(1, None, {iris:False})
             approve(0, None, {})
             member.press_button("Load widget: Holly")
