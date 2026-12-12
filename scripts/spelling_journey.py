@@ -130,8 +130,8 @@ def thread(app, server, until):
     until("thread spelling underline", lambda: underline_pixels(app, "320x120+800+620") > 0)
     app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "spelling-thread-before.png"))
     # Right-click at the start of the reply, where the misspelled word is.
-    send = app.see("Send", left=800)
-    app.xdo("mousemove", "--window", app.window, 824, int(send["top"]) + int(send["height"]) // 2, "click", 3)
+    send = app.button_bounds("Send", 800, 1120)
+    app.xdo("mousemove", "--window", app.window, 835, send[1] + send[3] // 2, "click", 3)
     x, y, w, h = app.button_bounds("Replace wrld with world")
     app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "spelling-menu.png"))
     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)

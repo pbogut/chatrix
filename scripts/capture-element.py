@@ -187,6 +187,11 @@ def exchange_messages(page, output):
     banner = page.locator(".mx_PinnedMessageBanner").bounding_box()
     assert round(banner["y"]) == 64 and round(banner["height"]) == 64, banner
     print("Element pin banner:", banner, flush=True)
+    thread_input = panel.get_by_role("textbox").last.bounding_box()
+    emoji = panel.get_by_role("button", name="Emoji", exact=True).bounding_box()
+    print("Element thread draft and emoji:", thread_input, emoji, flush=True)
+    assert round(thread_input["x"]) == 809 and (emoji["width"], emoji["height"]) == (26, 26)
+    expect(panel.locator(".mx_MessageComposer_actions")).to_have_css("gap", "6px")
     page.screenshot(path=str(output / "element-thread.png"))
     options = panel.locator(".mx_BaseCard_header_title_button--option")
     bounds = options.bounding_box()

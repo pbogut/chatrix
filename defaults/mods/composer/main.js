@@ -1,14 +1,14 @@
-import { View, div, image, svg } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { translator } from "./language.js";
 import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage, selectedRoomEncrypted } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, attachButton, encryptionWarning } from "./share.js";
+import { ShareMenu, composerControls } from "./share.js";
 import { PollEditor } from "./poll.js";
 import { ComposerLinkPreview } from "./link-previews.js";
 import { Formatting } from "./formatting.js";
-import { Button, h_flex, v_flex, TextareaState, Textarea } from "gpui-base";
+import { Button, h_flex, v_flex, TextareaState } from "gpui-base";
 import { selectedRoom, composerDraft, composerDraftError, setComposerDraft, rememberComposerSelection, takeComposerCaret, sendText, attachment, chooseAttachment, sendAttachment, discardAttachment, thumbnail, presentation, setTyping } from "chatrix";
 
 export default class Composer extends View {
@@ -77,7 +77,8 @@ export default class Composer extends View {
   }
   render(cx) {
     const room = selectedRoom();
-    const {colors, fontDelta, showPollsButton, showStickersButton, language, markdown} = presentation();
+    const prefs = presentation();
+    const {colors, fontDelta, showStickersButton, language, markdown} = prefs;
     const t = translator(language);
     if (roomListPage().linkedRoom) return div().w_full().p(12).bg(colors.background)
       .text_color(colors.text).text_size(14 + fontDelta).child("Join this room from the preview to send messages.");
@@ -104,8 +105,6 @@ export default class Composer extends View {
     }
     const file = attachment(room), preview = file && thumbnail(file.id);
     const ready = !!room && draft !== null;
-    const editor = Textarea.new(this.input).disabled(!ready).min_h(40 + Math.max(0, fontDelta) * 2)
-      .max_h(220).px(4).py(8).text_size(15 + fontDelta).bg(colors.background);
     return v_flex().id("room-composer").w_full().h_auto().min_h(84).justify_center()
       .bg(colors.background).text_color(colors.text).pl(18).pr(16).py(4).text_size(16 + fontDelta)
       .key_context("ChatrixRoomComposer").on_action("attach-file", (_, cx) => this.choose(cx))
@@ -118,22 +117,10 @@ export default class Composer extends View {
         .child(Button.new("discard").accessibility_label(t("Remove attachment")).cursor_pointer().text_size(12).child(t("Remove"))
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
        .when(!!room && !file, el => el.child(this.linkPreview.render(cx, room, null, draft, colors)))
-        .child(h_flex().flex_wrap().items_center().justify_end().gap(6).text_size(13 + fontDelta)
-          .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
-            .child(div().w(16).flex_none().when(unencrypted, el => el.child(encryptionWarning("unencrypted-room", colors, t))))
-            .child(this.formatting.editor(this.mentions.editor(editor, colors, ready, null, cx), colors))
-            .child(Button.new("send").accessibility_label(t("Send message")).disabled(!!this.busy || !ready || (!draft.trim() && !file))
-              .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
-              .on_click((_event, cx) => this.send(cx)).child(t(this.busy ? "Sending…" : "Send"))))
-          .child(h_flex().items_center().justify_end().gap(6).max_w_full().flex_wrap().text_color(colors.muted)
-            .when(ready && markdown, el => el.child(this.formatting.render(colors)))
-            .when(ready && showPollsButton, el => el.child(this.pollEditor.render(room, null, colors)))
-            .when(ready && showStickersButton, el => el.child(Button.new("stickers")
-              .accessibility_label(t("Stickers")).tooltip(t("Stickers")).p(4).cursor_pointer().on_click(() => openStickerPicker(room))
-              .child(svg("shipped/icons/sticker.svg").w(18).h(18))))
-            .when(ready, el => el.child(this.emoji.render(room, null, colors)))
-            .child(attachButton("attach", t("Attach a file"), colors, !!this.busy || !ready, cx => this.choose(cx)))
-            .when(ready && !file, el => el.child(this.shareMenu.render(room, null, colors)))))
+        .child(composerControls(cx, this, prefs, t, {
+          room, input:this.input, draft, file, unencrypted, sendLabel:t(this.busy ? "Sending…" : "Send"),
+          send:cx => this.send(cx), choose:cx => this.choose(cx),
+        }))
        .when(!!this.error || !!composerDraftError(), el => el.child(div().text_size(11).child(this.error || composerDraftError())));
   }
 }

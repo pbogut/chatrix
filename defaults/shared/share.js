@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
-import { Button, Input, InputState, Link, Popover, h_flex, v_flex } from "gpui-base";
-import { openVoiceRecorder, openLocationShare, presentation, shareLocationPin } from "chatrix";
+import { Button, Input, InputState, Link, Popover, Textarea, h_flex, v_flex } from "gpui-base";
+import { openStickerPicker, openVoiceRecorder, openLocationShare, presentation, shareLocationPin } from "chatrix";
 
 export function encryptionWarning(id, colors, t) {
   const warning = t("Messages in this room are not end-to-end encrypted");
@@ -17,6 +17,34 @@ export function composerIcon(id, icon, label, colors) {
 
 export function attachButton(id, label, colors, disabled, choose) {
   return composerIcon(id, "attachment", label, colors).disabled(disabled).on_click((_, cx) => choose(cx));
+}
+
+export function composerControls(cx, {formatting, mentions, emoji, pollEditor, shareMenu, busy}, prefs, t,
+  {room, thread = null, input, draft, file, unencrypted, send, sendLabel, choose}) {
+  const {colors, fontDelta, markdown, showPollsButton, showStickersButton} = prefs;
+  const ready = !!room && draft !== null;
+  const editor = Textarea.new(input).disabled(!ready).min_h(40 + Math.max(0, fontDelta) * 2)
+    .max_h(220).px(4).py(8).text_size(15 + fontDelta).bg(thread ? colors.panel : colors.background);
+  return h_flex().flex_wrap().items_center().justify_end().gap(6).text_size(13 + fontDelta)
+    .child(h_flex().items_center().gap(4).flex_grow(1).flex_basis(200 + 6 * fontDelta).min_w(0)
+      .when(!thread || unencrypted, row => row.child(div().w(16).flex_none()
+        .when(unencrypted, el => el.child(encryptionWarning(thread ? "unencrypted-thread" : "unencrypted-room", colors, t)))))
+      .child(formatting.editor(mentions.editor(editor, colors, ready, thread, cx), colors))
+      .child(Button.new(thread ? "send-reply" : "send").accessibility_label(t(thread ? "Send" : "Send message"))
+        .disabled(!!busy || !ready || (!draft.trim() && !file))
+        .px(6).py(8).rounded(6).bg(colors.button).text_color(colors.buttonText).cursor_pointer()
+        .on_click((_, cx) => send(cx)).child(sendLabel)))
+    .child(h_flex().items_center().justify_end().gap(6).max_w_full().flex_wrap().text_color(colors.muted)
+      .when(ready && markdown, el => el.child(formatting.render(colors)))
+      .when(ready && showPollsButton, el => el.child(pollEditor.render(room, thread, colors)))
+      .when(ready && showStickersButton, el => el.child(Button.new(thread ? "thread-stickers" : "stickers")
+        .accessibility_label(t(thread ? "Thread stickers" : "Stickers")).tooltip(t("Stickers")).p(4).cursor_pointer()
+        .on_click(() => thread ? openStickerPicker(room, thread) : openStickerPicker(room))
+        .child(svg("shipped/icons/sticker.svg").w(18).h(18))))
+      .when(ready, el => el.child(emoji.render(room, thread, colors)))
+      .child(attachButton(thread ? "attach-thread-file" : "attach", t(thread ? "Attach a file to thread" : "Attach a file"),
+        colors, !!busy || !ready, choose))
+      .when(ready && !file, el => el.child(shareMenu.render(room, thread, colors))));
 }
 
 export function mapUrl([lat, lon]) {

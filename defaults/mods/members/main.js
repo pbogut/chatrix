@@ -23,7 +23,7 @@ import { openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
-import { ShareMenu, attachButton, encryptionWarning, mapLink, mapUrl } from "./share.js";
+import { ShareMenu, composerControls, encryptionWarning, mapLink, mapUrl } from "./share.js";
 import { PollEditor, activatePollVote, pollCard, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
 import { openStickerPicker } from "chatrix";
@@ -398,7 +398,7 @@ export default class Members extends View {
     const prefs = presentation();
     const t = translator(prefs.language);
     const guest = isGuest();
-    const {colors, compact, fontDelta, bigEmoji, showPollsButton, showStickersButton, timestamps, layout, imageSize} = prefs;
+    const {colors, compact, fontDelta, bigEmoji, showStickersButton, timestamps, layout, imageSize} = prefs;
     const button = (id, text, action) => Button.new(id).accessibility_label(text).cursor_pointer().rounded(6).p(6)
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
       .on_click((_, cx) => action(cx)).child(text);
@@ -920,20 +920,11 @@ export default class Members extends View {
             .child(button("discard-thread-file", "Remove", () => {
               if (!this.busy) discardAttachment(room.id, file.id, thread.root);
             }))))
-          .child(h_flex().items_center().gap(4)
-               .child(attachButton("attach-thread-file", "Attach a file to thread", colors, !!this.busy, choose))
-              .when(presentation().markdown, el => el.child(this.formatting.render(colors)))
-            .when(!file, el => el.child(this.shareMenu.render(room.id, thread.root, colors)))
-             .when(showPollsButton, el => el.child(this.pollEditor.render(room.id, thread.root, colors)))
-             .when(showStickersButton, el => el.child(Button.new("thread-stickers").p(4).cursor_pointer()
-               .accessibility_label("Thread stickers").tooltip("Stickers").on_click(() => openStickerPicker(room.id, thread.root))
-               .child(svg("shipped/icons/sticker.svg").w(18).h(18))))
-            .child(this.emoji.render(room.id, thread.root, colors)))
-           .when(!file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
-           .child(h_flex().items_center().gap(4)
-               .when(unencrypted, el => el.child(encryptionWarning("unencrypted-thread", colors, t)))
-               .child(this.formatting.editor(this.mentions.editor(Textarea.new(this.reply).min_h(40).px(6).bg(colors.field), colors, true, thread.root, cx), colors))
-            .child(button("send-reply", "Send", cx => this.sendReply(cx))))
+          .when(!file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
+          .child(composerControls(cx, this, prefs, t, {
+            room:room.id, thread:thread.root, input:this.reply, draft:thread.draft, file, unencrypted,
+            sendLabel:t("Send"), send:cx => this.sendReply(cx), choose,
+          }).ml(-8).mr(-4))
         .when(!!picker, el => el.child(picker))
         .when(!!this.error || !!thread.draftError, el => el.child(this.error || thread.draftError));
       }

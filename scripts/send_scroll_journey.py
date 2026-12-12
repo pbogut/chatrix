@@ -130,12 +130,18 @@ def chatrix(app, server, until, open_element):
         return next((e["content"] for e in request("messages?dir=b&limit=5")["chunk"]
                      if e["content"].get("body") == body), None)
     def visible_message(body, left):
-        bounds = app.button_bounds("Choose thread emoji" if left == 800 else "Send message")
+        bounds = app.button_bounds("Send" if left == 800 else "Send message", left, 1120)
         bottom = bounds[1] - 4
         until(body + " visible above the composer", lambda: any(
             r["text"] == body and 65 < int(r["top"]) < bottom for r in app.words(region=(left, 1120))))
     app.send("Fern")
-    assert "m.relates_to" not in until("room send while reading old thread reply", lambda: sent("Fern"))
+    try:
+        assert "m.relates_to" not in until("room send while reading old thread reply", lambda: sent("Fern"))
+    except AssertionError:
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/historical-send.png")
+        print("Composer:", app.button_bounds("Send message"), "focus:", app.accessible_controls("--focused"),
+              "latest:", [e["content"].get("body") for e in request("messages?dir=b&limit=5")["chunk"]], flush=True)
+        raise
     assert abs(int(app.see("Sundial", left=440)["top"]) - position) < 3
     app.see("live", left=440)
     badge(1)

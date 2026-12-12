@@ -229,6 +229,8 @@ const polish = {
   "Load earlier messages":"Wczytaj starsze wiadomości",
   "Scroll to most recent messages":"Przewiń do najnowszych wiadomości",
   "Attach a file":"Załącz plik",
+  "Attach a file to thread":"Załącz plik do wątku",
+  "Thread stickers":"Naklejki w wątku",
   "Remove attachment":"Usuń załącznik",
   "Remove":"Usuń",
   "Stickers":"Naklejki",

@@ -7012,16 +7012,24 @@ with ExitStack() as cleanup:
             options = alice.button_bounds("Thread options")
             assert options[0] == 1036 and options[1] in (17, 18) and options[2:] == [28, 28], options
             alice.see("Birch", left=800)
+            assert alice.accessible_controls("--can-press", "Send").strip() == "false"
             alice.xdo("type", "Branch")
-            alice.xdo("key", "Return")
-            alice.see("Branch", left=800)
+            branch = alice.see("Branch", left=800)
+            send = alice.button_bounds("Send", 800, 1120)
+            emoji = alice.button_bounds("Choose thread emoji")
+            attach = alice.button_bounds("Attach a file to thread")
+            print("Chatrix thread draft, Send, emoji and paperclip:", branch, send, emoji, attach, flush=True)
+            assert abs(int(branch["left"]) - 809) <= 2 and send[1] < emoji[1], (branch, send, emoji)
+            assert emoji[1:] == attach[1:] and attach[0] - emoji[0] == 32 and attach[2:] == [26, 26]
+            assert alice.accessible_controls("--can-press", "Send").strip() == "true"
+            alice.xdo("mousemove", "--window", alice.window, send[0] + send[2] // 2, send[1] + send[3] // 2, "click", 1)
             leaf = alice.see("Leaflet", left=800)
             pin_x, pin_y = pinned_badge(800, 1120)
             x, y, w, h = alice.edit_marker(800, 1120)
             assert 895 < x < 930 and y < pin_y, (x, y, w, h, pin_y)
             assert pin_x == 865 and int(alice.see("Birch", left=800)["top"]) < pin_y < int(leaf["top"])
             print("PASS: Birch showed a 26 px Pinned message badge in the room and under the root in the thread.", flush=True)
-            assert 0 < alice.button_bounds("Choose thread emoji")[1] - int(leaf["top"]) < 65, leaf
+            assert 0 < alice.button_bounds("Send", 800, 1120)[1] - int(leaf["top"]) < 65, leaf
             alice.see("Today", left=800)
             alice.xdo("mousemove", "--window", alice.window, 1050, 32, "click", 1)
             copy_link = alice.button_bounds("Copy link to thread")
