@@ -1,6 +1,7 @@
 import { View, div } from "gpui-kit";
 import { Button, v_flex, h_flex } from "gpui-base";
 import { closeRoomPanel, loadRoomWidget, openIntegrationManager, presentation, revokeRoomWidgetLoad, roomListPage, roomPanel, roomWidgets, selectedRoom, setRoomWidgetPinned } from "chatrix";
+import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 
 export default class MaximisedWidget extends View {
   render() {
@@ -28,6 +29,7 @@ export default class MaximisedWidget extends View {
           .when(widget.canEditInManager, el => el.child(control("Edit", () => openIntegrationManager(room, widget.eventId))))
         .when(!!roomPanel(), el => el.child(control("Show chat", () => closeRoomPanel()))))
        .when(widget.canLoad, el => el.child(control("Load widget", () => loadRoomWidget(room, widget.eventId))))
+       .when(widgetScreenshotEvent() === widget.eventId, el => el.child(control("Take screenshot", () => takeWidgetScreenshot(room, widget.eventId))))
       .when(!!this.error, el => el.child(this.error));
   }
 }

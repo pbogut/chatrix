@@ -49,6 +49,7 @@ mod versions;
 mod widgets;
 pub(crate) mod stickers;
 pub(crate) mod widget_permissions;
+pub(crate) mod widget_screenshot;
 mod integrations;
 mod terms;
 pub use integrations::{Manager as IntegrationManager, ManagerScreen};
@@ -246,6 +247,7 @@ pub struct State {
     pub analytics: Option<analytics::Consent>,
     pub integration_provisioning: Option<bool>,
     pub widget_permission: Option<widget_permissions::Prompt>,
+    widget_screenshot: Option<widget_screenshot::Source>,
     pub integration_manager: Option<integrations::Manager>,
     pub sticker_picker: Option<stickers::Picker>,
     pub report_notice: Option<String>,
@@ -538,6 +540,11 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         );
         self.add_preview_settings(&mut settings, room);
+        if self.guest {
+            settings["enableWidgetScreenshots"]["locked"] = true.into();
+            settings["enableWidgetScreenshots"]["effective"] = false.into();
+            settings["enableWidgetScreenshots"]["lockReason"] = "Sign in to use widget screenshots.".into();
+        }
         self.appearance.room_sections.add_settings(&mut settings, &self.preferences.room_sections,
             &self.setting_defaults.room_sections, self.guest);
         let defaults = &self.setting_defaults;
@@ -2176,6 +2183,9 @@ impl Actor {
 
     async fn signed_in_command(&mut self, c: Command, account: Arc<Account>) -> Result<Value> {
         let client = &account.client;
+        if matches!(&c, Command::Appearance(key, _) | Command::AccountPreference(key, _) if key == "enableWidgetScreenshots") {
+            ensure!(!account.guest && self.deployment.setting_defaults.widgets != Some(false), "widget screenshots unavailable");
+        }
         let record_search = matches!(&c, Command::SelectSearchResult(_));
         match c {
             Command::IrcDisplayNameWidth { room, width, require_open } => {

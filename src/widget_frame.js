@@ -2,6 +2,9 @@
 (() => {
   const {origin, key, picker} = document.currentScript.dataset;
   const sticker = "org.matrix.msc2762.send.event:m.sticker";
+  const screenshot = "m.capability.screenshot";
+  let negotiation, supported = false, pending;
+  const report = snapshot => window.ipc.postMessage(JSON.stringify({key, snapshot}));
   const legacy = new Map();
   let wantsLegacy = false, wantsModern = false;
   const queue = [];
@@ -12,6 +15,15 @@
   }, {once:true});
   window.chatrixWidgetMessage = message => {
     if (!loaded) { queue.push(message); return; }
+    if (picker !== "true" && message.api === "toWidget" && !message.response) {
+      if (message.action === "capabilities") negotiation = message;
+      if (message.action === "notify_capabilities" && supported) {
+        message.data.requested.push(screenshot);
+        message.data.approved.push(screenshot);
+        report({ready:true});
+      }
+      if (message.action === "screenshot") pending = message;
+    }
     let selected = false;
     if (picker === "true") {
       if (message.action === "notify_capabilities" && wantsLegacy) {
@@ -35,6 +47,30 @@
     if (event.origin !== origin || event.source !== document.querySelector("iframe")?.contentWindow) return;
     let request = event.data;
     if (!request || !["fromWidget", "toWidget"].includes(request.api) || typeof request.requestId !== "string") return;
+    if (request.api === "toWidget" && request.response && request.widgetId === negotiation?.widgetId &&
+        request.requestId === negotiation?.requestId && request.action === "capabilities") {
+      negotiation = null;
+      const list = request.response.capabilities;
+      if (Array.isArray(list)) {
+        supported = list.includes(screenshot);
+        // The outer frame handles Blob responses. The SDK only handles JSON.
+        request.response.capabilities = list.filter(cap => cap !== screenshot);
+      }
+    }
+    if (request.api === "toWidget" && request.action === "screenshot") {
+      if (request.requestId !== pending?.requestId || request.widgetId !== pending.widgetId) return;
+      const {requestId} = pending;
+      pending = null;
+      const blob = request.response?.screenshot;
+      if (!(blob instanceof Blob) || !blob.size || blob.size > 8 * 1024 * 1024) {
+        report({requestId});
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => report({requestId, image:reader.result?.split(",")[1]});
+      reader.readAsDataURL(blob);
+      return;
+    }
     if (picker === "true" && request.api === "toWidget" && request.action === "capabilities" &&
         Array.isArray(request.response?.capabilities)) {
       const list = request.response.capabilities;

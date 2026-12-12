@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { Button, Popover, h_flex, v_flex } from "gpui-base";
 import { closeRoomPanel, hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, openIntegrationManager, resizePinnedWidgetPair, revokeRoomWidgetLoad, selectedRoom, setPinnedWidgetHeight, setRoomWidgetPinned, showRoomPanel } from "chatrix";
+import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 
 export class PinnedWidgets {
   constructor(cx) {
@@ -97,6 +98,7 @@ export class PinnedWidgets {
             .on_click((event, cx) => { if (event.source !== "mouse") toggle(this.open !== id, cx); }).child("⋯"))
            .content(v_flex().w(180).p(6).gap(4).rounded(6).bg(colors.panel).text_color(colors.text)
               .when(canLoad, el => el.child(menuAction("Load widget", () => loadRoomWidget(room, eventId))))
+              .when(widgetScreenshotEvent() === eventId, el => el.child(menuAction("Take screenshot", () => takeWidgetScreenshot(room, eventId))))
               .when(canEditInManager, el => el.child(menuAction("Edit", () => openIntegrationManager(room, eventId))))
             .when(index > 0, el => el.child(menuAction("Move left", () => movePinnedRoomWidget(room, id, "left"))))
             .when(index + 1 < widgets.pinned.length, el => el.child(menuAction("Move right", () => movePinnedRoomWidget(room, id, "right"))))

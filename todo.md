@@ -423,6 +423,8 @@ All nine `--audio` checks pass. The room player expands two amplitudes to 39 bar
 
 `--widget-permissions` checks load approval and revocation in both Chatrix and Element. Chatrix opens the reviewed site in a separate window. Replacing the state event closes it. A peer decrypts the message type the user approved; the widget receives an error for the deselected type and another room. An OpenID denial creates no token, and the service verifies an approved token with Synapse. Inline rendering remains open.
 
+Iris negotiated `m.capability.screenshot` in the live widget window. `--widget-permissions` checks account and device preferences, restart, invalid replies and revocation. The green image appeared in the composer, and the peer decrypted it with the Dahlia caption only after Send.
+
 `--integration-provisioning` checks the same account manager in Chatrix and Element. A cancelled connection makes no request. The manager verifies the Matrix ID with Synapse and receives the selected room. If the manager requires terms, cancelling sends no agreement. Changing a policy during review requires a new selection. Restart reuses previously accepted policy URLs.
 
 `--widgets` adds two custom widgets with `/addwidget`, one from a URL and one from an iframe embed. Another member sees both in Element's Extensions panel. A member without the state-event permission cannot add a third. Disabling `UIFeature.widgets` blocks the command even for the owner.

@@ -541,6 +541,8 @@ export default class Account extends View {
             this.stateExplorer.load(cx, "exploreRoomState");
           }).disabled(!!this.busy))
           .map(developerModeControls)
+          .when(!s.scopedSettings.enableWidgetScreenshots.locked, el => accountAndDevice(el,
+            "enableWidgetScreenshots", "Enable widget screenshots on supported widgets", "widget screenshots"))
           .child(button("hidden-events", "Show hidden events in timeline: " + (p.showHiddenEventsInTimeline ? "on" : "off"),
             cx => this.run(cx, "appearance", "showHiddenEventsInTimeline", String(!p.showHiddenEventsInTimeline))).disabled(!!this.busy))
           .child(button("low-bandwidth", "Disable bandwidth-heavy features: " + (p.lowBandwidth ? "on" : "off"),

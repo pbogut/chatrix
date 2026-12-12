@@ -148,6 +148,10 @@ impl Viewer {
                 let instance = provider.instance.clone();
                 let room_id = provider.room.room_id().to_owned();
                 let active = instance.clone();
+                let mut screenshots = match &instance {
+                    Instance::Room(event) => Some(crate::backend::widget_screenshot::Relay::new(&provider, event.clone())),
+                    Instance::Picker(..) => None,
+                };
                 let backend = backend.clone();
                 let session_id = session.clone();
                 let client = provider.room.client();
@@ -160,8 +164,25 @@ impl Viewer {
                     loop {
                         tokio::select! {
                             _ = &mut run => break,
+                            request = async {
+                                match &mut screenshots {
+                                    Some(relay) => relay.next().await,
+                                    None => std::future::pending().await,
+                                }
+                            } => {
+                                if input.write_all((request.to_string() + "\n").as_bytes()).await.is_err() { break; }
+                            }
                             next = lines.next_line() => {
                                 let Ok(Some(message)) = next else { break };
+                                if let Some(data) = message.strip_prefix("snapshot:") {
+                                    if let Some(relay) = &mut screenshots
+                                        && let Ok(snapshot) = serde_json::from_str::<Value>(data)
+                                    {
+                                        if snapshot["ready"] == true { relay.register(); }
+                                        else { relay.receive(&snapshot); }
+                                    }
+                                    continue;
+                                }
                                 let Ok(mut request) = serde_json::from_str::<Value>(&message) else { continue };
                                 if request["api"] == "fromWidget" && request.get("response").is_none()
                                     && let Some(target) = request["data"]["room_id"].as_str()
@@ -291,11 +312,15 @@ pub fn run() -> Result<()> {
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
     let builder = builder.with_ipc_handler(move |message| {
         // Some webviews also expose IPC in subframes. Only the outer document has the key.
-        if message.body().len() <= 256 * 1024
+        if message.body().len() <= 12 * 1024 * 1024
             && let Ok(data) = serde_json::from_str::<Value>(message.body())
             && data["key"].as_str() == Some(&key)
         {
-            if page.picker && data["close"] == true {
+            if !page.manager && !page.picker && data["snapshot"].is_object() {
+                println!("snapshot:{}", data["snapshot"]);
+            } else if message.body().len() > 256 * 1024 {
+                return;
+            } else if page.picker && data["close"] == true {
                 let _ = close.send_event(None);
             } else if page.manager {
                 if let Ok(request) = serde_json::from_value::<ManagerRequest>(data) {

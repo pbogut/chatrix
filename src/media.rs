@@ -175,6 +175,21 @@ struct ImagePreview {
 }
 
 impl Attachment {
+    pub fn widget_image(bytes: &[u8]) -> Result<Self> {
+        // Keep only decoded pixels from the widget and generate the preview off the UI thread.
+        let png = thumbnail_png(bytes, 16384)?;
+        let preview = image_preview(&png, 360)?;
+        Ok(Self {
+            id: TransactionId::new().to_string(),
+            name: "Widget screenshot.png".into(),
+            mime: mime::IMAGE_PNG,
+            preview: Some(preview),
+            bytes: png.into(),
+            duration: None,
+            voice: None,
+        })
+    }
+
     pub fn upload_config(&self) -> matrix_sdk_ui::timeline::AttachmentConfig {
         use matrix_sdk::attachment::{AttachmentInfo, BaseImageInfo, BaseVideoInfo, Thumbnail};
         let mut config = matrix_sdk_ui::timeline::AttachmentConfig::default();
@@ -372,6 +387,7 @@ impl Media {
         self.stage(
             session,
             target,
+            true,
             Attachment {
                 id: TransactionId::new().to_string(),
                 name,
@@ -384,6 +400,11 @@ impl Media {
         )
     }
 
+    pub fn stage_widget_image(&self, session: &str, room: String, file: Attachment) -> Result<()> {
+        self.stage(session, AttachmentTarget::room(room), false, file)?;
+        Ok(())
+    }
+
     pub fn prepare_voice(
         &self,
         session: &str,
@@ -393,6 +414,7 @@ impl Media {
         self.stage(
             session,
             target,
+            false,
             Attachment {
                 id: TransactionId::new().to_string(),
                 name: "Voice message.ogg".into(),
@@ -405,7 +427,7 @@ impl Media {
         )
     }
 
-    fn stage(&self, session: &str, target: AttachmentTarget, file: Attachment) -> Result<String> {
+    fn stage(&self, session: &str, target: AttachmentTarget, replace: bool, file: Attachment) -> Result<String> {
         let mut guard = self.session.lock().unwrap();
         let s = guard
             .as_mut()
@@ -423,7 +445,7 @@ impl Media {
             "send or discard another draft attachment first"
         );
         ensure!(
-            file.voice.is_none() || !s.attachments.contains_key(&target),
+            replace || !s.attachments.contains_key(&target),
             "send or remove the existing attachment first"
         );
         let id = file.id.clone();

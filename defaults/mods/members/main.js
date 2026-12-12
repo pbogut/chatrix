@@ -6,6 +6,7 @@ import { quotedSelection } from "./format.js";
 import { Spoilers } from "./spoilers.js";
 import { ComposerLinkPreview, LinkPreviews } from "./link-previews.js";
 import { hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, openIntegrationManager, openRoomWidget, openWidgetEvent, revokeRoomWidgetLoad, setRoomWidgetPinned } from "chatrix";
+import { takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar } from "./avatar.js";
 import { timelinePicture, imageButton } from "./picture.js";
@@ -171,6 +172,8 @@ export default class Members extends View {
       const edit = widget => control("edit-" + widget.id, "Edit widget: " + widget.name, "Edit",
         () => openIntegrationManager(room.id, widget.eventId));
       const event = openWidgetEvent();
+      const snapshot = widget => control("snapshot-" + widget.id, "Take screenshot: " + widget.name,
+        "Take screenshot", cx => this.run(cx, () => takeWidgetScreenshot(room.id, widget.eventId))).disabled(!!this.busy);
       const opened = event && widgets?.items.find(widget => widget.eventId === event);
       if (opened) {
         return root.gap(8)
@@ -179,6 +182,7 @@ export default class Members extends View {
           .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + opened.sender))
           .when(opened.canLoad, el => el.child(control("load-widget", "Load widget: " + opened.name, "Load widget",
             cx => this.run(cx, () => loadRoomWidget(room.id, opened.eventId))).disabled(!!this.busy)))
+          .when(widgetScreenshotEvent() === opened.eventId, el => el.child(snapshot(opened)))
           .when(opened.canRevokeLoad, el => el.child(revoke(opened)))
           .when(opened.canEditInManager, el => el.child(edit(opened)))
           .child(control("pin", "Pin " + opened.name, "Pin", cx => this.run(cx, async () => {
@@ -212,6 +216,7 @@ export default class Members extends View {
               .child(div().child(widget.origin))
               .child(div().text_size(13).text_color(colors.muted).child("Added or updated by " + widget.sender))
               .when(widget.canRevokeLoad, el => el.child(revoke(widget)))
+              .when(widgetScreenshotEvent() === widget.eventId, el => el.child(snapshot(widget)))
               .when(widget.canEditInManager, el => el.child(edit(widget)))
               .child(control("pin-" + widget.id, pinLabel, full ? "Unpin another widget first" : pinAction,
                 cx => this.run(cx, () => setRoomWidgetPinned(room.id, widget.id, !pinned)))

@@ -121,6 +121,7 @@ impl Sidebar {
 
 pub struct AccountPreferences {
     pub developer_mode: Option<bool>,
+    pub widget_screenshots: Option<bool>,
     pub prompt_before_invite: Option<bool>,
     pub directory_servers: Option<Vec<String>>,
     pub record_client_info: Option<bool>,
@@ -176,6 +177,7 @@ impl AccountPreferences {
         let all_rooms = read("Spaces.allRoomsInHome").as_bool();
         Self {
             developer_mode: read("developerMode").as_bool(),
+            widget_screenshots: read("enableWidgetScreenshots").as_bool(),
             record_client_info: read("deviceClientInformationOptIn").as_bool(),
             prompt_before_invite: read("promptBeforeInviteUnknownUsers").as_bool(),
             directory_servers: content.get("room_directory_servers").and_then(Value::as_array)
@@ -273,6 +275,7 @@ impl AccountPreferences {
                 | "theme"
                 | "layout"
                 | "developerMode"
+                | "enableWidgetScreenshots"
                 | "promptBeforeInviteUnknownUsers"
                 | "deviceClientInformationOptIn"
                 | "RoomList.showSections"
@@ -324,6 +327,7 @@ impl AccountPreferences {
             ("Spaces.enabledMetaSpaces" | "releaseAnnouncementData", value) => Some(json!(serde_json::from_str::<SettingFlags>(value)?)),
             (
                 "developerMode"
+                | "enableWidgetScreenshots"
                 | "promptBeforeInviteUnknownUsers"
                 | "deviceClientInformationOptIn"
                 | "RoomList.showSections"

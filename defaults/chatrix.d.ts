@@ -314,6 +314,10 @@ declare module "chatrix" {
   export function openWidgetEvent(): string | null;
   export function openRoomWidget(roomId: string, eventId: string): Promise<void>;
   export function loadRoomWidget(roomId: string, eventId: string): Promise<void>;
+  /** Loaded widget event offering snapshots in the selected room, or null. */
+  export function widgetScreenshotEvent(): string | null;
+  /** Ask the widget for an image and stage it for review in the room composer. */
+  export function takeWidgetScreenshot(roomId: string, eventId: string): Promise<void>;
   export function openIntegrationManager(roomId: string, widgetEventId?: string): void;
   export function openStickerPicker(roomId: string, threadRoot?: string | null): void;
   export function showRoomPanel(page: RoomPanel): void;

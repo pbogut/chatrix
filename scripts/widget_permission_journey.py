@@ -95,6 +95,7 @@ def run(owner, member, server, until, open_element):
     assert member.app.wait(timeout=15) == 0
     member.start()
     member.press_button("Back to Extensions")
+    member.button_bounds("Revoke permissions: Mint Mint")
     buttons = json.loads(member.accessible_controls())
     assert revoke not in buttons and "Revoke permissions: Mint Mint" in buttons
     member.see("Dahlia", left=440)

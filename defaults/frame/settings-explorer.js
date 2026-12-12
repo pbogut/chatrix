@@ -70,6 +70,7 @@ const settings = [
   ["releaseAnnouncementData", "releaseAnnouncementData"],
   ["Spaces.showPeopleInSpace", "Spaces.showPeopleInSpace"],
   ["developerMode", "developerMode"],
+  ["enableWidgetScreenshots", "enableWidgetScreenshots"],
   ["deviceClientInformationOptIn", "deviceClientInformationOptIn"],
   ["analyticsOptIn", "analyticsOptIn"],
   ["pseudonymousAnalyticsOptIn", "pseudonymousAnalyticsOptIn"],

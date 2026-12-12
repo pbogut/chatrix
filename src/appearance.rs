@@ -222,6 +222,11 @@ pub struct Appearance {
     pub read_marker_out_of_view_threshold_ms: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub developer_mode: Option<bool>,
+    #[serde(
+        rename = "enableWidgetScreenshots",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub widget_screenshots: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub show_hidden_events_in_timeline: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -703,6 +708,14 @@ impl Appearance {
                 defaults.autoplay_video,
                 false,
                 false,
+            ),
+            (
+                "enableWidgetScreenshots",
+                self.widget_screenshots,
+                account.widget_screenshots,
+                defaults.widget_screenshots,
+                false,
+                defaults.widgets == Some(false),
             ),
             (
                 "developerMode",
@@ -1526,6 +1539,13 @@ impl Appearance {
             }
             "promptBeforeInviteUnknownUsers" => {
                 next.prompt_before_invite = if value.is_empty() {
+                    None
+                } else {
+                    Some(value.parse()?)
+                };
+            }
+            "enableWidgetScreenshots" => {
+                next.widget_screenshots = if value.is_empty() {
                     None
                 } else {
                     Some(value.parse()?)

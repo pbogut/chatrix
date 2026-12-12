@@ -587,6 +587,7 @@ pub fn chat(
         "recentlyViewedRooms",
         "pinnedMessages",
         "roomWidgets",
+        "widgetScreenshotEvent",
         "openWidgetEvent",
         "roomEffects",
         "roomFiles",
@@ -651,6 +652,7 @@ pub fn chat(
                 "recentlyViewedRooms" => json!(s.viewed_rooms()),
                 "pinnedMessages" => json!(s.pinned_rows.iter().map(|r| s.display_row(r)).collect::<Vec<_>>()),
                 "roomWidgets" => json!(s.room_widgets),
+                "widgetScreenshotEvent" => json!(s.screenshot_event()),
                 "openWidgetEvent" => json!(s.open_widget_event()),
                 "roomEffects" => json!(s.effect_names()),
                 "roomFiles" => json!({"items":s.rows.iter().rev().filter(|r| r.event_id.is_some() && r.attachment.is_some()
@@ -996,6 +998,7 @@ pub fn chat(
     let widget_backend = backend.clone();
     let revoke_widget = backend.clone();
     let load_widget = backend.clone();
+    let screenshot_widget = backend.clone();
     let open_widget = backend.clone();
     let widget_layout = backend.clone();
     let maximise_widget = backend.clone();
@@ -1155,6 +1158,16 @@ pub fn chat(
             let command = Command::RevokeWidgetLoad { room: args.string(0)?.into(), id: args.string(1)?.into(), event: args.string(2)?.into() };
             let backend = revoke_widget.clone();
             Ok(async move { execute(backend, command).await })
+        })
+        .async_function("takeWidgetScreenshot", move |args| {
+            let room = args.string(0)?.to_owned();
+            let event = args.string(1)?.to_owned();
+            let backend = screenshot_widget.clone();
+            Ok(async move {
+                backend.take_widget_screenshot(room, event).await
+                    .map_err(|e| HostError::new(format!("{e:#}")))?;
+                Ok(HostValue::Null)
+            })
         })
         .async_function("loadRoomWidget", move |args| {
             let room = args.string(0)?.to_owned();

@@ -11,7 +11,9 @@ from urllib.request import urlopen
 PAGE = """<body><h1>Garden permissions</h1><script>
 const params = new URLSearchParams(location.search);
 const widgetId = params.get("id"), room = params.get("room");
-const caps = ["m.text", "m.notice"].map(type => "org.matrix.msc2762.send.event:m.room.message#" + type);
+const caps = widgetId === "iris" ? ["m.capability.screenshot"] :
+  ["m.text", "m.notice"].map(type => "org.matrix.msc2762.send.event:m.room.message#" + type);
+let screenshots = 0;
 const name = WORD;
 let next = 0;
 const pending = new Map();
@@ -38,8 +40,19 @@ addEventListener("message", e => {
     pending.get(msg.requestId)?.(msg.response);
     pending.delete(msg.requestId);
   } else if (msg.api === "toWidget" && !msg.response) {
+    if (msg.action === "screenshot") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 180; canvas.height = 85;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#349b73"; ctx.fillRect(0,0,180,85);
+      canvas.toBlob(blob => parent.postMessage({...msg, response:{screenshot:++screenshots === 1 ? "invalid" : blob}}, "*"));
+      return;
+    }
     parent.postMessage({...msg, response: msg.action === "capabilities" ? {capabilities:caps} : {}}, "*");
-    if (msg.action === "notify_capabilities") exercise(msg.data.approved);
+    if (msg.action === "notify_capabilities") {
+      if (widgetId === "iris") report({approved:msg.data.approved});
+      else exercise(msg.data.approved);
+    }
     if (msg.action === "openid_credentials") report({identity:msg.data});
   }
 });
@@ -139,6 +152,58 @@ def run(owner, member, room, api, until):
             member.press_button("Revoke permissions: Bulb bulb")
             member.see("Dahlia", left=440)
             print("PASS: the peer decrypted each approved text. The widget received errors for a deselected notice and another room. Restart restored the approved type and the separate OpenID denial. A different template prompted again; its one approved token verified at Synapse. Declining all in a fresh instance sent no message and issued no token.", flush=True)
+            member.xdo("windowactivate", "--sync", member.window)
+            member.enable_device_tools()
+            key = "enableWidgetScreenshots"
+            title = "Enable widget screenshots on supported widgets"
+            member.press_button("Quick settings")
+            member.press_button("Developer tools")
+            member.press_button(title + ": off")
+            member.button_bounds(title + ": on")
+            member.press_button("Close")
+            assert not any(b.startswith("Take screenshot") for b in buttons())
+            member.edit_setting(key, "Device", False, "false")
+            restart()
+            member.press_button("Back to Extensions")
+            api(owner, f"rooms/{room}/state/im.vector.modular.widgets/iris", {
+                "type":"m.custom", "name":"Iris",
+                "url":f"http://127.0.0.1:{service.server_port}/iris?id=$matrix_widget_id"})
+            member.press_button("Open Iris iris")
+            results.clear()
+            member.press_button("Load widget: Iris")
+            member.press_button("Continue")
+            until("widget received screenshot approval", lambda: results)
+            assert results == [{"approved":["m.capability.screenshot"]}], results
+            take = "Take screenshot: Iris"
+            assert take not in buttons()
+            member.xdo("windowactivate", "--sync", member.window)
+            member.edit_setting(key, "Device", None, "true")
+            member.press_button(take)
+            member.see("image", left=800)
+            assert "Remove attachment" not in buttons()
+            member.press_button(take)
+            member.button_bounds("Remove attachment")
+            green = (52, 155, 115)
+            until("green 180:85 thumbnail in the 26px composer slot",
+                  lambda: member.color_area(green, "360x165+440+575") > 220)
+            member.see("Dahlia", left=440)
+            member.press_button(take)
+            member.see("existing", left=800)
+            member.press_button("Remove attachment")
+            member.edit_setting(key, "Account", None, "false")
+            assert take not in buttons()
+            member.edit_setting(key, "Device", True, "true")
+            member.press_button(take)
+            member.button_bounds("Remove attachment")
+            assert owner.color_area(green) == 0
+            member.press_button("Revoke permissions: Iris iris")
+            until("revocation removed screenshot action", lambda: take not in buttons())
+            member.see("Dahlia", left=440)
+            print("PASS: Iris negotiated screenshots. Device opt-out survived restart. Reset exposed the action. An invalid reply staged nothing, the green PNG appeared for review and another request kept the existing attachment. Account reset and revocation hid the action and kept Dahlia.", flush=True)
+            member.press_button("Send message")
+            until("peer decrypted the reviewed screenshot", lambda: owner.color_area(green) > 4000)
+            owner.see("Dahlia", left=440)
+            print("PASS: only Send delivered the widget image and Dahlia caption to the encrypted peer.", flush=True)
         finally:
             service.shutdown()
             thread.join()
