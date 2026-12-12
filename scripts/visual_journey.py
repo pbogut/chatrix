@@ -55,6 +55,10 @@ def capture_element(page, shot):
                     assert box["height"] == box["width"] == 28 and box["y"] == 84, box
                 assert compose.bounding_box()["x"] - options.bounding_box()["x"] == 36
                 filters = page.get_by_test_id("primary-filters")
+                assert filters.bounding_box()["y"] == 124, filters.bounding_box()
+                if view == "room":
+                    arrow = page.get_by_role("button", name="Open space menu").bounding_box()
+                    assert arrow["width"] == arrow["height"] == 24 and arrow["y"] == 86, arrow
                 expect(filters.get_by_role("button", name="Expand filter list")).to_have_css("width", "28px")
                 expect(filters.get_by_role("option")).to_have_text(["Unreads", "People", "Rooms", "Mentions"])
                 expect(filters.get_by_role("listbox")).to_have_css("gap", "8px")
@@ -225,12 +229,13 @@ def capture_chatrix(app, output, until):
                 options = app.button_bounds("Room Options")
                 assert compose == [395, 84, 28, 28] and options == [359, 84, 28, 28], (compose, options)
                 more = app.button_bounds("Expand filter list")
-                assert more[2:] == [28, 28], more
+                assert more[1:] == [125, 28, 28], more
                 chips = [app.button_bounds("Filter by " + name) for name in ("Unreads", "People", "Rooms", "Mentions")]
                 assert all(chip[1] + 1 == more[1] and chip[3] == 30 for chip in chips), (chips, more)
                 assert all(abs(b[0] - a[0] - a[2] - 8) <= 1 for a, b in zip(chips, chips[1:])), chips
                 assert "Filter by Invites" not in json.loads(app.accessible_controls())
                 if view == "room":
+                    assert app.button_bounds("Open space menu")[1:] == [86, 24, 24]
                     assert "Explore public rooms" not in json.loads(app.accessible_controls())
                     assert 345 <= jump[2] <= 348, jump
                 else:

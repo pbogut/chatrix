@@ -214,6 +214,8 @@ The same journey opens preferences by right-clicking Lab while another group is 
 
 The avatar menu offers Settings when the member can edit the space's avatar, name, topic or visibility. Other members get Leave space. `--space-people` checks the owner entry against Element, follows Up/Down and Home/End through the menu, opens Settings with Enter and opens Leave with Space as an ordinary member. Cancelling keeps membership, selection and the draft.
 
+The room list puts Space home under the 24 px arrow beside the space name. `--visual` checks the filters start at y=124 on Home and in Lab. `--space-people` compares the owner's menu with Element, checks the shorter menu in Bay and uses Invite in private and public spaces.
+
 The menu's Home and Manage/Explore entries select the space and open its contents through `showRoomListPage({spaceContents: id})`. `--space-people` uses a personal rail and list for both owner entries. An ordinary member opens a child room from Explore, then uses navigation history to restore the previous chat and draft.
 
 The private-space Invite entry uses `showRoomListPage({inviteTo: id})`. The same journey opens Lab's form from a personal rail while Home stays selected, closes without sending, then reopens and invites Bob. The chat and draft stay unchanged. A member without invite permission has no Invite entry.

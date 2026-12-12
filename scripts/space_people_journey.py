@@ -31,6 +31,7 @@ def element(page):
     menu = page.get_by_role("button", name="Open space menu")
     def people():
         menu.click()
+        expect(page.get_by_role("menuitem")).to_have_text(["Space home", "Invite", "Preferences", "Space settings"])
         page.get_by_role("menuitem", name="Preferences").click()
         return page.locator(".mx_SpacePreferencesDialog").get_by_role("checkbox", name="People")
     toggle = people()
@@ -116,6 +117,23 @@ def chatrix(alice, until, open_element):
         alice.button_bounds("Open space menu")
     print("PASS: Home and Manage and explore selected Lab's contents through the personal rail and list, keeping the open chat and draft.", flush=True)
     lab_id = json.loads(selection.read_text())["space"]
+    alice.focus_button("Open space menu")
+    alice.xdo("key", "Return")
+    until("space header menu focused", lambda: "Space home" in json.loads(alice.accessible_controls("--focused")))
+    for key, target in [("Up", "Space settings"), ("Home", "Space home"), ("Down", "Invite to Lab"),
+                        ("Down", "Space preferences"), ("End", "Space settings"), ("Down", "Space home")]:
+        alice.xdo("key", key)
+        until("header focus " + target, lambda: target in json.loads(alice.accessible_controls("--focused")))
+    alice.xdo("key", "Return")
+    alice.press_button("Back to rooms")
+    alice.space_menu("Invite to Lab")
+    alice.button_bounds("Find people")
+    x, y, w, h = alice.button_bounds("Close", 70, 438)
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+    alice.button_bounds("Open space menu")
+    assert alice.selected() == original["room"]
+    alice.see("SpaceDraft", left=440)
+    print("PASS: the space header menu wrapped through Lab's four actions. Space home and Invite kept the selected room and draft.", flush=True)
     if "Dismiss sections announcement" in json.loads(alice.accessible_controls()):
         alice.press_button("Dismiss sections announcement")
     alice.press_button("New conversation")
@@ -163,15 +181,22 @@ def chatrix(alice, until, open_element):
     alice.press_button("Home")
     until("DM stays on Home", visible_dm)
     alice.click("Lab", right=68)
-    alice.click("Bay", left=74, right=438)
+    alice.press_button("Expand Lab")
+    alice.press_button("Bay")
     until("Bay inherits People independently", visible_dm)
+    alice.press_button("Open space menu")
+    alice.button_bounds("Space preferences")
+    assert not {"Invite to Bay", "Space settings", "Leave Bay"}.intersection(json.loads(alice.accessible_controls()))
+    alice.xdo("key", "End")
+    until("Bay's last choice is Preferences", lambda: "Space preferences" in json.loads(alice.accessible_controls("--focused")))
+    alice.xdo("key", "Escape")
+    until("Escape restores the space menu button", lambda: "Open space menu" in json.loads(alice.accessible_controls("--focused")))
     alice.press_button("New conversation")
     alice.button_bounds("Start chat")
     assert "New room" not in json.loads(alice.accessible_controls())
     alice.xdo("key", "Escape")
     until("closed Bay's compose menu", lambda: "Start chat" not in json.loads(alice.accessible_controls()))
     print("PASS: the personal room list offered New room in Lab and hid it in Bay where Alice cannot add children.", flush=True)
-    alice.press_button("Expand Lab")
     x, y, w, h = alice.button_bounds("Bay")
     bay_selection = json.loads(selection.read_text())
     alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
@@ -193,6 +218,7 @@ def chatrix(alice, until, open_element):
     alice.xdo("key", "shift+F10")
     alice.press_button("Explore rooms")
     alice.button_bounds("Back to rooms")
+    assert "Space settings" not in json.loads(alice.accessible_controls())
     alice.press_button("Outside space")
     until("explored Bay's joined child", lambda: alice.selected() != original["room"])
     alice.xdo("key", "alt+Left")
@@ -288,6 +314,16 @@ def chatrix(alice, until, open_element):
         alice.see("SpaceDraft", left=440)
         assert json.loads(selection.read_text()) == public_selection
     print("PASS: a public-space member without invite permission opened Invite, copied Cove's room-only link and decoded its QR code. Restart kept the action working and the original selection and draft intact.", flush=True)
+    alice.press_button("Cove")
+    until("Cove selected", lambda: json.loads(selection.read_text())["space"] == target)
+    alice.space_menu("Invite to Cove")
+    alice.press_button("Copy link")
+    alice.button_bounds("Link copied")
+    assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == link
+    alice.xdo("key", "Escape")
+    alice.press_button("Lab")
+    until("back in Lab", lambda: json.loads(selection.read_text()) == public_selection)
+    alice.see("SpaceDraft", left=440)
     def api(path, body=None, method=None, token=None):
         with urlopen(Request(os.environ["CHATRIX_TEST_SERVER"] + "/_matrix/client/v3/" + path,
                              json.dumps(body).encode() if body is not None else None,

@@ -455,7 +455,9 @@ desktop-file-install --dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications" d
 xdg-mime default org.chatrix.Chatrix.desktop x-scheme-handler/matrix
 ```
 
-Choose **Add** in the spaces rail to create a private or public space. Its room list includes joined rooms in nested spaces. Click a subspace name to narrow the list without leaving the open chat. **Space contents** lists direct children in order. Space admins can add joined rooms, mark them as suggested, set a sort order, or unlink them. Removing a link keeps the room and its members.
+Choose **Create a space** in the rail to create a private or public space. Its room list includes joined rooms in nested spaces. Expand the space in the rail and select a subspace to narrow the list without leaving the open chat.
+
+Open the arrow beside the space name above the room list. **Space home** lists direct children in order. Space admins can add joined rooms, mark them as suggested, set a sort order, or unlink them. Removing a link keeps the room and its members. **Preferences** controls whether the list includes DMs with space members. **Invite** opens a share link for public spaces or an invitation form for private spaces where you can invite people.
 
 ## Change the UI
 
