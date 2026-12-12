@@ -103,6 +103,42 @@ def desktop_prompt(alice, bob, new_device, api, until):
     assert enable not in buttons(laptop) and "Nightshade" not in history()
     print("PASS: Dismiss survived restart without losing the draft. The second session showed the prompt after a send during the registration grace period. Enable preserved its extra target field and delivered Snowbell. After disabling banners and restarting, Nightshade reached the account feed without a desktop banner or another prompt.", flush=True)
 
+    laptop.press_button(until("return to workshop", lambda: next((b for b in buttons(laptop)
+        if b.startswith("Encrypted workshop")), None)))
+    laptop.see("Primrose", left=440)
+    laptop.enable_device_tools()
+    laptop.edit_device_only("notificationsEnabled", True, "true")
+    laptop.edit_device_only("notificationBodyEnabled", False, "false")
+    laptop.edit_device_only("audioNotificationsEnabled", False, "false")
+    close(laptop)
+    laptop.start()
+    laptop.see("Primrose", left=440)
+    for device, banner, preview in [(bob, "off", "on"), (laptop, "on", "off")]:
+        device.open_settings()
+        device.press_button("Notifications")
+        device.button_bounds("Desktop notifications: " + banner)
+        device.button_bounds("Message preview: " + preview)
+        device.button_bounds("Audible notifications: " + preview)
+        device.press_button("Back to chat")
+    laptop.audio_capture.unlink(missing_ok=True)
+    notify("PrivateDahlia")
+    until("silent private banner", lambda: "New room activity" in history())
+    assert "PrivateDahlia" not in history() and not laptop.audio_capture.exists()
+    laptop.edit_device_only("notificationBodyEnabled", None, "true")
+    notify("VisibleTulip")
+    until("visible text without sound", lambda: "VisibleTulip" in history())
+    assert not laptop.audio_capture.exists()
+    laptop.edit_device_only("audioNotificationsEnabled", None, "true")
+    laptop.edit_device_only("notificationsEnabled", None, "false")
+    notify("AudibleClover")
+    until("chime without banner", lambda: recorded_tone(laptop.audio_capture, 740))
+    assert "AudibleClover" not in history()
+    saved = json.loads((store / "notifications.json").read_text())
+    assert saved["notifications_hidden"]
+    assert {"notificationsEnabled", "audioNotificationsEnabled", "notificationBodyEnabled"}.isdisjoint(saved)
+    assert api(bob, target) == {"is_silenced": False, "other.client": 7}
+    print("PASS: only the laptop showed a silent private banner after restart. Resetting message previews revealed Tulip without sound. Resetting sound and banners restored the 740 Hz chime and the deployment's no-banner policy.", flush=True)
+
 
 def recorded_tone(path, frequency):
     import array

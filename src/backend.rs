@@ -497,6 +497,21 @@ impl State {
             &self.preferences, &self.setting_defaults, self.private_receipts_supported,
         );
         self.add_preview_settings(&mut settings, room);
+        let desktop = self.desktop_settings;
+        settings["notificationsEnabled"] = json!({
+            "type":"boolean", "scopes":["device", "config"], "default":false,
+            "device":desktop.enabled, "config":self.setting_defaults.desktop_notifications,
+            "effective":self.desktop_banners_enabled(),
+        });
+        for (key, device, effective) in [
+            ("notificationBodyEnabled", desktop.show_body, desktop.show_body()),
+            ("audioNotificationsEnabled", desktop.sound, desktop.sound()),
+        ] {
+            settings[key] = json!({
+                "type":"boolean", "scopes":["device"], "default":true,
+                "device":device, "effective":effective,
+            });
+        }
         settings["ircDisplayNameWidth"] = self.appearance.irc_width_setting(
             room.filter(|id| self.rooms.iter().any(|r| r.id == *id)),
         );
@@ -1659,13 +1674,13 @@ impl Actor {
                         if (!first || resuming) && !r.notifications.is_empty() {
                             activity_handle.edit(|s| {
                                 if s.device == device
-                                    && (s.desktop_banners_enabled() || s.desktop_settings.sound)
+                                    && (s.desktop_banners_enabled() || s.desktop_settings.sound())
                                     && s.device_notifications_enabled == Some(true)
                                 {
                                     s.desktop_notices.extend(crate::desktop::collect(
                                         &r,
                                         user.as_str(),
-                                        s.desktop_settings.show_body,
+                                        s.desktop_settings.show_body(),
                                     ));
                                 }
                             });
@@ -2703,7 +2718,7 @@ impl Actor {
                     );
                     (
                         state.desktop_banners_enabled(),
-                        state.desktop_settings.sound,
+                        state.desktop_settings.sound(),
                     )
                 };
                 let channels = match (banners, sound) {
@@ -2739,7 +2754,7 @@ impl Actor {
                         let enabled = {
                             let s = state.read().unwrap();
                             s.device == device
-                                && s.desktop_settings.sound
+                                && s.desktop_settings.sound()
                                 && s.device_notifications_enabled == Some(true)
                         };
                         if enabled && let Err(e) = crate::desktop::play_sound(bytes) {

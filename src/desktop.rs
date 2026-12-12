@@ -115,7 +115,7 @@ pub async fn set_device_enabled(
     Ok(enabled)
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct NotificationSettings {
     #[serde(
@@ -125,10 +125,10 @@ pub struct NotificationSettings {
     pub enabled: Option<bool>,
     #[serde(rename = "notifications_hidden")]
     pub prompt_hidden: bool,
-    #[serde(rename = "notificationBodyEnabled")]
-    pub show_body: bool,
-    #[serde(rename = "audioNotificationsEnabled")]
-    pub sound: bool,
+    #[serde(rename = "notificationBodyEnabled", skip_serializing_if = "Option::is_none")]
+    pub show_body: Option<bool>,
+    #[serde(rename = "audioNotificationsEnabled", skip_serializing_if = "Option::is_none")]
+    pub sound: Option<bool>,
     #[serde(
         rename = "feature_notification_settings2",
         skip_serializing_if = "Option::is_none"
@@ -136,19 +136,15 @@ pub struct NotificationSettings {
     pub grouped: Option<bool>,
 }
 
-impl Default for NotificationSettings {
-    fn default() -> Self {
-        Self {
-            enabled: None,
-            prompt_hidden: false,
-            show_body: true,
-            sound: true,
-            grouped: None,
-        }
-    }
-}
-
 impl NotificationSettings {
+    pub fn show_body(&self) -> bool {
+        self.show_body.unwrap_or(true)
+    }
+
+    pub fn sound(&self) -> bool {
+        self.sound.unwrap_or(true)
+    }
+
     pub fn load(directory: &Path) -> Result<Self> {
         match fs::read(directory.join("notifications.json")) {
             Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
@@ -165,8 +161,8 @@ impl NotificationSettings {
                 settings.prompt_hidden = true;
             }
             "notifications_hidden" => settings.prompt_hidden = true,
-            "notificationBodyEnabled" => settings.show_body = value.unwrap_or(true),
-            "audioNotificationsEnabled" => settings.sound = value.unwrap_or(true),
+            "notificationBodyEnabled" => settings.show_body = value,
+            "audioNotificationsEnabled" => settings.sound = value,
             "feature_notification_settings2" => settings.grouped = value,
             _ => bail!("unknown desktop notification setting"),
         }

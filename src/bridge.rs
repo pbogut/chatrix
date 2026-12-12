@@ -1831,8 +1831,8 @@ pub fn account(
                 "desktopNotifications":{
                     "notificationsEnabled":s.desktop_banners_enabled(),
                     "overridden":s.desktop_settings.enabled.is_some(),
-                    "notificationBodyEnabled":s.desktop_settings.show_body,
-                    "audioNotificationsEnabled":s.desktop_settings.sound,
+                    "notificationBodyEnabled":s.desktop_settings.show_body(),
+                    "audioNotificationsEnabled":s.desktop_settings.sound(),
                 },
                 "deviceNotificationsEnabled":s.device_notifications_enabled,
                 "ignoredUsers":s.ignored_users,

@@ -2,11 +2,13 @@ import { div } from "gpui-kit";
 import { InputState, TextareaState, Textarea } from "gpui-base";
 import { details, perform } from "account";
 
+const desktopNotifications = ["notificationsEnabled", "notificationBodyEnabled", "audioNotificationsEnabled"];
 const settings = [
   ["showRedactions", "hideRedactions"], ["showJoinLeaves", "hideJoinLeaves"],
   ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
   ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
   ["sendReadReceipts", "sendReadReceipts"],
+  ...desktopNotifications.map(key => [key, key]),
   ["Notifications.alwaysShowBadgeCounts", "Notifications.alwaysShowBadgeCounts"],
   ["alwaysShowTimestamps", "alwaysShowTimestamps"],
   ["showTwelveHourTimestamps", "showTwelveHourTimestamps"],
@@ -101,6 +103,9 @@ export class SettingsExplorer {
           const room = scope === "roomDevice" ? this.room : "";
           if (value === null) await perform(name, room);
           else await perform(name, room, value);
+        } else if (desktopNotifications.includes(name)) {
+          if (value === null) await perform("desktopNotifications", name);
+          else await perform("desktopNotifications", name, value);
         } else if (definition) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
         } else if (name === "Notifications.alwaysShowBadgeCounts") {
@@ -140,6 +145,7 @@ export class SettingsExplorer {
       const global = "Value: " + this.value("global"), effective = "Value in this room: " + this.value("effective");
       page.child(label("Setting: " + this.setting[0])).child(label("Default: " + (definition?.default ?? !badges)))
         .when(badges, el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
+        .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
         .when(this.setting[0] === "urlPreviewsEnabled_e2ee", el => el.child(label("Enabling previews in encrypted rooms sends those links to your homeserver.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"
           ? (state.privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")

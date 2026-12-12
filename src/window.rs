@@ -125,7 +125,7 @@ impl ChatWindow {
             {
                 continue;
             }
-            if state.desktop_settings.sound
+            if state.desktop_settings.sound()
                 && notice.sound
                 && (notice.room.is_none()
                     || self
@@ -155,7 +155,7 @@ impl ChatWindow {
                         .map(|r| r.name.as_str())
                 })
                 .unwrap_or("Chatrix");
-            let body = if notice.room.is_none() || state.desktop_settings.show_body {
+            let body = if notice.room.is_none() || state.desktop_settings.show_body() {
                 notice.body
             } else {
                 "New room activity".into()

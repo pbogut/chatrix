@@ -111,7 +111,8 @@ pcm.!default {{ type asym
   capture.pcm {{ type plug slave {{ pcm "mic" format S16_LE channels 1 rate 48000 }} }}
 }}
 ''')
-        elif name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"], ["--grouped-notifications"]):
+        elif (name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--room-sound"], ["--grouped-notifications"])) or (
+                name == "laptop" and sys.argv[1:] == ["--notification-prompt"]):
             audio.write_text(f'''pcm.capture {{ type file slave.pcm {{ type null }} file "{self.audio_capture}" format "wav" }}
 pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 48000 }} }}
 ''')
@@ -231,6 +232,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
 
     def press_button(self, name):
         until(f"{self.name}: accessible button {name}", lambda: self.accessible_controls("--press-if-present", name).strip() == "pressed")
+
+    def enable_device_tools(self):
+        self.open_settings()
+        self.press_button("Preferences")
+        self.press_button("Developer mode on this device: off")
+        self.button_bounds("Use account developer mode")
+        self.press_button("Back to chat")
 
     def edit_device_only(self, key, value, expected, invalid=None):
         self.press_button("Quick settings")
