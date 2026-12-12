@@ -2588,7 +2588,9 @@ impl Room {
         // BaseClient clones share the stores and Olm machine. Only the strategy
         // passed to this key-share changes; concurrent rooms keep their defaults.
         let mut client = self.client.base_client().clone();
-        if let Some(verified) = self.trusted_recipient_override().await? {
+        if !self.client.encryption().settings().ignore_room_recipient_overrides
+            && let Some(verified) = self.trusted_recipient_override().await?
+        {
             client.room_key_recipient_strategy = if verified {
                 CollectStrategy::OnlyTrustedDevices
             } else {

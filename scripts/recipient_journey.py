@@ -72,7 +72,9 @@ def recipients(alice, desktop, room, until):
         until(f"{app.name}: {title} header", lambda: "Room info: " + title in json.loads(app.accessible_controls()))
     def open_recipients(app):
         app.press_button("Open room settings")
+        app.button_bounds("Timeline visibility")
         app.press_button("Security & Privacy")
+        app.button_bounds("Back to General")
     def set_choice(app, choice):
         app.press_button(choice)
         until("recipient choice saved", lambda: choice not in json.loads(app.accessible_controls()))
@@ -119,10 +121,105 @@ def recipients(alice, desktop, room, until):
     set_choice(alice, "Use device setting (verified devices only)")
     alice.send("Anise")
     bob.see("Anise", left=440)
-    def withheld_after_sorrel():
+    def withheld_after(message):
         words = other.words()
-        y = next((int(w["top"]) for w in words if w["text"] == "Sorrel"), None)
+        y = next((int(w["top"]) for w in words if w["text"] == message), None)
         return y is not None and any("decryption" in w["text"].lower() and int(w["top"]) > y for w in words)
-    until("reset withheld the next message after Sorrel", withheld_after_sorrel)
+    until("reset withheld the next message after Sorrel", lambda: withheld_after("Sorrel"))
     assert not any(w["text"] == "Anise" for w in other.words())
     print("PASS: after restart, allowing unverified devices in Herbarium overrode the verified-only device default. Inheriting it again withheld the next room key from the unverified receiver.", flush=True)
+
+    def restart(advanced):
+        alice.xdo("key", "alt+F4")
+        until("sender closed", lambda: not alice.run("xdotool", "search", "--onlyvisible", "--class", "^chatrix$", check=False).stdout.strip())
+        (alice.config / "config.json").write_text(json.dumps({"setting_defaults":{"UIFeature.advancedEncryption":advanced}}))
+        alice.start()
+        alice.button_bounds("Room info: Herbarium")
+        assert alice.session()["session"]["device_id"] == device
+
+    key = "blacklistUnverifiedDevices"
+    def inspect(global_value, local_value):
+        alice.press_button("Quick settings")
+        alice.press_button("Developer tools")
+        alice.press_button("Settings explorer")
+        alice.press_button(key)
+        until("recipient settings", lambda: {
+            "Value: " + json.dumps(global_value), "Value in this room: " + json.dumps(local_value)
+        }.issubset(json.loads(alice.accessible_controls("--status"))))
+
+    def send_from_chat(body):
+        alice.type_room_draft(body)
+        alice.press_button("Send message")
+        alice.see(body, left=440)
+
+    alice.enable_device_tools()
+    open_recipients(alice)
+    set_choice(alice, "Verified devices only")
+    restart(False)
+    open_recipients(alice)
+    alice.button_bounds("Back to chat")
+    assert "Allow unverified devices" not in json.loads(alice.accessible_controls())
+    alice.press_button("Back to chat")
+    open_settings(alice)
+    alice.press_button("Encryption")
+    alice.button_bounds("Reset cryptographic identity")
+    assert not any(name.startswith("Never send encrypted messages") for name in json.loads(alice.accessible_controls()))
+    alice.press_button("Back to settings")
+    alice.press_button("Back to chat")
+    inspect(False, False)
+    assert not any(name.startswith("Edit ") for name in json.loads(alice.accessible_controls()))
+    alice.press_button("Close")
+    send_from_chat("Basil")
+    for app in (bob, other):
+        app.see("Basil", left=440)
+    for app in (alice, bob, other):
+        select(app, "Encrypted")
+    send_from_chat("Rosemary")
+    for app in (bob, other):
+        app.see("Rosemary", left=440)
+    print("PASS: UIFeature.advancedEncryption=false allowed both devices to read Basil in a restricted room and Rosemary under the restricted device default.", flush=True)
+    for app in (alice, bob, other):
+        select(app, "Herbarium")
+    restart(True)
+    open_recipients(alice)
+    alice.button_bounds("Use device setting (verified devices only)")
+    assert "Verified devices only" not in json.loads(alice.accessible_controls())
+    alice.press_button("Back to chat")
+    send_from_chat("Oregano")
+    bob.see("Oregano", left=440)
+    until("strict delivery restored", lambda: withheld_after("Basil"))
+    assert not any(w["text"] == "Oregano" for w in other.words())
+    print("PASS: enabling advanced encryption again restored both choices and only the verified device read Oregano.", flush=True)
+
+    scopes = ("Device", "Room on this device")
+    alice.edit_setting(key, scopes[1], False, "true", scopes, invalid=1, error_word="true", expected_room="false")
+    send_from_chat("Fennel")
+    for app in (bob, other):
+        app.see("Fennel", left=440)
+    alice.edit_setting(key, scopes[1], None, "true", scopes, expected_room="true")
+    send_from_chat("Parsley")
+    bob.see("Parsley", left=440)
+    until("inherited strict delivery", lambda: withheld_after("Fennel"))
+    assert not any(w["text"] == "Parsley" for w in other.words())
+    print("PASS: the explorer rejected a number. The room override let both devices read Fennel. Reset withheld Parsley from the unverified device.", flush=True)
+
+    marker = alice.data / alice.session()["store"] / "verified-recipients-only"
+    alice.type_room_draft("Coriander")
+    for current, value in ((True, False), (False, None)):
+        inspect(current, current)
+        alice.press_button("Edit Device")
+        alice.click("JSON", dy=34)
+        alice.xdo("key", "ctrl+a", "type", json.dumps(value))
+        alice.apply_and_restart()
+        alice.see("Coriander", left=440)
+        assert alice.session()["session"]["device_id"] == device
+        if value is None:
+            assert not marker.exists()
+        else:
+            assert json.loads(marker.read_text()) is False
+    inspect(False, False)
+    alice.press_button("Close")
+    alice.press_button("Send message")
+    for app in (bob, other):
+        app.see("Coriander", left=440)
+    print("PASS: explicit false and null survived separate explorer restarts. Reset removed the device override and both devices read the restored Coriander draft.", flush=True)

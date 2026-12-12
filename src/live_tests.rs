@@ -106,7 +106,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     guest.client.join_room_by_id(room.room_id()).await?;
     guest.client.sync_once(SyncSettings::default()).await?;
     drop(guest);
-    let restored = crate::session::Account::restore(guest_data.path()).await?.context("missing guest session")?;
+    let restored = crate::session::Account::restore(guest_data.path(), true).await?.context("missing guest session")?;
     ensure!(restored.guest && restored.client.user_id() == Some(user.as_ref()), "guest session changed");
     restored.client.sync_once(SyncSettings::default()).await?;
     let joined = restored.client.get_room(room.room_id()).context("guest room was not restored")?;

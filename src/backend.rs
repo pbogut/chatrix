@@ -551,6 +551,7 @@ impl State {
             ("UIFeature.thirdPartyId", defaults.third_party_id),
             ("UIFeature.identityServer", defaults.identity_server),
             ("UIFeature.advancedSettings", defaults.advanced_settings),
+            ("UIFeature.advancedEncryption", defaults.advanced_encryption),
             ("UIFeature.timelineEnableRelativeDates", defaults.relative_dates),
             ("UIFeature.allowCreatingPublicSpaces", defaults.allow_public_spaces),
             ("UIFeature.allowCreatingPublicRooms", defaults.allow_public_rooms),
@@ -840,7 +841,8 @@ pub enum Command {
         Box<matrix_sdk_crypto::secret_storage::SecretStorageKey>,
     ),
     EncryptionStatus,
-    TrustedRecipientsOnly(bool),
+    RecipientSettings(String),
+    TrustedRecipientsOnly(Option<bool>),
     SearchStorage(bool),
     SearchIndexStats,
     CrawlerDelay(Option<u32>),
@@ -1120,7 +1122,8 @@ impl Actor {
             Ok(mode) => self.handle.edit(|s| s.startup = Some(mode)),
             Err(error) => self.handle.edit(|s| s.notice = format!("Reading startup preference: {error:#}")),
         }
-        match Account::restore(&self.data).await {
+        let advanced_encryption = self.deployment.setting_defaults.advanced_encryption.unwrap_or(true);
+        match Account::restore(&self.data, advanced_encryption).await {
             Ok(Some(account)) => self.attach(account).await,
             Ok(None) => (),
             Err(error) => self
@@ -1468,7 +1471,8 @@ impl Actor {
             s.ignored_users = ignored.get().iter().map(ToString::to_string).collect();
             s.room_list_page = saved.preview.map(RoomListPage::LinkedRoom).unwrap_or_default();
             s.selection = saved.selection;
-            s.trusted_recipients_only = account.trusted_recipients_only;
+            s.trusted_recipients_only = self.deployment.setting_defaults.advanced_encryption != Some(false)
+                && account.trusted_recipients_only == Some(true);
             s.analytics_host = self.deployment.posthog.as_ref().and_then(|p| p.collector())
                 .map(|url| url.origin().ascii_serialization());
             s.analytics_owner = self.deployment.analytics_owner.as_ref().or(self.deployment.brand.as_ref())
@@ -3256,7 +3260,29 @@ impl Actor {
                 return Ok(json!(dehydration::OfflineDevice::fetch(client).await?.id()));
             }
             Command::ResetIdentity(response) => return self.reset_identity(client, response).await,
+            Command::RecipientSettings(id) => {
+                let room = RoomId::parse(&id).ok().and_then(|id| client.get_room(&id))
+                    .filter(|r| r.state() == matrix_sdk::RoomState::Joined && !r.is_space()
+                        && room_access::RoomAccess::encryption(r) == Some(true));
+                let local = match &room {
+                    Some(room) => room.trusted_recipient_override().await?,
+                    None => None,
+                };
+                let available = self.deployment.setting_defaults.advanced_encryption != Some(false);
+                let device = account.trusted_recipients_only;
+                let mut scopes = vec!["device"];
+                if room.is_some() { scopes.push("roomDevice"); }
+                return Ok(json!({
+                    "type":"boolean", "default":false, "scopes":scopes,
+                    "device":device, "roomDevice":local, "global":available && device.unwrap_or(false),
+                    "effective":available && local.or(device).unwrap_or(false),
+                    "locked":!available || account.guest,
+                    "lockReason":"Recipient choices require a signed-in account and advanced encryption enabled by the deployment.",
+                }));
+            }
             Command::TrustedRecipientsOnly(enabled) => {
+                ensure!(!account.guest && self.deployment.setting_defaults.advanced_encryption != Some(false),
+                    "recipient settings are unavailable");
                 if enabled != account.trusted_recipients_only {
                     account.change_trusted_recipients(enabled).await?;
                     self.handle.edit(|s| s.restart_requested = true);

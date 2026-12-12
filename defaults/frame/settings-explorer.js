@@ -3,7 +3,9 @@ import { InputState, TextareaState, Textarea } from "gpui-base";
 import { details, perform } from "account";
 
 const desktopNotifications = ["notificationsEnabled", "notificationBodyEnabled", "audioNotificationsEnabled"];
+const recipients = "blacklistUnverifiedDevices";
 const settings = [
+  [recipients, recipients],
   ["showRedactions", "hideRedactions"], ["showJoinLeaves", "hideJoinLeaves"],
   ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
   ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
@@ -90,9 +92,10 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        [this.data, this.badges] = await Promise.all([
+        [this.data, this.badges, this.recipients] = await Promise.all([
           perform("roomTimelineSettings", this.room, "read", "", ""),
           perform("badgeCountSettings", this.room, "read", ""),
+          perform("recipientSettings", this.room),
         ]);
       }
       catch (e) { this.error = String(e.message || e); }
@@ -109,7 +112,7 @@ export class SettingsExplorer {
   }
   save(cx) {
     const [name, key] = this.setting, scope = this.scope;
-    const state = details(this.room), definition = state.scopedSettings[name];
+    const state = details(this.room), definition = name === recipients ? this.recipients : state.scopedSettings[name];
     let value;
     try {
       if (definition?.locked || definition && !definition.scopes.includes(scope))
@@ -135,7 +138,13 @@ export class SettingsExplorer {
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        if (name === "showMediaEventIds") {
+        if (name === recipients) {
+          if (scope === "roomDevice") {
+            await perform("roomAccess", this.room, "recipients", value === null ? "inherit" : value ? "verified" : "all");
+            this.recipients = await perform("recipientSettings", this.room);
+          } else if (value === null) await perform("trustedRecipientsOnly");
+          else await perform("trustedRecipientsOnly", value);
+        } else if (name === "showMediaEventIds") {
           await perform(name, JSON.stringify(value));
         } else if (name === "mediaPreviewConfig") {
           await perform(name, scope === "personal" ? this.room : "", JSON.stringify(value));
@@ -181,7 +190,7 @@ export class SettingsExplorer {
     });
   }
   render(page, button, label, field, state, close) {
-    this.definitions = state.scopedSettings;
+    this.definitions = {...state.scopedSettings, [recipients]:this.recipients};
     page.child(div().font_semibold().child("Settings explorer"))
       .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
     if (this.error) page.child(label(this.error));
@@ -189,11 +198,14 @@ export class SettingsExplorer {
     if (!this.data) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
     if (this.edit) {
       const choices = this.definitions[this.setting[0]]?.choices;
+      const restart = this.setting[0] === recipients && this.scope === "device";
       return page.child(label("Setting: " + this.setting[0])).child(label("Scope: " + this.scope))
+        .when(this.setting[0] === recipients, el => el.child(label("True restricts delivery to verified devices. False allows unverified devices. Room choices take precedence.")))
+        .when(restart, el => el.child(label("Changing the device default restarts Chatrix with your saved draft.")))
         .when(!!choices, el => el.child(label("Choices: " + choices.map(value => JSON.stringify(value)).join(", "))))
         .child(label("Value as JSON. Use null to inherit."))
         .child(Textarea.new(this.edit).w_full().h(80).p(7))
-        .child(button("save-setting", "Save setting value", cx => this.save(cx)))
+        .child(button("save-setting", restart ? "Apply and restart" : "Save setting value", cx => this.save(cx)))
         .child(button("cancel-setting", "Cancel setting edit", cx => { this.edit = null; this.error = ""; cx.notify(); }));
     }
     page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
@@ -221,6 +233,7 @@ export class SettingsExplorer {
         .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))
         .when(this.setting[0] === "breadcrumb_rooms", el => el.child(label("Enter up to twenty distinct room IDs, newest first. Use [] to clear visits or null to inherit any legacy list.")))
         .when(this.setting[0] === "mediaPreviewConfig", el => el.child(label('Use "on" or "off" for invite_avatars and "on", "private" or "off" for media_previews. Omitted fields inherit. These choices sync across devices.')))
+        .when(this.setting[0] === recipients, el => el.child(label("Only send encrypted messages to verified devices. Room overrides are available in encrypted chats.")))
         .when(this.setting[0] === "crawlerSleepTime", el => el.child(label("Milliseconds between history downloads. The minimum wait is 100 ms.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"
           ? (state.privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")

@@ -216,6 +216,8 @@ pub struct SettingDefaults {
     pub feedback: Option<bool>,
     #[serde(rename = "UIFeature.advancedSettings")]
     pub advanced_settings: Option<bool>,
+    #[serde(rename = "UIFeature.advancedEncryption")]
+    pub advanced_encryption: Option<bool>,
     #[serde(rename = "UIFeature.roomHistorySettings")]
     pub room_history_settings: Option<bool>,
     #[serde(rename = "UIFeature.shareQrCode")]

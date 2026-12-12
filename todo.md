@@ -482,6 +482,8 @@ All 48 `--guest` checks pass, including the same shortcut in a 640 px window aft
 
 The same journey restricts recipients in one encrypted room. The other room and Alice's second device still reach both receivers. After restart, a room can allow unverified devices despite a verified-only device default. Resetting that room restores the device default on the next send.
 
+`--recipients` also checks `UIFeature.advancedEncryption` against actual delivery in both rooms. The settings explorer edits `blacklistUnverifiedDevices` for a single room or the sending device. Reset removes the chosen override and keeps the draft.
+
 - [x] **Help & About:** `--about` checks installed versions, an optional release feed, server details, configured links and explicit access-token reveal. A newer release opens in the browser. `--account` checks offline identity-server discovery data, `--diagnostics` downloads and submits reports, and `--cache` clears cached timelines without losing drafts or keys.
 
 Room, space and platform settings:

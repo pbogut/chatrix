@@ -278,6 +278,9 @@ pub struct EncryptionSettings {
 
     /// Automatically create a backup version if no backup exists.
     pub auto_enable_backups: bool,
+
+    /// Use the client strategy for every room without erasing saved room choices.
+    pub ignore_room_recipient_overrides: bool,
 }
 
 /// Settings for end-to-end encryption features.

@@ -2135,7 +2135,10 @@ pub fn account(
                     else { Command::ChangeRecoveryKey(Box::new(key.clone()), arg(2)?) }
                 }
                 "encryptionStatus" => Command::EncryptionStatus,
-                "trustedRecipientsOnly" => Command::TrustedRecipientsOnly(args.boolean(1)?),
+                "recipientSettings" => Command::RecipientSettings(arg(1)?),
+                "trustedRecipientsOnly" => Command::TrustedRecipientsOnly(if args.len() > 1 {
+                    Some(args.boolean(1)?)
+                } else { None }),
                 "searchStorage" => Command::SearchStorage(args.boolean(1)?),
                 "searchIndexStats" => Command::SearchIndexStats,
                 "crawlerDelay" => Command::CrawlerDelay(if args.len() > 1 {

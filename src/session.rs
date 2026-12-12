@@ -38,7 +38,7 @@ pub struct Account {
     pub client: Client,
     pub guest: bool,
     pub directory: PathBuf,
-    pub trusted_recipients_only: bool,
+    pub trusted_recipients_only: Option<bool>,
     pub persistent_search: bool,
     pub search_error: Option<String>,
     session_file: Arc<tokens::SessionFile>,
@@ -217,6 +217,7 @@ impl NewSession {
             Client::builder().server_name_or_homeserver_url(server),
             directory.path(),
             &passphrase,
+            true,
         )
         .await?;
         Ok(Self {
@@ -276,7 +277,7 @@ impl NewSession {
             client: self.client,
             guest: self.guest,
             directory: self.directory.keep(),
-            trusted_recipients_only: false,
+            trusted_recipients_only: None,
             persistent_search: false,
             search_error: None,
             session_file,
@@ -294,13 +295,13 @@ impl Account {
 
     // The SDK selects recipients when building the client. Pause queued sends
     // before committing the new policy and resume them on the restored client.
-    pub async fn change_trusted_recipients(&self, enabled: bool) -> Result<()> {
+    pub async fn change_trusted_recipients(&self, enabled: Option<bool>) -> Result<()> {
         let marker = self.directory.join("verified-recipients-only");
         let queue = self.client.send_queue();
         let was_enabled = queue.is_enabled();
         queue.set_enabled(false).await;
-        let saved = if enabled {
-            write_file(&marker, b"")
+        let saved = if let Some(enabled) = enabled {
+            write_file(&marker, if enabled { b"true" } else { b"false" })
         } else {
             fs::remove_file(marker).map_err(Into::into)
         };
@@ -467,7 +468,7 @@ impl Account {
         }
         Ok(())
     }
-    pub async fn restore(data: &Path) -> Result<Option<Arc<Self>>> {
+    pub async fn restore(data: &Path, advanced_encryption: bool) -> Result<Option<Arc<Self>>> {
         let file = data.join("session.json");
         let bytes = match fs::read(file) {
             Ok(bytes) => bytes,
@@ -486,9 +487,9 @@ impl Account {
         );
         let directory = data.join(&saved.store);
         ensure!(directory.is_dir(), "the device crypto store is missing");
-        let trusted_recipients_only = directory.join("verified-recipients-only").try_exists()?;
+        let trusted_recipients_only = recipient_choice(&directory)?;
         let mut builder = Client::builder().homeserver_url(&saved.server);
-        if trusted_recipients_only {
+        if advanced_encryption && trusted_recipients_only == Some(true) {
             builder = builder.with_room_key_recipient_strategy(
                 matrix_sdk_crypto::CollectStrategy::OnlyTrustedDevices,
             );
@@ -503,7 +504,7 @@ impl Account {
             Ok(None) => (false, None),
             Err(error) => (false, Some(format!("{error:#}"))),
         };
-        let client = build(builder, &directory, &saved.passphrase).await?;
+        let client = build(builder, &directory, &saved.passphrase, advanced_encryption).await?;
         let session_file = tokens::SessionFile::watch(&client, data)?;
         let marker = directory.join("reload-timelines");
         let reload = marker.try_exists()?;
@@ -628,10 +629,21 @@ fn login_server(server: &str, user: &str) -> Result<String> {
     Ok("matrix.org".into())
 }
 
-async fn build(builder: ClientBuilder, store: &Path, passphrase: &str) -> Result<Client> {
+fn recipient_choice(directory: &Path) -> Result<Option<bool>> {
+    match fs::read(directory.join("verified-recipients-only")) {
+        // Earlier versions used an empty file for verified-only delivery.
+        Ok(bytes) if bytes.is_empty() => Ok(Some(true)),
+        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes).context("invalid recipient setting")?)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn build(builder: ClientBuilder, store: &Path, passphrase: &str, advanced_encryption: bool) -> Result<Client> {
     Ok(builder
         .handle_refresh_tokens()
         .with_encryption_settings(matrix_sdk::encryption::EncryptionSettings {
+            ignore_room_recipient_overrides: !advanced_encryption,
             backup_download_strategy: matrix_sdk::encryption::BackupDownloadStrategy::OneShot,
             ..Default::default()
         })
@@ -643,6 +655,17 @@ async fn build(builder: ClientBuilder, store: &Path, passphrase: &str) -> Result
 #[cfg(test)]
 mod tests {
     use super::login_server;
+
+    #[test]
+    fn old_recipient_marker_still_requires_verified_devices() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let marker = dir.path().join("verified-recipients-only");
+        std::fs::write(&marker, b"")?;
+        assert_eq!(super::recipient_choice(dir.path())?, Some(true));
+        std::fs::write(marker, b"invalid")?;
+        assert!(super::recipient_choice(dir.path()).is_err());
+        Ok(())
+    }
 
     #[test]
     fn login_uses_the_matrix_id_domain_unless_overridden() {

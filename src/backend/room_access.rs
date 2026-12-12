@@ -142,6 +142,8 @@ impl RoomAccess {
         match key {
             "read" => room.request_encryption_state().await?,
             "recipients" => {
+                ensure!(deployment.setting_defaults.advanced_encryption != Some(false),
+                    "recipient settings are disabled by this deployment");
                 ensure!(
                     !room.is_space() && access.encrypted == Some(true),
                     "choose an encrypted chat room"

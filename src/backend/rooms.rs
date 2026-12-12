@@ -518,6 +518,7 @@ impl Actor {
                 );
             }
             RoomAction::Access { room, key, value } => {
+                ensure!(!account.guest || key != "recipients", "sign in to change recipient settings");
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;

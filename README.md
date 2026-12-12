@@ -280,6 +280,8 @@ Under **Encryption**, turn on **Never send encrypted messages to unverified devi
 
 In an encrypted room, **Room settings > Security & Privacy** lets you change the recipients for that room on this device. Choose **Verified devices only**, **Allow unverified devices** or **Use device setting**. The next send uses your choice.
 
+The settings explorer calls this choice `blacklistUnverifiedDevices`. Set it to `null` to remove the override at one scope. If the deployment sets `UIFeature.advancedEncryption` to `false`, unverified devices can receive new messages. Chatrix keeps both saved choices for when the deployment enables the controls again.
+
 **Room settings > Notifications** lets you mute a room, notify only for mentions and keywords, notify for all messages, or inherit your account rules. In **Account settings > Notifications**, you can silence the whole account or enable desktop alerts on this device. Turn off **Message preview** to keep the message text out of desktop notifications. Clicking an alert opens the room.
 
 **Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.

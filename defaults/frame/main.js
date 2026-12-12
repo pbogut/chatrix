@@ -160,10 +160,12 @@ export default class Account extends View {
   }
   edit(cx, target, id, title, security = false) {
     if (this.busy) return;
+    this.loadingEditor = title;
     this.busy = true; this.error = ""; this.info = ""; cx.notify();
     cx.spawn(async cx => {
       try { await this.loadEditor(target, id, title, security); }
       catch (e) { this.error = String(e); }
+      this.loadingEditor = null;
       this.busy = false; cx.notify();
     });
   }
@@ -2384,8 +2386,9 @@ export default class Account extends View {
             access.encryptionForceDisabled ? "Your server requires encryption to stay disabled." : "Encryption disabled")))
           .when(!space && access.encrypted, el => {
             const choice = this.fields.trustedRecipientOverride;
-            return el.when(access.stateEncrypted, row => row.child(label("✓ State encryption enabled")))
-              .child(label("Encrypted message recipients in this room on this device"))
+            el.when(access.stateEncrypted, row => row.child(label("✓ State encryption enabled")));
+            if (!s.scopedSettings["UIFeature.advancedEncryption"].effective || s.guest) return el;
+            return el.child(label("Encrypted message recipients in this room on this device"))
               .child(option("recipients", "inherit", `Use device setting (${s.blacklistUnverifiedDevices ? "verified devices only" : "all devices"})`, choice == null, true))
               .child(option("recipients", "verified", "Verified devices only", choice === true, true))
               .child(option("recipients", "all", "Allow unverified devices", choice === false, true));
@@ -2657,9 +2660,13 @@ export default class Account extends View {
         .child(button("reset-identity", "Reset cryptographic identity", cx => {
           if (!this.busy) { this.identityWarning = "compromised"; this.error = ""; this.info = ""; cx.notify(); }
         }))
-        .child(button("verified-recipients", `Never send encrypted messages to unverified devices: ${s.blacklistUnverifiedDevices ? "On" : "Off"}`, cx => {
+        .when(s.scopedSettings["UIFeature.advancedEncryption"].effective, el => el.child(button("verified-recipients", `Never send encrypted messages to unverified devices: ${s.blacklistUnverifiedDevices ? "On" : "Off"}`, cx => {
           if (!this.busy) { this.confirmRecipientChange = true; this.error = ""; cx.notify(); }
-        }));
+        })))
+        .when(!s.scopedSettings["UIFeature.advancedEncryption"].effective, el =>
+          el.child(label("This deployment allows unverified devices to receive encrypted messages.")));
+    } else if (this.loadingEditor) {
+      content.child(label(this.loadingEditor));
     } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
         .child(button("back", "Back to chat", () => closeSettings()))
