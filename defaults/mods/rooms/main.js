@@ -1,5 +1,5 @@
 import { View, div, list, svg } from "gpui-kit";
-import { v_flex, h_flex, Button, Toggle, Input, InputState, Popover, Scrollbar } from "gpui-base";
+import { v_flex, h_flex, Button, Toggle, Input, InputState, Popup, Popover, Scrollbar } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
@@ -9,7 +9,7 @@ import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSw
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
 import { dismissSectionsAnnouncement, roomCreationPolicy, isGuest, openSettings } from "chatrix";
-import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, otherRooms,
+import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, spaceRailExpanded, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
 function roomRank(room, sort, showActivity) {
@@ -30,6 +30,7 @@ export default class Rooms extends View {
     this.searchFocus = cx.focus_handle();
     this.roomFocus = cx.focus_handle();
     this.composeItems = Array.from({length:3}, () => cx.focus_handle());
+    this.announcementFocus = cx.focus_handle();
     cx.bind_keys(["up", "down", "left", "right", "home", "end"].map(key => ({
       keystroke:key, action:"list-" + key, context:"ChatrixRoomRows",
     })));
@@ -161,13 +162,49 @@ export default class Rooms extends View {
       .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
       .on_click(action).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
   }
-  composeMenu(space, showSections, colors, t) {
+  sectionsAnnouncement({colors, fontDelta}, t) {
+    const {width, height} = window.viewport_size();
+    // Reserve the default rail and list gutters. The popup also clamps to the
+    // window edges if a personal layout places the room list elsewhere.
+    const listEnd = (spaceRailExpanded() ? 182 : 68) + (this.filterWidth ?? 343) + 29;
+    const beside = width - listEnd >= 368 + 8;
+    const title = t("Introducing Sections");
+    const description = t("Group your chats into sections to keep conversations organised and easy to navigate.");
+    const trigger = this.headerButton("compose", t("New conversation"), "add", colors, () => this.announcementFocus.focus());
+    const card = h_flex().w(Math.min(368, width - 24)).px(24).py(20).gap(24).items_center()
+      .rounded(12).bg(colors.text).text_color(colors.background).shadow_lg()
+      .child(v_flex().id("sections-intro").role("status").accessibility_label(`${title}. ${description}`)
+        .flex_1().min_w(0).max_h(Math.max(100, height - 80)).overflow_y_scrollbar()
+        .child(div().text_size(18 + fontDelta).line_height(`${24 + fontDelta}px`).font_semibold().child(title))
+        .child(div().text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`).child(description))
+        .when(!!this.announcementError, el => el.child(this.announcementError)))
+      .child(Button.new("dismiss-sections").accessibility_label(t("Dismiss sections announcement"))
+        .track_focus(this.announcementFocus).flex_none().min_w(62).min_h(36).px(12).items_center().justify_center()
+        .rounded(20).bg(colors.background).text_color(colors.text).text_size(15 + fontDelta).font_semibold()
+        .border(2).border_color(colors.text).focus(el => el.border_color(colors.accent))
+        .hover(el => el.bg(colors.field)).cursor_pointer().disabled(!!this.dismissing)
+        .on_click((_, cx) => {
+          if (this.dismissing) return;
+          this.dismissing = true; this.announcementError = ""; cx.notify();
+          cx.spawn(async cx => {
+            try { await dismissSectionsAnnouncement(); }
+            catch (error) { this.announcementError = String(error); }
+            this.dismissing = false; cx.notify();
+          });
+        }).child(t("Ok")));
+    return Popup.new("sections-announcement", trigger).anchor(beside ? "left_center" : "top_right")
+      .content(beside ? h_flex().pl(4).items_center().text_color(colors.text)
+        .child(svg("shipped/icons/announcement-pointer.svg").w(12).h(20)).child(card) : div().pt(4).child(card));
+  }
+  composeMenu(space, prefs, t, announce) {
+    const {colors, showSections} = prefs;
     const start = () => isGuest() ? openSettings("register") : showRoomListPage("startChat");
     const items = [["Start chat", "chat", start]];
     if (!space || space.canManageChildren) items.push(["New room", "room",
       () => showRoomListPage(space ? {createRoomIn:space.id} : "createRoom")]);
     if (showSections && !isGuest()) items.push(["New section", "section", () => this.newSection(null)]);
     if (items.length === 1) return this.headerButton("start", t("Start chat"), "chat", colors, start);
+    if (announce) return this.sectionsAnnouncement(prefs, t);
     return Popover.new("compose-menu").open(!!this.composeOpen).track_focus(this.composeItems[0])
       .on_open_change((open, cx) => { this.composeOpen = open; cx.notify(); })
       .trigger(this.headerButton("compose", t("New conversation"), "add", colors, (event, cx) => {
@@ -882,7 +919,8 @@ export default class Rooms extends View {
           : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
       .child(this.roomOptions(prefs, sections, t, directory))
       .when(sections.length > 0, el => el.child(this.sectionToggle(sections, colors, t)))
-      .child(this.composeMenu(space, showSections, colors, t)))
+      .child(this.composeMenu(space, prefs, t, !isGuest() && !sectionsAnnouncementSeen && connection() === "online"
+        && !target && !this.optionsOpen && !this.spaceMenu && !this.composeOpen)))
       .when(this.filterOpen, el => el.child(h_flex().items_center().gap(4)
         .child(Input.new(this.find).flex_1().min_w(0).h(searchHeight).px(8).rounded(6).bg(colors.field))
         .child(Button.new("close-filter").accessibility_label(t("Close room filter")).tooltip(t("Close room filter"))
@@ -958,14 +996,6 @@ export default class Rooms extends View {
             if (id.startsWith("section:")) return;
             if (!invitedIds.has(id)) { this.contextRoom = id; this.notificationRoom = null; this.movingRoom = null; this.notice = ""; cx.notify(); }
           }))
-        .child(Scrollbar.vertical(id).absolute().inset_0()))
-      .when(!isGuest() && !sectionsAnnouncementSeen && connection() === "online" && !target && !this.optionsOpen && !this.spaceMenu, el =>
-        el.child(v_flex().p(8).gap(4).rounded(6).bg(colors.field)
-          .child(div().font_semibold().child("Introducing Sections"))
-          .child(div().text_size(13 + fontDelta).child(showSections
-            ? "Group your chats into sections. Choose New section in New conversation."
-            : "Group your chats into sections. Turn on Show sections in Preferences."))
-          .child(chip("Ok", false, cx => this.run(cx, () => dismissSectionsAnnouncement()), "Dismiss sections announcement"))
-          .when(!!this.notice, box => box.child(this.notice))));
+        .child(Scrollbar.vertical(id).absolute().inset_0()));
   }
 }

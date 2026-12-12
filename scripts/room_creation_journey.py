@@ -35,8 +35,6 @@ def run(app, server, workshop, forced_private, until):
     assert any(e["type"] == "m.room.member" and e["state_key"] == "@charlie:chatrix.test" and
                e["content"]["membership"] == "invite" and e["content"]["is_direct"] for e in events)
 
-    if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
-        app.press_button("Dismiss sections announcement")
     app.type_message("MenuDraft")
     app.focus_button("New conversation")
     app.xdo("key", "Return")

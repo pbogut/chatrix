@@ -193,7 +193,16 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     ready = alice.config / "element-announcement-ready"
     viewer = open_element("--section-announcement", CHATRIX_ANNOUNCEMENT_READY=str(ready))
     until("Element's sections announcement", ready.exists, timeout=60)
-    alice.press_button("Dismiss sections announcement")
+    dismiss = "Dismiss sections announcement"
+    alice.press_button("New conversation")
+    until("plus focuses the announcement action", lambda: dismiss in json.loads(alice.accessible_controls("--focused")))
+    assert "Start chat" not in controls()
+    alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-announcement.png"))
+    x, y, w, h = alice.button_bounds(dismiss)
+    ax, ay, aw, ah = alice.button_bounds("New conversation")
+    assert (w, h) == (62, 36) and x + w == ax + aw + 360 and y + h / 2 == ay + ah / 2, (x, y, w, h)
+    assert alice.color_area((236, 237, 239), "368x124+439+36") > 35000
+    alice.xdo("key", "Return")
     assert viewer.wait(timeout=45) == 0
     expected = {**settings, "releaseAnnouncementData": {"previous": True, "room_list_section": True}}
     assert account_data(server, session, event) == expected
@@ -462,7 +471,6 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     laptop.button_bounds("Collapse Grove")
     print("PASS: section headers, filters and bulk collapse matched the account preference across restart and kept the draft.", flush=True)
     key = "releaseAnnouncementData"
-    dismiss = "Dismiss sections announcement"
     alice.enable_device_tools()
     def announcements(scope, value, expected):
         alice.edit_setting(key, scope, value, json.dumps(expected, separators=(",", ":"), sort_keys=True))
@@ -471,8 +479,17 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     announcements("Device", local, local)
     alice.button_bounds(dismiss)
     assert dismiss not in json.loads(laptop.accessible_controls())
-    alice.press_button(dismiss)
+    alice.xdo("windowsize", "--sync", alice.window, 640, 740)
+    until("narrow list closed", lambda: dismiss not in controls())
+    alice.press_button("Home")
+    x, y, w, h = alice.button_bounds(dismiss)
+    assert x >= 0 and y > 112 and x + w <= 640 and y + h <= 740, (x, y, w, h)
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     until("introduction closed on this device", lambda: dismiss not in controls())
+    alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+    alice.press_button("All")
+    alice.see("SectionDraft", left=440)
+    print("PASS: the announcement sat beside New conversation at 1120 px and below it at 640 px. Enter and a pointer click both dismissed it.", flush=True)
     assert account_data(server, alice.session()["session"], event) == before
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0

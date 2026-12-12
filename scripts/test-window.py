@@ -484,6 +484,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("chat")
         self.button_bounds("Info")
         assert self.corner() == "101317"
+        # Like the Element fixture, clear the first-run card before exercising
+        # the header or a Home form underneath it.
+        dismiss = "Dismiss sections announcement"
+        if sys.argv[1:] != ["--sections"] and dismiss in json.loads(self.accessible_controls()):
+            self.press_button(dismiss)
+            until("sections card closed", lambda: dismiss not in json.loads(self.accessible_controls()))
 
     def corner(self):
         pixel = subprocess.check_output(["import", "-window", self.window, "-crop", "1x1+2+2",

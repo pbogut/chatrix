@@ -559,6 +559,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("more.svg", include_str!("../defaults/icons/more.svg")),
         ("expand-all.svg", include_str!("../defaults/icons/expand-all.svg")),
         ("collapse-all.svg", include_str!("../defaults/icons/collapse-all.svg")),
+        ("announcement-pointer.svg", include_str!("../defaults/icons/announcement-pointer.svg")),
         ("video.svg", include_str!("../defaults/icons/video.svg")),
         ("camera.svg", include_str!("../defaults/icons/camera.svg")),
         (

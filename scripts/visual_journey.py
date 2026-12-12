@@ -333,8 +333,6 @@ def capture_chatrix(app, output, until):
         app.xdo("windowsize", "--sync", app.window, WIDTHS[0], HEIGHT)
 
     app.click("Close", left=800)
-    if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
-        app.press_button("Dismiss sections announcement")
     for theme in ("dark", "light"):
         if theme == "light":
             app.xdo("key", "ctrl+comma")
