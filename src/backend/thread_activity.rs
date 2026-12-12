@@ -32,6 +32,7 @@ pub(super) struct UnreadThreads(BTreeMap<OwnedRoomId, BTreeMap<OwnedEventId, Act
 pub struct RoomActivity {
     room: OwnedRoomId,
     level: Level,
+    roots: BTreeMap<OwnedEventId, Level>,
     timestamp: u64,
 }
 
@@ -68,6 +69,7 @@ impl UnreadThreads {
                 rooms.push(RoomActivity {
                     room: room.clone(),
                     level,
+                    roots: threads.iter().map(|(root, activity)| (root.clone(), activity.level)).collect(),
                     timestamp: threads
                         .values()
                         .map(|t| t.timestamp)

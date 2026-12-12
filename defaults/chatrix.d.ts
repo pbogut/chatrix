@@ -130,6 +130,8 @@ declare module "chatrix" {
     edited: boolean; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
     /** In SDK order, with distinct visible Matrix IDs for each key. */
     reactionGroups: {key: string; shortcode: string | null; senders: string[]}[];
+    /** A thread root can have a count even when its latest reply is unavailable or hidden. */
+    threadSummary: {count: number; latest: {sender: string; name: string | null; avatar: string | null; body: string} | null} | null;
     poll: {ended: boolean; maxSelections: number; total: number | null; answers: {id: string; text: string; selected: boolean; votes: number | null}[]} | null;
     /** Matrix IDs with a receipt at this event, excluding the sender and the current user. */
     readBy: string[];
@@ -375,7 +377,8 @@ declare module "chatrix" {
   export function roomThreads(): {items: ThreadSummary[]; mine: boolean; more: boolean; loading: boolean; error: string};
   export function setThreadListFilter(roomId: string, participatedOnly: boolean): Promise<void>;
   /** Rooms with unread threads, sorted by notification level then by most recent reply. */
-  export function threadActivity(): {room: string; level: "activity" | "notification" | "highlight"; timestamp: number}[];
+  export type ThreadLevel = "activity" | "notification" | "highlight";
+  export function threadActivity(): {room: string; level: ThreadLevel; roots: Record<string, ThreadLevel>; timestamp: number}[];
   export function loadMoreThreads(roomId: string): void;
   /** Requires a non-guest account. Guest panels can openSettings("signIn") instead. */
   export function openThread(roomId: string, rootEventId: string): Promise<void>;

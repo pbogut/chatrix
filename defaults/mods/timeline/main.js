@@ -16,7 +16,7 @@ import { PinnedWidgets } from "./widgets.js";
 import { roomEffects, roomWidgets, messageEditDraft, setMessageEditDraft, takeMessageEditFocus, reportTimelineViewport } from "chatrix";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { openImage, openRoomAvatar, openMatrixLink, takeMessageMenuRequest } from "chatrix";
-import { formatTimestamp, typingUsers } from "chatrix";
+import { formatTimestamp, typingUsers, threadActivity, openThread } from "chatrix";
 import { linkPreviews, setLinkPreviewsHidden } from "chatrix";
 import { avatar, addPhotoButton, senderAvatar, senderName } from "./avatar.js";
 import { timelinePicture } from "./picture.js";
@@ -81,6 +81,31 @@ function typingIndicator(ids, member, {colors, fontDelta, compact}, t) {
         .when(more > 0, el => el.child(face(h_flex(), shown.length).bg(colors.selected).text_size(12).child("+" + more)))))
     .child(div().role("status").accessibility_label(label).flex_1().min_w(0).truncate()
       .font_semibold().text_color(colors.muted).text_size(15 + fontDelta).child(label));
+}
+
+function threadSummary(row, member, level, narrow, {colors, fontDelta, useOnlyCurrentProfiles, lowBandwidth}, t) {
+  const {count, latest} = row.threadSummary;
+  const person = latest && member(latest.sender);
+  const name = latest && (contactLabel(latest.sender) || (!useOnlyCurrentProfiles && latest.name) || person?.name || latest.sender);
+  const picture = useOnlyCurrentProfiles ? person?.avatar : latest?.avatar ?? person?.avatar;
+  const replies = t(count === 1 ? "1 reply" : "{count} replies", {count});
+  const label = t("Open thread: {replies}", {replies}) + (latest ? `, ${name}: ${latest.body}` : "");
+  const size = 13 + fontDelta;
+  const active = el => el.border_color(colors.muted).text_color(colors.muted);
+  return h_flex().mt(8).max_w_full().child(Button.new("thread-summary").item_action("open-thread:" + row.eventId)
+    .accessibility_label(label).cursor_pointer().min_h(Math.max(40, size + 16))
+    .relative().when(!narrow, el => el.min_w(267)).max_w(600).pl(12).pr(16).rounded(8).border(1)
+    .bg(colors.eventCard).border_color(colors.eventCard).text_color("#00000000").items_center().justify_start()
+    .hover(active).focus(active)
+    .text_size(size).line_height(`${Math.max(24, size + 4)}px`)
+    .child(div().relative().flex_none().w(24).h(24).child(svg("shipped/icons/threads.svg").size_full().text_color(colors.muted))
+      .when(!!level, el => el.child(div().absolute().right(0).top(0).w(8).h(8).rounded(4)
+        .bg(level === "highlight" ? colors.critical : level === "notification" ? colors.brand : colors.muted))))
+    .child(div().flex_none().text_color(colors.muted).font_semibold().pl(8).pr(12).child(narrow ? String(count) : replies))
+    .when(!!latest, el => el.child(div().flex_none().mr(8).child(avatar(lowBandwidth ? null : picture, name, latest.sender, 24)))
+      .when(!narrow, b => b.child(div().min_w(0).text_color(colors.muted).truncate().font_semibold().child(name)))
+      .child(div().id("latest-" + latest.body).min_w(0).ml(4).text_color(colors.muted).truncate().tooltip(latest.body).child(latest.body)))
+    .child(div().absolute().right(0).w(16).h(24).child(svg("shipped/icons/chevron-right.svg").w(16).h(24))));
 }
 
 function offlineBanner({colors, fontDelta}, t) {
@@ -679,6 +704,7 @@ export default class Timeline extends View {
     }
     // Keep room for timestamps and receipts, but give it back when People is open.
     const tight = compact || this.listWidth < 520;
+    let unreadThreads;
     const messageHeight = Math.round(22 * (15 + fontDelta) / 15);
     const noticeHeight = Math.max(14, Math.round(16 * (13 + fontDelta) / 13));
     // At small text sizes the 30 px picture still needs the full sender row.
@@ -758,7 +784,8 @@ export default class Timeline extends View {
         .child(div().text_color(colors.accent).child("Reveal message"));
       const previous = index > 0 ? timelineItem(index - 1) : null;
       const grouped = layout === "group" && r.message && previous?.message && r.sender === previous.sender
-        && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp < 300000;
+        && !r.threadSummary && !previous.threadSummary && r.name === previous.name && r.avatar === previous.avatar
+        && r.timestamp - previous.timestamp >= 0 && r.timestamp - previous.timestamp <= 300000;
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
        const visibleMedia = (media || r.attachment?.video) && mediaPreviewVisible(room, r.sender, r.eventId || "");
        const preview = visibleMedia && timelinePicture(room, r, large, prefs);
@@ -822,6 +849,10 @@ export default class Timeline extends View {
            .when(!!r.eventId && r.reactionGroups.length > 0, el => el.child(
              reactionButtons(r, permissions(), prefs, t, member,
                this.expandedReactions, this.reactionPicker.target === r.id)))
+          .when(!!r.eventId && !!r.threadSummary && hasRoomPanel(), el => {
+            unreadThreads ??= threadActivity().find(a => a.room === room)?.roots ?? {};
+            return el.child(threadSummary(r, member, unreadThreads[r.eventId], this.listWidth < 520, prefs, t));
+          })
           .when(!gutter && !!receipt, el => el.child(h_flex().child(receipt)));
       const size = stateNotice ? 14 : compact ? 22 : 30;
       if (wideGroup) {
@@ -932,6 +963,11 @@ export default class Timeline extends View {
                    return;
                  }
                   if (seekWithArrow(room, id)) return;
+                  if (id.startsWith("open-thread:")) {
+                    if (isGuest()) openSettings("register");
+                    else markerAction(cx, () => openThread(room, id.slice("open-thread:".length)), false);
+                    return;
+                  }
                   if (id.startsWith("add-reaction:")) {
                     if (!this.busy) this.reactionPicker.open(id, bounds, cx, (row, emoji, cx) => {
                       markerAction(cx, () => toggleReaction(room, row, emoji), false);

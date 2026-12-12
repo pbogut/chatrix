@@ -100,6 +100,8 @@ If you can manage children, **Add > Room** and **Add > Space** create and link a
 
 Each room remembers its open panel on this device, including which thread you were reading. Close the panel to keep it closed on return. Press Ctrl+. or Cmd+. to reopen the last card.
 
+Click the reply count below a message to open its thread. The dot on the count marks unread replies in that thread. Reading the thread clears its dot and keeps your room draft.
+
 The settings explorer shows this room's saved cards under `RightPanel.phases`. For example, `{"isOpen":true,"history":[{"phase":"MemberList"}]}` opens People. Use `null` to forget the room's panel. `RightPanel.phasesGlobal` is a separate device value. Element 1.12.25 does not use it as a fallback for rooms.
 
 Enter `/help` in the room or thread composer to see its supported commands. `/whois @user:server` opens a contact from the keyboard. Escape closes the profile and returns focus to the draft.

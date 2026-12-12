@@ -678,7 +678,7 @@ pub fn chat(
                     let id = args.string(0)?;
                     json!(s.media_event_overrides.as_ref().and_then(|choices| choices.get(id)))
                 }
-                "roomThreads" => json!(s.threads),
+                "roomThreads" => s.threads.display(&s),
                 "threadActivity" => json!(s.thread_activity),
                 "threadConversation" => json!(s.conversation.as_ref().map(|c| c.display(&s))),
                 "hasRoomPanel" => json!(s.has_room_panel),

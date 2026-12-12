@@ -2734,10 +2734,22 @@ with ExitStack() as cleanup:
             send_thread_event("Foliage", thread)
             bob.see("FigTree", left=800)
             bob.see("Foliage", left=800)
+            def summary(replies, text):
+                label = f"Open thread: {replies}, alice: {text}"
+                try:
+                    bounds = bob.button_bounds(label, 440, 800)
+                    assert bounds[3] == 40 and bounds[0] + bounds[2] <= 800, bounds
+                    return bounds
+                except AssertionError as error:
+                    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/summary-failure.png")
+                    raise AssertionError(bob.accessible_controls()) from error
+            summary("1 reply", "Foliage")
             send_thread_event("Harvest", thread)
             bob.see("Harvest", left=800)
             bob.see("replies", left=800)
-            bob.click("FigTree", left=800)
+            x, y, w, h = summary("2 replies", "Harvest")
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/thread-summary.png")
+            bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
             bob.see("All", left=800)
             bob.see("FigTree", left=800)
             bob.see("Foliage", left=800)
@@ -2746,6 +2758,8 @@ with ExitStack() as cleanup:
             bob.focus_button("View sender profile: alice")
             orchard = send_thread_event("OrchardReply", thread)
             bob.see("OrchardReply", left=800)
+            summary("3 replies", "OrchardReply")
+            print("PASS: the 40 px thread summary went from Foliage to Harvest. Clicking it opened FigTree and the third reply appeared in both views.", flush=True)
             until("public threaded receipt for the visible reply", lambda: thread_receipts().get("m.read") == orchard)
             until("Harvest kept its clock after the new reply", lambda: len(clocks(bob)) == 3)
             bob.focus_button("Thread options")

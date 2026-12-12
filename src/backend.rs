@@ -259,6 +259,7 @@ pub struct Row {
     pub related_event: Option<String>,
     pub external_url: Option<String>,
     pub thread_root: Option<String>,
+    thread_summary: Option<threads::RootSummary>,
     pub poll: Option<polls::Poll>,
     pub reactions: std::collections::BTreeMap<String, usize>,
     reaction_groups: Vec<ReactionGroup>,
@@ -4391,6 +4392,7 @@ pub(crate) fn row(
         }
         row.reply_to = e.content().in_reply_to().map(|r| r.event_id.to_string());
         row.thread_root = e.content().thread_root().map(|id| id.to_string());
+        row.thread_summary = threads::RootSummary::read(e.content(), media);
         row.related_event = e.original_json().and_then(messages::related_event);
         row.external_url = messages::source_url(e);
         row.timestamp = Some(e.timestamp().0.into());

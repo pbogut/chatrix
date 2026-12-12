@@ -56,6 +56,10 @@ The guest Threads panel offers the same authentication routes without making a t
 
 `--threads` checks that the room and its open thread each keep their latest clock. Harvest kept its clock while its sender had focus and OrchardReply arrived. Moving focus to Thread options hid the earlier clock. Clicking the latest clock highlighted OrchardReply in the thread and kept the room draft.
 
+`--recent-emoji` measured Garden's two-reply summary at x=522 and 267 × 40 px in both apps. Bob's next message started a new sender group. In the narrower timeline, `--threads` opened FigTree from the count beside Harvest. OrchardReply updated the count and preview while the thread was open. A location pin sent after a voice recording reached that same thread without overflowing the worker stack.
+
+`--thread-activity` found Candle's red dot after restart. Enter opened the thread and reading Nightlight cleared the dot. `--mjolnir` hid the Rosemary root and its preview under a server rule. With only Bob's user rule left, the root and count returned. Removing the rule restored Lavender in both previews with its spoiler still concealed.
+
 `--guest` also checks room creation from the public directory and Message, Verify identity, Ignore user and Room moderation from a member profile. Each opens registration; cancellation retains the profile, room and guest session. Guests do not see the account-wide Sections announcement.
 
 All 50 `--guest` checks pass. Synapse recorded guest sync across registration and restart without requests for the secret-storage key or backup version. `--guest-session` restored guest membership and read public history. With `UIFeature.registration` off, Create space offers sign-in instead. `--registration` checks registration and password reset independently, and `--registration-token` restores the newly registered device.

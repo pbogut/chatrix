@@ -582,10 +582,19 @@ def thread_activity(alice, bob, other, api, until):
     x, y, w, h = json.loads(bob.accessible_controls("--bounds", label))
     badge_area = f"{w}x{h}+{x}+{y}"
     until("red thread indicator", lambda: bob.color_area((255, 91, 101), badge_area) >= 25)
-    bob.click("Candle", left=800)
+    summary = "Open thread: 2 replies, alice: Nightlight"
+    sx, sy, sw, sh = bob.button_bounds(summary, 440, 800)
+    def summary_badge():
+        return bob.color_area((255, 91, 101), f"24x24+{sx+13}+{sy+8}")
+    until("mention on Candle's summary", lambda: summary_badge() >= 25)
+    bob.focus_button(summary)
+    bob.xdo("key", "Return")
     bob.see("Nightlight", left=800)
     until("reading the thread cleared the header indicator", lambda: "Threads" in json.loads(bob.accessible_controls())
           and bob.color_area((255, 91, 101), badge_area) == 0)
+    bob.button_bounds(summary, 440, 800)
+    until("reading Nightlight cleared the root indicator", lambda: summary_badge() == 0)
+    print("PASS: Candle's summary showed a red mention after restart. Enter opened Nightlight and cleared its dot.", flush=True)
     badge(None)
     rail(bob)
     bob.see("notifications", right=400)
@@ -600,8 +609,10 @@ def thread_activity(alice, bob, other, api, until):
         bob.xdo("mousemove", "--window", bob.window, 620, 280, "click", "--repeat", 7, 4)
         bob.click("chat")
         bob.button_bounds("Quick settings")
-    # Dismiss the popover outside its trigger before opening settings.
-    bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
+    # The room introduction avatar moves as replies arrive. Use the header inset.
+    def dismiss_centre():
+        bob.xdo("mousemove", "--window", bob.window, 445, 18, "click", 1)
+    dismiss_centre()
     setting("centre")
     badge("unread activity")
     bob.press_button("Expand spaces")
@@ -617,7 +628,7 @@ def thread_activity(alice, bob, other, api, until):
     bob.button_bounds("Quick settings")
     rail(bob)
     bob.see("SilentGarden", right=400)
-    bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
+    dismiss_centre()
     setting("filter")
     rail(bob)
     bob.see("notifications", right=400)
@@ -631,7 +642,7 @@ def thread_activity(alice, bob, other, api, until):
     def centre(word):
         rail(bob)
         bob.see(word, right=400)
-        bob.xdo("mousemove", "--window", bob.window, 470, 90, "click", 1)
+        dismiss_centre()
     centre("SilentGarden")
     setting("centre")
     centre("notifications")

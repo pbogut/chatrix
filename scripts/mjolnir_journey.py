@@ -94,6 +94,20 @@ def policies(alice, bob, api, until):
     alice.press_button("Show hidden events in timeline: off")
     alice.press_button("Close")
     dm = quote(alice.selected(), safe="")
+    send = "rooms/" + dm + "/send/m.room.message/"
+    root = api(alice, send + "root", "PUT", {"msgtype":"m.text", "body":"Rosemary"})["event_id"]
+    api(bob, send + "reply", "PUT", {
+        "msgtype":"m.text", "body":"Lavender Secret", "format":"org.matrix.custom.html",
+        "formatted_body":'Lavender <span data-mx-spoiler>Secret</span>',
+        "m.relates_to":{"rel_type":"m.thread", "event_id":root, "is_falling_back":True,
+                        "m.in_reply_to":{"event_id":root}},
+    })
+    preview = "Open thread: 1 reply, bob: Lavender [Spoiler]"
+    alice.button_bounds(preview)
+    alice.press_button("Room info")
+    alice.click("Threads", left=800)
+    alice.see("Lavender", left=800)
+    assert hidden("Secret")
     api(bob, "rooms/" + dm + "/send/org.chatrix.Jasmine/diagnostic", "PUT", {"count":3})
     def diagnostic():
         return any("jasmine" in w["text"].lower() for w in alice.words(enlarged=True, region=(440,1120)))
@@ -103,6 +117,13 @@ def policies(alice, bob, api, until):
     alice.click("chat")
     alice.see("Reveal", left=440)
     until("moderation concealed the diagnostic event type", lambda: not diagnostic())
+    alice.button_bounds("Open thread: Message hidden by a moderation rule", 800, 1120)
+    assert hidden("Lavender") and hidden("Rosemary")
+    api(bob, rule, "PUT", content)
+    api(bob, server_rule, "PUT", {})
+    alice.button_bounds("Open thread: Rosemary", 800, 1120)
+    alice.button_bounds("Open thread: 1 reply", 440, 800)
+    assert hidden("Lavender") and preview not in json.loads(alice.accessible_controls())
     alice.xdo("key", "ctrl+comma")
     alice.click("Ignored", buttons=True)
     alice.click("Unsubscribe")
@@ -111,6 +132,10 @@ def policies(alice, bob, api, until):
     assert api(bob, member)["membership"] == "leave"
     alice.click("chat")
     until("unsubscribing revealed the same custom event", diagnostic)
+    alice.button_bounds(preview)
+    alice.see("Lavender", left=800)
+    assert hidden("Secret")
+    print("PASS: Rosemary returned when the server rule cleared. Both thread previews hid Bob's reply until unsubscribe, then showed Lavender with its spoiler concealed.", flush=True)
     alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.see("Horehound", left=440)

@@ -41,6 +41,10 @@ impl State {
         self.display_row_in(&self.selection.room, row)
     }
 
+    pub(super) fn hidden_preview_sender(&self, room: &str, sender: &str) -> bool {
+        self.ignored_users.iter().any(|id| id == sender) || self.hidden_by_policy(room, sender, None)
+    }
+
     pub fn display_row_in<'a>(&self, room: &str, row: &'a Row) -> Cow<'a, Row> {
         if (row.message || row.poll.is_some() || matches!(row.notice, super::timeline_filter::Notice::HiddenEvent))
             && self.hidden_by_policy(room, &row.sender, row.event_id.as_deref())
@@ -58,15 +62,21 @@ impl State {
                 ..Default::default()
             });
         }
-        if row.reaction_groups.is_empty() || (self.ignored_users.is_empty() && !self.mjolnir_enabled()) {
+        if self.ignored_users.is_empty() && !self.mjolnir_enabled() {
             return Cow::Borrowed(row);
         }
-        // Revealing the message does not reveal other people's reactions.
-        let hidden = |id: &String| self.ignored_users.contains(id) || self.hidden_by_policy(room, id, None);
+        // Revealing the root does not reveal other people's replies or reactions.
+        let hidden = |id: &String| self.hidden_preview_sender(room, id);
+        let mut visible = Cow::Borrowed(row);
+        if let Some(summary) = &row.thread_summary
+            && summary.latest.as_ref().is_some_and(|r| hidden(&r.sender))
+        {
+            visible.to_mut().thread_summary = Some(super::threads::RootSummary { count: summary.count, latest: None });
+        }
         if !row.reaction_groups.iter().any(|g| g.senders.iter().any(hidden)) {
-            return Cow::Borrowed(row);
+            return visible;
         }
-        let mut visible = row.clone();
+        let mut visible = visible.into_owned();
         visible.reaction_groups.retain_mut(|group| {
             group.senders.retain(|id| !hidden(id));
             !group.senders.is_empty()

@@ -13,7 +13,7 @@ use matrix_sdk::{
     serde_helpers::{extract_redaction_target, extract_thread_root},
     sync::RoomUpdate,
 };
-use matrix_sdk_ui::timeline::{RoomExt, TimelineFocus, TimelineItemContent};
+use matrix_sdk_ui::timeline::{RoomExt, TimelineDetails, TimelineFocus, TimelineItemContent};
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
 #[derive(Default, Serialize)]
@@ -153,6 +153,48 @@ impl Actor {
 }
 
 #[derive(Clone, Serialize)]
+pub(super) struct RootSummary {
+    pub(super) count: u32,
+    pub(super) latest: Option<ReplyPreview>,
+}
+
+#[derive(Clone, Serialize)]
+pub(super) struct ReplyPreview {
+    pub(super) sender: String,
+    name: Option<String>,
+    avatar: Option<String>,
+    body: String,
+}
+
+impl RootSummary {
+    pub(super) fn read(content: &TimelineItemContent, media: &crate::media::Media) -> Option<Self> {
+        let TimelineItemContent::MsgLike(message) = content else { return None };
+        let summary = message.thread_summary.as_ref().filter(|s| s.num_replies > 0)?;
+        let latest = if let TimelineDetails::Ready(reply) = &summary.latest_event {
+            let (name, avatar) = match &reply.sender_profile {
+                TimelineDetails::Ready(profile) => {
+                    let name = profile.display_name.as_ref().map(|name| {
+                        if profile.display_name_ambiguous { format!("{name} ({})", reply.sender) } else { name.clone() }
+                    });
+                    (name, media.avatar(profile.avatar_url.clone()))
+                }
+                _ => (None, None),
+            };
+            Some(ReplyPreview {
+                sender: reply.sender.to_string(),
+                name,
+                avatar,
+                body: body(Some(&reply.content)).split_whitespace().collect::<Vec<_>>().join(" ")
+                    .chars().take(160).collect(),
+            })
+        } else {
+            None
+        };
+        Some(Self { count: summary.num_replies, latest })
+    }
+}
+
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadSummary {
     root: OwnedEventId,
@@ -164,6 +206,8 @@ pub struct ThreadSummary {
     last_activity: matrix_sdk::ruma::MilliSecondsSinceUnixEpoch,
     #[serde(skip)]
     latest_id: Option<OwnedEventId>,
+    #[serde(skip)]
+    latest_sender: Option<String>,
 }
 
 fn body(content: Option<&TimelineItemContent>) -> String {
@@ -172,8 +216,9 @@ fn body(content: Option<&TimelineItemContent>) -> String {
         Some(c) if c.is_redacted() => "Message removed".into(),
         Some(c) => c
             .as_message()
-            .map(|m| m.body().to_owned())
+            .map(|m| crate::spoilers::room_list_preview(&serde_json::json!(m.msgtype()), c.in_reply_to().is_some()))
             .or_else(|| c.as_poll().map(|p| p.results().question))
+            .or_else(|| c.as_sticker().map(|s| s.content().body.clone()))
             .unwrap_or_else(|| "Room event".into()),
         None => "Room event".into(),
     }
@@ -188,6 +233,7 @@ impl From<ThreadListItem> for ThreadSummary {
             latest: item.latest_event.as_ref().map(|event| body(event.content.as_ref())),
             count: item.num_replies,
             last_activity: item.latest_event.as_ref().unwrap_or(&item.root_event).timestamp,
+            latest_sender: item.latest_event.as_ref().map(|event| event.sender.to_string()),
             latest_id: item.latest_event.map(|event| event.event_id),
         }
     }
@@ -197,16 +243,17 @@ impl ThreadSummary {
     async fn from_root(room: &matrix_sdk::Room, event: TimelineEvent) -> Option<Self> {
         let root = event.event_id()?.to_owned();
         let sender = event.sender()?.to_string();
-        let (last_activity, latest, count, latest_id) = match event.thread_summary_with_latest_event() {
+        let (last_activity, latest_sender, latest, count, latest_id) = match event.thread_summary_with_latest_event() {
             Some((summary, reply)) => (
                 reply.timestamp(),
+                reply.sender().map(|user| user.to_string()),
                 Some(body(TimelineItemContent::from_event(room, reply).await.as_ref())),
                 summary.num_replies,
                 summary.latest_reply,
             ),
-            None => (event.timestamp(), None, 0, None),
+            None => (event.timestamp(), None, None, 0, None),
         };
-        Some(Self { root, sender, count, latest, latest_id, last_activity: last_activity?,
+        Some(Self { root, sender, count, latest, latest_sender, latest_id, last_activity: last_activity?,
             body: body(TimelineItemContent::from_event(room, event).await.as_ref()) })
     }
 }
@@ -221,6 +268,22 @@ pub struct ThreadPage {
 }
 
 impl ThreadPage {
+    pub fn display(&self, state: &super::State) -> serde_json::Value {
+        let mut page = serde_json::json!(self);
+        if !state.ignored_users.is_empty() || state.mjolnir_enabled() {
+            let hidden = |sender: &str| state.hidden_preview_sender(&state.selection.room, sender);
+            for (i, thread) in self.items.iter().enumerate() {
+                if hidden(&thread.sender) {
+                    page["items"][i]["body"] = serde_json::json!("Message hidden by a moderation rule");
+                }
+                if thread.latest_sender.as_deref().is_none_or(hidden) {
+                    page["items"][i]["latest"] = serde_json::Value::Null;
+                }
+            }
+        }
+        page
+    }
+
     pub(super) fn receipt_targets(&self) -> std::collections::BTreeMap<OwnedEventId, OwnedEventId> {
         self.items.iter().filter_map(|t| Some((t.root.clone(), t.latest_id.clone()?))).collect()
     }

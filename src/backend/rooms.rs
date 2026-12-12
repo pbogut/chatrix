@@ -65,10 +65,7 @@ impl super::State {
         // A reveal in the timeline doesn't reveal anything in the sidebar.
         self.rooms.iter().map(|room| {
             let mut summary = json!(room);
-            let hidden = |author: &OwnedUserId| {
-                self.ignored_users.iter().any(|id| id == author.as_str())
-                    || self.hidden_by_policy(&room.id, author.as_str(), None)
-            };
+            let hidden = |author: &OwnedUserId| self.hidden_preview_sender(&room.id, author.as_str());
             if room.activity.preview_author.as_ref().is_some_and(hidden) {
                 summary["preview"] = json!("");
                 summary["previewSender"] = Value::Null;

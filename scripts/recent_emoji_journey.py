@@ -20,6 +20,12 @@ def element(page, server, session, shot):
     page.keyboard.press("Escape")
     item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
     expect(item).to_contain_text("bob: Aster")
+    summary = page.get_by_role("button", name="Open thread", exact=True).filter(has_text="Launch")
+    expect(summary).to_contain_text("2 replies")
+    rect = summary.bounding_box()
+    assert (rect["x"], rect["width"], rect["height"]) == (522, 267, 40), rect
+    print("Element thread summary:", rect, summary.inner_text(), flush=True)
+    shot("thread-summary")
     button = page.get_by_role("button", name="Emoji", exact=True)
     bounds = button.bounding_box()
     assert (bounds["width"], bounds["height"]) == (26, 26), bounds
@@ -141,6 +147,16 @@ def chatrix(alice, server, until, open_element):
         assert not any(e.get("body") == "Room🌻Garden" for e in events)
         return any(e.get("body") == "🚀Launch" and e.get("m.relates_to", {}).get("rel_type") == "m.thread" for e in events)
     until("rocket reply sent only to thread", sent)
+    alice.xdo("key", "ctrl+period")
+    summary = "Open thread: 2 replies, alice: 🚀Launch"
+    x, y, w, h = alice.button_bounds(summary)
+    assert (x, w, h) == (522, 267, 40), (x, y, w, h)
+    # Bob sent Garden and the following emoji. A summary ends the group.
+    assert alice.color_area((42, 191, 206), f"30x30+466+{y+h+17}") > 500
+    print("Chatrix thread summary:", (x, y, w, h), flush=True)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-thread-summary.png")
+    alice.xdo("mousemove", "--window", alice.window, x + 20, y + h // 2, "click", 1)
+    alice.button_bounds("Choose thread emoji")
     data = account_data(server, session, EVENT)
     assert data == {"other":"keep", "recent_emoji":[{"emoji":"🚀","total":3}, {"emoji":"🌻","total":4}]}, data
     assert account_data(server, session, LEGACY) == legacy
