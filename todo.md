@@ -503,6 +503,8 @@ The room and thread now show a hollow circle during a send, a red exclamation on
 
 `--receipt-group` opened Ivy's profile and followed her read position from Brook to Willow without closing the card at 1120 px. At 640 px the card closed to reveal the message. `--avatars` saw Jump to read receipt become available when Bob joined. `--receipts` checked that Alice still jumped to Marigold after Bob read Coriander privately.
 
+`--commands` inserted Bob's mention before selected words and sent both messages with only Bob in `m.mentions`. At 640 px, Enter closed the profile and returned focus to the room draft. A deployment with `MessageComposerInput.insertTrailingColon` off omitted the colon at both widths. `--threads` mentioned Alice from a thread receipt in the room draft and kept the thread open.
+
 `--avatar-commands` cancelled the Home camera, chose a photo and checked that Bob saw no change before Save picture. The saved picture survived restart and opened Alice's profile. `--visual` compares the camera on the 52 px placeholder in both themes and widths.
 
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.

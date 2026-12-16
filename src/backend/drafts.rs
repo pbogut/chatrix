@@ -76,6 +76,15 @@ fn edit_key(room: &str, thread: Option<&EventId>) -> Vec<u8> {
 }
 
 impl TextDraft {
+    fn replace(&mut self, range: std::ops::Range<usize>, text: &str) {
+        let caret = range.start + text.len();
+        self.text.replace_range(range, text);
+        self.selection = Some(caret..caret);
+        self.insertion_caret = Some(self.text[..caret].encode_utf16().count());
+        self.history = None;
+        self.error.clear();
+    }
+
     pub(super) async fn load(room: &Room, thread: Option<&EventId>) -> Result<Self> {
         let stored = room.load_composer_draft(thread).await?;
         let value = room.client().state_store().get_custom_value(&edit_key(room.room_id().as_str(), thread)).await?;
@@ -261,13 +270,26 @@ impl Backend {
             .context("room draft is not open")?;
         let end = draft.text.len();
         let range = draft.selection.take().unwrap_or(end..end);
-        let caret = range.start + text.len();
-        draft.text.replace_range(range, text);
-        draft.selection = Some(caret..caret);
-        draft.insertion_caret = Some(draft.text[..caret].encode_utf16().count());
-        draft.history = None;
-        draft.error.clear();
+        draft.replace(range, text);
         self.queue_draft(&device, room, None, &draft.text);
+        Ok(())
+    }
+
+    pub(super) fn mention_profile(&self, room: &str, user: &matrix_sdk::ruma::UserId) -> Result<()> {
+        let mut state = self.state.write().unwrap();
+        anyhow::ensure!(state.composer_available() && state.profile.as_ref().is_some_and(|p|
+            !p.own && p.person.id == user.as_str()), "choose a profile in a writable room");
+        let colon = state.appearance.insert_trailing_colon(&state.preferences, &state.setting_defaults);
+        let device = state.device.clone();
+        let draft = state.open_draft(room, None).context("room draft is not open")?;
+        // Element inserts before the selection, preserving the selected words.
+        let at = draft.selection.as_ref().map_or(draft.text.len(), |range| range.start);
+        let mut mention = crate::mentions::markup(user);
+        mention.push_str(if at == 0 && colon { ": " } else { " " });
+        draft.replace(at..at, &mention);
+        self.queue_draft(&device, room, None, &draft.text);
+        state.room_search_request = None;
+        state.narrow_navigation = false;
         Ok(())
     }
 

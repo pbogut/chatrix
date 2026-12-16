@@ -13,6 +13,7 @@ use std::{collections::BTreeMap, path::Path};
 pub enum People {
     Open(String),
     JumpToReceipt { user: String, room: String },
+    Mention { user: String, room: String },
     Search(String),
     Label(String, String),
     Message(String),
@@ -177,6 +178,12 @@ impl Actor {
                             });
                         }
                     });
+                }
+            }
+            People::Mention { user, room } => {
+                self.handle.mention_profile(&room, &UserId::parse(user)?)?;
+                if self.handle.state.read().unwrap().widget_hides_chat() {
+                    Box::pin(self.show_widget_chat(&room)).await?;
                 }
             }
             People::JumpToReceipt { user, room } => {

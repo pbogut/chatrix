@@ -4,7 +4,7 @@ import { profile, openProfile, openProfileShare, jumpToReadReceipt, contactLabel
   startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson, isGuest } from "chatrix";
 import { avatar } from "./avatar.js";
 import { translator } from "./language.js";
-import { roomPanel, closeRoomPanel } from "chatrix";
+import { roomPanel, closeRoomPanel, mentionProfile, roomListPage, selectedRoomCanSendMessages } from "chatrix";
 
 export default class Profile extends View {
   init(_, cx) {
@@ -114,6 +114,9 @@ export default class Profile extends View {
       .when(!p.own && !!room, el => el.child(button("receipt", t("Jump to read receipt"),
         cx => this.run(cx, () => this.showConversation(p.id, room, () => jumpToReadReceipt(p.id, room)))).disabled(!p.hasReadReceipt)))
       .child(button("share", t("Share profile"), cx => this.run(cx, () => openProfileShare(p.id))))
+      .when(!p.own && !!room && !current?.space && !roomListPage().linkedRoom, el => el.child(button("mention", t("Mention"),
+        cx => this.run(cx, () => this.showConversation(p.id, room, () => mentionProfile(p.id, room))))
+        .disabled(!selectedRoomCanSendMessages())))
       .when(!p.own && !!room, el => el.child(button("moderate", "Room moderation", cx => this.accountAction(cx, async () => {
         this.confirm = null;
         const allowed = await moderationActions(p.id, room);

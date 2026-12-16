@@ -427,6 +427,7 @@ const polish = {
   "Profile":"Profil",
   "Share profile":"Udostępnij profil",
   "Jump to read receipt":"Przejdź do potwierdzenia przeczytania",
+  "Mention":"Wspomnij",
   "Copy Matrix ID":"Kopiuj identyfikator Matrix",
   "Matrix ID copied":"Skopiowano identyfikator Matrix",
   "Invited by {sender}":"Zaproszenie od: {sender}",

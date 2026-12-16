@@ -1198,6 +1198,17 @@ impl Appearance {
             .unwrap_or(false)
     }
 
+    pub fn insert_trailing_colon(
+        &self,
+        account: &crate::preferences::AccountPreferences,
+        defaults: &crate::config::SettingDefaults,
+    ) -> bool {
+        self.insert_trailing_colon
+            .or(account.insert_trailing_colon)
+            .or(defaults.insert_trailing_colon)
+            .unwrap_or(true)
+    }
+
     pub fn scroll_to_bottom_on_send(
         &self,
         account: &crate::preferences::AccountPreferences,
@@ -1490,7 +1501,7 @@ impl Appearance {
             "mentionAvatarsDeviceOverride":self.hide_mention_avatars.is_some(),"mentionAvatarsInherited":account.hide_mention_avatars.is_none(),
             "useOnlyCurrentProfiles":self.current_profiles(account, defaults),
             "currentProfilesDeviceOverride":self.current_profiles.is_some(),"currentProfilesInherited":account.current_profiles.is_none(),
-            "insertTrailingColon":self.insert_trailing_colon.or(account.insert_trailing_colon).or(defaults.insert_trailing_colon).unwrap_or(true),"trailingColonInherited":account.insert_trailing_colon.is_none(),
+            "insertTrailingColon":self.insert_trailing_colon(account, defaults),"trailingColonInherited":account.insert_trailing_colon.is_none(),
             "ctrlEnterToSend":self.ctrl_enter_to_send.or(account.ctrl_enter_to_send).or(defaults.ctrl_enter_to_send).unwrap_or(false),
             "ctrlEnterInherited":account.ctrl_enter_to_send.is_none(),
             "scrollToBottomOnSend":self.scroll_to_bottom_on_send(account, defaults),

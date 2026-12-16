@@ -461,6 +461,8 @@ declare module "chatrix" {
   export function openProfile(userId: string): Promise<void>;
   /** Highlight the open profile's latest read position in the selected room. */
   export function jumpToReadReceipt(userId: string, roomId: string): Promise<void>;
+  /** Insert the open profile's Matrix mention at the room draft's saved caret. */
+  export function mentionProfile(userId: string, roomId: string): Promise<void>;
   export function contacts(): Record<string, string>;
   export function contactLabel(userId: string): string | null;
   export function searchPeople(query: string): Promise<Member[]>;

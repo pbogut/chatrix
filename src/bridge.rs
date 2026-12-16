@@ -827,6 +827,7 @@ pub fn chat(
     for name in [
         "openProfile",
         "jumpToReadReceipt",
+        "mentionProfile",
         "searchPeople",
         "revokeThirdPartyInvite",
         "setContactLabel",
@@ -841,6 +842,7 @@ pub fn chat(
             let action = match name {
                 "openProfile" => People::Open(id),
                 "jumpToReadReceipt" => People::JumpToReceipt { user: id, room: args.string(1)?.into() },
+                "mentionProfile" => People::Mention { user: id, room: args.string(1)?.into() },
                 "searchPeople" => People::Search(id),
                 "revokeThirdPartyInvite" => People::RevokeThirdPartyInvite(id, args.string(1)?.into()),
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),
