@@ -105,6 +105,40 @@ fn check_member_level(levels: &RoomPowerLevels, own: &UserId, target: &UserId, v
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilePower {
+    level: Option<Int>,
+    default_level: Int,
+    maximum: Option<Int>,
+    pub editable: bool,
+}
+
+impl ProfilePower {
+    pub fn new(levels: &RoomPowerLevels, own: &UserId, target: &UserId) -> Self {
+        let level = number(levels.for_user(target));
+        Self {
+            level,
+            default_level: levels.users_default,
+            maximum: number(levels.for_user(own)),
+            editable: level.is_some() && levels.user_can_change_user_power_level(own, target),
+        }
+    }
+
+    pub async fn change(self, room: &Room, target: &UserId, value: i64) -> Result<()> {
+        let value = Int::try_from(value)?;
+        super::membership::check_current(room, target, &matrix_sdk::ruma::events::room::member::MembershipState::Join).await?;
+        let (mut content, levels) = read_levels(room).await?;
+        let own = room.own_user_id();
+        ensure!(self.editable && self == Self::new(&levels, own, target),
+            "power levels changed; review the member's role again");
+        check_member_level(&levels, own, target, value)?;
+        user_overrides(&mut content)?.insert(target.to_string(), json!(value));
+        room.send_state_event_raw("m.room.power_levels", "", content).await?;
+        Ok(())
+    }
+}
+
 fn user_overrides(content: &mut Value) -> Result<&mut serde_json::Map<String, Value>> {
     content.as_object_mut().context("invalid power levels")?
         .entry("users").or_insert_with(|| json!({}))

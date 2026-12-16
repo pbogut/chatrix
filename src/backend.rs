@@ -209,6 +209,8 @@ pub struct RoomMember {
     #[serde(flatten)]
     pub person: Member,
     pub role: Option<&'static str>,
+    #[serde(skip)]
+    pub power: roles::ProfilePower,
     pub presence: Option<presence::Presence>,
 }
 #[derive(Clone, Serialize)]
@@ -4585,6 +4587,7 @@ async fn members(
         Default::default()
     };
     let third_party = third_party_invites::pending(room, &members).await?;
+    let levels = room.power_levels_or_default().await;
     let mut joined = Vec::with_capacity(members.len());
     let mut invited = Vec::new();
     for m in members {
@@ -4599,6 +4602,7 @@ async fn members(
         }
         joined.push(RoomMember {
             person,
+            power: roles::ProfilePower::new(&levels, room.own_user_id(), m.user_id()),
             role: match m.power_level() {
                 UserPowerLevel::Infinite => Some("owner"),
                 UserPowerLevel::Int(level) if i64::from(level) >= 100 => Some("admin"),

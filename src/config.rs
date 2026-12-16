@@ -521,7 +521,7 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/picture.js"),
             )?;
         }
-        if matches!(*name, "composer" | "timeline" | "members" | "widget") {
+        if matches!(*name, "composer" | "timeline" | "members" | "widget" | "profile") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("action-menu.js"),
                 include_str!("../defaults/shared/action-menu.js"),

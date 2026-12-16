@@ -454,6 +454,8 @@ declare module "chatrix" {
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;
   export interface Profile extends RoomMember { shared: string[]; ignored: boolean; own: boolean; timezone: string | null;
+    /** Joined member's room power. A null level or maximum means infinite creator power. */
+    power: { level: number | null; defaultLevel: number; maximum: number | null; editable: boolean } | null;
     /** A public or implicit read receipt for another user in the selected room. */
     hasReadReceipt: boolean;
     /** Live membership in the selected room. Null if neither joined nor invited. */
@@ -465,6 +467,8 @@ declare module "chatrix" {
   export function jumpToReadReceipt(userId: string, roomId: string): Promise<void>;
   /** Insert the open profile's Matrix mention at the room draft's saved caret. */
   export function mentionProfile(userId: string, roomId: string): Promise<void>;
+  /** Change a joined member's power after checking the open profile and current server permissions. */
+  export function setProfilePowerLevel(userId: string, roomId: string, previous: NonNullable<Profile["power"]>, level: number): Promise<void>;
   export function contacts(): Record<string, string>;
   export function contactLabel(userId: string): string | null;
   export function searchPeople(query: string): Promise<Member[]>;

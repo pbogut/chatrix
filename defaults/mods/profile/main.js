@@ -1,16 +1,21 @@
 import { View, div, svg } from "gpui-kit";
-import { h_flex, v_flex, Button, InputState, Input } from "gpui-base";
+import { h_flex, v_flex, Button, InputState, Input, Popover } from "gpui-base";
+import { actionMenu } from "./action-menu.js";
 import { profile, openProfile, openProfileAvatar, openProfileShare, jumpToReadReceipt, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
   startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson, isGuest } from "chatrix";
 import { avatar, presenceLabel } from "./avatar.js";
 import { panelHeader } from "./panel-header.js";
 import { translator } from "./language.js";
-import { roomPanel, closeRoomPanel, hasRoomPanel, threadConversation, connection, mentionProfile, roomListPage, selectedRoomCanSendMessages } from "chatrix";
+import { roomPanel, closeRoomPanel, hasRoomPanel, threadConversation, connection, mentionProfile, roomListPage, selectedRoomCanSendMessages, setProfilePowerLevel } from "chatrix";
 
 export default class Profile extends View {
   init(_, cx) {
     this.card = cx.focus_handle();
     this.pictureFocus = cx.focus_handle();
+    this.levelItems = Array.from({length:5}, () => cx.focus_handle());
+    this.levelTrigger = cx.focus_handle();
+    this.levelInput = InputState.new({});
+    this.levelInput.on("submit", (_, cx) => this.levelEdit?.submit?.(cx));
     cx.bind_keys([{keystroke:"escape", action:"close-profile", context:"ChatrixProfile"}]);
     this.label = InputState.new({});
     this.label.on("submit", (_, cx) => this.save(cx));
@@ -45,6 +50,82 @@ export default class Profile extends View {
     const panel = roomPanel();
     if (narrow && panel && panel !== "timeline") closeRoomPanel();
     if (narrow || panel === "timeline") await openProfile("");
+  }
+  powerField(p, room, {colors, fontDelta}, t, button) {
+    const power = p.power;
+    const key = JSON.stringify([room, p.id, power]);
+    if (this.powerKey !== key) {
+      this.powerKey = key;
+      this.levelMenu = false;
+      this.levelEdit = null;
+    }
+    const field = v_flex().flex_none().min_h(67).border_t(1).border_color(colors.panelDivider).pt(21).gap(8);
+    const roles = new Map([[0, "Restricted"], [power?.defaultLevel, "Default"], [50, "Moderator"], [100, "Admin"]]);
+    const title = level => level === null ? t("Owner") : roles.has(level) ? t(roles.get(level)) : t("Custom ({level})", {level});
+    if (!power?.editable) {
+      const text = power ? title(power.level) : t("Invitation pending");
+      return field.child(div().text_center().role("status").accessibility_label(text).child(text));
+    }
+    const {level, maximum} = power;
+    const toggle = (open, cx) => { this.levelMenu = open; cx.notify(); };
+    const cancel = cx => { this.levelEdit = null; this.levelTrigger.focus(); cx.notify(); };
+    const apply = (value, cx) => this.run(cx, async () => {
+      try {
+        await setProfilePowerLevel(p.id, room, power, value);
+        if (key === this.powerKey) cancel(cx);
+      } catch (e) {
+        if (key === this.powerKey) this.levelEdit = {error:String(e)};
+      }
+    });
+    const choose = (value, cx) => {
+      if (value === level) return cancel(cx);
+      if (p.own || value === maximum) {
+        this.levelEdit = {value};
+        cx.notify();
+      } else apply(value, cx);
+    };
+    const custom = cx => {
+      const input = this.levelInput;
+      input.set_value("");
+      const submit = cx => {
+        if (key !== this.powerKey || this.busy) return;
+        const text = input.value().trim(), value = Number(text);
+        if (!/^-?\d+$/.test(text) || !Number.isSafeInteger(value) || (maximum !== null && value > maximum)) {
+          this.levelEdit.error = t("Enter a whole power level within your permissions.");
+          cx.notify();
+        } else choose(value, cx);
+      };
+      this.levelEdit = {submit};
+      cx.notify();
+    };
+    const choices = [...roles.keys()].filter(n => maximum === null || n <= maximum)
+      .sort((a,b) => a-b).map(n => [title(n), null, cx => choose(n, cx)]);
+    choices.push([t("Custom level"), null, custom]);
+    const trigger = Button.new("power-level").track_focus(this.levelTrigger)
+      .accessibility_label(`${t("Power level")}: ${title(level)}`).disabled(!!this.busy)
+      .relative().w_full().min_h(40).px(9).rounded(8).border(1).border_color(colors.buttonBorder)
+      .items_center().justify_between().cursor_pointer().focus(el => el.border_color(colors.accent))
+      .hover(el => el.border_color(colors.muted))
+      .on_click((event, cx) => { if (event.source !== "mouse") toggle(!this.levelMenu, cx); })
+      .child(div().absolute().top(-8).left(8).px(2).bg(colors.panel).text_color(colors.muted)
+        .text_size(10 + fontDelta).child(t("Power level")))
+      .child(title(level)).child(svg("shipped/icons/chevron-down.svg").w(16).h(16));
+    field.child(Popover.new("profile-power").open(!!this.levelMenu).on_open_change(toggle)
+      .track_focus(this.levelItems[0]).trigger(trigger)
+      .content(actionMenu(choices, this.levelItems, cx => toggle(false, cx), {colors, fontDelta}, t)));
+    const edit = this.levelEdit;
+    if (edit?.submit) field.child(div().id("custom-level").flex_none().h(36)
+      .on_size_change(() => {
+        if (this.levelEdit === edit && !edit.opened) { edit.opened = true; this.levelInput.focus(); }
+      })
+      .child(Input.new(this.levelInput).size_full().p(6).bg(colors.field)))
+      .child(button("apply-level", t("Use custom level"), edit.submit));
+    if (edit?.value !== undefined) field
+      .child(div().child(t("Change {user} to {role}? You may not be able to undo this.", {user:p.id, role:title(edit.value)})))
+      .child(button("confirm-level", t("Confirm change"), cx => apply(edit.value, cx)));
+    if (edit?.error) field.child(div().role("status").accessibility_label(edit.error).text_color(colors.critical).child(edit.error));
+    if (edit) field.child(button("cancel-level", t("Cancel"), cancel).disabled(!!this.busy));
+    return field;
   }
   render(cx) {
     const p = profile();
@@ -100,7 +181,11 @@ export default class Profile extends View {
         this.opened = true;
         this.card.focus();
       })
-      .on_action("close-profile", (_, cx) => dismiss(cx))
+      .on_action("close-profile", (_, cx) => {
+        if (this.levelMenu || this.levelEdit) {
+          this.levelMenu = false; this.levelEdit = null; this.levelTrigger.focus(); cx.notify();
+        } else dismiss(cx);
+      })
       .bg(colors.panel).text_color(colors.text).text_size(15 + fontDelta).child(header);
     const body = v_flex().id("profile-" + p.id).flex_1().min_h(0).mr(10).px(16).pt(48).pb(24).overflow_y_scrollbar();
     const identity = v_flex().flex_none().items_center().mb(32)
@@ -129,11 +214,8 @@ export default class Profile extends View {
       .when(!p.own, el => el.child(button("verify", t("Verify identity"), cx => this.accountAction(cx, () => verifyContact(p.id)))
         .mt(16).min_h(36).rounded(18).px(16)));
     body.child(identity);
-    if (joined || invited) {
-      const role = t(invited ? "Invitation pending" : {owner:"Owner", admin:"Admin", moderator:"Moderator"}[p.role] || "Member");
-      body.child(div().flex().flex_none().min_h(67).border_t(1).border_color(colors.panelDivider).items_center().justify_center()
-        .role("status").accessibility_label(role).child(role));
-    }
+    if (joined || invited) body.child(this.powerField(p, room, {colors, fontDelta}, t, button));
+    else { this.powerKey = null; this.levelEdit = null; this.levelMenu = false; }
     const actions = v_flex().flex_none().pt(8).pb(16)
       .when(!p.own, el => el.child(action("dm", "send-message", t("Send message"), cx => this.accountAction(cx, () => startDM(p.id)),
         t("Send message to {name}", {name:label || p.name}))))

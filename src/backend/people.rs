@@ -14,6 +14,7 @@ pub enum People {
     Open(String),
     JumpToReceipt { user: String, room: String },
     Mention { user: String, room: String },
+    ChangePower { user: String, room: String, previous: super::roles::ProfilePower, level: i64 },
     Search(String),
     Label(String, String),
     Message(String),
@@ -222,6 +223,18 @@ impl Actor {
                     })
                     .collect();
                 return Ok(json!(people));
+            }
+            People::ChangePower { user, room, previous, level } => {
+                ensure!(!account.guest, "sign in to change power levels");
+                let power = {
+                    let state = self.handle.state.read().unwrap();
+                    ensure!(state.selection.room == room && state.profile.as_ref().is_some_and(|p| p.person.id == user)
+                        && !matches!(state.room_list_page, super::RoomListPage::LinkedRoom(_)), "profile changed");
+                    state.members.iter().find(|m| m.person.id == user)
+                        .map(|m| m.power).context("not a joined member")?
+                };
+                ensure!(power.editable && power == previous, "review the member's current role");
+                power.change(self.timeline(&room)?.room(), &UserId::parse(user)?, level).await?;
             }
             People::Moderate {
                 room,

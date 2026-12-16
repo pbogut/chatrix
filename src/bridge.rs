@@ -772,6 +772,13 @@ pub fn chat(
                     let member = s.members.iter().find(|m| &m.person.id == id);
                     data["presence"] = json!(member.and_then(|m| m.presence));
                     data["role"] = json!(member.and_then(|m| m.role));
+                    data["power"] = json!(member.map(|m| {
+                        let mut power = m.power;
+                        if s.guest || matches!(s.room_list_page, crate::backend::RoomListPage::LinkedRoom(_)) {
+                            power.editable = false;
+                        }
+                        power
+                    }));
                     data["roomMembership"] = if member.is_some() {
                         json!("join")
                     } else if s.invited_members.iter().any(|m| &m.id == id) {
@@ -839,6 +846,7 @@ pub fn chat(
         "openProfile",
         "jumpToReadReceipt",
         "mentionProfile",
+        "setProfilePowerLevel",
         "searchPeople",
         "revokeThirdPartyInvite",
         "setContactLabel",
@@ -854,6 +862,17 @@ pub fn chat(
                 "openProfile" => People::Open(id),
                 "jumpToReadReceipt" => People::JumpToReceipt { user: id, room: args.string(1)?.into() },
                 "mentionProfile" => People::Mention { user: id, room: args.string(1)?.into() },
+                "setProfilePowerLevel" => {
+                    let reviewed = args.value(2)?;
+                    let state = backend.state.read().unwrap();
+                    let previous = state.members.iter().find(|m| m.person.id == id)
+                        .map(|m| m.power).filter(|power| {
+                            let current = host(json!(power));
+                            ["level", "maximum", "defaultLevel", "editable"].iter()
+                                .all(|key| current.get(key) == reviewed.get(key))
+                        }).ok_or_else(|| HostError::new("review the member's current role"))?;
+                    People::ChangePower { user: id, room: args.string(1)?.into(), previous, level: args.integer(3)? }
+                }
                 "searchPeople" => People::Search(id),
                 "revokeThirdPartyInvite" => People::RevokeThirdPartyInvite(id, args.string(1)?.into()),
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),

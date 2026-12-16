@@ -515,6 +515,8 @@ The room and thread now show a hollow circle during a send, a red exclamation on
 
 In both themes, `--visual` measured the four profile actions at x=817 and y=491, 531, 571 and 611 in both clients. Bob's picture started at x=895.5 in Element and x=895 in Chatrix.
 
+`--roles` rejected 7.5 and saved 75 on Bob's profile without losing custom room data. Alice promoted him with Enter. Bob confirmed his own demotion, cancelled a promotion to his own level and lost the open confirmation when Alice lowered his power. Default restored the room's level of 5.
+
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.
 
 Clicking an existing group picture opens the image viewer. `--visual` zooms the 64 px original in both themes at 640 px, checks that message actions are absent and closes with Escape. `--avatar-commands` compares the download with the original Matrix bytes and replaces the picture while the viewer is open. The viewer closes on replacement.
