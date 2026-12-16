@@ -194,6 +194,7 @@ const polish = {
   "Room: {room}":"Pokój: {room}",
   "Show message from {sender}: {body}":"Pokaż wiadomość od {sender}: {body}",
   "Show context from {sender}: {body}":"Pokaż kontekst od {sender}: {body}",
+  "Show context: {body}":"Pokaż kontekst: {body}",
   "Show message from {sender} in {room}: {body}":"Pokaż wiadomość od {sender} w pokoju {room}: {body}",
   "Show context from {sender} in {room}: {body}":"Pokaż kontekst od {sender} w pokoju {room}: {body}",
   "Searching…":"Wyszukiwanie…",

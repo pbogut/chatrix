@@ -58,9 +58,27 @@ def chatrix(alice, until, open_element, server, new_desktop):
                     and ("display" in words) == names and ("picture" in words) == pictures)
         until(f"membership notices: joins={joins}, names={names}, pictures={pictures}", matches, timeout=90)
 
+    def search_context(visible):
+        alice.xdo("key", "ctrl+k")
+        alice.button_bounds("Close room switcher")
+        alice.xdo("type", "Welcome")
+        alice.press_button("Messages")
+        # Current profiles are on by default. Bob renamed himself after Welcome.
+        alice.button_bounds("Search all rooms")
+        if "No matches in loaded messages" in json.loads(alice.accessible_controls("--status")):
+            alice.press_button("Search earlier messages")
+        until("Welcome match", lambda: "1 match" in json.loads(alice.accessible_controls("--status")))
+        controls = json.loads(alice.accessible_controls())
+        assert "Show message from Coriander: Welcome @alice:chatrix.test" in controls, controls
+        assert ("Show context: Coriander joined the room" in controls) == visible, controls
+        alice.xdo("key", "Escape")
+        alice.see("MemberDraft", left=440)
+
     check(True, True, True)
+    search_context(True)
     peer = open_element("--membership-events", CHATRIX_TEST_ROOM=alice.selected())
     check(False, False, False, peer)
+    search_context(False)
     # Element writes initial defaults during startup. Seed the unrelated field
     # after its three switches have synced, before Chatrix resets them.
     saved = account_data(server, session, event)
@@ -79,6 +97,8 @@ def chatrix(alice, until, open_element, server, new_desktop):
         alice.press_button("Back to chat")
         check(True, i >= 1, i >= 2, peer)
     assert peer.wait(timeout=45) == 0
+    search_context(True)
+    print("PASS: Bob's join appeared above Welcome, disappeared when Element hid joins and returned after reset. The count stayed at one match.", flush=True)
     settings = account_data(server, session, event)
     assert settings["other"] == {"keep":True}
     assert {"hideJoinLeaves", "hideDisplaynameChanges", "hideAvatarChanges"}.isdisjoint(settings)

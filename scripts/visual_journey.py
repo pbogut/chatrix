@@ -778,6 +778,10 @@ def capture_chatrix(app, output, until):
                 app.xdo("key", "Return")
                 _, y, _, h = app.button_bounds("Show message from bob: Welcome @alice:chatrix.test")
                 assert y + h == HEIGHT - 18, (width, y, h)
+                _, join_y, _, join_h = app.button_bounds("Show context: bob joined the room")
+                assert join_y + join_h == y and join_h == 20, (join_y, join_h, y)
+                assert "Search earlier messages" not in json.loads(app.accessible_controls())
+                app.see("results", left=left)
                 assert app.button_bounds("Close", left, width) == [width - 44, 90, 32, 32]
                 sx, sy, sw, sh = app.button_bounds("Search all rooms")
                 assert abs(sy + sh / 2 - 106) <= 1 and sx + sw == width - 62, (sx, sy, sw, sh)

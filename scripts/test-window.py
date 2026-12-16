@@ -1900,7 +1900,6 @@ with ExitStack() as cleanup:
             bounds = [alice.button_bounds(name) for name in names]
             assert all(y + h == following[1] for (_, y, _, h), following in zip(bounds, bounds[1:])), bounds
             assert bounds[-1][1] + bounds[-1][3] == 722, bounds
-            assert alice.button_bounds("Search earlier messages")[1] < bounds[0][1]
             until("Bob's photo at the start of the search group", lambda:
                   600 < alice.color_area((42, 191, 206), "30x500+506+165") < 820)
             for _, y, _, h in bounds[1::2]:
@@ -1921,7 +1920,7 @@ with ExitStack() as cleanup:
             result_key("Up", "Heather")
             result_key("Up", "Scarlet Primrose")
             alice.xdo("key", "Return")
-            alice.see("earlier", left=440)
+            alice.button_bounds("Choose room emoji")
             alice.see("Primrose", left=440)
             alice.see("UnsentDraft", left=440)
         finally:
@@ -1948,6 +1947,7 @@ with ExitStack() as cleanup:
         alice.press_button("Close")
         print("PASS: a pin outside loaded history opened with neighbouring messages. Returning to live restored the newest message.", flush=True)
         search("beginn")
+        alice.button_bounds("Search earlier messages")
         for _ in range(4):
             if any(b.startswith("Show message from ") and "Beginning" in b for b in json.loads(alice.accessible_controls())): break
             alice.click("earlier", left=440)

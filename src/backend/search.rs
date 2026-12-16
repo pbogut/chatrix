@@ -29,24 +29,31 @@ impl super::State {
     pub fn search_room_history(&self, query: &str) -> Value {
         let query = query.trim().to_lowercase();
         let mut items = Vec::new();
+        let rows = self.timeline_rows();
+        // A short room can already include creation before the first pagination request.
+        let at_start = self.navigation.at_start || rows.iter().find(|r| r.event_id.is_some())
+            .is_some_and(|r| r.state_event_type.as_deref() == Some("m.room.create"));
         if !query.is_empty() {
-            let events: Vec<_> = self.timeline_rows().iter().filter(|row| row.event_id.is_some()).collect();
+            let events: Vec<_> = rows.iter().filter(|row| row.event_id.is_some()).collect();
             let visible = |row: &super::Row| {
-                (row.message || row.poll.is_some())
-                    && row.event_id.as_deref().is_some_and(|id|
-                        self.can_show_search_message(&self.selection.room, &row.sender, id))
+                row.event_id.as_deref().is_some_and(|id|
+                    self.can_show_search_message(&self.selection.room, &row.sender, id))
             };
+            let message = |row: &super::Row| row.message || row.poll.is_some();
             let summary = |row: &super::Row| {
                 let text = row.formatted_body.as_deref().map(crate::spoilers::concealed_text);
                 json!({
                     "id":row.id, "sender":row.sender, "name":row.name, "avatar":row.avatar,
                     "body":text.as_ref().unwrap_or(&row.body), "timestamp":row.timestamp,
-                    "highlighted":row.highlighted,
+                    "highlighted":row.highlighted, "membership":row.membership,
                 })
             };
-            let neighbour = |i: usize| events.get(i).filter(|row| visible(row)).map(|row| summary(row));
+            let neighbour = |i: usize| events.get(i).filter(|row| {
+                visible(row) && (message(row) || row.membership.as_ref().is_some_and(|change|
+                    change.target == row.sender && matches!(change.kind, "join" | "leave")))
+            }).map(|row| summary(row));
             for (i, row) in events.iter().enumerate().rev() {
-                if visible(row) && row.body.to_lowercase().contains(&query) {
+                if message(row) && visible(row) && row.body.to_lowercase().contains(&query) {
                     let mut hit = summary(row);
                     hit["before"] = json!(i.checked_sub(1).and_then(neighbour));
                     hit["after"] = json!(neighbour(i + 1));
@@ -54,7 +61,7 @@ impl super::State {
                 }
             }
         }
-        json!({"items":items, "atStart":self.navigation.at_start})
+        json!({"items":items, "atStart":at_start})
     }
 }
 

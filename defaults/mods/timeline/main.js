@@ -54,7 +54,7 @@ function searchRows(hits) {
       if (group.ids.has(row.id)) continue;
       group.ids.add(row.id);
       const match = matches.get(row.id);
-      group.rows.push({...(match || row), room:hit.room, match:!!match, message:true, start:!group.rows.length});
+      group.rows.push({...(match || row), room:hit.room, match:!!match, message:!row.membership, start:!group.rows.length});
     }
   }
   return groups.sort((a, b) => b.newest - a.newest).flatMap(group => group.rows);
@@ -550,7 +550,7 @@ export default class Timeline extends View {
       finally { page.loading = false; cx.notify(); }
     });
   }
-  searchResults(room, prefs, t) {
+  searchResults(room, prefs, t, currentName) {
     const {colors, fontDelta, compact, timestamps, lowBandwidth} = prefs;
     const placeholder = t("Find messages…");
     this.query.set_placeholder(placeholder);
@@ -637,7 +637,8 @@ export default class Timeline extends View {
           const grouped = !newDay && prefs.layout !== "irc" && continuesMessage(r, previous);
           const sender = contactLabel(r.sender) || r.name || r.sender;
           const roomName = global ? names.get(r.room) || r.room : "";
-          const label = global
+          const notice = r.membership && stateNoticeContent(r, sender, currentName, t, colors, this.revealedBans);
+          const label = notice ? "Show context: {body}" : global
             ? r.match ? "Show message from {sender} in {room}: {body}" : "Show context from {sender} in {room}: {body}"
             : r.match ? "Show message from {sender}: {body}" : "Show context from {sender}: {body}";
           const size = compact ? 22 : 30;
@@ -645,21 +646,25 @@ export default class Timeline extends View {
             || this.searchFocus.is_focused() && i === cursor);
           const row = Button.new(r.id).item_action(r.id).w_full().justify_start().cursor_pointer()
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.searchFocus))
-            .accessibility_label(t(label, {sender, room:roomName, body:r.body}))
+            .accessibility_label(t(label, {sender, room:roomName, body:notice || r.body}))
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
             .child(v_flex().flex_1().min_w(0).relative().pl(compact ? 54 : 110).pr(this.wideSearch && !compact ? 90 : 12)
-              .pt(grouped ? 0 : compact ? 6 : 14)
-              .when(!grouped, el => el.child(h_flex().items_center().ml(compact ? -36 : -56).gap(compact ? 14 : 26)
+              .pt(grouped || notice ? 0 : compact ? 6 : 14)
+              .when(!grouped && !notice, el => el.child(h_flex().items_center().ml(compact ? -36 : -56).gap(compact ? 14 : 26)
                 .child(avatar(lowBandwidth ? null : r.avatar, sender, r.sender, size))
                 .child(div().min_w(0).truncate().text_size(15 + fontDelta).font_semibold()
                   .text_color(avatarFallback(r.sender, sender).foreground).child(sender))))
               .child(div().relative()
-                .when(clock, line => line.child(div().absolute().left(compact ? -54 : -70).top(4)
-                  .text_size(10 + fontDelta).text_color(colors.muted).child(time.clock)))
-                .child(div().min_w(0).py(2).text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
+                .child(notice ? h_flex().items_center().gap(6).min_h(20).text_size(13 + fontDelta).text_color(colors.muted)
+                  .when(!clock && ["system", "dark", "light"].includes(prefs.theme), el => el.opacity(0.4))
+                  .child(avatar(lowBandwidth ? null : r.avatar, sender, r.sender, 14))
+                  .child(div().min_w(0).child(notice))
+                  : div().min_w(0).py(2).text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
                   .when(r.highlighted, line => line.bg(colors.messageHighlight).rounded(8)
                     .when(!compact, el => el.ml(-64).pl(64)))
-                  .text_color(r.match ? colors.text : colors.muted).child(searchBody(r, pattern, colors, 15 + fontDelta)))));
+                  .text_color(r.match ? colors.text : colors.muted).child(searchBody(r, pattern, colors, 15 + fontDelta)))
+                .when(clock, line => line.child(div().absolute().left(compact ? -54 : -70).top(notice ? 2 : 4)
+                  .text_size(10 + fontDelta).text_color(colors.muted).child(time.clock)))));
           return v_flex()
             .when(i === 0 && complete, el => el.child(div().px(6).pb(18).font_bold().text_size(23 + fontDelta)
               .child(t("No more results"))))
@@ -800,7 +805,7 @@ export default class Timeline extends View {
       this.readers.close();
       this.reactionPicker.close();
       this.hoveredRow = this.focusedRow = null;
-      return this.searchResults(room, prefs, t);
+      return this.searchResults(room, prefs, t, currentName);
     }
     if (!navigation.historical && this.viewport?.atEnd) this.receivedAtEnd = navigation.received;
     const navigated = navigation.revision !== this.navRevision;
