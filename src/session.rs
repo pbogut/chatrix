@@ -442,9 +442,14 @@ impl Account {
         // A failed push lookup must not prevent verification or sign-out.
         // Don't guess which notification setting a device uses on failure.
         let switches = pushers::Switches::load(&self.client).await;
+        let session_name = |d: &matrix_sdk::ruma::api::client::device::Device| {
+            d.display_name.as_deref().filter(|name| !name.is_empty())
+                .unwrap_or(d.device_id.as_str()).to_lowercase()
+        };
         devices.sort_by(|a, b| {
             b.last_seen_ts
                 .cmp(&a.last_seen_ts)
+                .then_with(|| session_name(a).cmp(&session_name(b)))
                 .then(a.device_id.cmp(&b.device_id))
         });
         let mut rows = Vec::with_capacity(devices.len());

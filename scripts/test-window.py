@@ -57,9 +57,11 @@ def stop(process):
         process.wait(timeout=10)
 
 
-def new_session(name):
+def new_session(name, device_id=None):
     login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
              "initial_device_display_name":name, "password":"chatrix-test-password"}
+    if device_id:
+        login["device_id"] = device_id
     with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(login).encode(),
                          {"Content-Type":"application/json"})) as response:
         return json.load(response)
@@ -7244,6 +7246,18 @@ with ExitStack() as cleanup:
         laptop.press_button("Show all")
         laptop.button_bounds("Select session Violet")
         print("PASS: Sign out all other sessions included Desk even under Inactive. Cancel preserved Archive's selection. Confirm revoked all reviewed IDs and kept the current session and the later Violet login.", flush=True)
+        # Reverse the names and IDs so ID-only sorting cannot pass by chance.
+        for name, device_id in [("Walnut", "A_DESK"), ("", "LARCH"), ("birch", "Z_DESK")]:
+            assert new_session(name, device_id)["device_id"] == device_id
+        subprocess.run(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+            "import sqlite3,sys; db=sqlite3.connect('/data/homeserver.db'); "
+            "assert db.execute(\"UPDATE devices SET last_seen=? WHERE user_id=? AND device_id IN ('A_DESK','LARCH','Z_DESK')\","
+            "sys.argv[1:]).rowcount==3; db.commit()",
+            str(int(time.time() - 86400) * 1000), archived["user_id"]], check=True)
+        laptop.press_button("Refresh sessions")
+        positions = [laptop.button_bounds("Device details for " + name)[1] for name in ("birch", "LARCH", "Walnut")]
+        assert positions[0] < positions[1] < positions[2], positions
+        print("PASS: three sessions tied on last activity appeared in name order: birch, ID-only LARCH, Walnut.", flush=True)
         session = laptop.session()
         whoami = Request(SERVER + "/_matrix/client/v3/account/whoami",
                          headers={"Authorization": "Bearer " + session["session"]["access_token"]})
