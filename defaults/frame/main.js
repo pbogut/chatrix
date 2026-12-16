@@ -50,9 +50,9 @@ export default class Account extends View {
   init(_props, cx) {
     const initial = details(), room = initial.settingsRoom;
     const t = translator(initial.scopedSettings.language.effective);
-    this.server = InputState.new({placeholder: "Optional server name or URL"});
+    this.server = InputState.new({placeholder: t("Optional server name or URL")});
     this.user = InputState.new({placeholder: "@name:matrix.org"});
-    this.password = InputState.new({placeholder: "Account password"});
+    this.password = InputState.new({placeholder: t("Account password")});
     this.key = InputState.new({placeholder: "Recovery key"});
     this.displayName = InputState.new({placeholder: "Display name"});
     this.topic = InputState.new({placeholder: "Room topic"});
@@ -91,12 +91,24 @@ export default class Account extends View {
     this.phoneInput = InputState.new({placeholder: "Phone number"});
     this.phoneCountry = InputState.new({placeholder: "e.g. GB"});
     this.directoryAddress = InputState.new({placeholder: "https://identity.example.org"});
-    this.emailCode = InputState.new({placeholder: "Verification code"});
-    this.emailInput.on("submit", (_, cx) => this.requestIdentifier(cx, "emailAddresses"));
+    this.emailCode = InputState.new({placeholder: t("Verification code")});
+    this.emailInput.on("submit", (_, cx) => {
+      if (this.resetPage && !this.resetEmail) this.requestReset(cx);
+      else this.requestIdentifier(cx, "emailAddresses");
+    });
     this.phoneInput.on("submit", (_, cx) => this.requestIdentifier(cx, "phoneNumbers"));
     this.phoneCountry.on("submit", (_, cx) => this.requestIdentifier(cx, "phoneNumbers"));
-    this.emailCode.on("change", (_, cx) => { if (this.identifierPage) cx.notify(); });
-    this.emailCode.on("submit", (_, cx) => this.confirmIdentifier(cx));
+    const dismissResetWarning = (_, cx) => {
+      if (this.confirmReset) { this.confirmReset = false; cx.notify(); }
+    };
+    this.emailCode.on("change", (event, cx) => {
+      if (this.identifierPage) cx.notify();
+      else dismissResetWarning(event, cx);
+    });
+    this.emailCode.on("submit", (_, cx) => {
+      if (this.passwordForm() === "reset") this.submitPassword(cx);
+      else this.confirmIdentifier(cx);
+    });
     this.keyword = InputState.new({placeholder: "New keyword"});
     this.policyAddress = InputState.new({placeholder: "#list:server"});
     this.policyPattern = InputState.new({placeholder: "@bot:* or example.org"});
@@ -109,6 +121,7 @@ export default class Account extends View {
     this.repeatPassword.set_masked(true);
     const updateStrength = cx => {
       if (!this.passwordForm()) return;
+      this.confirmReset = false;
       if (this.strength && !this.strength.allowed) this.error = "";
       this.clearStrength();
       if (this.newPassword.value()) {
@@ -118,6 +131,7 @@ export default class Account extends View {
       cx.notify();
     };
     this.newPassword.on("change", (_, cx) => updateStrength(cx));
+    this.repeatPassword.on("change", dismissResetWarning);
     this.user.on("change", (_, cx) => {
       if (this.passwordForm() === "register") updateStrength(cx);
     });
@@ -293,6 +307,9 @@ export default class Account extends View {
     if (this.resetPage && this.resetEmail) return "reset";
     if (this.registrationPage && this.passwordRegistration && !this.registrationChallenge) return "register";
     return null;
+  }
+  requestReset(cx) {
+    this.run(cx, "requestPasswordReset", this.server.value(), this.emailInput.value());
   }
   clearStrength() {
     this.strengthTimer?.cancel();
@@ -612,7 +629,9 @@ export default class Account extends View {
         if (action === "finishPasswordReset" || action === "cancelPasswordReset") {
           this.resetEmail = null; this.resetPage = false; this.logoutAfterReset = false; this.confirmReset = false;
           this.clearNewPassword(); this.emailCode.set_value("");
-          if (action === "finishPasswordReset") this.info = "Password reset. Sign in with your new password.";
+          if (action === "finishPasswordReset") {
+            this.info = translator(details().scopedSettings.language.effective)("Password reset. Sign in with your new password.");
+          }
         }
         if (action === "changePassword") this.info = translator(details().scopedSettings.language.effective)("Password changed");
         if (action === "deactivate") {
@@ -1126,23 +1145,25 @@ export default class Account extends View {
       }
       content.child(button("register-cancel", "Back to sign in", cx => this.run(cx, "cancelRegistration")));
     } else if (!s.user && this.resetPage) {
-      content.child(div().font_semibold().child("Reset password"));
-      if (!this.resetEmail) content.child(field("Homeserver", this.server)).child(field("Account email", this.emailInput))
-        .child(button("request-reset", "Send reset email", cx => this.run(cx, "requestPasswordReset", this.server.value(), this.emailInput.value())));
+      content.child(div().font_semibold().child(t("Reset password")));
+      if (!this.resetEmail) content.child(field(t("Homeserver"), this.server, !!this.busy))
+        .child(field(t("Account email"), this.emailInput, !!this.busy))
+        .child(button("request-reset", t("Send reset email"), cx => this.requestReset(cx)).disabled(!!this.busy));
       else {
         const pending = this.resetEmail;
-        content.child(label((pending.needsCode ? "Enter the code sent to " : "Follow the reset link sent to ") + pending.address))
-          .when(pending.needsCode, el => el.child(field("Verification code", this.emailCode)))
+        content.child(label(t(pending.needsCode ? "Enter the code sent to {address}" : "Follow the reset link sent to {address}",
+          {address:pending.address})))
+          .when(pending.needsCode, el => el.child(field(t("Verification code"), this.emailCode, !!this.busy)))
           .child(passwordFields("New password", "Repeat password"))
-          .child(button("reset-sessions", "Sign out other sessions: " + (this.logoutAfterReset ? "on" : "off"), cx => {
+          .child(button("reset-sessions", t(this.logoutAfterReset ? "Sign out other sessions: on" : "Sign out other sessions: off"), cx => {
             this.logoutAfterReset = !this.logoutAfterReset; this.confirmReset = false; cx.notify();
           }).disabled(!!this.busy))
-          .when(this.confirmReset, el => el.child(label("Other devices will be signed out and may lose access to encrypted history without recovery.")))
-          .child(button(this.confirmReset ? "confirm-reset" : "finish-reset",
-            this.confirmReset ? "Confirm reset and sign out other devices" : "Set password",
-            cx => this.submitPassword(cx, true)).disabled(!!this.busy));
+          .when(this.confirmReset, el => el.child(label(t("Other devices will be signed out and may lose access to encrypted history without recovery."))))
+          .child(this.confirmReset
+            ? button("confirm-reset", t("Confirm reset and sign out other devices"), cx => this.submitPassword(cx, true)).disabled(!!this.busy)
+            : button("finish-reset", t("Set password"), cx => this.submitPassword(cx)).disabled(!!this.busy));
       }
-      content.child(button("cancel-reset", "Back to sign in", cx => this.run(cx, "cancelPasswordReset")));
+      content.child(button("cancel-reset", t("Back to sign in"), cx => this.run(cx, "cancelPasswordReset")).disabled(!!this.busy));
     } else if (!s.user) content.child(field(t("Homeserver"), this.server)).child(field(t("Matrix ID"), this.user))
       .child(field(t("Password"), this.password)).child(button("login", t("Sign in"), cx => this.login(cx)))
        .child(button("browser-login", t("Sign in with browser"), cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))

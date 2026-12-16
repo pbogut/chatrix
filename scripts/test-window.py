@@ -4029,7 +4029,7 @@ with ExitStack() as cleanup:
             fresh.xdo("type", SERVER)
             fresh.click("Account", 28)
             fresh.xdo("type", first)
-            fresh.press_button("Send reset email")
+            fresh.xdo("key", "Return")
             fresh.see("Follow")
             replacement = "Persimmon-Window-48"
             fresh.click("New", 28)
@@ -4044,11 +4044,13 @@ with ExitStack() as cleanup:
             fresh.xdo("key", "Return")
             fresh.see("first")
             print("PASS: password reset rejected a spaced common password locally. Enter with a strong replacement still required email verification.", flush=True)
-            url = until("password reset email", lambda: email_link(first.split("@")[0], "/password_reset/email/submit_token"))
-            with urlopen(SERVER + url.path + "?" + url.query) as confirmation:
-                assert b"form" in confirmation.read()
-            with urlopen(SERVER + url.path, data=url.query.encode()) as confirmation:
-                assert confirmation.status == 200
+            def verify_reset(address):
+                url = until("password reset email", lambda: email_link(address.split("@")[0], "/password_reset/email/submit_token"))
+                with urlopen(SERVER + url.path + "?" + url.query) as confirmation:
+                    assert b"form" in confirmation.read()
+                with urlopen(SERVER + url.path, data=url.query.encode()) as confirmation:
+                    assert confirmation.status == 200
+            verify_reset(first)
             fresh.press_button("Sign out other sessions: off")
             fresh.click("Repeat", 28)
             fresh.xdo("key", "Return")
@@ -4073,6 +4075,48 @@ with ExitStack() as cleanup:
             fresh.xdo("key", "Return")
             fresh.see("Encrypted")
             print("PASS: a signed-out client reset the password using verified email, signed in only with the new password, and kept the previous device signed in.", flush=True)
+            tokens = [app.session()["session"]["access_token"] for app in (bob, fresh)]
+            config = root / "reset-pl" / "config"
+            config.mkdir(parents=True)
+            (config / "config.json").write_text(json.dumps({"setting_defaults":{"language":"pl"}}))
+            polish = Desktop("reset-pl", root, cleanup)
+            polish.press_button("Nie pamiętasz hasła?")
+            polish.see("Zresetuj")
+            polish.click("Serwer", 28)
+            polish.xdo("type", SERVER)
+            polish.xdo("key", "Tab")
+            other, = remaining
+            polish.xdo("type", other)
+            polish.press_button("Wyślij e-mail do resetowania hasła")
+            polish.button_bounds("Ustaw hasło")
+            verify_reset(other)
+            polish.press_button("Wyloguj pozostałe sesje: nie")
+            polish.click("Nowe", 28)
+            polish.xdo("type", "Anemone-Sunrise-79")
+            polish.xdo("key", "Return")
+            until("Polish confirmation prompt", lambda: "Powtórz nowe hasło" in json.loads(polish.accessible_controls("--status")))
+            polish.xdo("type", "Anemone-Sunrise-79")
+            polish.xdo("key", "Return")
+            confirm = "Potwierdź resetowanie i wyloguj pozostałe urządzenia"
+            polish.button_bounds(confirm)
+            polish.xdo("key", "BackSpace")
+            polish.button_bounds("Ustaw hasło")
+            polish.xdo("type", "9")
+            polish.xdo("key", "Return")
+            polish.focus_button(confirm)
+            polish.run("import", "-window", polish.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/reset-pl.png")
+            for app in (bob, fresh):
+                assert api(app, "account/whoami")["user_id"] == "@bob:chatrix.test"
+            polish.xdo("key", "Return")
+            polish.button_bounds("Zaloguj się")
+            for token in tokens:
+                try:
+                    with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",
+                                         headers={"Authorization":"Bearer " + token})):
+                        raise AssertionError("Previous session survived confirmed reset")
+                except HTTPError as error:
+                    assert error.code == 401 and json.load(error)["errcode"] == "M_UNKNOWN_TOKEN"
+            print("PASS: editing the Polish password confirmation withdrew the sign-out warning. Both sessions stayed signed in until explicit confirmation, then Synapse rejected both tokens.", flush=True)
             sys.exit(0)
         if sys.argv[1:] == ["--message-notifications"]:
             alice.all_rooms()
