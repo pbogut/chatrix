@@ -3935,8 +3935,14 @@ with ExitStack() as cleanup:
                 return {p["address"] for p in api(bob,"account/3pid")["threepids"]}
             address = "verified@chatrix.test"
             bob.click("New", 28)
+            bob.xdo("type", " " + address + " ")
+            bob.xdo("key", "Return")
+            until("invalid email rejected", lambda: "enter a valid email address" in bob.accessible_controls("--status"))
+            assert "Cancel verification" not in json.loads(bob.accessible_controls())
+            bob.click("New", 28)
+            bob.xdo("key", "ctrl+a")
             bob.xdo("type", address)
-            bob.click("Add", buttons=True)
+            bob.xdo("key", "Return")
             bob.see("Follow")
             def confirm_email():
                 bob.click("Current", 28)
@@ -3968,20 +3974,16 @@ with ExitStack() as cleanup:
             bob.start()
             bob.see("Encrypted", left=440)
             open_emails()
-            def remove_verified():
-                def locate():
-                    words = bob.words()
-                    row = next((w for w in words if "verified@" in w["text"].lower()), None)
-                    if row:
-                        buttons = bob.words(True, enlarged=True)
-                        return next((w for w in buttons if w["text"].lower() == "remove" and int(w["top"]) > int(row["top"])), None)
-                button = until("remove the verified address", locate)
-                bob.xdo("mousemove","--window",bob.window,int(button["left"]) + 5,int(button["top"]) + 5,"click",1)
-            remove_verified()
-            bob.click("Cancel", buttons=True)
-            assert address in addresses_on_server()
-            remove_verified()
-            bob.click("Confirm", buttons=True)
+            assert {"Remove " + a for a in addresses | {address}} <= set(json.loads(bob.accessible_controls()))
+            bob.focus_button("Remove " + address)
+            bob.xdo("key", "Return")
+            bob.button_bounds("Confirm removal of " + address)
+            assert f"Remove {address} from your Matrix account?" in json.loads(bob.accessible_controls("--status"))
+            bob.press_button("Cancel")
+            assert addresses_on_server() == addresses | {address}
+            bob.press_button("Remove " + address)
+            bob.focus_button("Confirm removal of " + address)
+            bob.xdo("key", "Return")
             until("removed only the selected address", lambda: addresses_on_server() == addresses)
             print("PASS: an unverified email could not be added. Following its emailed link added the address; restart, cancelled removal and confirmed removal preserved both other addresses.", flush=True)
             fresh = Desktop("reset", root, cleanup)

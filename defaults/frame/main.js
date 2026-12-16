@@ -89,6 +89,11 @@ export default class Account extends View {
     this.phoneCountry = InputState.new({placeholder: "e.g. GB"});
     this.directoryAddress = InputState.new({placeholder: "https://identity.example.org"});
     this.emailCode = InputState.new({placeholder: "Verification code"});
+    this.emailInput.on("submit", (_, cx) => this.requestIdentifier(cx, "emailAddresses"));
+    this.phoneInput.on("submit", (_, cx) => this.requestIdentifier(cx, "phoneNumbers"));
+    this.phoneCountry.on("submit", (_, cx) => this.requestIdentifier(cx, "phoneNumbers"));
+    this.emailCode.on("change", (_, cx) => { if (this.identifierPage) cx.notify(); });
+    this.emailCode.on("submit", (_, cx) => this.confirmIdentifier(cx));
     this.keyword = InputState.new({placeholder: "New keyword"});
     this.policyAddress = InputState.new({placeholder: "#list:server"});
     this.policyPattern = InputState.new({placeholder: "@bot:* or example.org"});
@@ -101,7 +106,8 @@ export default class Account extends View {
     this.repeatPassword.set_masked(true);
     this.key.set_masked(true);
     this.password.on("submit", (_, cx) => {
-      if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
+      if (this.identifierPage) this.confirmIdentifier(cx);
+      else if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
     });
     const initial = details(), room = initial.settingsRoom;
     this.guestAuthentication = initial.guest ? initial.authentication : null;
@@ -262,6 +268,18 @@ export default class Account extends View {
       try { this.draft = (await chooseAvatar()) || this.draft; } catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
     });
+  }
+  requestIdentifier(cx, page) {
+    if (this.busy || this.identifierPage !== page || !this.identifiers?.editable || this.identifiers.pending) return;
+    const phone = page === "phoneNumbers";
+    const address = (phone ? this.phoneInput : this.emailInput).value();
+    if (address) this.run(cx, page, "request", address, phone ? this.phoneCountry.value() : "");
+  }
+  confirmIdentifier(cx) {
+    const pending = this.identifiers?.pending;
+    if (this.busy || !this.identifierPage || !this.identifiers?.editable || !pending) return;
+    const code = this.emailCode.value().trim();
+    if (!pending.needsCode || code) this.run(cx, this.identifierPage, "confirm", pending.address, this.password.value(), code);
   }
   transfer(cx, exporting) {
     if (this.busy) return;
@@ -545,6 +563,14 @@ export default class Account extends View {
         }
       } catch (err) {
         this.error = String(err.message ?? err);
+        if (action === this.identifierPage && args[0] === "confirm" && this.identifiers?.pending?.needsCode) {
+          // The SMS delegate may have accepted the code before the homeserver
+          // rejected the password. Reopen only the step that still needs input.
+          try {
+            this.identifiers = await perform(action, "list");
+            if (!this.identifiers.pending?.needsCode) this.emailCode.set_value("");
+          } catch { /* Keep the original error and allow a manual refresh. */ }
+        }
         if (action === "listSessions") {
           // Hide stale actions immediately. Only a previously loaded list
           // gets one retry, so persistent failures don't loop.
@@ -1120,33 +1146,42 @@ export default class Account extends View {
       const page = this.identifierPage, phone = page === "phoneNumbers";
       const title = phone ? "Phone numbers" : "Email addresses";
       content.child(button("back-profile", "Back to profile", cx => { if (!this.busy) {
-        this.identifierPage = null; this.removeIdentifier = null; this.password.set_value(""); this.emailCode.set_value(""); cx.notify();
+        this.identifierPage = null; this.removeIdentifier = null; this.password.set_value(""); this.emailCode.set_value("");
+        this.error = ""; this.info = ""; cx.notify();
       } }))
         .child(div().font_semibold().child(title));
       if (this.identifiers) {
         if (!this.identifiers.addresses.length) content.child(label("No " + title.toLowerCase() + " on your account"));
         for (const address of this.identifiers.addresses) {
-          content.child(label(phone ? "+" + address : address));
+          const target = phone ? "+" + address : address;
+          content.child(label(target));
           if (!this.identifiers.editable) continue;
           if (this.removeIdentifier === address) {
-            content.child(label(`Remove this ${phone ? "phone number" : "email address"} from your Matrix account?`))
-              .child(button("confirm-removal", "Confirm removal", cx => this.run(cx, page, "remove", address)))
-              .child(button("cancel-removal", "Cancel", cx => { this.removeIdentifier = null; cx.notify(); }));
-          } else content.child(button("remove-" + address, "Remove", cx => { this.removeIdentifier = address; cx.notify(); }));
+            const prompt = `Remove ${target} from your Matrix account?`;
+            content.child(label(prompt).role("status").accessibility_label(prompt))
+              .child(button("confirm-removal", "Confirm removal", cx => {
+                if (this.removeIdentifier === address) this.run(cx, page, "remove", address);
+              }).accessibility_label("Confirm removal of " + target).disabled(!!this.busy))
+              .child(button("cancel-removal", "Cancel", cx => { this.removeIdentifier = null; cx.notify(); }).disabled(!!this.busy));
+          } else content.child(button("remove-" + address, "Remove", cx => { this.removeIdentifier = address; cx.notify(); })
+            .accessibility_label("Remove " + target).disabled(!!this.busy));
         }
         if (this.identifiers.editable) {
           const pending = this.identifiers.pending;
           if (pending) {
-            content.child(label((pending.needsCode ? "Enter the code sent to " : "Follow the verification link sent to ") + pending.address))
-              .when(pending.needsCode, el => el.child(field("Verification code", this.emailCode)))
-              .child(field("Current password if required", this.password))
-              .child(button("finish-validation", "Continue", cx => this.run(cx, page, "confirm", pending.address, this.password.value(), this.emailCode.value())))
+            const instruction = pending.needsCode ? "Enter the code sent to " : phone
+              ? "Confirm your account to add " : "Follow the verification link sent to ";
+            content.child(label(instruction + pending.address))
+              .when(pending.needsCode, el => el.child(field("Verification code", this.emailCode, !!this.busy)))
+              .child(field("Current password if required", this.password, !!this.busy))
+              .child(button("finish-validation", "Continue", cx => this.confirmIdentifier(cx))
+                .disabled(!!this.busy || (pending.needsCode && !this.emailCode.value().trim())))
               .child(button("cancel-verification", "Cancel verification", cx => this.run(cx, page, "cancel")));
           } else if (phone) {
-            content.child(field("Country (two-letter code)", this.phoneCountry)).child(field("National number", this.phoneInput))
-              .child(button("add-phone", "Add number", cx => this.run(cx, page, "request", this.phoneInput.value(), this.phoneCountry.value())));
-          } else content.child(field("New email address", this.emailInput))
-            .child(button("add-email", "Add email", cx => this.run(cx, page, "request", this.emailInput.value())));
+            content.child(field("Country (two-letter code)", this.phoneCountry, !!this.busy)).child(field("National number", this.phoneInput, !!this.busy))
+              .child(button("add-phone", "Add number", cx => this.requestIdentifier(cx, page)).disabled(!!this.busy));
+          } else content.child(field("New email address", this.emailInput, !!this.busy))
+            .child(button("add-email", "Add email", cx => this.requestIdentifier(cx, page)).disabled(!!this.busy));
         }
       }
       content.child(button("refresh-identifiers", "Refresh", cx => this.run(cx, page, "list")));

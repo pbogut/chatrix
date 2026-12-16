@@ -130,13 +130,31 @@ pub(super) struct PendingValidation {
     submit_url: Option<String>,
 }
 
+// Element accepts dot-separated ASCII atoms and domain labels. A link
+// detector can reject short domains or match only a part of the input.
+fn valid_account_email(address: &str) -> bool {
+    let Some((local, domain)) = address.split_once('@') else {
+        return false;
+    };
+    local.split('.').all(|atom| {
+        !atom.is_empty()
+            && atom.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+/=?^_`{|}~-".contains(&b))
+    }) && domain.contains('.')
+        && domain.split('.').all(|label| {
+            !label.is_empty()
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
 impl PendingValidation {
     pub(super) async fn request(
         client: &Client,
         address: &str,
         country: Option<&str>,
     ) -> Result<Self> {
-        let address = address.trim();
+        let address = if country.is_some() { address.trim() } else { address };
         ensure!(!address.is_empty(), "enter the address or number to verify");
         let secret = ClientSecret::new();
         let account = client.account();
@@ -151,6 +169,7 @@ impl PendingValidation {
                 .await?;
             (response.sid, response.submit_url)
         } else {
+            ensure!(valid_account_email(address), "enter a valid email address");
             let response = account
                 .request_3pid_email_token(&secret, address, uint!(1))
                 .await?;
@@ -288,5 +307,15 @@ impl PendingValidation {
                 .await?;
         }
         Ok(())
+    }
+}
+
+#[test]
+fn account_email_checks_the_whole_address() {
+    for address in ["a+b@host.test", "ivy.lee@my-garden.c", "A@b.1a"] {
+        assert!(valid_account_email(address), "{address}");
+    }
+    for address in ["a..b@host.test", "a@localhost", "a@-b.c", "a@b.c-", "a@b.c extra", "a@b@c.d", " a@b.c "] {
+        assert!(!valid_account_email(address), "{address}");
     }
 }

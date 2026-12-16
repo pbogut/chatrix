@@ -68,29 +68,45 @@ def run(app, server, until, container):
         app.click("Phone", buttons=True)
     open_numbers()
     app.click("Country", 28)
-    app.xdo("type", "GB")
+    app.xdo("type", "G")
     app.click("National", 28)
     app.xdo("type", "07700900123")
-    app.click("Add", buttons=True)
+    app.xdo("key", "Return")
+    until("country rejected", lambda: "two-letter country code" in app.accessible_controls("--status"))
+    app.click("Country", 28)
+    app.xdo("key", "ctrl+a", "type", "GB")
+    app.xdo("key", "Return")
     app.see("Verification")
+    assert app.accessible_controls("--can-press", "Continue").strip() == "false"
     code = subprocess.check_output(["docker", "exec", container, "cat", "/tmp/fixture-sms"], text=True)
-    for submitted in ("000000", code):
-        app.click("Verification", 28)
-        app.xdo("key", "ctrl+a")
-        app.xdo("type", submitted)
-        app.click("Current", 28)
-        app.xdo("type", "chatrix-test-password")
-        app.click("Continue", buttons=True)
-        if submitted != code:
-            app.see("rejected")
-            assert numbers() == []
+    app.click("Verification", 28)
+    app.xdo("type", "000000")
+    app.xdo("key", "Return")
+    app.see("rejected")
+    assert numbers() == []
+    app.click("Verification", 28)
+    app.xdo("key", "ctrl+a", "type", code)
+    app.click("Current", 28)
+    app.xdo("type", "incorrect")
+    app.xdo("key", "Return")
+    app.see("Confirm")
+    assert numbers() == []
+    assert app.accessible_controls("--can-press", "Continue").strip() == "true"
+    app.click("Current", 28)
+    app.xdo("type", "chatrix-test-password")
+    app.xdo("key", "Return")
     until("verified number in Matrix account", lambda: numbers() == ["447700900123"])
+    print("PASS: Enter corrected the country and submitted the SMS code. After a password error, Continue accepted the password alone.", flush=True)
     app.xdo("key", "alt+F4")
     assert app.app.wait(timeout=15) == 0
     app.start()
     app.see("Encrypted")
     open_numbers()
-    app.click("Remove", buttons=True)
+    remove = "Remove +447700900123"
+    app.focus_button(remove)
+    app.xdo("key", "Return")
+    app.button_bounds("Confirm removal of +447700900123")
+    assert "Remove +447700900123 from your Matrix account?" in json.loads(app.accessible_controls("--status"))
     app.click("Cancel", buttons=True)
     assert numbers() == ["447700900123"]
     app.click("Remove", buttons=True)

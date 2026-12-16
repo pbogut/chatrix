@@ -3527,6 +3527,7 @@ impl Actor {
                 return notifications::notification_targets(client, change).await;
             }
             Command::AccountIdentifiers(medium, edit) => {
+                ensure!(!account.guest, "sign in to manage contact details");
                 ensure!(
                     self.deployment.setting_defaults.third_party_id != Some(false),
                     "contact details disabled by deployment"
