@@ -244,6 +244,16 @@ pub fn chat(
                 })
             }
         })
+        .async_function("startGroupChat", {
+            let backend = backend.clone();
+            move |args| {
+                let recipients = string_array(args.value(0)?)?;
+                if recipients.len() < 2 { return Err(HostError::new("choose at least two people")); }
+                let action = People::FirstMessage { recipients, text: args.string(1)?.into() };
+                let backend = backend.clone();
+                Ok(async move { execute(backend, Command::People(action)).await })
+            }
+        })
         .async_function("invitePerson", {
             let backend = backend.clone();
             move |args| {
@@ -932,7 +942,8 @@ pub fn chat(
                 }
                 "revokeThirdPartyInvite" => People::RevokeThirdPartyInvite(id, args.string(1)?.into()),
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),
-                "startDM" => People::Message(id, if args.len() > 1 { Some(args.string(1)?.into()) } else { None }),
+                "startDM" if args.len() > 1 => People::FirstMessage { recipients: vec![id], text: args.string(1)?.into() },
+                "startDM" => People::OpenChat(id),
                 "moderationActions" | "moderatePerson" => People::Moderate {
                     room: args.string(1)?.into(),
                     user: id,

@@ -123,7 +123,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     backend.request(Command::SelectRoom(room.room_id().to_string())).await?;
     wait(&backend, "guest message", |s| s.rows.iter().any(|r| r.body == "GuestMarigold")).await?;
     let row = backend.state.read().unwrap().rows.iter().find(|r| r.body == "GuestMarigold").unwrap().id.clone();
-    use crate::backend::{MessageAction, RoomAction};
+    use crate::backend::{MessageAction, People, RoomAction};
     for action in [
         MessageAction::Reply("Guest reply".into(), false),
         MessageAction::Thread("Guest thread".into(), false),
@@ -145,13 +145,17 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ))).await.expect_err("guest membership request accepted");
     ensure!(error.to_string().contains("sign in to request room membership"), "{error}");
     println!("PASS: guest membership requests were rejected by the backend before publishing a knock.");
-    for first in [None, Some("Hello".to_owned())] {
-        let target = owner.client.user_id().unwrap().to_string();
-        let error = backend.request(Command::People(crate::backend::People::Message(target, first)))
+    let target = owner.client.user_id().unwrap().to_string();
+    for action in [
+        People::OpenChat(target.clone()),
+        People::FirstMessage { recipients: vec![target.clone()], text: "Hello".into() },
+        People::FirstMessage { recipients: vec![target, "@bob:chatrix.test".into()], text: "Hello".into() },
+    ] {
+        let error = backend.request(Command::People(action))
             .await.expect_err("guest DM accepted");
         ensure!(error.to_string().contains("sign in to start a chat"), "{error}");
     }
-    println!("PASS: the backend rejected guest DM creation with and without a first message.");
+    println!("PASS: the backend rejected guest DM creation and group invitations.");
     for (command, reason) in [
         (Command::Room(RoomAction::Create {
             name: "Guest room".into(), public: false, encrypted: false,

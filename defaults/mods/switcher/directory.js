@@ -5,7 +5,7 @@ import { directoryNetworks, directoryServers, selectDirectoryServer, searchRooms
 import { avatar } from "./avatar.js";
 import { visibleDirectoryRooms } from "./spaces.js";
 
-export const icons = {"Public spaces":"space", "Public rooms":"room", People:"profile", Messages:"chat", "Join {alias}":"room"};
+export const icons = {"Public spaces":"space", "Public rooms":"room", People:"profile", Messages:"chat", "Join {alias}":"room", "Start a group chat":"group"};
 
 export function keycap(key, {colors, fontDelta}) {
   return h_flex().flex_none().w(18 + fontDelta).h(19 + fontDelta).items_center().justify_center()

@@ -16,7 +16,8 @@ pub enum People {
     Mention { user: String, room: String },
     ChangePower { user: String, room: String, previous: super::roles::ProfilePower, level: i64 },
     Label(String, String),
-    Message(String, Option<String>),
+    OpenChat(String),
+    FirstMessage { recipients: Vec<String>, text: String },
     Invite(String, String),
     RevokeThirdPartyInvite(String, String),
     ConfirmInvite { user: String, room: String, session: String, never_warn: bool },
@@ -468,20 +469,32 @@ impl Actor {
                 )?;
                 self.handle.edit(|s| s.contacts = contacts);
             }
-            People::Message(id, first) => {
+            People::OpenChat(id) => {
                 ensure!(!account.guest, "sign in to start a chat");
                 let user = UserId::parse(id)?;
-                let Some(text) = first else {
-                    let room = direct_chat(client, &user).await?;
-                    self.select_direct_chat(&room).await?;
-                    return Ok(Value::Null);
-                };
+                let room = direct_chat(client, &user).await?;
+                self.select_direct_chat(&room).await?;
+            }
+            People::FirstMessage { recipients, text } => {
+                ensure!(!account.guest, "sign in to start a chat");
                 let message = super::messages::text_content(&text, false)?;
-                ensure!(client.user_id() != Some(&user), "choose another person");
-                // Never send a new conversation's text to an existing room
-                // that appeared while the user was composing.
-                ensure!(client.get_dm_room(&user).is_none(), "open the existing chat to send this message");
-                let room = create_direct_chat(client, &user).await?;
+                let mut users = recipients.iter().map(UserId::parse).collect::<Result<Vec<_>, _>>()?;
+                users.sort_unstable();
+                ensure!(!users.is_empty() && users.iter().all(|u| client.user_id() != Some(u)), "choose another person");
+                ensure!(users.windows(2).all(|pair| pair[0] != pair[1]), "choose distinct people");
+                let room = if let [user] = users.as_slice() {
+                    // A DM may have appeared while the user was composing.
+                    let existing = client.get_dm_rooms(user).any(|room| {
+                        !room.is_space() && room.active_members_count() <= 2
+                            && !room.successor_room().is_some_and(|next| {
+                                super::room_access::joined_replacement(&room, &next.room_id).is_some()
+                            })
+                    });
+                    ensure!(!existing, "open the existing chat to send this message");
+                    create_direct_chat(client, user).await?
+                } else {
+                    create_group_chat(client, users).await?
+                };
                 let id = room.room_id().as_str();
                 let target = crate::media::AttachmentTarget::room(id.to_owned());
                 let result: Result<()> = async {
@@ -515,7 +528,7 @@ impl Actor {
                         s.focus_draft = Some(target);
                     }
                     if let Err(error) = &result {
-                        s.notice = format!("Chat with {user} created. {error:#}");
+                        s.notice = format!("Chat with {} created. {error:#}", recipients.join(", "));
                     }
                 });
                 result.context("Chat created, but the first message was not sent")?;
@@ -609,6 +622,28 @@ async fn create_direct_chat(client: &matrix_sdk::Client, user: &UserId) -> Resul
     request.is_direct = true;
     request.invite.push(user.to_owned());
     request.preset = Some(RoomPreset::TrustedPrivateChat);
+    Ok(client.create_room(request).await?)
+}
+
+async fn create_group_chat(client: &matrix_sdk::Client, invite: Vec<matrix_sdk::ruma::OwnedUserId>) -> Result<matrix_sdk::Room> {
+    use matrix_sdk::ruma::{
+        api::client::room::create_room::v3::{Request, RoomPreset},
+        events::{InitialStateEvent, room::{
+            encryption::RoomEncryptionEventContent,
+            history_visibility::{HistoryVisibility, RoomHistoryVisibilityEventContent},
+        }},
+    };
+    let mut request = Request::new();
+    request.preset = Some(RoomPreset::PrivateChat);
+    request.invite = invite;
+    request.initial_state.push(InitialStateEvent::with_empty_state_key(
+        RoomHistoryVisibilityEventContent::new(HistoryVisibility::Invited),
+    ).to_raw_any());
+    if super::room_creation::RoomCreationPolicy::read(client).await?.private.enabled {
+        request.initial_state.push(InitialStateEvent::with_empty_state_key(
+            RoomEncryptionEventContent::with_recommended_defaults(),
+        ).to_raw_any());
+    }
     Ok(client.create_room(request).await?)
 }
 

@@ -4,9 +4,13 @@ import { rooms, selectedRoom, selectRoom, recentRoomSearches, recentlyViewedRoom
 import { avatar, roomAvatar } from "./avatar.js";
 import { matchesChat, matchesRoomAddress, roomGroupName } from "./spaces.js";
 import { joinRoom, openSettings, selectSpace, spaceOrder, sidebar } from "chatrix";
-import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, roomCreationPolicy, failedSendRooms } from "chatrix";
+import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, startGroupChat, roomCreationPolicy, failedSendRooms } from "chatrix";
 import { translator } from "./language.js";
 import { PublicDirectory, advertisesAlias, filterButton, icons, joinableAlias, keycap, otherFilters, searchHeading } from "./directory.js";
+
+function oneToOne(room) {
+  return !!room.dmPartner && room.activeMemberCount <= 2 && matchesChat(room, "");
+}
 
 function roomBadge(room, failed, {colors, showRoomActivity}, t) {
   const count = Math.max(room.mentions, room.notificationCount);
@@ -80,10 +84,10 @@ export default class Switcher extends View {
     const text = this.input.value().trim(), query = text.toLowerCase(), current = selectedRoom();
     const joined = rooms();
     if (this.people) {
-      const labels = contacts(), taken = new Set([myProfile()?.id]), rows = [];
+      const labels = contacts(), self = myProfile()?.id, taken = new Set([self]), rows = [];
       const directory = new Map(this.lookup?.results?.map(p => [p.id, p]));
       for (const r of joined) {
-        if (!r.dmPartner || r.activeMemberCount > 2 || !matchesChat(r, "")) continue;
+        if (!oneToOne(r)) continue;
         taken.add(r.dmPartner);
         if (directory.has(r.dmPartner) || matchesChat(r, query)) rows.push(r);
       }
@@ -98,7 +102,17 @@ export default class Switcher extends View {
       for (const p of this.people.cached ?? []) add(p);
       for (const p of directory.values()) add(p);
       for (const [id, name] of Object.entries(labels)) add({id, name});
-      const actions = otherFilters("People");
+      if (this.group) {
+        const choices = new Map();
+        for (const r of rows) {
+          const id = r.dmPartner || r.id;
+          if (id === self || this.group.targets.has(id) || choices.has(id)) continue;
+          choices.set(id, {id, name:labels[id] || r.dmPartnerName || r.name, avatar:r.avatar, person:true,
+            room:r.dmPartner ? r.id : null});
+        }
+        return {rows:[...choices.values()], recentCount:0, viewed:[], actions:query ? ["Search user directory"] : []};
+      }
+      const actions = [...otherFilters("People"), "Start a group chat"];
       if (query) actions.unshift("Search user directory");
       if (joinableAlias(text)) actions.unshift("Join {alias}");
       return {rows, recentCount:0, viewed:[], actions};
@@ -125,19 +139,41 @@ export default class Switcher extends View {
     return {rows:matches, recentCount:matches.length, viewed, actions};
   }
   choose(row, recent, cx) {
-    if (row.person) {
-      this.person = row;
-      this.message.set_value("");
-      this.message.focus(); cx.notify();
-    } else if (row.group !== undefined) selectSpace(row.group);
+    if (this.group) {
+      this.group.targets.set(row.id, row);
+      this.input.set_value("");
+      this.reset(); this.input.focus(); cx.notify();
+    } else if (row.person) this.compose([row], cx);
+    else if (row.group !== undefined) selectSpace(row.group);
     else if (recent || this.input.value().trim()) selectRoomSearchResult(row.id);
     else selectRoom(row.id);
+  }
+  compose(recipients, cx) {
+    if (!recipients.length) return;
+    if (recipients.length === 1) {
+      const {room, id} = recipients[0];
+      if (room) {
+        if (rooms().some(r => r.id === room && r.dmPartner === id && oneToOne(r))) return selectRoom(room);
+        this.error = translator(presentation().language)("This chat has changed. Choose the recipient again.");
+        this.group.targets.delete(id); this.input.focus(); cx.notify();
+        return;
+      }
+    }
+    this.recipients = recipients;
+    this.message.set_value("");
+    this.message.focus(); cx.notify();
   }
   canSearchMessages() {
     return !!selectedRoom() && !roomListPage().linkedRoom;
   }
   action(action, cx) {
     const query = this.input.value().trim();
+    if (action === "Start a group chat") {
+      this.group = {query:this.input.value(), targets:new Map()};
+      this.index = null;
+      this.input.focus(); cx.notify();
+      return;
+    }
     if (action === "Join {alias}") {
       if (this.joining || !joinableAlias(query)) return;
       if (isGuest()) {
@@ -188,16 +224,21 @@ export default class Switcher extends View {
     if (this.sending || this.joining || this.directory?.busy) return;
     if (this.directory) {
       if (!this.directory.back()) this.directory = null;
-    } else if (this.person) { this.person = null; this.error = ""; }
+    } else if (this.recipients) { this.recipients = null; this.error = ""; }
+    else if (this.group) {
+      this.input.set_value(this.group.query);
+      this.group = null; this.reset();
+    }
     else if (this.people) { this.people = false; this.reset(); }
     else return showRoomSwitcher(false);
     this.input.focus(); cx.notify();
   }
   send(cx) {
     const body = this.message.value();
-    if (!this.person || this.sending || !body.trim()) return;
+    if (!this.recipients || this.sending || !body.trim()) return;
     this.sending = true; this.error = ""; cx.notify();
-    const request = startDM(this.person.id, body);
+    const ids = this.recipients.map(p => p.id);
+    const request = ids.length === 1 ? startDM(ids[0], body) : startGroupChat(ids, body);
     cx.spawn(async cx => {
       try { await request; }
       catch (error) { this.sending = false; this.error = String(error); cx.notify(); }
@@ -213,17 +254,21 @@ export default class Switcher extends View {
       .on_action("switcher-escape", (_, cx) => this.back(cx));
     const back = label => Button.new("back").accessibility_label(t(label)).cursor_pointer().disabled(!!this.sending)
       .on_click((_, cx) => this.back(cx)).child(t(label));
-    if (this.person) {
-      const p = this.person, encrypted = roomCreationPolicy().direct.enabled;
+    if (this.recipients) {
+      const multiple = this.recipients.length > 1;
+      const encrypted = roomCreationPolicy()[multiple ? "private" : "direct"].enabled;
       const placeholder = t(encrypted ? "Send a message…" : "Send an unencrypted message…");
       this.message.set_placeholder(placeholder);
-      return overlay.child(root.gap(12).p(16).child(back("Back to People"))
-        .child(h_flex().items_center().gap(8).child(avatar(lowBandwidth ? null : p.avatar, p.name, p.id, 32))
-          .child(v_flex().min_w(0).child(div().truncate().font_semibold().child(p.name)).child(div().child(p.id))))
-        .child(div().text_size(14 + fontDelta).text_color(colors.muted).child(t("Sending your first message invites this person.")))
+      return overlay.child(root.gap(12).p(16).child(back(this.group ? "Back to recipients" : "Back to People"))
+        .child(v_flex().id("recipients").max_h(height * 0.3).overflow_y_scrollbar().gap(8)
+          .children(this.recipients.map(p => h_flex().flex_none().items_center().gap(8)
+            .child(avatar(lowBandwidth ? null : p.avatar, p.name, p.id, 32))
+            .child(v_flex().min_w(0).child(div().truncate().font_semibold().child(p.name)).child(div().truncate().tooltip(p.id).child(p.id))))))
+        .child(div().text_size(14 + fontDelta).text_color(colors.muted)
+          .child(t(multiple ? "Sending your first message invites these people to a private room." : "Sending your first message invites this person.")))
         .child(Textarea.new(this.message).accessibility_label(placeholder).w_full().min_h(40).px(6).bg(colors.field).disabled(!!this.sending))
         .when(!!this.error, el => el.child(this.error))
-        .child(Button.new("send").accessibility_label(t("Send message to {name}", {name:p.id}))
+        .child(Button.new("send").accessibility_label(multiple ? t("Send group message") : t("Send message to {name}", {name:this.recipients[0].id}))
           .disabled(!!this.sending || !this.message.value().trim()).bg(colors.button).text_color(colors.buttonText)
           .p(8).rounded(6).cursor_pointer().on_click((_, cx) => this.send(cx)).child(t("Send"))));
     }
@@ -245,7 +290,7 @@ export default class Switcher extends View {
     const busy = !!(this.joining || this.directory?.busy);
     const header = h_flex().items_center().flex_none().px(16).py(12).gap(8).border_b(1).border_color(colors.rowDivider)
       .when(!this.input.value(), el => el.key_context(filter ? "ChatrixEmptyFilter" : "ChatrixVisits"))
-      .when(!!filter, el => el.child(Button.new("remove-filter").accessibility_label(t("Back to rooms"))
+      .when(!!filter, el => el.child(Button.new("remove-filter").accessibility_label(t(this.group ? "Back to People" : "Back to rooms"))
         .h(30).px(8).items_center().gap(8).rounded(8).cursor_pointer().bg(colors.selected)
         .disabled(busy).on_click((_, cx) => this.back(cx))
         .child(svg(`shipped/icons/${icons[filter]}.svg`).w(18).h(18).text_color(colors.muted)).child(t(filter))
@@ -273,13 +318,19 @@ export default class Switcher extends View {
     root.on_action("switcher-up", (_, cx) => move(-1, cx)).on_action("switcher-down", (_, cx) => move(1, cx))
       .on_action("clear-filter", (_, cx) => {
         if (busy || this.input.value()) return;
+        if (this.group) {
+          const targets = this.group.targets;
+          targets.delete([...targets.keys()].at(-1));
+          this.index = null; cx.notify();
+          return;
+        }
         this.directory = this.people = null;
         this.reset(); this.input.focus(); cx.notify();
       });
     if (this.directory) return overlay.child(root.child(this.directory.render(prefs, t, this.blurred)));
     const {rows, recentCount, viewed, actions} = this.results();
     const failures = new Set(failedSendRooms());
-    const me = this.people && myProfile()?.id;
+    const me = this.people && !this.group && myProfile()?.id;
     const copyLabel = t(this.copied ? "Link copied" : "Copy invite link");
     const count = rows.length + actions.length, index = this.selection(rows, actions, viewed);
     const active = index === -1 ? this.activeVisit(viewed) : null;
@@ -299,10 +350,24 @@ export default class Switcher extends View {
     const split = this.people ? suggestions : recentCount || spaces;
     const nextSection = this.people ? "Suggestions" : recentCount ? "Rooms" : "Spaces you're in";
     const text = this.input.value().trim();
-    const status = this.lookup?.busy ? t("Searching…") : rows.length || !text && !this.people ? ""
+    const status = this.lookup?.busy ? t("Searching…") : rows.length || !text && (!this.people || this.group) ? ""
       : t(this.people ? "No matching people" : "No matching rooms");
     // Reserve the same trailing scrollbar gutter even for a single result.
     const body = v_flex().flex_1().min_h(0).p(16).pr(26)
+      .when(!!this.group, el => {
+        const targets = this.group.targets;
+        return el.child(h_flex().flex_none().items_center().mb(8).child(div().flex_1().font_semibold().child(t("Start a group chat")))
+          .child(Button.new("start-chat").accessibility_label(t("Start chat")).disabled(!targets.size)
+            .px(12).h(32).rounded(16).items_center().cursor_pointer().bg(colors.button).text_color(colors.buttonText)
+            .focus(el => el.border(2).border_color(colors.accent))
+            .on_click((_, cx) => this.compose([...targets.values()], cx)).child(t("Start chat"))))
+          .when(!!targets.size, el => el.child(v_flex().id("targets").max_h(108).overflow_y_scrollbar().mb(8)
+            .children([...targets.keys()].map(id => Button.new("remove-" + id).accessibility_label(t("Remove {id}", {id}))
+              .flex_none().h(32 + fontDelta).items_center().gap(8).cursor_pointer().rounded(6).px(4)
+              .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+              .on_click((_, cx) => { targets.delete(id); this.index = null; this.input.focus(); cx.notify(); })
+              .child(div().flex_1().min_w(0).truncate().child(id)).child(svg("shipped/icons/close.svg").w(16).h(16))))));
+      })
       .when(viewed.length > 0, el => el.child(heading("Recently viewed").mb(8))
         .child(h_flex().id("recently-viewed").flex_none().w_full().h(58 + fontDelta).gap(16).overflow_x_scrollbar().track_scroll(this.visits)
           .children(viewed.map(r => Button.new("viewed-" + r.id).w(58).min_w(58).rounded(6).p(4)
@@ -338,6 +403,7 @@ export default class Switcher extends View {
           const pending = action === "Search user directory" && !!this.lookup?.busy;
           const button = filterButton(action, index === i && !this.blurred && !pending, prefs, t, text)
             .item_action(action).disabled(pending);
+          if (action === "Start a group chat") return v_flex().child(heading("Other options").mt(24).mb(8)).child(button);
           if (i !== rows.length) return button;
           return v_flex()
             .when(!!me, el => el.child(heading("Some results may be hidden for privacy").mt(24).mb(8))
@@ -354,7 +420,7 @@ export default class Switcher extends View {
         const title = i < recentCount ? "Open recent result {name}" : r.space ? "Open space {name}" : "Open {name}";
         const row = Button.new(r.id).item_action(r.id).w_full().justify_start().items_center().gap(8).px(4).h(36 + fontDelta).rounded(8).cursor_pointer()
           .bg(i === index && !this.blurred ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected))
-          .accessibility_label(r.person ? t("Message {id}", {id:r.id}) : t(title, {name:r.name}))
+          .accessibility_label(r.person ? t(this.group ? "Add {id}" : "Message {id}", {id:r.id}) : t(title, {name:r.name}))
           .child(r.icon ? svg(`shipped/icons/${r.icon}.svg`).w(24).h(24).text_color(colors.muted)
             : roomAvatar(lowBandwidth ? {...r, avatar:null} : r, 24, colors, t))
           .child(div().min_w(0).truncate().child(r.name)).when(!!badge, el => el.child(badge))

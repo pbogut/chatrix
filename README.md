@@ -30,6 +30,8 @@ In Ctrl+K, choose **Public rooms** or **Public spaces**, select a server or brid
 
 Choose **People** in Ctrl+K to see direct chats, contacts and members cached from your rooms. **Search user directory** sends the query to your homeserver. Try a full Matrix ID if a name doesn't appear. Selecting someone who has no DM with you opens a message field. Sending the first message creates the chat and invites them. Escape goes back without sending an invitation.
 
+For a private group, choose **People > Other options > Start a group chat**. Select each recipient, then choose **Start chat** to review their Matrix IDs. Sending the first message invites everyone on the list. If you choose one person, Chatrix opens your DM or lets you start one.
+
 With a room open, choose **Messages** in Ctrl+K to search that room for the text you typed. If no room name matches, Enter selects **Messages**. The query stays on this device unless you choose **Search all rooms** and submit it to your homeserver.
 
 Use **+** beside the room list title to start a chat, create a room or add a section. **Start chat** accepts a name or Matrix ID. In a space, **New room** appears if you can add rooms there. **New section** appears when sections are enabled.

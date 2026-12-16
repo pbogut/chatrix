@@ -56,7 +56,8 @@ def check_filters(app, server, until):
     app.xdo("key", "Up", "Return")
     app.button_bounds("Search user directory")
     assert "Messages" not in controls()
-    app.xdo("key", "Up", "Return")
+    # Start a group chat follows Public rooms in People.
+    app.xdo("key", "Up", "Up", "Return")
     app.button_bounds("Search public rooms")
     for label in ("Public spaces", "Public rooms"):
         x, y, w, h = app.button_bounds(label)
