@@ -17,12 +17,16 @@ def matrix_proxy(server, cleanup, intercept, *, edit_sync=None, edit_capabilitie
         def forward(self):
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             path = urlsplit(self.path).path
-            error = intercept(path, body)
-            if error:
-                self.send_response(401 if error.get("errcode") == "M_UNKNOWN_TOKEN" else 400)
+            reply = intercept(path, body)
+            if reply:
+                if isinstance(reply, tuple):
+                    status, reply = reply
+                else:
+                    status = 401 if reply.get("errcode") == "M_UNKNOWN_TOKEN" else 400
+                self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps(error).encode())
+                self.wfile.write(json.dumps(reply).encode())
                 return
             upstream = HTTPConnection(urlsplit(server).netloc, timeout=40)
             try:

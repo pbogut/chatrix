@@ -356,6 +356,8 @@ export default class Account extends View {
       field.focus(); cx.notify();
     };
     if (form === "change" && !this.password.value()) return invalid(this.password, "Enter your current password");
+    if (form === "reset" && this.resetEmail.needsCode && !this.emailCode.value().trim())
+      return invalid(this.emailCode, "Enter the verification code");
     if (!next) return invalid(this.newPassword, "Enter a new password");
     if (!this.strength) return this.checkStrength(cx, true);
     if (!this.strength.allowed) return invalid(this.newPassword, "Choose a stronger password");
@@ -669,6 +671,24 @@ export default class Account extends View {
         }
       } catch (err) {
         this.error = String(err.message ?? err);
+        if (action === "finishPasswordReset") {
+          this.confirmReset = false;
+          if (this.resetEmail.needsCode) {
+            // The verification service can accept a single-use code even if
+            // the subsequent password change fails on the homeserver.
+            try {
+              const pending = await perform("pendingPasswordReset");
+              if (!pending.needsCode) {
+                this.resetEmail = {...pending, codeAccepted:true};
+                this.emailCode.set_value("");
+              } else {
+                if (this.error.endsWith(": verification code rejected"))
+                  this.error = translator(details().scopedSettings.language.effective)("Verification code rejected");
+                this.emailCode.focus();
+              }
+            } catch { /* Leave the original error visible. */ }
+          }
+        }
         if (action === this.identifierPage && args[0] === "confirm" && this.identifiers?.pending?.needsCode) {
           // The SMS delegate may have accepted the code before the homeserver
           // rejected the password. Reopen only the step that still needs input.
@@ -1156,8 +1176,9 @@ export default class Account extends View {
         .child(button("request-reset", t("Send reset email"), cx => this.requestReset(cx)).disabled(!!this.busy));
       else {
         const pending = this.resetEmail;
-        content.child(label(t(pending.needsCode ? "Enter the code sent to {address}" : "Follow the reset link sent to {address}",
-          {address:pending.address})))
+        const prompt = t(pending.needsCode ? "Enter the code sent to {address}" :
+          pending.codeAccepted ? "Code accepted for {address}" : "Follow the reset link sent to {address}", {address:pending.address});
+        content.child(label(prompt).role("status").accessibility_label(prompt))
           .when(pending.needsCode, el => el.child(field(t("Verification code"), this.emailCode, !!this.busy)))
           .child(passwordFields("New password", "Repeat password"))
           .child(button("reset-sessions", t(this.logoutAfterReset ? "Sign out other sessions: on" : "Sign out other sessions: off"), cx => {

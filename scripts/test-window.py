@@ -4076,6 +4076,8 @@ with ExitStack() as cleanup:
             fresh.see("Encrypted")
             print("PASS: a signed-out client reset the password using verified email, signed in only with the new password, and kept the previous device signed in.", flush=True)
             tokens = [app.session()["session"]["access_token"] for app in (bob, fresh)]
+            from reset_code_journey import code_service
+            proxy, attempts, writes = code_service(SERVER, cleanup, verify_reset)
             config = root / "reset-pl" / "config"
             config.mkdir(parents=True)
             (config / "config.json").write_text(json.dumps({"setting_defaults":{"language":"pl"}}))
@@ -4083,13 +4085,17 @@ with ExitStack() as cleanup:
             polish.press_button("Nie pamiętasz hasła?")
             polish.see("Zresetuj")
             polish.click("Serwer", 28)
-            polish.xdo("type", SERVER)
+            polish.xdo("type", proxy)
             polish.xdo("key", "Tab")
             other, = remaining
             polish.xdo("type", other)
             polish.press_button("Wyślij e-mail do resetowania hasła")
-            polish.button_bounds("Ustaw hasło")
-            verify_reset(other)
+            polish.press_button("Ustaw hasło")
+            def reset_status():
+                return json.loads(polish.accessible_controls("--status"))
+            until("empty verification code", lambda: "Wpisz kod weryfikacyjny" in reset_status())
+            assert not attempts and not writes
+            polish.xdo("type", "000000")
             polish.press_button("Wyloguj pozostałe sesje: nie")
             polish.click("Nowe", 28)
             polish.xdo("type", "Anemone-Sunrise-79")
@@ -4103,13 +4109,32 @@ with ExitStack() as cleanup:
             polish.button_bounds("Ustaw hasło")
             polish.xdo("type", "9")
             polish.xdo("key", "Return")
+            polish.button_bounds(confirm)
+            polish.xdo("key", "shift+Tab", "shift+Tab", "BackSpace")
+            polish.button_bounds("Ustaw hasło")
+            polish.xdo("type", "1")
+            polish.xdo("key", "Return")
+            polish.press_button(confirm)
+            until("wrong code rejected", lambda: "Kod weryfikacyjny został odrzucony" in reset_status())
+            polish.button_bounds("Ustaw hasło")
+            assert confirm not in json.loads(polish.accessible_controls())
+            assert attempts == ["000001"] and not writes
+            polish.xdo("key", "ctrl+a", "type", "538142")
+            polish.xdo("key", "Return")
+            polish.press_button(confirm)
+            until("accepted code and refused password", lambda: f"Zaakceptowano kod dla adresu {other}" in reset_status()
+                  and "Retry password change" in polish.accessible_controls("--status"))
+            assert attempts == ["000001", "538142"] and writes == [True]
+            polish.press_button("Ustaw hasło")
             polish.focus_button(confirm)
-            assert "Powtórz nowe hasło" not in json.loads(polish.accessible_controls("--status"))
+            assert "Powtórz nowe hasło" not in reset_status()
+            print("PASS: editing the code withdrew the warning. A wrong code sent no password. A corrected code verified the email and a refused change required fresh confirmation.", flush=True)
             polish.run("import", "-window", polish.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/reset-pl.png")
             for app in (bob, fresh):
                 assert api(app, "account/whoami")["user_id"] == "@bob:chatrix.test"
             polish.xdo("key", "Return")
             polish.button_bounds("Zaloguj się")
+            assert attempts == ["000001", "538142"] and writes == [True, True]
             for token in tokens:
                 try:
                     with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",

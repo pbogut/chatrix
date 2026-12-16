@@ -2580,6 +2580,10 @@ impl Actor {
             ensure!(self.account.is_none(), "already signed in");
             ensure!(self.deployment.setting_defaults.password_reset != Some(false), "password reset is disabled");
             match action {
+                PasswordReset::Pending => {
+                    let (_, pending) = self.password_reset.as_ref().context("request a reset email first")?;
+                    return Ok(pending.details());
+                }
                 PasswordReset::Request { server, address } => {
                     let pending = third_party_ids::PendingValidation::request_reset(
                         if server.trim().is_empty() {

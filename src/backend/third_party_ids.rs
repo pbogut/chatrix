@@ -111,6 +111,7 @@ pub enum IdentifierEdit {
 }
 
 pub enum PasswordReset {
+    Pending,
     Request {
         server: String,
         address: String,
