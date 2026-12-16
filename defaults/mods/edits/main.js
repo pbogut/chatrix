@@ -116,7 +116,8 @@ export default class EditHistory extends View {
     }
     const page = this.page, more = !page.loading && !!(page.error || page.next);
     const jump = (index, cx) => { this.scroll.scroll_to_item(index); cx.notify(); };
-    const overlay = v_flex().size_full().items_center().justify_center().px(8);
+    const overlay = v_flex().size_full().items_center().justify_center().px(8)
+      .on_action("focus-overlay", () => (page.confirm ? this.cancelFocus : this.closeFocus).focus());
     if (page.confirm) return overlay.child(this.confirm(page, colors, t));
     const cycle = (direction, cx) => {
       const stops = [this.closeFocus];

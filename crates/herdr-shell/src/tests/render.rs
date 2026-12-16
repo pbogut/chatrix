@@ -4132,6 +4132,47 @@ export default class ScrollableQuotes extends View {
     draw(&mut context, &view);
 }
 
+#[gpui::test]
+fn vertical_scroll_clamps_and_supersedes_a_pending_item_reveal(cx: &mut TestAppContext) {
+    let source = r#"
+import { View, div } from "gpui-kit";
+import { v_flex, Button, ScrollHandle } from "gpui-base";
+
+export default class Pages extends View {
+  init() {
+    this.scroll = ScrollHandle.new();
+    const released = ScrollHandle.new();
+    released.release();
+    for (const [handle, y] of [[released, 0], [this.scroll, NaN], [this.scroll, Infinity]]) {
+      try { handle.scroll_to_y(y); } catch (e) { if (e instanceof TypeError) continue; }
+      throw new Error("accepted invalid scroll request");
+    }
+  }
+  render() {
+    const s = this.scroll;
+    return v_flex().w(300)
+      .child(Button.new("move").h(40).on_click((_, cx) => {
+        s.scroll_to_y(1000);
+        const bottom = s.offset().y;
+        s.scroll_to_y(-10);
+        this.limits = `${bottom} to ${s.offset().y}`;
+        s.scroll_to_item(19);
+        s.scroll_to_y(75);
+        cx.notify();
+      }).child("Move"))
+      .child(v_flex().id("area").h(100).overflow_y_scrollbar().track_scroll(s)
+        .children(Array.from({length:20}, () => div().flex_none().h(20))))
+      .child(`${this.limits}, now ${s.offset().y}`);
+  }
+}
+"#;
+    let (_runtime, _window, view, mut context) = mount_list_source(cx, source);
+    context.simulate_click(point(px(20.), px(20.)), Modifiers::default());
+    context.update(|window, cx| window.draw(cx).clear(cx));
+    let tree = redraw_and_read(&mut context, &view);
+    assert!(tree.contains("300 to 0, now 75"), "{tree}");
+}
+
 /// A `Scrollbar` is paired with its scroll area by name and by nothing else, so
 /// what has to be tested is that the pair survives a real frame: the area has
 /// to register a scroll position under its id, and the bar has to find it there

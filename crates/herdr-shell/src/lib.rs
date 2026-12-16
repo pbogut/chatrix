@@ -122,6 +122,7 @@ pub use host_modules::{
 };
 pub use metrics::RuntimeMetrics;
 pub use root::{DialogOptions, ShellRoot, ToastLevel, ToastRequest};
+pub use materialize::retain_navigation_state;
 pub use runtime::{
     ExitHandler, ExitRequest, clear_exit_handler, failure_surface, on_exit_request,
     resolve_app_root,

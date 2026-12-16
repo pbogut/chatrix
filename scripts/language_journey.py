@@ -1,5 +1,6 @@
 """Use the application language selector before and after signing in."""
 import json
+import os
 
 
 def run(alice, other_device, server, until, tied_sessions):
@@ -67,6 +68,20 @@ def run(alice, other_device, server, until, tied_sessions):
     alice.xdo("key", "ctrl+comma")
     alice.press_button("Preferencje")
     alice.button_bounds(polish)
+    alice.xdo("windowsize", "--sync", alice.window, 640, 740)
+    alice.press_button("Skróty klawiszowe")
+    alice.button_bounds("Wróć do ustawień")
+    shortcuts = set(json.loads(alice.accessible_controls("--text")))
+    assert {"Pisanie wiadomości", "Wyślij wiadomość: Enter", "Nowy wiersz: Shift+Enter",
+            "Szukaj w tym pokoju (wyłączone): Ctrl+F", "Następny obszar: F6",
+            "Wymuś uzupełnienie: Tab"} <= shortcuts, shortcuts
+    alice.see("Enter")
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/keyboard-pl.png")
+    alice.press_button("Wróć do ustawień")
+    alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+    alice.press_button("Preferencje")
+    alice.button_bounds(polish)
+    print("PASS: the narrow Polish Keyboard page showed Enter and Shift+Enter, disabled room search and the F6 and Tab shortcuts.", flush=True)
     laptop = other_device()
     laptop.button_bounds(english)
     laptop.sign_in("alice")

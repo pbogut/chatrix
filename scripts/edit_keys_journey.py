@@ -1,9 +1,10 @@
 """Use ordinary arrow keys to edit earlier room messages and thread replies."""
 import json
 import os
-from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+from session_record_journey import account_data
 
 
 def run(app, bob, until, server):
@@ -22,17 +23,7 @@ def run(app, bob, until, server):
         if root:
             content["m.relates_to"] = {"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}
         return api(sender, "send/m.room.message/" + word, content)["event_id"]
-    def expect_editor(text):
-        def copy_editor():
-            app.xdo("key", "ctrl+a", "ctrl+c")
-            return app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == text
-        try:
-            until("focused editor containing " + text, copy_editor)
-        except AssertionError:
-            print("Focus:", app.accessible_controls("--focused"), "Clipboard:",
-                  repr(app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout), flush=True)
-            app.run("import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "edit-focus.png"))
-            raise
+    expect_editor = app.check_focused_text
     def edit_open():
         return "Confirm Edit" in json.loads(app.accessible_controls())
     def replacements():
@@ -86,6 +77,21 @@ def run(app, bob, until, server):
     app.focus_button("View sender profile: alice")
     app.button_bounds("Options", 800, 1120)
     app.focus_button("Options")
+    app.xdo("key", "Return")
+    until("thread options focused", lambda: "Forward" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "ctrl+slash")
+    app.see("shortcuts")
+    assert not {"Forward", "Share", "Send message"} & set(json.loads(app.accessible_controls()))
+    app.xdo("key", "Escape")
+    try:
+        until("options regained focus", lambda: "Forward" in json.loads(app.accessible_controls("--focused")), 8)
+    except AssertionError:
+        print("Focus:", app.accessible_controls("--focused"), "Buttons:", app.accessible_controls(), flush=True)
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/restored-options.png")
+        raise
+    app.xdo("key", "Escape")
+    until("thread toolbar regained focus", lambda: "Options" in json.loads(app.accessible_controls("--focused")))
+    print("PASS: Ctrl+/ hid thread Options and the composer. Escape restored Forward and a second Escape returned to Options.", flush=True)
     for key, name in [("Right", "React"), ("Right", "Reply"), ("Right", "Edit")]:
         app.xdo("key", key)
         until("thread toolbar focused " + name, lambda: name in json.loads(app.accessible_controls("--focused")))
@@ -98,12 +104,29 @@ def run(app, bob, until, server):
 
     app.press_button("Close")
     until("thread panel closed", lambda: "Thread options" not in json.loads(app.accessible_controls()))
+    sender = "View sender profile: alice"
+    app.focus_button(sender)
+    app.xdo("key", "Return")
+    app.focus_button("Copy Matrix ID")
+    app.xdo("key", "ctrl+slash")
+    app.see("shortcuts")
+    app.xdo("key", "Escape")
+    until("profile action restored", lambda: "Copy Matrix ID" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("key", "Escape")
+    until("sender restored", lambda: sender in json.loads(app.accessible_controls("--focused")))
+    print("PASS: Escape returned from Keyboard to Copy Matrix ID and then to Alice's sender button.", flush=True)
     marker = until("Sumac marker", lambda: next((label for label in json.loads(app.accessible_controls())
                    if label.startswith("Edited at ") or label == "Click to view edits"), None))
     app.focus_button(marker)
     app.xdo("key", "Return")
     app.button_bounds("Close message edits")
     app.see("Sumac", left=240, right=480)
+    app.xdo("key", "ctrl+slash")
+    app.see("shortcuts")
+    app.xdo("key", "Escape")
+    until("history regained keyboard focus", lambda: "Close message edits" in json.loads(app.accessible_controls("--focused")))
+    app.see("Sumac", left=240, right=480)
+    print("PASS: Ctrl+/ above edit history kept Sumac open. Escape restored focus to Close message edits.", flush=True)
     app.xdo("key", "Escape")
     until("keyboard focus returned to marker", lambda: marker in json.loads(app.accessible_controls("--focused")))
     app.xdo("key", "Return")
@@ -126,6 +149,10 @@ def run(app, bob, until, server):
     bob.see("Sumac", left=90, right=270)
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-narrow.png")
     print("PASS: Bob could inspect Alice's edit at 640 px without a Remove action.", flush=True)
+    bob.xdo("key", "ctrl+slash")
+    bob.see("shortcuts")
+    assert "New line: Shift+Enter" in json.loads(bob.accessible_controls("--text"))
+    assert "Send message" not in json.loads(bob.accessible_controls())
     app.press_button(marker)
     remove, = until("one removable edit", remove_buttons)
     app.xdo("key", "Tab")
@@ -150,7 +177,21 @@ def run(app, bob, until, server):
             desktop.run("import", "-window", desktop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-remove-failure.png")
             raise
     history_closed(app)
+    # Wait for Bob's window to process a sync after the redaction, while the
+    # dialog is still covered. Alice's timeline alone can't tell us that.
+    session = bob.session()["session"]
+    settings = account_data(server, session, "im.vector.web.settings")
+    account_data(server, session, "im.vector.web.settings", {**settings, "MessageComposerInput.ctrlEnterToSend": True})
+    until("Bob synced the later send preference", lambda: "New line: Enter" in json.loads(bob.accessible_controls("--text")))
+    bob.xdo("key", "Escape")
+    bob.see("Sumac", left=80)
     history_closed(bob)
+    bob.xdo("key", "ctrl+slash")
+    bob.see("shortcuts")
+    bob.xdo("key", "Escape")
+    bob.button_bounds("Send message")
+    account_data(server, session, "im.vector.web.settings", settings)
+    print("PASS: after the only edit disappeared behind Keyboard, Escape returned Bob to Sumac and Ctrl+/ still opened shortcuts.", flush=True)
     app.see("Sumac", left=440)
     app.see("RoomDraft", left=440)
     print("PASS: Escape kept SumacFlower. Confirming removed only that replacement and restored Sumac, leaving the thread edit and room draft intact.", flush=True)
@@ -257,3 +298,38 @@ def run(app, bob, until, server):
     except AssertionError:
         app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-failure.png")
         raise
+
+    api(bob, "send/m.room.message/long-preview", {"msgtype":"m.text", "body":"Rose\n" * 18 + "Celandine"})
+    row = app.see("Celandine", left=440)
+    app.xdo("mousemove", "--window", app.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+    app.press_button("Forward")
+    app.button_bounds("Close Forward")
+    app.xdo("type", "Encr")
+    app.button_bounds("Send: Encrypted workshop")
+    app.xdo("mousemove", "--window", app.window, 490, 218, "click", "--repeat", 12, 5)
+    def preview_end():
+        return next((int(w["top"]) for w in app.words(region=(300, 815))
+                     if w["text"] == "Celandine" and 140 < int(w["top"]) < 340), None)
+    before = until("last line of Forward's preview", preview_end)
+    app.xdo("key", "ctrl+slash")
+    app.see("shortcuts")
+    app.xdo("key", "Escape")
+    app.button_bounds("Close Forward")
+    until("Forward restored the scrolled preview", lambda: preview_end() == before)
+    app.xdo("type", "ypted")
+    expect_editor("Encrypted")
+    app.xdo("key", "Escape")
+    until("closed Forward", lambda: "Close Forward" not in json.loads(app.accessible_controls()))
+    app.xdo("key", "ctrl+k")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", "Outs")
+    app.button_bounds("Open Outside space")
+    app.xdo("key", "ctrl+slash")
+    app.see("shortcuts")
+    app.xdo("key", "Escape")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", "ide")
+    expect_editor("Outside")
+    app.xdo("key", "Escape")
+    app.see("RoomDraft", left=440)
+    print(f"PASS: Keyboard kept Forward's preview at y={before}, both dialogs' queries and the original room draft.", flush=True)

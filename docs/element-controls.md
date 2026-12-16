@@ -814,7 +814,7 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Toggle user menu | Mod+backtick | Main window | `--keyboard` opens and closes the menu in both clients. In Chatrix, typing continues in the same draft. |
 | Toggle right panel | Mod+period | Open room with a details panel | `--layout` reopens People and restores typing to the draft on close. |
 | Toggle spaces panel | Mod+Shift+D | Main window | `--keyboard` expands and collapses the rail in both apps without changing rooms. In Element the fixture measures 69 and 182 px. Chatrix shows the account name and creation label in its expanded rail and returns the width to chat on collapse. |
-| Show shortcuts | Mod+slash | Main window | `--layout` opens Keyboard from the composer. |
+| Show shortcuts | Mod+slash | Main window | `--layout` opens Keyboard between `Ash` and `Tree`. End reveals Autocomplete. After Escape, typing `en` produces `AshenTree`. `--edit-keys` returns to the open history dialog or to chat if the other device removed the only edit. |
 | Home view | Ctrl+Alt+H, Ctrl+Shift+H on macOS | Main window | `--reference` opens Home from the composer, visits the directory and a DM, restarts on Home and returns to the original room draft. It also creates a private encrypted group from Home. |
 | Find room | Mod+K | Main window | `--layout` opens the picker from a draft. Escape restores typing after an empty search; Enter opens a matching room and a second search returns to the original draft. |
 | Next / previous room | Alt+Down / Alt+Up | Main window | `--keyboard` wraps in both directions through the Rooms filter in Element and Chatrix, including the pending invitation. Chatrix repeats in reverse order with a personal mod. Filtering out the active DM leaves its draft alone. |
@@ -823,13 +823,19 @@ Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae
 | Switch to space by number | Mod+1 through Mod+9 | Desktop | `--spaces` selects Lab and Home from the composer. An unassigned ninth shortcut leaves the space unchanged; typing continues in the original room draft. |
 | Back / forward | Alt+Left / Alt+Right; Cmd+[ / Cmd+] on macOS | This window, while signed in | `--keyboard` retraces a DM, the workshop and Lab on Linux. Both room drafts survive. Going back and opening Home replaces the old forward destination. |
 | Next / previous landmark | F6 / Shift+F6 | Desktop main window | `--keyboard` wraps in both directions through the active space, room search, selected or first room row, and composer or Home. Chatrix skips a collapsed or removed room list. Opening People does not add a stop. |
-| Dismiss dialog or menu | Escape | Focus in an open dialog or menu | Close the topmost dialog and check focus returns to its trigger. |
-| Activate button | Enter | Focused button | Tab to a control and activate it once. |
+| Dismiss dialog or menu | Escape | Focus in an open dialog or menu | `--edit-keys` closes edit history and restores focus to the edit marker. `--accessibility` dismisses the composer menu and restores focus to More message options. |
+| Activate button | Enter | Focused button | `--accessibility` reopens More message options with Enter after Tab and Shift+Tab dismiss the menu. `--keyboard` tabs to Back to chat and presses Enter. |
 | Save | Mod+S | Focus in the [image viewer](#image-viewer), with a downloadable image | `--attachments` cancels the chooser once, then saves the encrypted image from the viewer and compares it byte for byte with the sender's file. Escape returns to the room draft. |
 | Cancel completion | Escape | Open suggestion list | `--commands` dismisses the sunflower suggestion and sends the literal `:sunflower` only on the next Enter. |
 | Next / previous suggestion | Down / Up | Open suggestion list | `--commands` selects Bob with Down, then selects Alice with Down followed by Up in the next draft. The peer receives the selected Matrix ID. |
 | Accept suggestion | Enter | Open suggestion list | `--commands` accepts Alice with Enter and checks Synapse before typing the next word. Only the completed message is sent. |
 | Force completion | Tab | Composer completion | `--commands` completes a member mention. The peer receives the member's Matrix ID. |
+
+On Linux, `--keyboard` reads the keycaps in Element Desktop and compares all 53 chat combinations in order across six groups. Chatrix also lists Home and End in the room list and Ctrl+comma for settings. `--accessibility` changes the send key, Markdown, room search and the device's sticker preference before opening **View shortcuts**. Disabled actions keep their keys with a disabled label.
+
+`--read-markers` checks that Keyboard hides chat from screen readers and pauses read receipts. Escape returns to the same timeline position and starts a fresh read delay. `--edit-keys` checks the thread Options menu, sender profile, Forward preview scroll position and room switcher query. In `--bulk-redaction`, Bob loses permission to remove messages while Keyboard is open. Escape restores Alice's profile without the action, then returns to People.
+
+`--room-notifications` delays the switcher's Mute request until Keyboard opens. End still reaches Autocomplete and Escape restores the query. In `--privacy`, closing the switcher restores Cancel on the Ignore confirmation. Selecting another room instead sends typing to its composer.
 
 The call category and the Labs shortcut for showing hidden events belong to the future milestone. The registry also defines key names used to draw key combinations, such as Delete and Space. The tab omits definitions that have no action label.
 

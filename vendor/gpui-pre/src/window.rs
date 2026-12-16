@@ -4358,6 +4358,21 @@ impl Window {
         result
     }
 
+    /// Keep the previous frame's `use_keyed_state` entries of this type for
+    /// one more frame without drawing their controls or registering listeners.
+    pub fn retain_keyed_state<S: 'static>(&mut self) {
+        let ty = TypeId::of::<Entity<S>>();
+        self.next_frame.accessed_element_states.extend(
+            self.rendered_frame.element_states.keys().filter(|(_, t)| *t == ty).cloned(),
+        );
+    }
+
+    /// Whether the current focus target exists in the last rendered frame,
+    /// including controls in deferred popups.
+    pub fn has_rendered_focus(&self) -> bool {
+        self.focus.is_some_and(|id| self.rendered_frame.dispatch_tree.focusable_node_id(id).is_some())
+    }
+
     /// Use a piece of state that exists as long this element is being rendered in consecutive frames.
     pub fn use_keyed_state<S: 'static>(
         &mut self,

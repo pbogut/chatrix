@@ -883,6 +883,8 @@ The two settings explorers exchanged `layout` and `Images.size` in both directio
 `--tray`, `--desktop-menus` and `--graphics` also edit the platform settings in the explorer. Each override resets independently. The checks observe the tray icon, menu bar, quit prompt and software renderer after restart. Xvfb cannot verify switching back to a physical GPU.
 - [ ] **Keyboard:** match the shortcut list and actual key behavior on each OS, including when the composer has focus.
 
+On Linux `--keyboard` compares all 53 chat shortcuts in Element Desktop with the six groups in Chatrix. Up and Down scroll 40 px, Page Down reaches Room, End reaches Autocomplete and Home returns to the composer bindings. `--language` checks the Polish list at 640 px. `--accessibility` changes the send key and checks which shortcuts are disabled. Windows and macOS still need native checks.
+
 `--edit-keys` checks Up and Down in a room and its open thread. Each composer kept its draft. The peer received one replacement of the older room message and one of the older thread reply.
 
 In `--search`, the account enabled Ctrl+F, but one device kept the shortcut in its composer across restart. The second device opened room search. Clearing the device override restored the account shortcut, Escape returned focus to the draft, and clearing the account value restored the default.

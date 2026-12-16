@@ -39,6 +39,12 @@ pub struct Popup {
 }
 
 impl Popup {
+    /// Keep measured anchors while a modal replaces the view. This lets a
+    /// previously open popup receive focus on the first frame back.
+    pub fn retain_anchors(window: &mut Window) {
+        window.retain_keyed_state::<PopupAnchorState>();
+    }
+
     pub fn new(id: impl Into<ElementId>, trigger: impl IntoElement) -> Self {
         let id = id.into();
         Self {

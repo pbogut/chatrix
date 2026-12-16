@@ -1376,6 +1376,7 @@ pub struct ShellRuntime {
     components: FrozenComponentRegistry,
     component_state_proof: String,
     interactive_inline_layout: Cell<bool>,
+    focus_enabled: Cell<bool>,
     component_states: RefCell<crate::component_registry::RetainedStateStore>,
     pending_component_state_releases: RefCell<Vec<Rc<ApplicationGeneration>>>,
     component_app_effects: RefCell<HashMap<usize, ComponentAppEffectGeneration>>,
@@ -1518,6 +1519,12 @@ struct RuntimeGlobal(Weak<ShellRuntime>);
 impl Global for RuntimeGlobal {}
 
 impl ShellRuntime {
+    /// Covered views can finish async work, but must not move keyboard focus
+    /// out of the host's foreground UI.
+    pub fn set_focus_enabled(&self, enabled: bool) {
+        self.focus_enabled.set(enabled);
+    }
+
     fn with_jit_suspended<T>(&self, operation: impl FnOnce() -> Result<T>) -> Result<T> {
         if !self.js_runtime.has_jit() {
             return operation();
@@ -1858,6 +1865,7 @@ impl ShellRuntime {
             components,
             component_state_proof,
             interactive_inline_layout: Cell::new(false),
+            focus_enabled: Cell::new(true),
             component_states: RefCell::new(Default::default()),
             pending_component_state_releases: RefCell::new(Vec::new()),
             component_app_effects: RefCell::new(HashMap::new()),
@@ -6883,6 +6891,7 @@ globalThis.__gpui = (() => {
       }
       __scroll_to_item(handle, index);
     },
+    scroll_to_y: (y) => __scroll_to_y(handle, y),
     ...scrollPosition(handle),
     release: () => __scroll_release(handle),
   });
@@ -8200,7 +8209,7 @@ impl ShellRuntime {
 
             // Before the prelude, which builds the `window` object over these.
             overlay::install(ctx, &ctx.globals())?;
-            window_api::install(ctx)?;
+            window_api::install(ctx, runtime.clone())?;
 
             ctx.eval::<(), _>(PRELUDE)?;
 

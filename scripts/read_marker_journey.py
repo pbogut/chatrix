@@ -116,11 +116,28 @@ def run(app, laptop, until, server):
     assert far_time > near_time + 2.4 and 6.9 <= far_time < 12, (near_time, far_time)
     print(f"PASS: Settings cancelled the visible timer. With Lavender offscreen, Dogwood's receipt arrived before its fully-read marker at {far_time:.2f}s.", flush=True)
 
+    covered = post("Freesia")
+    until("receipt before showing shortcuts", lambda: covered in receipt())
+    app.xdo("key", "ctrl+slash")
+    app.see("shortcuts")
+    assert "Send message" not in json.loads(app.accessible_controls())
+    incoming = post("Daisy")
+    time.sleep(3.4)
+    assert marker() == far and incoming not in receipt()
+    start = time.monotonic()
+    app.xdo("key", "Escape")
+    until("receipt after closing shortcuts", lambda: incoming in receipt())
+    assert marker() == far
+    until("fresh timer after shortcuts", lambda: marker() == incoming)
+    duration = time.monotonic() - start
+    assert 3.0 <= duration < 6.7, duration
+    print(f"PASS: Keyboard hid chat and withheld Daisy's receipt. Escape restored chat and the read marker advanced after {duration:.2f}s.", flush=True)
+
     hidden = post("Chicory")
     until("receipt before minimising window", lambda: hidden in receipt())
     app.xdo("windowminimize", app.window)
     time.sleep(3.5)
-    assert marker() == far
+    assert marker() == incoming
     app.xdo("windowactivate", "--sync", app.window)
     until("marker resumed after restoring the window", lambda: marker() == hidden)
     print("PASS: minimising the window cancelled the pending marker. Restoring it advanced Chicory after the window became active again.", flush=True)
@@ -172,6 +189,11 @@ def run(app, laptop, until, server):
         return next(((r["text"], int(r["top"])) for r in app.words(region=(440, 800))
                      if r["text"].startswith("Aster") and 180 < int(r["top"]) < 420), None)
     before = until("an intermediate Aster row", anchor)
+    app.xdo("key", "ctrl+slash")
+    app.see("shortcuts")
+    app.xdo("key", "Escape")
+    until("same visible row and pixel offset after Keyboard", lambda: anchor() == before)
+    print(f"PASS: Ctrl+/ and Escape kept {before[0]} at y={before[1]} above the live edge.", flush=True)
     assert marker() == hidden
     click_button(dismiss, 18)
     try:

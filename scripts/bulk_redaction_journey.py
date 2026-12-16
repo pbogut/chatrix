@@ -53,6 +53,26 @@ def run(alice, bob, until, server, room):
     assert len(events("@alice:chatrix.test", "m.room.encrypted")) == 1
     print("PASS: demotion closed the removal review without redacting the owner's message.", flush=True)
 
+    from session_record_journey import account_data
+    api(powers, {**initial, "users": {**initial.get("users", {}), user: 50}})
+    bob.open_member("alice")
+    bob.focus_button("Remove messages")
+    bob.xdo("key", "ctrl+slash")
+    bob.see("shortcuts")
+    api(powers, initial)
+    session = bob.session()["session"]
+    settings = account_data(server, session, "im.vector.web.settings")
+    account_data(server, session, "im.vector.web.settings", {**settings, "MessageComposerInput.ctrlEnterToSend": True})
+    until("synced after demotion", lambda: "New line: Enter" in json.loads(bob.accessible_controls("--text")))
+    account_data(server, session, "im.vector.web.settings", settings)
+    until("Bob restored Enter to send", lambda: "New line: Shift+Enter" in json.loads(bob.accessible_controls("--text")))
+    bob.xdo("key", "Escape")
+    bob.button_bounds("Back to People")
+    assert "Remove messages" not in json.loads(bob.accessible_controls())
+    bob.xdo("key", "Escape")
+    bob.button_bounds("View member profile: alice")
+    print("PASS: losing Remove messages behind Keyboard restored Alice's profile. Escape returned to People.", flush=True)
+
     for word in ("Camellia", "Honeysuckle"):
         bob.send(word)
         alice.see(word, left=440)

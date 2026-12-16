@@ -148,6 +148,16 @@ use crate::{
     value::Bridged,
 };
 
+/// Keep scroll anchors and keyboard return targets while a full-window
+/// modal replaces the shell views. Dwell clocks must restart on return.
+pub fn retain_navigation_state(window: &mut Window) {
+    components::list::retain_scroll_positions(window);
+    window.retain_keyed_state::<gpui::ScrollHandle>();
+    window.retain_keyed_state::<gpui_base::VirtualListScrollHandle>();
+    gpui_base::Popup::retain_anchors(window);
+    window.retain_keyed_state::<gpui::FocusHandle>();
+}
+
 /// The children of one node, inline until there are more than a row's worth.
 ///
 /// Eight because a quote row is six cells and a wrapper, which is the widest

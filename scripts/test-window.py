@@ -528,6 +528,18 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         until("focus " + label, lambda: self.accessible_controls("--focus-if-present", label).strip() == "focused")
         until("focused " + label, lambda: label in json.loads(self.accessible_controls("--focused")))
 
+    def check_focused_text(self, expected):
+        def copy():
+            self.xdo("key", "ctrl+a", "ctrl+c")
+            return self.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == expected
+        try:
+            until("focused editor containing " + expected, copy, 8)
+        except AssertionError:
+            print("Focus:", self.accessible_controls("--focused"), "Clipboard:",
+                  repr(self.run("xclip", "-selection", "clipboard", "-o", check=False).stdout), flush=True)
+            self.run("import", "-window", self.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/restored-focus.png")
+            raise
+
     def media_tool(self, x, y, action, *, thread=False, can_hide=False):
         self.xdo("mousemove", "--window", self.window, x, y)
         left = 800 if thread else 440
@@ -1916,8 +1928,17 @@ with ExitStack() as cleanup:
         # node directly; activating it must not click whatever is at its bounds.
         alice.press_button("Require Ctrl/Cmd + Enter to send: off")
         until("offscreen composer button activated", lambda: "Require Ctrl/Cmd + Enter to send: on" in json.loads(alice.accessible_controls()))
+        for title, before, after in (("Show stickers button on this device", "on", "off"),
+                                     ("Enable Markdown", "on", "off"),
+                                     ("Use Ctrl+F to search the timeline", "off", "on")):
+            alice.press_button(f"{title}: {before}")
+            alice.button_bounds(f"{title}: {after}")
         alice.press_button("View shortcuts")
         alice.see("shortcuts")
+        shortcuts = set(json.loads(alice.accessible_controls("--text")))
+        assert {"Send message: Ctrl+Enter", "New line: Enter", "Bold (disabled): Ctrl+B",
+                "Open sticker picker (disabled): Ctrl+;", "Search this room: Ctrl+F"} <= shortcuts, shortcuts
+        print("PASS: View shortcuts reflected Ctrl+Enter, disabled Markdown and the local sticker override, and enabled Ctrl+F.", flush=True)
         alice.press_button("Back to chat")
         assert alice.selected() == ROOM
         bob = Desktop("bob", root, cleanup)
@@ -4314,9 +4335,27 @@ with ExitStack() as cleanup:
         bob.button_bounds("Mute room")
         assert json.loads(bob.accessible_controls("--pressed", "Match default setting"))
         bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/picker-notifications.png")
-        bob.xdo("key", "End", "Return")
-        result_menu_closed("Mute room")
+        # Finish the menu's async request after Keyboard has taken focus.
+        container = os.environ["CHATRIX_TEST_CONTAINER"]
+        subprocess.run(["docker", "pause", container], check=True)
+        try:
+            bob.xdo("key", "End", "Return", "ctrl+slash")
+            bob.see("shortcuts")
+        finally:
+            subprocess.run(["docker", "unpause", container], check=True)
         until("picker mute", lambda: any(r["rule_id"] == dm for r in api(bob, "pushrules/")["global"]["override"]))
+        from session_record_journey import account_data
+        session = bob.session()["session"]
+        settings = account_data(SERVER, session, "im.vector.web.settings")
+        account_data(SERVER, session, "im.vector.web.settings", {**settings, "MessageComposerInput.ctrlEnterToSend":True})
+        until("synced after mute", lambda: "New line: Enter" in json.loads(bob.accessible_controls("--text")))
+        bob.xdo("key", "End")
+        bob.see("Autocomplete")
+        bob.xdo("key", "Escape")
+        result_menu_closed("Mute room")
+        bob.check_focused_text("Workshop D")
+        account_data(SERVER, session, "im.vector.web.settings", settings)
+        print("PASS: delayed Mute completed behind Keyboard. End and Escape worked and the switcher regained query focus.", flush=True)
         result_button(bell)
         bob.button_bounds("Match default setting")
         assert json.loads(bob.accessible_controls("--pressed", "Mute room"))
@@ -5225,6 +5264,19 @@ with ExitStack() as cleanup:
         alice.open_member("bob")
         alice.click_room_action("Ignore user")
         until("Cancel focused", lambda: "Cancel" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "ctrl+k")
+        alice.button_bounds("Close room switcher")
+        alice.xdo("type", "Encr")
+        alice.button_bounds("Open Encrypted workshop")
+        alice.xdo("key", "ctrl+slash")
+        alice.see("shortcuts")
+        alice.xdo("key", "Escape")
+        alice.button_bounds("Close room switcher")
+        alice.xdo("type", "ypted")
+        alice.check_focused_text("Encrypted")
+        alice.xdo("key", "Escape")
+        until("Cancel regained focus", lambda: "Cancel" in json.loads(alice.accessible_controls("--focused")))
+        print("PASS: Keyboard returned to the switcher above Ignore. Closing the switcher restored Cancel.", flush=True)
         alice.xdo("key", "Escape")
         until("Ignore focus restored", lambda: "Ignore user" in json.loads(alice.accessible_controls("--focused")))
         assert not account_data(SERVER, session, event).get("ignored_users")
@@ -5306,6 +5358,21 @@ with ExitStack() as cleanup:
         until("Bob's preview after unignore", lambda: "Cyclamen" in previews())
         print("PASS: ignore removed the encrypted and DM previews. Alice's own text and Bob's next message after unignore both appeared.", flush=True)
         print("PASS: ignore hid the sender's new message, survived restart and synced unignore from another device", flush=True)
+        alice.open_member("bob")
+        alice.press_button("Ignore user")
+        until("Cancel focused again", lambda: "Cancel" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "ctrl+k")
+        alice.button_bounds("Close room switcher")
+        alice.xdo("type", "Outside")
+        alice.button_bounds("Open Outside space")
+        alice.xdo("key", "Return")
+        alice.button_bounds("Room info: Outside space")
+        until("picker and profile closed", lambda:
+              {"Close room switcher", "Close profile"}.isdisjoint(json.loads(alice.accessible_controls())))
+        alice.xdo("type", "WillowDraft")
+        alice.see("WillowDraft", left=440)
+        assert account_data(SERVER, session, event) == {**extra, "ignored_users": {}}
+        print("PASS: selecting Outside from the switcher above Ignore focused the new draft without ignoring Bob.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--chat-export"]:
         from chat_export_journey import run as check_export
@@ -6144,13 +6211,19 @@ with ExitStack() as cleanup:
         until("details closed", lambda: "Back to room info" not in json.loads(alice.accessible_controls()))
         alice.xdo("type", "Tree")
         alice.see("AshTree", left=440)
-        alice.xdo("key", "ctrl+slash")
+        alice.xdo("key", "Left", "Left", "Left", "Left", "ctrl+slash")
         alice.see("shortcuts")
-        alice.see("Shift+Enter")
-        alice.press_button("Back to chat")
+        assert "New line: Shift+Enter" in json.loads(alice.accessible_controls("--text"))
+        alice.xdo("key", "End")
+        alice.see("Autocomplete")
+        alice.xdo("key", "Escape")
+        alice.button_bounds("Send message")
+        alice.xdo("type", "en")
+        alice.see("AshenTree", left=440)
+        alice.xdo("key", "BackSpace", "BackSpace", "End")
         alice.see("AshTree", left=440)
         assert alice.selected() == ROOM
-        print("PASS: Ctrl+. reopened People and returned focus to the same draft. Ctrl+/ from the composer opened keyboard settings.", flush=True)
+        print("PASS: Ctrl+. reopened People. Ctrl+/ opened Keyboard from the draft. End showed Autocomplete and Escape returned typing to the same caret.", flush=True)
         def sidebar_end(device=alice):
             bounds = device.accessible_controls("--splitter-bounds", "Resize rooms").strip()
             if bounds:
@@ -6398,6 +6471,50 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--keyboard"]:
         alice.click("Close", left=800)
         alice.all_rooms()
+        output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
+        alice.press_button("Quick settings")
+        alice.press_button("All settings")
+        alice.press_button("Keyboard")
+        alice.see("shortcuts")
+        labels = json.loads(alice.accessible_controls("--text"))
+        groups = ["Message composer", "Room", "Room list", "Accessibility", "Navigation", "Autocomplete"]
+        rows = [s for s in labels if ": " in s]
+        assert {"Search this room (disabled): Ctrl+F", "Cancel reply or edit: Esc",
+                "Next message in composer history: Ctrl+Alt+↓", "Previous message in composer history: Ctrl+Alt+↑",
+                "Back in history: Alt+←", "Forward in history: Alt+→",
+                "Close dialog or context menu: Esc", "Activate focused button: Enter",
+                "Save image in viewer: Ctrl+S", "Accept suggestion: Enter", "Force completion: Tab"} <= set(rows), rows
+        extra = {"First item: Home", "Last item: End", "Open settings: Ctrl+,"}
+        assert extra <= set(rows)
+        # Compare the actual keycaps in category order with the pinned Linux desktop.
+        starts = [labels.index(name) for name in groups] + [len(labels)]
+        reference = json.loads((output / "element-shortcuts.json").read_text())
+        for i, group in enumerate(reference):
+            keys = [s.rsplit(": ", 1)[1].lower().replace("1–9", "[number]")
+                    for s in labels[starts[i]:starts[i+1]] if s in rows and s not in extra]
+            assert keys == [key.lower() for key in group], (groups[i], keys, group)
+        alice.run("import", "-window", alice.window, str(output / "chatrix-keyboard.png"))
+        bold_y = int(alice.see("Bold")["top"])
+        alice.xdo("key", "Down")
+        until("Down scrolled one row", lambda: int(alice.see("Bold")["top"]) == bold_y - 40)
+        alice.xdo("key", "Up")
+        until("Up restored the first row", lambda: int(alice.see("Bold")["top"]) == bold_y)
+        alice.xdo("key", "Page_Down")
+        alice.see("Attach")
+        alice.xdo("key", "Page_Up")
+        alice.see("Bold")
+        alice.xdo("key", "End")
+        alice.see("Autocomplete")
+        alice.see("Force")
+        alice.run("import", "-window", alice.window, str(output / "chatrix-shortcuts-end.png"))
+        alice.xdo("key", "Home")
+        alice.see("Bold")
+        alice.xdo("key", "Tab")
+        until("Back to chat focused", lambda: "Back to chat" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "Return")
+        alice.button_bounds("Send message")
+        print("PASS: Page Down and Page Up moved between Room and Composer. End revealed Autocomplete, Home returned to Bold and Tab then Enter closed the page.", flush=True)
+        print("PASS: all 53 key combinations matched Element in order. Chatrix also lists Home, End and Ctrl+comma.", flush=True)
         alice.type_message("Ced")
         def focus_key(key, name):
             alice.xdo("key", key)
@@ -6500,13 +6617,11 @@ with ExitStack() as cleanup:
             until("People hid the open room", lambda: "Encrypted workshop" not in json.loads(alice.accessible_controls()))
             alice.press_button("Filter by Rooms")
             until("Rooms filter applied", lambda: alice.accessible_controls("--pressed", "Filter by Rooms").strip() == "true")
-            names = {"Encrypted", "Outside", "Meadow", "Invitation"}
-            def order():
-                words = sorted(alice.words(), key=lambda word: int(word["top"]))
-                rows = [word["text"].strip().capitalize() for word in words if 74 <= int(word["left"]) < 438]
-                found = [name for name in rows if name in names]
-                return found if len(found) == len(names) and set(found) == names else None
-            displayed = until("rooms and invitation in list order", order)
+            labels = {"Encrypted": "Encrypted workshop", "Outside": "Outside space",
+                      "Meadow": "Meadow", "Invitation": "Invitation to Workshop invitation"}
+            positions = {name: alice.button_bounds(label, 68, 440)[1] for name, label in labels.items()}
+            assert len(set(positions.values())) == len(labels), positions
+            displayed = sorted(labels, key=positions.get)
             print(f"Chatrix keyboard room order: {displayed}", flush=True)
             index = displayed.index("Encrypted")
             alice.type_message("")
@@ -6555,8 +6670,6 @@ with ExitStack() as cleanup:
             focus_key("Escape", "Encrypted workshop")
             assert "Mute room" not in json.loads(alice.accessible_controls())
             print("PASS: Return opened notification choices, arrows wrapped and Escape returned to the room row.", flush=True)
-            labels = {"Encrypted": "Encrypted workshop", "Outside": "Outside space",
-                      "Meadow": "Meadow", "Invitation": "Invitation to Workshop invitation"}
             for key, i in [("Home", 0), ("Down", 1), ("Up", 0), ("End", -1)]:
                 focus_key(key, labels[displayed[i]])
                 assert alice.selected() == ROOM

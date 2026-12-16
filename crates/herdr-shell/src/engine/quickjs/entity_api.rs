@@ -29,6 +29,20 @@ use crate::{
 
 use super::{InputCallbackOwner, ShellRuntime};
 
+fn with_focus(
+    runtime: &Weak<ShellRuntime>,
+    change: impl FnOnce(&mut gpui::Window, &mut gpui::App),
+) -> Option<()> {
+    scope::with_current(|window, cx| {
+        if runtime
+            .upgrade()
+            .is_some_and(|runtime| runtime.focus_enabled.get())
+        {
+            change(window, cx);
+        }
+    })
+}
+
 /// A script callback, persisted at conversion time.
 ///
 /// Shared with the dock binding, whose `on(...)` takes a handler the same way.
@@ -222,7 +236,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         "__input_focus",
         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
             let state = live(&ctx, &focus_input, handle)?;
-            scope::with_current(|window, cx| {
+            with_focus(&focus_input, |window, cx| {
                 state.update(cx, |state, cx| state.focus(window, cx));
             })
             .ok_or_else(|| needs_call(&ctx, "focus()"))
@@ -234,7 +248,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         "__input_blur",
         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
             let state = live(&ctx, &blur_input, handle)?;
-            scope::with_current(|window, cx| {
+            with_focus(&blur_input, |window, cx| {
                 state.update(cx, |state, cx| state.blur(window, cx));
             })
             .ok_or_else(|| needs_call(&ctx, "blur()"))
@@ -428,7 +442,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         "__textarea_focus",
         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
             let state = live_textarea(&ctx, &focus_textarea, handle)?;
-            scope::with_current(|window, cx| {
+            with_focus(&focus_textarea, |window, cx| {
                 state.update(cx, |state, cx| state.focus(window, cx));
             })
             .ok_or_else(|| needs_call(&ctx, "focus()"))
@@ -440,7 +454,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         "__textarea_blur",
         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
             let state = live_textarea(&ctx, &blur_textarea, handle)?;
-            scope::with_current(|window, cx| {
+            with_focus(&blur_textarea, |window, cx| {
                 state.update(cx, |state, cx| state.blur(window, cx));
             })
             .ok_or_else(|| needs_call(&ctx, "blur()"))
@@ -616,7 +630,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         "__editor_focus",
         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
             let state = live_editor(&ctx, &focus_editor, handle)?;
-            scope::with_current(|window, cx| {
+            with_focus(&focus_editor, |window, cx| {
                 state.update(cx, |state, cx| state.focus(window, cx));
             })
             .ok_or_else(|| needs_call(&ctx, "focus()"))
@@ -628,7 +642,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         "__editor_blur",
         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
             let state = live_editor(&ctx, &blur_editor, handle)?;
-            scope::with_current(|window, cx| {
+            with_focus(&blur_editor, |window, cx| {
                 state.update(cx, |state, cx| state.blur(window, cx));
             })
             .ok_or_else(|| needs_call(&ctx, "blur()"))
@@ -1226,7 +1240,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         "__otp_focus",
         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
             let state = live_otp(&ctx, &focus_otp, handle)?;
-            scope::with_current(|window, cx| {
+            with_focus(&focus_otp, |window, cx| {
                 state.update(cx, |state, cx| state.focus(window, cx));
             })
             .ok_or_else(|| needs_call(&ctx, "focus()"))
@@ -1315,7 +1329,7 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
         Func::from(move |ctx: Ctx<'_>, handle: EntityHandle| -> JsResult<()> {
             refuse_mutation_in_render(&ctx, "FocusHandle.focus()")?;
             let focus = live_focus(&ctx, &take_focus, handle)?;
-            scope::with_current(|window, cx| window.focus(&focus, cx))
+            with_focus(&take_focus, |window, cx| window.focus(&focus, cx))
                 .ok_or_else(|| needs_call(&ctx, "focus()"))
         }),
     )?;
@@ -1372,6 +1386,33 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
                         Exception::throw_type(&ctx, "this scroll handle has been released")
                     })?;
                 scroll.pending.set(Some(index));
+                Ok(())
+            },
+        ),
+    )?;
+    let scroll_to_y = runtime.clone();
+    globals.set(
+        "__scroll_to_y",
+        Func::from(
+            move |ctx: Ctx<'_>, handle: EntityHandle, y: f64| -> JsResult<()> {
+                refuse_mutation_in_render(&ctx, "scroll_to_y")?;
+                if !y.is_finite() {
+                    return Err(Exception::throw_type(
+                        &ctx,
+                        "expected a finite scroll position",
+                    ));
+                }
+                let runtime = alive(&ctx, &scroll_to_y)?;
+                let entities = runtime.entities();
+                let scroll = entities.scroll(handle).ok_or_else(|| {
+                    Exception::throw_type(&ctx, "this scroll handle has been released")
+                })?;
+                let (_, scale) = entities.scroll_geometry(handle).unwrap();
+                let mut offset = scroll.handle.offset();
+                offset.y =
+                    -gpui::px(y.max(0.) as f32 * scale.get()).min(scroll.handle.max_offset().y);
+                scroll.pending.set(None);
+                scroll.handle.set_offset(offset);
                 Ok(())
             },
         ),

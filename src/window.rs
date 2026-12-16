@@ -109,6 +109,7 @@ pub struct ChatWindow {
     preview_open: bool,
     details_open: bool,
     widget_chat: Option<bool>,
+    check_restored_focus: bool,
     focus_before_details: Option<FocusHandle>,
     focus_before_search: Option<FocusHandle>,
     focus_before_press: Option<FocusHandle>,
@@ -230,6 +231,10 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/room-state.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("keyboard.js"),
+            include_bytes!("../defaults/frame/keyboard.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("settings-explorer.js"),
             include_bytes!("../defaults/frame/settings-explorer.js"),
         )?;
@@ -301,6 +306,9 @@ impl ChatWindow {
                 OpenHome, None,
             ),
         ]);
+        cx.bind_keys(["home", "end", "up", "down", "pageup", "pagedown", "escape"].map(|key| {
+            KeyBinding::new(key, herdr_shell::action::ShellAction::new(format!("shortcuts-{key}")), Some("ChatrixShortcuts"))
+        }));
         menus::install(cx);
         App::on_action(cx, |action: &CycleLandmark, cx| {
             if let Some(window) = cx.active_window().and_then(|w| w.downcast::<ChatWindow>()) {
@@ -399,6 +407,7 @@ impl ChatWindow {
             preview_open: false,
             details_open: false,
             widget_chat: None,
+            check_restored_focus: false,
             focus_before_details: None,
             focus_before_search: None,
             focus_before_press: None,
@@ -658,6 +667,8 @@ impl ChatWindow {
         drop(state);
         if self.device != device {
             self.drag = None;
+            self.focus_before_details = None;
+            self.focus_before_press = None;
             self.focus_before_search = None;
             self.focus_before_viewer = None;
             self.panels.clear();
@@ -816,6 +827,11 @@ impl ChatWindow {
         let guest_picker = matches!(self.frame_page, bridge::FramePage::Authenticate { .. })
             && self.dialog.as_ref().is_some_and(|dialog| dialog.name == "switcher")
             && self.backend.state.read().unwrap().guest;
+        // Ctrl+/ can start inside a dialog. Keep its input and focus handles
+        // alive until the shortcut list closes or the dialog loses its target.
+        let shortcuts = matches!(self.frame_page, bridge::FramePage::Keyboard);
+        self.runtime.set_focus_enabled(!shortcuts);
+        let keep_dialog = version_source || guest_picker || shortcuts;
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title(match self.frame_page {
                 bridge::FramePage::Image(_) => "Chatrix · Image viewer",
@@ -829,7 +845,7 @@ impl ChatWindow {
                 _ => "Chatrix · Account",
             });
             if self.frame.is_none() {
-                if version_source || guest_picker {
+                if keep_dialog {
                     self.focus_before_viewer = window.focused(cx);
                 } else if matches!(self.frame_page, bridge::FramePage::Image(_)) {
                     self.focus_before_viewer = window.take_focus_before_click(cx).or_else(|| window.focused(cx));
@@ -857,6 +873,7 @@ impl ChatWindow {
             if self.frame.take().is_some() {
                 if let Some(previous) = self.focus_before_viewer.take() {
                     previous.focus(window, cx);
+                    self.check_restored_focus = true;
                 } else {
                     // The settings editor can still own keyboard focus when its view is removed.
                     self.chat_focus.focus(window, cx);
@@ -876,12 +893,13 @@ impl ChatWindow {
             && self.frame.is_none()
         {
             window.focus(&focus, cx);
+            self.check_restored_focus = true;
         }
         let state = self.backend.state.read().unwrap();
         let details_open = state.room_panel.is_some();
         let preview = matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_));
         let searching = state.room_search_request.is_some();
-        let dialog = if (self.frame.is_some() && !version_source && !guest_picker) || self.share_view.is_some() {
+        let dialog = if (self.frame.is_some() && !keep_dialog) || self.share_view.is_some() {
             None
         } else if state.room_switcher_open {
             Some("switcher")
@@ -911,8 +929,13 @@ impl ChatWindow {
             };
             if let Some(name) = dialog {
                 self.dialog = Some(ChatDialog { name, panel: self.overlay_panel(name, window, cx)?, previous });
-            } else if let Some(focus) = previous && self.frame.is_none() && self.profile_panel.is_none() {
+            } else if shortcuts {
+                // The event and its trigger can both disappear while hidden.
+                // Fall back to the chat root when Keyboard closes.
+                self.focus_before_viewer = None;
+            } else if let Some(focus) = previous && self.frame.is_none() {
                 window.focus(&focus, cx);
+                self.check_restored_focus = true;
             }
         }
         if searching && self.focus_before_search.is_none() {
@@ -923,6 +946,7 @@ impl ChatWindow {
             && !self.device.is_empty()
         {
             window.focus(&focus, cx);
+            self.check_restored_focus = true;
         }
         if details_open != self.details_open {
             if details_open {
@@ -935,6 +959,7 @@ impl ChatWindow {
                 && !self.device.is_empty()
             {
                 window.focus(&focus, cx);
+                self.check_restored_focus = true;
             }
             self.details_open = details_open;
         }
@@ -1546,27 +1571,11 @@ impl Render for ChatWindow {
             && self.dialog.as_ref().is_some_and(|dialog| dialog.name == "switcher");
         let focus_draft = state.focus_draft.is_some() && !closing_picker;
         drop(state);
-        // The layout change can remove the focused title button or composer.
-        // Keep window shortcuts reachable without stealing focus from a new target.
-        let widget_chat = maximised.then_some(timeline);
-        if self.widget_chat != widget_chat {
-            self.widget_chat = widget_chat;
-            if self.frame.is_none() && self.share_view.is_none() && self.dialog.is_none()
-                && self.profile_panel.is_none() && self.menu.is_none() && !window.has_active_prompt()
-            {
-                let root = self.chat_focus.clone();
-                let previous = window.focused(cx);
-                window.on_next_frame(move |window, cx| {
-                    if !root.contains_focused(window, cx)
-                        && window.focused(cx).is_none_or(|focus| Some(focus) == previous)
-                    {
-                        root.focus(window, cx);
-                    }
-                });
-            }
+        if matches!(self.frame_page, bridge::FramePage::Keyboard) {
+            herdr_shell::retain_navigation_state(window);
         }
-        // Opening a room or thread can mount the composer for the first time.
-        // Wait for that frame, but respect any newer focus change.
+        // Give a newly mounted composer first choice of focus. A fallback to
+        // the chat root below is not a newer user focus change.
         if focus_draft
             && let Some(target) = self.backend.state.write().unwrap().focus_draft.take()
             && !preview && (timeline && !searching || target.thread.is_some())
@@ -1579,6 +1588,31 @@ impl Render for ChatWindow {
                     let _ = tx.try_send(bridge::FramePage::FocusComposer { target, session });
                 }
             });
+        }
+        // A layout change or redaction can remove the previous focus target.
+        // Check the remounted tree without stealing focus from a newer target.
+        let widget_chat = maximised.then_some(timeline);
+        if std::mem::take(&mut self.check_restored_focus) || self.widget_chat != widget_chat {
+            self.widget_chat = widget_chat;
+            if self.frame.is_none() && self.share_view.is_none() && self.menu.is_none() && !window.has_active_prompt()
+            {
+                let overlay = self.dialog.as_ref().map(|d| &d.panel).or(self.profile_panel.as_ref())
+                    .map(|panel| panel.root.downgrade());
+                let root = self.chat_focus.clone();
+                let previous = window.focused(cx);
+                window.on_next_frame(move |window, cx| {
+                    if !window.has_rendered_focus()
+                        && window.focused(cx).is_none_or(|focus| Some(focus) == previous)
+                    {
+                        if let Some(panel) = overlay.and_then(|panel| panel.upgrade())
+                            && ShellRoot::dispatch_root_action(&panel, "focus-overlay", window, cx)
+                        {
+                            return;
+                        }
+                        root.focus(window, cx);
+                    }
+                });
+            }
         }
         if let Some(view) = &self.share_view && !matches!(self.frame_page, bridge::FramePage::Share { .. }) {
             let content = div()

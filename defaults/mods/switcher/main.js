@@ -254,7 +254,8 @@ export default class Switcher extends View {
   render() {
     const prefs = presentation(), {colors, fontDelta, language, lowBandwidth} = prefs, t = translator(language);
     const {height, width} = window.viewport_size();
-    const overlay = v_flex().relative().size_full().items_center().justify_center().px(16);
+    const overlay = v_flex().relative().size_full().items_center().justify_center().px(16)
+      .on_action("focus-overlay", () => (this.recipients ? this.message : this.input).focus());
     const root = v_flex().w(Math.max(360, width * 0.6)).max_w_full().key_context("RoomSwitcher").rounded(8).overflow_hidden()
       .bg(colors.background).text_color(colors.text).text_size(15 + fontDelta)
       .on_mouse_down_out(() => { if (!this.menu.target && !this.sending && !this.joining && !this.directory?.busy) showRoomSwitcher(false); })

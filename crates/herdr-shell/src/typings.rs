@@ -3194,6 +3194,9 @@ const BASE: &str = r#"  /** A row. */
      * Requests are consumed once, after layout; already visible children stay put.
      */
     scroll_to_item(index: number): void;
+    /** Set the vertical offset in script pixels within the last layout's
+     * bounds. Call cx.notify() to repaint. Cancels a pending item reveal. */
+    scroll_to_y(y: number): void;
     /** Releases the handle. Using it afterwards throws. */
     release(): boolean;
   }

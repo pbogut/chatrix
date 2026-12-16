@@ -6,6 +6,7 @@ import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInv
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
+import { KeyboardPage } from "./keyboard.js";
 import { sessionFilterLabel, translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
@@ -197,6 +198,8 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.keyboard = initial.keyboardSettings;
+    this.shortcuts = new KeyboardPage(cx);
+    if (this.keyboard) this.shortcuts.open();
     this.managerPage = initial.managerPage;
     this.stickersPage = initial.stickersPage;
     if (initial.sessionSettings && !initial.guest) {
@@ -1070,7 +1073,7 @@ export default class Account extends View {
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     let inlineError = false;
-    const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
+    const content = v_flex().w(this.keyboard ? 620 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
          : this.editor?.target === "room" ? this.editor.title : t(s.user ? "Account settings" : "Sign in to Chatrix")));
     if (!s.ready) content.child(label(t("Restoring session…")));
@@ -2051,7 +2054,9 @@ export default class Account extends View {
       };
       content.child(button("back-settings", t("Back to settings"), cx => { this.preferences = false; cx.notify(); }))
         .child(h_flex().flex_wrap().gap(6).child(button("back-chat", t("Back to chat"), () => closeSettings()))
-          .child(button("view-shortcuts", t("View shortcuts"), cx => { this.preferences = false; this.keyboard = true; cx.notify(); }))
+          .child(button("view-shortcuts", t("View shortcuts"), cx => {
+            this.preferences = false; this.keyboard = true; this.shortcuts.open(); cx.notify();
+          }))
           .child(button("media-safety", t("Moderation and safety"), cx => { this.mediaSafetyPage = true; cx.notify(); })))
         .child(div().font_semibold().child(t("General")))
         .map(languageMenu)
@@ -2249,44 +2254,9 @@ export default class Account extends View {
             .child(button("inherit-device-" + key, "Use account " + title + " setting",
               cx => this.run(cx, "appearance", "MessageComposerInput." + stored, "")))));
     } else if (this.keyboard) {
-      const modifier = s.shortcutModifier;
-      content.child(button("back-settings", "Back to settings", cx => { this.keyboard = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Keyboard shortcuts"))
-        .child(label("Send message: " + (p.ctrlEnterToSend ? modifier + "+Enter" : "Enter")))
-        .child(label("New line: " + (p.ctrlEnterToSend ? "Enter" : "Shift+Enter")))
-        .child(label("Open settings: " + modifier + "+,"))
-        .child(label("Account menu: " + modifier + "+`"))
-        .child(label("Expand or collapse spaces: " + modifier + "+Shift+D"))
-        .child(label("Show keyboard shortcuts: " + modifier + "+/"))
-        .child(label("Switch to a space by its position in the rail: " + modifier + "+1 to 9"))
-        .child(label("Jump to room: " + modifier + "+K"))
-        .child(label("Back or forward in chat history: " + (modifier === "Cmd" ? "Cmd+[ or Cmd+]" : "Alt+Left or Alt+Right")))
-        .child(label("Move through room list items: Up or Down. Home and End focus the first and last item."))
-        .child(label("Collapse or expand a room list section: Left or Right"))
-        .child(label("Open the focused room: Enter"))
-        .child(label("Previous or next room: Alt+Up or Alt+Down"))
-        .child(label("Next or previous landmark: F6 or Shift+F6"))
-        .child(label("Previous or next unread room: Alt+Shift+Up or Alt+Shift+Down"))
-        .child(label("Toggle room details: " + modifier + "+."))
-        .child(label("Home: " + (modifier === "Cmd" ? "Ctrl+Shift+H" : "Ctrl+Alt+H")))
-        .child(label("Attach a file in the room or thread composer: " + modifier + "+Shift+U"))
-        .when(p.showStickersButton, el => el.child(label("Open sticker picker: " + modifier + "+;")))
-        .child(label("Previous or next sent message: Ctrl+Alt+Up or Down"))
-        .child(label("Edit the previous message: Up at the start of the draft or unchanged edit. Edit the next: Down at the end of an unchanged edit."))
-        .child(label("Start or end of draft: " + modifier + "+Home or " + modifier + "+End"))
-        .child(label("Outside the editor: " + modifier + "+Home shows the first loaded message; " + modifier + "+End shows the latest message."))
-        .child(label("Scroll the room or focused thread: Page Up or Page Down"))
-        .child(label("Jump to the room's oldest unread message: Shift+Page Up"))
-        .child(label("Dismiss the room's read marker and return to live messages: Escape"))
-        .child(label("Choose a suggestion: Up or Down, then Enter or Tab"))
-        .child(label("Dismiss suggestions and keep typing: Escape"))
-        .child(label("Undo: " + modifier + "+Z"))
-        .child(label("Redo: " + (modifier === "Cmd" ? "Cmd+Shift+Z" : "Ctrl+Y")))
-        .when(p.markdown, el => el.child(label("Bold: " + modifier + "+B")).child(label("Italics: " + modifier + "+I"))
-          .child(label("Code: " + modifier + "+E")).child(label("Quote: " + modifier + "+Shift+>"))
-          .child(label("Insert link: " + modifier + "+Shift+L")))
-        .when(p.ctrlFForSearch, el => el.child(label("Search the room: " + modifier + "+F")));
+      return this.shortcuts.render(content,
+        button("back-settings", t("Back to settings"), cx => { this.keyboard = false; cx.notify(); }),
+        button("back-chat", t("Back to chat"), () => closeSettings()), p, s.shortcutModifier, t);
     } else if (this.keyFiles) {
       const exporting = this.keyFiles === "export";
       const title = exporting ? "Export room keys" : "Import room keys";
@@ -3135,7 +3105,7 @@ export default class Account extends View {
             for (const {key, input} of this.delays) input.set_value(String(p[key]));
             this.preferences = true; cx.notify();
           }))
-          .child(button("keyboard", t("Keyboard"), cx => { this.keyboard = true; cx.notify(); })))
+          .child(button("keyboard", t("Keyboard"), cx => { this.keyboard = true; this.shortcuts.open(); cx.notify(); })))
         .child(button("sidebar", t("Sidebar"), cx => { this.sidebar = true; cx.notify(); }))
         .child(button("sessions", t("Sessions"), cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
         .child(button("encryption", t("Encryption"), cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))

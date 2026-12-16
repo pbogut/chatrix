@@ -820,6 +820,19 @@ def capture(root, output, mode):
                             expect(header).to_contain_text("Outside space")
                         print("PASS: used Ctrl+K, Enter, /whois and Escape to open a contact and return to typing in Element.", flush=True)
                         print("PASS: Element wrapped both ways through its filtered rooms and both unread shortcuts reached Meadow.", flush=True)
+                        composer.focus()
+                        page.keyboard.press("Control+/")
+                        lists = page.locator(".mx_KeyboardShortcut_shortcutList")
+                        expect(lists.first).to_be_visible()
+                        groups = lists.evaluate_all("""lists => lists.map(list =>
+                            Array.from(list.children, row =>
+                                Array.from(row.querySelectorAll("kbd"), key => key.textContent.trim()).join("+")))""")
+                        page.screenshot(path=output / "element-keyboard.png")
+                        # Calls and Labs are outside the desktop chat milestone.
+                        groups = [keys for keys in groups if len(keys) > 2]
+                        assert list(map(len, groups)) == [17, 8, 5, 3, 15, 5], groups
+                        (output / "element-shortcuts.json").write_text(json.dumps(groups))
+                        print("PASS: Ctrl+/ opened Element's 53 chat shortcuts in six groups.", flush=True)
                         return
                     if mode == "--media":
                         exchange_image(page, root, output)

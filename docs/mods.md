@@ -57,6 +57,8 @@ Pass `{alignBottom: true}` to `list` to start at the last item and put spare spa
 
 After `selectRoom(id)` or `selectRoomSearchResult(id)` opens a room, the window sends `focus-chat` to the visible composer. `openThread(roomId, rootEventId)` sends it to the room panel after the thread mounts, even before the first reply. Restoring a saved thread does not request focus. Focus the existing editor so it keeps its selection.
 
+Ctrl+/ temporarily removes chat and its popups from the window. Mod tasks can finish, but calls to move focus have no effect while Keyboard covers chat. Escape restores the previous focus target. If that control disappeared, the window sends `focus-overlay` to the root of the open dialog or profile. Handle it by focusing a control that still exists, such as the search input or close button.
+
 After cancelling an inline reply or edit, call `focusComposer(roomId)` for the room draft or `focusComposer(roomId, rootEventId)` for the open thread. If `hasRoomPanel()` is false, a timeline can offer its own editor and submit with `replyInThread`. Opening a thread by itself does not send anything. For thread receipts, pass a visible reply to `readThrough`, never the root.
 
 ## Layout files
@@ -88,6 +90,8 @@ With a maximised widget, the `"when":"chatTimeline"` column moves to the right. 
 In layouts with a room-details slot, `roomPanel()` returns `"timeline"` when that column is beside a maximised widget. `closeRoomPanel()` hides it and `showRoomPanel("timeline")` brings it back. The host reuses the timeline and composer mods. A custom details mod only renders the other cards. Without a details slot, chat stays visible.
 
 ## The mod API
+
+Create a `ScrollHandle` from `gpui-base` in `init()` and attach it to a scroll area with `.track_scroll(handle)`. In an event handler, call `handle.scroll_to_y(handle.offset().y + handle.viewport_size().height)` and `cx.notify()` to page down. The offset uses script pixels, clamps to the last layout's bounds and cancels a pending `scroll_to_item()` request.
 
 `checkSpelling(text)` checks a draft with this device's enabled local dictionaries and returns misspelled words with UTF-16 ranges. `spellingSuggestions(word)` returns up to eight corrections. Neither operation sends text over the network. The Linux backend uses Enchant; `presentation().spellcheckAvailable` lists installed language tags. An unavailable dictionary is an error, and an empty language list means no checker is available.
 

@@ -241,6 +241,7 @@ export default class Forward extends View {
       })))
       .when(!destinations.length, el => el.child(div().mt(24).child(t("No matching rooms"))));
     return v_flex().size_full().items_center().justify_center().px(8)
+      .on_action("focus-overlay", () => this.search.focus())
       .child(div().w(624).max_w_full().rounded(36).border(1).border_color(colors.border).p(11)
         .bg("#80808033").on_mouse_down_out(() => closeForward()).child(card));
   }

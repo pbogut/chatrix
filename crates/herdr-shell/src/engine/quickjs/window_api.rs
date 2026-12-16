@@ -14,13 +14,13 @@
 //! frame arguing with itself, so those take the same guard the overlays do.
 
 use gpui::{Window, WindowAppearance};
-use rquickjs::{Ctx, Exception, Object, Result as JsResult, function::Func};
+use rquickjs::{function::Func, Ctx, Exception, Object, Result as JsResult};
 
 use crate::action::ShellAction;
 use crate::scope::{self, ScopePhase};
 
 /// Installs the host halves of the `window` measurement and control members.
-pub(super) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
+pub(super) fn install(ctx: &Ctx<'_>, runtime: std::rc::Weak<super::ShellRuntime>) -> JsResult<()> {
     let globals = ctx.globals();
 
     // The reads. Legal from `render`, because a view that sizes itself from
@@ -93,22 +93,33 @@ pub(super) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
             write(&ctx, "window.refresh()", |window, _| window.refresh())
         }),
     )?;
-    globals.set(
-        "__window_focus_next",
-        Func::from(|ctx: Ctx<'_>| -> JsResult<()> {
-            write(&ctx, "window.focus_next()", |window, app| {
-                window.focus_next(app)
-            })
-        }),
-    )?;
-    globals.set(
-        "__window_focus_prev",
-        Func::from(|ctx: Ctx<'_>| -> JsResult<()> {
-            write(&ctx, "window.focus_prev()", |window, app| {
-                window.focus_prev(app)
-            })
-        }),
-    )?;
+    for (name, method, step) in [
+        (
+            "__window_focus_next",
+            "window.focus_next()",
+            Window::focus_next as fn(&mut Window, &mut gpui::App),
+        ),
+        (
+            "__window_focus_prev",
+            "window.focus_prev()",
+            Window::focus_prev,
+        ),
+    ] {
+        let runtime = runtime.clone();
+        globals.set(
+            name,
+            Func::from(move |ctx: Ctx<'_>| -> JsResult<()> {
+                write(&ctx, method, |window, app| {
+                    if runtime
+                        .upgrade()
+                        .is_some_and(|runtime| runtime.focus_enabled.get())
+                    {
+                        step(window, app);
+                    }
+                })
+            }),
+        )?;
+    }
     globals.set(
         "__window_activate",
         Func::from(|ctx: Ctx<'_>| -> JsResult<()> {

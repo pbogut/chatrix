@@ -49,6 +49,11 @@ use crate::{
 /// to leave an item a screen away undrawn.
 const LIST_OVERDRAW: gpui::Pixels = px(160.);
 
+pub(in crate::materialize) fn retain_scroll_positions(window: &mut Window) {
+    window.retain_keyed_state::<MeasuredItems>();
+    window.retain_keyed_state::<UniformListScrollHandle>();
+}
+
 /// The retained side of a `list`: GPUI's measurements, and the count they were
 /// taken for, so a collection that grew or shrank is spliced rather than
 /// re-measured from nothing.

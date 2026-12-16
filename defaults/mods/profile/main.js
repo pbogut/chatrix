@@ -326,6 +326,7 @@ export default class Profile extends View {
     };
     const root = v_flex().size_full().border_l(1).border_color(colors.panelDivider)
       .track_focus(this.card).key_context("ChatrixProfile")
+      .on_action("focus-overlay", () => this.card.focus())
       .on_action("profile-tab", (_, cx) => tab(false, cx))
       .on_action("profile-shift-tab", (_, cx) => tab(true, cx))
       .on_size_change(() => {
@@ -404,6 +405,7 @@ export default class Profile extends View {
         this.confirm = kind;
         this.reason.set_placeholder(t("Optional reason"));
         this.reason.set_value("");
+        this.reason.focus();
         cx.notify();
       }).text_color(colors.criticalText));
     }
@@ -417,6 +419,8 @@ export default class Profile extends View {
             if (this.busy) return;
             this.removal = null;
             this.confirm = "ignore";
+            this.ignoreCancel.focus();
+            this.scroll.scroll_to_item(this.contactIndex - 1);
             cx.notify();
           }, t(p.ignored ? "Unignore user" : "Ignore user"))
           .text_color(colors.criticalText))
@@ -424,11 +428,6 @@ export default class Profile extends View {
     }
     if (this.confirm === "ignore") {
       more.child(v_flex().id("ignore-review").flex_none().mt(8).gap(8)
-        .on_size_change(() => {
-          if (this.confirm !== "ignore") return;
-          this.ignoreCancel.focus();
-          this.scroll.scroll_to_item(this.contactIndex - 1);
-        })
         .child(div().font_semibold().child(t("Ignore {user}?", {user:p.id})))
         .child(t("Messages and invitations from this person will be hidden on all your devices."))
         .child(button("confirm-ignore", t("Ignore"), cx => {
@@ -444,7 +443,6 @@ export default class Profile extends View {
       more.child(v_flex().flex_none().mt(8).pb(12).gap(8)
         .child(div().child(t(moderation[kind][2], {user:p.id, room:current?.name || room})))
         .child(div().id("reason-" + kind).h(36).flex_none()
-          .on_size_change(() => { if (this.confirm === kind) this.reason.focus(); })
           .child(Input.new(this.reason).size_full().p(6).bg(colors.field)))
         .child(button("apply", t("Apply action"), cx => {
           if (this.context !== context || this.confirm !== kind) return;
