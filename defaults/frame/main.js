@@ -7,7 +7,7 @@ import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { translator } from "./language.js";
-import { timezones } from "account";
+import { sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
 import { ImageViewer } from "./image-viewer.js";
@@ -1663,13 +1663,21 @@ export default class Account extends View {
       content.child(label("Show other sessions"))
         .child(h_flex().flex_wrap().gap(5).children(["All", "Verified", "Unverified", "Inactive"].map(name =>
           button("filter-" + name, (filter === name ? "✓ " : "") + name, cx => showFilter(name, cx)))));
+      const status = text => label(text).role("status").accessibility_label(text);
+      const detail = (name, value) => status(t(name) + ": " + value);
       for (const d of [...devices.filter(d => d.current), ...others]) {
         const title = d.name || d.id;
-        const description = `${d.current ? "Current session" : "Session"}: ${title} · ${d.id}`;
-        const trust = `${d.current ? "Current session · " : ""}${d.verified ? "Verified" : "Unverified"}`;
+        const description = `${t(d.current ? "Current session" : "Session")}: ${title} · ${d.id}`;
+        const trust = t(d.verified ? "Verified" : "Unverified");
+        const activity = d.lastSeen ? sessionActivity(d.lastSeen) : null;
+        const inactive = activity && matchesSessionFilter(d, "Inactive");
+        const summary = inactive
+          ? [t("Inactive for 90+ days ({date})", {date:activity.summary}), d.ip]
+          : [!d.current && trust, activity && t("Last activity") + " " + activity.summary, d.ip, d.id];
         content.child(v_flex().p(8).rounded(6).bg(c.field).gap(4)
           .child(div().font_semibold().role("status").accessibility_label(description).child(title))
-          .child(label(trust).role("status").accessibility_label(trust))
+          .when(d.current, el => el.child(status(t("Current session") + " · " + trust)))
+          .child(status(summary.filter(Boolean).join(" · ")))
           .when(d.current && !d.verified && !this.sessionEdit, el =>
             el.child(button("verify-current", "Verify this session", cx => {
               if (!this.busy) { this.sessionVerification = {current:true}; cx.notify(); }
@@ -1677,7 +1685,8 @@ export default class Account extends View {
            .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
              this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
            }).accessibility_label((this.expanded === d.id ? "Hide details for " : "Device details for ") + (d.name || d.id)))
-            .when(this.expanded === d.id && !this.sessionEdit, el => el.child(label(d.id))
+            .when(this.expanded === d.id && !this.sessionEdit, el => el
+             .when(inactive, row => row.child(status(trust)))
              .child(button("learn-trust-" + d.id, "About verification", cx => {
                this.sessionHelp = d.verified ? "Verified" : d.current || d.canVerify ? "Unverified" : "Unverifiable";
                cx.notify();
@@ -1691,10 +1700,12 @@ export default class Account extends View {
                cx => this.run(cx, "sessionNotifications", d.id, !d.notifications, d.notificationTarget))
                .disabled(!d.notificationTarget || !!this.busy)))
              .when(!!d.pushError, row => row.child(label(d.pushError).role("status").accessibility_label(d.pushError)))
-             .when(!!d.appName, row => row.child(label("Application: " + d.appName)))
-             .when(!!d.appVersion, row => row.child(label("Version: " + d.appVersion)))
-             .when(!!d.appUrl, row => row.child(label("URL: " + d.appUrl)))
-            .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`)))
+             .when(!d.manageSession, row => row.child(detail("Session ID", d.id))
+               .when(!!activity, r => r.child(detail("Last activity", activity.detail)))
+               .when(!!d.appName, r => r.child(detail("Application", d.appName)))
+               .when(!!d.appVersion, r => r.child(detail("Version", d.appVersion)))
+               .when(!!d.appUrl, r => r.child(detail("URL", d.appUrl)))
+               .when(!!d.ip, r => r.child(detail("IP address", d.ip)))))
           .when(this.sessionEdit?.id === d.id, el => el.child(label("Session name"))
             .child(Input.new(this.sessionName).w_full().h(36).p(7).rounded(5).bg(c.panel).text_color(c.text).disabled(!!this.busy))
             .child(label("People you chat with can see this name."))

@@ -1,7 +1,7 @@
 use crate::desktop::Language;
 use chrono::{DateTime, Datelike, Local, NaiveDateTime, Offset, Utc};
 use chrono_tz::Tz;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn local_time(time: DateTime<Utc>, zone: Option<Tz>) -> Option<NaiveDateTime> {
     let offset = match zone {
@@ -16,8 +16,105 @@ pub fn date(millis: u64, zone: Tz) -> Option<chrono::NaiveDate> {
     Some(local_time(time, Some(zone))?.date())
 }
 
+const PL_WEEKDAYS: [&str; 7] = ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."];
+const PL_MONTHS: [&str; 12] = [
+    "sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru",
+];
+
+// Element's Sessions tab uses a 24-hour clock even in 12-hour timelines.
+pub fn session_activity(
+    millis: i64,
+    now: DateTime<Utc>,
+    zone: Option<Tz>,
+    language: Language,
+) -> Option<Value> {
+    let instant = DateTime::from_timestamp_millis(millis)?;
+    let time = local_time(instant, zone)?;
+    let today = local_time(now, zone)?.date();
+    let clock = time.format("%H:%M");
+    if time.date() == today {
+        let text = clock.to_string();
+        return Some(json!({"summary":text, "detail":text}));
+    }
+    let age = now - instant;
+    let same_year = time.year() == today.year();
+    let (recent, mut date, full) = match language {
+        Language::En => {
+            let pattern = if same_year {
+                "%a %-d %b, %H:%M"
+            } else {
+                "%a, %-d %b %Y, %H:%M"
+            };
+            (
+                time.format("%a %H:%M").to_string(),
+                time.format("%b %-d").to_string(),
+                time.format(pattern).to_string(),
+            )
+        }
+        Language::Pl => {
+            let day = PL_WEEKDAYS[time.weekday().num_days_from_monday() as usize];
+            let month = PL_MONTHS[time.month0() as usize];
+            let year = if same_year {
+                String::new()
+            } else {
+                format!(" {}", time.year())
+            };
+            (
+                format!("{day}, {clock}"),
+                format!("{month} {}", time.day()),
+                format!("{day}, {} {month}{year}, {clock}", time.day()),
+            )
+        }
+    };
+    if !same_year {
+        date.push_str(&format!(", {}", time.year()));
+    }
+    let detail = if age < chrono::Duration::days(6) {
+        recent
+    } else {
+        full
+    };
+    let summary = if age > chrono::Duration::days(6) {
+        &date
+    } else {
+        &detail
+    };
+    Some(json!({"summary":summary, "detail":detail}))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn session_activity_uses_local_days_and_elapsed_time() {
+        let activity = |stamp: &str| {
+            super::session_activity(
+                stamp
+                    .parse::<chrono::DateTime<chrono::Utc>>()
+                    .unwrap()
+                    .timestamp_millis(),
+                "2025-01-08T23:15:00Z".parse().unwrap(),
+                Some(chrono_tz::Europe::Berlin),
+                super::Language::En,
+            )
+            .unwrap()
+        };
+        assert_eq!(activity("2025-01-08T23:05:00Z")["summary"], "00:05");
+        assert_eq!(activity("2025-01-08T22:55:00Z")["summary"], "Wed 23:55");
+        assert_eq!(activity("2025-01-02T23:14:59Z")["summary"], "Jan 3");
+        let old = activity("2024-07-14T20:00:00Z");
+        assert_eq!(old["summary"], "Jul 14, 2024");
+        assert_eq!(old["detail"], "Sun, 14 Jul 2024, 22:00");
+        let pl = super::session_activity(
+            1720987200000,
+            "2025-01-08T23:15:00Z".parse().unwrap(),
+            Some(chrono_tz::Europe::Warsaw),
+            super::Language::Pl,
+        )
+        .unwrap();
+        assert_eq!(pl["summary"], "lip 14, 2024");
+        assert_eq!(pl["detail"], "niedz., 14 lip 2024, 22:00");
+    }
+
     #[test]
     fn clock_uses_the_offset_at_the_event() {
         let zone = Some(chrono_tz::Europe::Berlin);
@@ -106,10 +203,8 @@ fn format(
             date.format("%A").to_string()
         }
     } else if polish {
-        let day = ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."][weekday];
-        let month = [
-            "sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru",
-        ][date.month0() as usize];
+        let day = PL_WEEKDAYS[weekday];
+        let month = PL_MONTHS[date.month0() as usize];
         format!("{day}, {} {month} {}", date.day(), date.year())
     } else {
         date.format("%a, %b %-d, %Y").to_string()

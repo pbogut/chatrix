@@ -1946,6 +1946,7 @@ pub fn account(
         FramePage::Room { id, tab } => Some((id, tab)),
         _ => None,
     };
+    let session_state = backend.state.clone();
     image_viewer::controls(viewer, &backend, account_picker.clone())
         .function("widgetPermission", move |_| Ok(host(json!(widget_prompt))))
         .function("answerWidget", move |args| {
@@ -1956,6 +1957,13 @@ pub fn account(
             Ok(HostValue::Null)
         })
         .function("timezones", |_| Ok(host(json!(chrono_tz::TZ_VARIANTS.iter().map(|tz| tz.name()).collect::<Vec<_>>()))))
+        .function("sessionActivity", move |args| {
+            let s = session_state.read().unwrap();
+            Ok(host(json!(crate::timezone::session_activity(
+                args.integer(0)?, chrono::Utc::now(), s.appearance.timezone(),
+                s.window_settings.language(s.configured_language()),
+            ))))
+        })
         .function("composerInfo", move |_| Ok(composer_info.clone()))
         .async_function("confirmEmailInvite", move |_| {
             let (room, session, invitation, body) = email_invite.clone().ok_or_else(|| HostError::new("review an email invitation first"))?;

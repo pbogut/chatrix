@@ -7072,6 +7072,9 @@ with ExitStack() as cleanup:
         laptop.press_button("Show all")
         laptop.button_bounds("Select session Desk")
         assert session_ids(laptop) == other_sessions(laptop), laptop.accessible_controls("--status")
+        summaries = json.loads(laptop.accessible_controls("--status"))
+        assert any(re.match(r"Unverified · Last activity \d\d:\d\d · ", s)
+                   and s.endswith(" · " + first_id) for s in summaries), summaries
         assert "Show all" not in json.loads(laptop.accessible_controls())
         # Seed an old last-seen time without waiting 90 days. This device
         # never starts sync, so it stays inactive until the bulk sign-out.
@@ -7109,17 +7112,29 @@ with ExitStack() as cleanup:
         from session_record_journey import account_data
         account_data(SERVER, laptop.session()["session"], "io.element.matrix_client_information." + archived["device_id"],
                      {"name":"Hawthorn", "version":"7.2.1", "url":"garden.example"})
+        stamp = int(time.time()) - 91 * 86400
         subprocess.run(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
-            "import sqlite3,sys,time; db=sqlite3.connect('/data/homeserver.db'); "
-            "assert db.execute('UPDATE devices SET last_seen=? WHERE user_id=? AND device_id=?',"
-            "(int((time.time()-91*86400)*1000),*sys.argv[1:])).rowcount==1; db.commit()",
-            archived["user_id"], archived["device_id"]], check=True)
+            "import sqlite3,sys; db=sqlite3.connect('/data/homeserver.db'); "
+            "assert db.execute('UPDATE devices SET last_seen=?, ip=? WHERE user_id=? AND device_id=?',"
+            "sys.argv[1:]).rowcount==1; db.commit()",
+            str(stamp * 1000), "192.0.2.17", archived["user_id"], archived["device_id"]], check=True)
         laptop.press_button("Refresh sessions")
         laptop.press_button("View all inactive sessions (1)")
         laptop.see("Archive")
         assert session_ids(laptop) == {archived["device_id"]}
+        seen = time.localtime(stamp)
+        date = time.strftime("%b %-d" if seen.tm_year == time.localtime().tm_year else "%b %-d, %Y", seen)
+        inactive = f"Inactive for 90+ days ({date}) · 192.0.2.17"
+        assert inactive in json.loads(laptop.accessible_controls("--status"))
+        laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/inactive-session.png")
         assert "Device details for Desk" not in json.loads(laptop.accessible_controls())
         laptop.press_button("Device details for Archive")
+        laptop.button_bounds("Hide details for Archive")
+        details = json.loads(laptop.accessible_controls("--status"))
+        full = "%a %-d %b, %H:%M" if seen.tm_year == time.localtime().tm_year else "%a, %-d %b %Y, %H:%M"
+        assert {"Session ID: " + archived["device_id"], "IP address: 192.0.2.17",
+                "Last activity: " + time.strftime(full, seen)} <= set(details), details
+        print(f"PASS: Desk showed its clock and ID. Archive showed {inactive}. Details included the weekday, time and session ID.", flush=True)
         from identity_journey import scroll_settings
         scroll_settings(laptop, True)
         for field in ("Hawthorn", "7.2.1", "garden.example"):
