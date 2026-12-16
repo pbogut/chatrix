@@ -1447,6 +1447,12 @@ with ExitStack() as cleanup:
         alice.click("Back", buttons=True)
         alice.click("chat", buttons=True)
         print("PASS: Discovery followed a second device's change during confirmation. Cancelling kept the directory; disconnect wrote an explicit opt-out that survived restart and preserved unrelated account data.", flush=True)
+    elif sys.argv[1:] == ["--avatar-commands"]:
+        from avatar_commands_journey import run
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        run(alice, bob, SERVER, root, until, cleanup)
+        sys.exit(0)
     elif sys.argv[1:] == ["--integration-provisioning"]:
         from integration_provisioning_journey import discovered_login
         discovered_login(alice, SERVER)
@@ -2172,12 +2178,6 @@ with ExitStack() as cleanup:
         bob = Desktop("bob", root, cleanup)
         bob.login()
         check_message_sharing(alice, bob, until)
-        sys.exit(0)
-    if sys.argv[1:] == ["--avatar-commands"]:
-        from avatar_commands_journey import run
-        bob = Desktop("bob", root, cleanup)
-        bob.login()
-        run(alice, bob, SERVER, root, until)
         sys.exit(0)
     if sys.argv[1:] == ["--pin-media"]:
         from pin_media_journey import run

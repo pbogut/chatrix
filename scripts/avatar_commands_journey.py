@@ -1,11 +1,20 @@
 """Change three different pictures from the room composer."""
 import json
+import os
 import subprocess
+from threading import Event
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from room_loading_journey import matrix_proxy
 
-def run(alice, bob, server, root, until):
+
+def run(alice, bob, server, root, until, cleanup):
+    reject = Event()
+    def intercept(path, body):
+        if reject.is_set() and path.endswith("/upload"):
+            return {"errcode":"M_TOO_LARGE", "error":"Picture exceeds the test limit"}
+    alice.login(server=matrix_proxy(server, cleanup, intercept))
     def api(app, path, value=None):
         req = Request(server + "/_matrix/client/v3/" + path,
                       headers={"Authorization":"Bearer " + app.session()["session"]["access_token"], "Content-Type":"application/json"},
@@ -69,6 +78,37 @@ def run(alice, bob, server, root, until):
     alice.press_button("Close profile")
     print("PASS: Enter opened the original profile picture. Download saved the original PNG after rotation and Escape restored focus to the picture.", flush=True)
     print("PASS: cancelling the Home camera and previewing a file left Alice's profile unchanged. Save published the picture to Bob. The picture reopened Alice's profile after restart.", flush=True)
+    previous = api(bob, profile)["avatar_url"]
+    replacement = root / "iris.png"
+    subprocess.run(["convert", "-size", "80x80", "xc:#7442c8", str(replacement)], check=True)
+    def rejected_picture(page, path, original):
+        alice.open_settings()
+        alice.press_button(page)
+        alice.press_button("Choose picture")
+        alice.pick_file(replacement)
+        alice.button_bounds("Cancel picture change")
+        assert "Remove picture" not in json.loads(alice.accessible_controls())
+        reject.set()
+        alice.press_button("Save picture")
+        until("upload error in " + page, lambda: "test limit" in alice.accessible_controls("--status"))
+        reject.clear()
+        alice.see("limit")
+        assert api(bob, path)["avatar_url"] == original
+        assert alice.swatch((116, 66, 200)) and alice.swatch((219, 107, 41))
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/" + page + ".png")
+        alice.press_button("Cancel picture change")
+        alice.button_bounds("Remove picture")
+        until("only the saved photo remains", lambda: alice.swatch((219, 107, 41)) and not alice.swatch((116, 66, 200)))
+        assert "Save picture" not in json.loads(alice.accessible_controls())
+        assert api(bob, path)["avatar_url"] == original
+    rejected_picture("My profile", profile, previous)
+    alice.press_button("Remove picture")
+    until("no account photo on Bob", lambda: not api(bob, "profile/" + alice_id).get("avatar_url"))
+    until("remove hidden after removal", lambda: "Remove picture" not in json.loads(alice.accessible_controls()))
+    alice.press_button("Back to settings")
+    alice.press_button("Back to chat")
+    alice.button_bounds(add_photo)
+    print("PASS: a rejected picture stayed in preview while Bob saw the saved photo. Cancel restored the old picture. Remove cleared it on Bob and restored the Home camera.", flush=True)
     alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.send("/myavatar " + bob_picture)
@@ -106,6 +146,11 @@ def run(alice, bob, server, root, until):
     print("PASS: changing Clementine's room picture closed Bob's viewer and updated her open profile.", flush=True)
     saved = api(bob, member)
     assert saved["displayname"] == "Clementine" and saved["org.example.garden"] == {"bed":3}
+    rejected_picture("My room profile", member, room_picture)
+    assert api(bob, member) == saved
+    alice.press_button("Back to settings")
+    alice.press_button("Back to chat")
+    print("PASS: rejecting and cancelling a room profile upload kept Clementine's photo, name and custom membership data.", flush=True)
     assert api(bob, profile)["avatar_url"] == bob_picture
     bob.send("/roomavatar " + bob_picture)
     bob.see("role", left=440)

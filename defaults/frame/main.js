@@ -905,6 +905,7 @@ export default class Account extends View {
           cx => this.run(cx, "mediaPreviews", room, ""))));
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
+    let inlineError = false;
     const content = v_flex().w(460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
          : this.editor?.target === "room" ? this.editor.title : t(s.user ? "Account settings" : "Sign in to Chatrix")));
@@ -2690,6 +2691,8 @@ export default class Account extends View {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
       const roomProfile = this.editor.target === "room";
+      const canRemovePicture = this.draft === null ? !!f.avatar : roomProfile && !!this.draft;
+      inlineError = !roomProfile && !this.busy && !!this.error;
       const changes = [];
       if (f.canName && this.displayName.value().trim() !== (f.name || "")) changes.push(["name", this.displayName.value()]);
       if (f.canTopic && this.topic.value() !== (f.topic || "")) changes.push(["topic", this.topic.value()]);
@@ -2759,12 +2762,20 @@ export default class Account extends View {
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
         .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))
         .when(f.canAvatar, el => el.child(button("choose-avatar", "Choose picture", cx => this.choose(cx)))
-           .when(!roomProfile && !!this.draft, row => row.child(button("publish-avatar", "Save picture", cx => this.update(cx, ["avatar", this.draft]))))
-           .when((!!f.avatar || (roomProfile && !!this.draft)) && this.draft !== "", row => row.child(button("remove-avatar", "Remove picture", cx => {
-             if (this.busy) return;
-             if (roomProfile) { this.draft = f.avatar ? "" : null; cx.notify(); }
-             else this.update(cx, ["avatar", ""]);
-           }))))
+            .when(!roomProfile && !!this.draft, row => row.child(h_flex().flex_wrap().gap(6)
+              .child(button("publish-avatar", "Save picture", cx => {
+                if (this.draft) this.update(cx, ["avatar", this.draft]);
+              }).disabled(!!this.busy))
+              .child(button("cancel-avatar", "Cancel picture change", cx => {
+                if (this.busy) return;
+                this.draft = null; this.error = ""; this.info = ""; cx.notify();
+              }).disabled(!!this.busy))))
+            .when(canRemovePicture, row => row.child(button("remove-avatar", "Remove picture", cx => {
+              if (this.busy) return;
+              if (roomProfile) { this.draft = f.avatar ? "" : null; cx.notify(); }
+              else if (!this.draft) this.update(cx, ["avatar", ""]);
+            }))))
+         .when(inlineError, el => el.child(label(this.error).role("status").accessibility_label(this.error)))
          .when(f.canName, el => el.child(field("Display name", this.displayName, !!this.busy))
            .when(this.editor.target === "account" && this.displayName.value() !== (f.name || ""), d => d.child(h_flex().gap(6)
              .child(button("save-name", "Save name", cx => this.saveDisplayName(cx))
@@ -2957,7 +2968,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? "Working…" : (this.error || this.info || s.notice || "");
-    content.child(label(message).when((this.sessionPage || this.editor?.target === "account") && !!message,
+    if (!inlineError) content.child(label(message).when((this.sessionPage || this.editor?.target === "account") && !!message,
       el => el.role("status").accessibility_label(message)));
     return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);
   }
