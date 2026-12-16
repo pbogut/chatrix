@@ -303,6 +303,11 @@ pub struct Row {
 // pointer per item so loading history doesn't put 64 full rows on the stack.
 pub(crate) type Rows = imbl::Vector<Arc<Row>>;
 
+pub struct RoomSearchRequest {
+    pub revision: u32,
+    pub initial_query: Option<String>,
+}
+
 #[derive(Default)]
 pub struct State {
     pub guest: bool,
@@ -414,7 +419,7 @@ pub struct State {
     pub navigation: navigation::TimelineNavigation,
     read_marker: Option<navigation::ReadMarker>,
     pub poll_history: Option<polls::History>,
-    pub room_search_request: Option<u32>,
+    pub room_search_request: Option<RoomSearchRequest>,
     pub draft: Option<drafts::TextDraft>,
     send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<String>>,
     pub user: String,
@@ -1169,10 +1174,23 @@ impl Backend {
     pub fn show_room_panel(&self, page: Option<RoomPanel>) {
         self.dispatch(Command::ShowRoomPanel(page));
     }
-    pub fn show_room_search(&self, open: bool) {
+    pub fn show_room_search(&self, open: bool, initial_query: Option<&str>) {
         self.edit(|s| {
-            s.room_search_request = (open && !s.selection.room.is_empty())
-                .then(|| s.room_search_request.unwrap_or(0).wrapping_add(1));
+            if !open {
+                s.room_search_request = None;
+                return;
+            }
+            if s.selection.room.is_empty() || matches!(s.room_list_page, RoomListPage::LinkedRoom(_)) {
+                return;
+            }
+            if initial_query.is_some() {
+                s.room_switcher_open = false;
+                s.narrow_navigation = false;
+            }
+            s.room_search_request = Some(RoomSearchRequest {
+                revision: s.room_search_request.as_ref().map_or(1, |r| r.revision.wrapping_add(1)),
+                initial_query: initial_query.map(str::to_owned),
+            });
         });
     }
     pub fn show_room_switcher(&self, open: bool) {

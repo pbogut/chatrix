@@ -9,6 +9,7 @@ import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
+import { roomSearchInitialQuery } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
 import { Spoilers, messageSummary, plainMessage } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
@@ -721,9 +722,13 @@ export default class Timeline extends View {
     this.room = room;
     const request = roomSearchRequest();
     if (request !== null && request !== this.lastSearchRequest) {
+      const initial = roomSearchInitialQuery();
+      if (initial !== null) this.query.set_value(initial);
       this.focusedResult = null;
       this.query.focus();
-      if (this.lastSearchRequest == null) { this.allRooms = false; this.deviceSearch = false; this.globalResults = null; this.searchError = ""; }
+      if (initial !== null || this.lastSearchRequest == null) {
+        this.allRooms = false; this.deviceSearch = false; this.globalResults = null; this.searchError = "";
+      }
     }
     this.lastSearchRequest = request;
     if (request !== null) {

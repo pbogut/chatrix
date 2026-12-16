@@ -535,7 +535,10 @@ declare module "chatrix" {
   export function roomSearchOpen(): boolean;
   /** Null when closed. Changes when the window asks the search input to take focus. */
   export function roomSearchRequest(): number | null;
-  export function showRoomSearch(open: boolean): void;
+  /** Read on a new request. Null means keep the existing query; "" clears it. */
+  export function roomSearchInitialQuery(): string | null;
+  /** Supplying a query dismisses the switcher and starts in the selected room. */
+  export function showRoomSearch(open: boolean, initialQuery?: string): void;
   export function loadEarlier(roomId: string): void;
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
   export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string | null, interpretCommands?: boolean, notifyMentions?: boolean): Promise<void>;

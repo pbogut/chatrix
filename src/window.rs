@@ -1236,7 +1236,7 @@ impl ChatWindow {
             |el| {
                 el.capture_action(cx.listener(|this, _: &gpui_base::input::Escape, _, cx| {
                     cx.stop_propagation();
-                    this.backend.show_room_search(false);
+                    this.backend.show_room_search(false, None);
                 }))
             },
         )
@@ -1619,7 +1619,7 @@ impl Render for ChatWindow {
                 {
                     drop(s);
                     cx.stop_propagation();
-                    this.backend.show_room_search(true);
+                    this.backend.show_room_search(true, None);
                 }
             }))
             .on_action(cx.listener(|this, _: &KeyboardSettings, _, _| {
@@ -1636,7 +1636,7 @@ impl Render for ChatWindow {
                 if this.narrow && state.room_search_request.is_some() {
                     let restore = state.room_panel.is_some();
                     drop(state);
-                    this.backend.show_room_search(false);
+                    this.backend.show_room_search(false, None);
                     if !restore {
                         this.backend.dispatch(Command::ReopenRoomPanel);
                     }

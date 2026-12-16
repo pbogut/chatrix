@@ -35,9 +35,11 @@ def run(alice, other_device, server, until):
     alice.xdo("mousemove", "--window", alice.window, x - 40, y + h // 2, "click", 1, "type", "Dahlia")
     alice.see("Dahlia", left=440)
     print("PASS: the room header, People panel, encryption notice, date and composer used Polish. The message People stayed in English.", flush=True)
-    alice.press_button("Szukaj w tym pokoju")
-    alice.button_bounds("Szukaj we wszystkich pokojach")
+    alice.xdo("key", "ctrl+k")
+    alice.button_bounds("Zamknij przełącznik pokoi")
     alice.xdo("type", "People")
+    alice.press_button("Wiadomości")
+    alice.button_bounds("Szukaj we wszystkich pokojach")
     def polish_match(in_room):
         return next((name for name in json.loads(alice.accessible_controls())
                      if name.startswith("Pokaż wiadomość od ") and name.endswith(": People")

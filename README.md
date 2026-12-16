@@ -16,6 +16,8 @@ Enter your Matrix ID and password. Chatrix looks up the homeserver for the domai
 
 Click **Search** above the room list or press Ctrl+K to see recent searches and recently viewed rooms. On Home, the compass beside Search opens the public room directory. To narrow the current list by name or room ID, choose **Room Options > Filter rooms**. Closing the filter clears the text.
 
+With a room open, choose **Messages** in Ctrl+K to search that room for the text you typed. If no room name matches, Enter selects **Messages**. The query stays on this device unless you choose **Search all rooms** and submit it to your homeserver.
+
 Use **+** beside the room list title to start a chat, create a room or add a section. **Start chat** accepts a name or Matrix ID. In a space, **New room** appears if you can add rooms there. **New section** appears when sections are enabled.
 
 Drag a chat onto a section heading to move it. You can also drag a custom heading or Chats to reorder sections. With the keyboard, focus the chat or heading, press Space, choose a destination with Up or Down and press Space again. Escape cancels the move.

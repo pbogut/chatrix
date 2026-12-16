@@ -664,6 +664,7 @@ pub fn chat(
         "roomNotificationMode",
         "roomSearchOpen",
         "roomSearchRequest",
+        "roomSearchInitialQuery",
         "searchRoomHistory",
         "canShowSearchMessage",
         "deviceSearchEnabled",
@@ -734,7 +735,8 @@ pub fn chat(
                 ),
                 "roomPanel" => json!(s.active_room_panel()),
                 "roomSearchOpen" => json!(s.room_search_request.is_some()),
-                "roomSearchRequest" => json!(s.room_search_request),
+                "roomSearchRequest" => json!(s.room_search_request.as_ref().map(|r| r.revision)),
+                "roomSearchInitialQuery" => json!(s.room_search_request.as_ref().and_then(|r| r.initial_query.as_deref())),
                 "searchRoomHistory" => s.search_room_history(args.string(0)?),
                 "canShowSearchMessage" => json!(s.can_show_search_message(args.string(0)?, args.string(1)?, args.string(2)?)),
                 "deviceSearchEnabled" => json!(s.event_indexing.unwrap_or(true)),
@@ -1259,7 +1261,8 @@ pub fn chat(
             Ok(async move { execute(backend, Command::ClearRoomSearches).await })
         })
         .function("showRoomSearch", move |args| {
-            room_search.show_room_search(args.boolean(0)?);
+            let query = if args.len() > 1 { Some(args.string(1)?) } else { None };
+            room_search.show_room_search(args.boolean(0)?, query);
             Ok(HostValue::Null)
         })
         .async_function("createPoll", move |args| {

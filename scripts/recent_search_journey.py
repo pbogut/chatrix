@@ -28,6 +28,15 @@ def element(page, readback):
             dialog.get_by_role("textbox").fill(name)
             dialog.locator(".mx_SpotlightDialog_option").filter(has_text=name).first.click()
             expect(page.locator(".mx_RoomHeader")).to_contain_text(name)
+        page.keyboard.press("Control+k")
+        dialog.get_by_role("textbox").fill("Newest")
+        messages = dialog.locator("#mx_SpotlightDialog_button_searchMessages")
+        expect(messages).to_contain_text("Messages")
+        messages.click()
+        expect(page.locator(".mx_RoomSearchAuxPanel")).to_contain_text("Newest")
+        expect(page.locator(".mx_RoomView_searchResultsPanel")).to_contain_text("Newest")
+        page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + "/element-picker-messages.png")
+        print("PASS: Element's Messages option carried Newest from Spotlight into Outside space.", flush=True)
 
 
 def chatrix(alice, until, open_element):
@@ -38,6 +47,8 @@ def chatrix(alice, until, open_element):
         return account_data(server, session, event)
 
     def open_picker():
+        # A draft can already be visible behind the closing picker.
+        until("previous picker dismissed", lambda: "Close room switcher" not in json.loads(alice.accessible_controls()))
         alice.xdo("key", "ctrl+k")
         until("open room picker", lambda: "Close room switcher" in json.loads(alice.accessible_controls()))
 
@@ -78,6 +89,30 @@ def chatrix(alice, until, open_element):
     assert outside != dm
     until("outside visit moved ahead of DM", lambda: history()["recent_rooms"][:2] == [outside, dm])
     assert history()["other"] == {"keep":True}
+    alice.type_room_draft("SearchDraft")
+    open_picker()
+    alice.xdo("type", "  Newest  ")
+    alice.button_bounds("Messages")
+    alice.xdo("key", "Return")
+    def match(text):
+        return any(s.startswith("Show message from ") and s.endswith(": " + text)
+                   for s in json.loads(alice.accessible_controls()))
+    until("picker query in room search", lambda: match("Newest"))
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-picker-messages.png")
+    alice.press_button("Search all rooms")
+    alice.button_bounds("On this device")
+    open_picker()
+    alice.xdo("type", "Archive entry 6")
+    alice.press_button("Messages")
+    until("picker returned to this room", lambda: match("Archive entry 63"))
+    alice.xdo("type", "2")
+    until("query field has focus", lambda: match("Archive entry 62") and not match("Archive entry 63"))
+    alice.xdo("key", "Escape")
+    alice.button_bounds("Search this room")
+    alice.xdo("type", "Kept")
+    alice.see("SearchDraftKept", left=440)
+    assert alice.selected() == outside and history()["recent_rooms"][:2] == [outside, dm]
+    print("PASS: Enter and Messages moved picker text into room search, including over an all-room search. Escape restored typing to the draft and kept the visit order.", flush=True)
     assert open_element("--recent-search-readback").wait(timeout=100) == 0
     open_picker()
     until("Element cleared the history in Chatrix", lambda: "Clear recent searches" not in json.loads(alice.accessible_controls()))
