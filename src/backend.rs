@@ -785,6 +785,18 @@ impl State {
             "effective":self.preferences.recent_room_searches.as_deref().unwrap_or_default(),
             "locked":self.guest, "lockReason":"Sign in to edit recent searches.",
         });
+        settings[crate::preferences::POLICY_ROOMS] = json!({
+            "type":"roomIds", "scopes":["account"], "default":[],
+            "account":self.preferences.policy_rooms,
+            "effective":self.preferences.policy_rooms.as_deref().unwrap_or_default(),
+            "locked":self.guest, "lockReason":"Sign in to edit moderation lists.",
+        });
+        settings[crate::preferences::PERSONAL_POLICY_ROOM] = json!({
+            "type":"string", "scopes":["account"], "default":null,
+            "account":self.preferences.personal_policy_room,
+            "effective":self.preferences.personal_policy_room,
+            "locked":self.guest, "lockReason":"Sign in to edit your personal moderation list.",
+        });
         settings["mediaPreviewConfig"] = self.account_media_previews.setting(
             inspected.filter(|r| !r.space).map(|r| &r.media_preview_override), self.guest,
         );
@@ -2996,7 +3008,9 @@ impl Actor {
                 self.replace_visits(client, &value).await?;
             }
             Command::AccountPreference(key, value) => {
-                ensure!(!account.guest || !matches!(key.as_str(), crate::preferences::RECENT_SEARCHES | crate::sections::DATA | crate::sections::ORDER),
+                ensure!(!account.guest || !matches!(key.as_str(), crate::preferences::RECENT_SEARCHES
+                    | crate::preferences::POLICY_ROOMS | crate::preferences::PERSONAL_POLICY_ROOM
+                    | crate::sections::DATA | crate::sections::ORDER),
                     "sign in to edit account settings");
                 if key == "deviceClientInformationOptIn" {
                     ensure!(!account.guest && self.handle.state.read().unwrap().analytics_host.is_some(),
@@ -4524,9 +4538,15 @@ impl Actor {
                 presence::apply(&mut rooms, &mut [], presence::parse(events));
             }
             let other_rooms = self.other_rooms(account_media_previews.hide_invite_avatars()).await?;
-            let mjolnir_enabled = self.handle.state.read().unwrap().mjolnir_enabled();
-            let policies = if mjolnir_enabled {
-                mjolnir::Lists::read(client).await?
+            let subscriptions = {
+                let state = self.handle.state.read().unwrap();
+                state.mjolnir_enabled().then(|| (
+                    state.preferences.policy_rooms.clone().unwrap_or_default(),
+                    state.preferences.personal_policy_room.clone(),
+                ))
+            };
+            let policies = if let Some((ids, personal)) = subscriptions {
+                mjolnir::Lists::read(client, &ids, personal.as_deref()).await?
             } else {
                 Default::default()
             };

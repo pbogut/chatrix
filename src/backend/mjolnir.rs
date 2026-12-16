@@ -1,5 +1,5 @@
 use super::{Actor, Row, State};
-use crate::preferences::{save_settings, server_settings};
+use crate::preferences::{PERSONAL_POLICY_ROOM, POLICY_ROOMS, save_settings, server_settings};
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::ruma::{RoomOrAliasId, api::client::room::create_room};
 use matrix_sdk::{
@@ -115,7 +115,7 @@ impl Actor {
         } else {
             let settings = server_settings(client).await?;
             let id = settings
-                .get("mjolnirPersonalRoom")
+                .get(PERSONAL_POLICY_ROOM)
                 .and_then(Value::as_str)
                 .context("no personal list")?;
             let (event_type, key) = {
@@ -155,7 +155,7 @@ impl Actor {
         };
         let mut settings = server_settings(client).await?;
         let lists = settings
-            .entry("mjolnirRooms")
+            .entry(POLICY_ROOMS)
             .or_insert_with(|| json!([]))
             .as_array_mut()
             .context("invalid moderation subscriptions")?;
@@ -169,7 +169,7 @@ impl Actor {
             lists.retain(|v| v.as_str() != Some(id.as_str()));
             ensure!(old_len != lists.len(), "this list is not subscribed");
             ensure!(
-                settings.get("mjolnirPersonalRoom").and_then(Value::as_str) != Some(id.as_str()),
+                settings.get(PERSONAL_POLICY_ROOM).and_then(Value::as_str) != Some(id.as_str()),
                 "this is your personal list"
             );
             if let Some(room) = client
@@ -227,6 +227,8 @@ pub(super) struct List {
     id: String,
     name: String,
     personal: bool,
+    #[serde(skip)]
+    subscribed: bool,
     rules: Vec<Rule>,
 }
 
@@ -236,7 +238,7 @@ pub struct Lists(Vec<List>);
 async fn personal_room(client: &Client) -> Result<matrix_sdk::Room> {
     let mut settings = server_settings(client).await?;
     let store = client.state_store();
-    let id = if let Some(id) = settings.get("mjolnirPersonalRoom").and_then(Value::as_str) {
+    let id = if let Some(id) = settings.get(PERSONAL_POLICY_ROOM).and_then(Value::as_str) {
         RoomId::parse(id)?
     } else if let Some(pending) = store.get_custom_value(PENDING_LIST).await? {
         RoomId::parse(std::str::from_utf8(&pending)?)?
@@ -251,7 +253,7 @@ async fn personal_room(client: &Client) -> Result<matrix_sdk::Room> {
             .set_custom_value_no_read(PENDING_LIST, room.room_id().as_bytes().to_vec())
             .await?;
         settings = server_settings(client).await?;
-        match settings.get("mjolnirPersonalRoom").and_then(Value::as_str) {
+        match settings.get(PERSONAL_POLICY_ROOM).and_then(Value::as_str) {
             Some(id) => RoomId::parse(id)?,
             None => room.room_id().to_owned(),
         }
@@ -261,18 +263,17 @@ async fn personal_room(client: &Client) -> Result<matrix_sdk::Room> {
         .filter(|r| r.state() == RoomState::Joined)
         .context("join your personal list room before editing its rules")?;
     let registered =
-        settings.get("mjolnirPersonalRoom").and_then(Value::as_str) == Some(id.as_str());
-    let lists = settings
-        .entry("mjolnirRooms")
-        .or_insert_with(|| json!([]))
-        .as_array_mut()
-        .context("invalid moderation subscriptions")?;
-    let subscribed = lists.contains(&json!(id));
-    if !registered || !subscribed {
-        if !subscribed {
+        settings.get(PERSONAL_POLICY_ROOM).and_then(Value::as_str) == Some(id.as_str());
+    if !registered {
+        let lists = settings
+            .entry(POLICY_ROOMS)
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .context("invalid moderation subscriptions")?;
+        if !lists.contains(&json!(id)) {
             lists.insert(0, json!(id));
         }
-        settings.insert("mjolnirPersonalRoom".into(), json!(id));
+        settings.insert(PERSONAL_POLICY_ROOM.into(), json!(id));
         save_settings(client, &settings).await?;
     }
     store.remove_custom_value(PENDING_LIST).await?;
@@ -280,30 +281,25 @@ async fn personal_room(client: &Client) -> Result<matrix_sdk::Room> {
 }
 
 impl Lists {
-    pub(super) async fn read(client: &Client) -> Result<Self> {
-        let data = client
-            .account()
-            .account_data_raw(crate::preferences::EVENT.into())
-            .await?;
-        let Some(data) = data else {
-            return Ok(Self::default());
-        };
-        let ids = data
-            .get_field::<Vec<String>>("mjolnirRooms")?
-            .unwrap_or_default();
-        let personal = data.get_field::<String>("mjolnirPersonalRoom")?;
+    pub(super) async fn read(
+        client: &Client,
+        ids: &[matrix_sdk::ruma::OwnedRoomId],
+        personal: Option<&RoomId>,
+    ) -> Result<Self> {
         let mut lists = Vec::new();
-        for id in ids {
-            let room = RoomId::parse(&id)
-                .ok()
-                .and_then(|id| client.get_room(&id))
-                .filter(|r| r.state() == RoomState::Joined);
-            let is_personal = personal.as_deref() == Some(&id);
+        // A personal list remains editable after the subscriptions are reset.
+        let extra = personal.filter(|id| !ids.iter().any(|entry| &**entry == *id));
+        for id in ids.iter().map(|id| &**id).chain(extra) {
+            let room = client.get_room(id).filter(|r| r.state() == RoomState::Joined);
+            let is_personal = personal == Some(id);
+            let subscribed = extra != Some(id);
+            let id = id.to_string();
             let Some(room) = room else {
                 lists.push(List {
                     name: id.clone(),
                     id,
                     personal: is_personal,
+                    subscribed,
                     rules: Vec::new(),
                 });
                 continue;
@@ -358,6 +354,7 @@ impl Lists {
             }
             lists.push(List {
                 personal: is_personal,
+                subscribed,
                 id,
                 name: room.display_name().await?.to_string(),
                 rules,
@@ -370,7 +367,7 @@ impl Lists {
         let Some((_, server)) = sender.split_once(':') else {
             return false;
         };
-        self.0.iter().flat_map(|l| &l.rules).any(|rule| {
+        self.0.iter().filter(|l| l.subscribed).flat_map(|l| &l.rules).any(|rule| {
             rule.matcher.matches(if rule.kind == "server" {
                 server
             } else {

@@ -3114,7 +3114,7 @@ with ExitStack() as cleanup:
             sys.exit(0)
         if sys.argv[1:] == ["--mjolnir"]:
             from mjolnir_journey import policies
-            policies(alice, bob, api, until)
+            policies(alice, bob, api, until, lambda: Desktop("laptop", root, cleanup))
             sys.exit(0)
         if sys.argv[1:] == ["--thread-activity"]:
             from notification_journeys import thread_activity
@@ -7137,7 +7137,7 @@ with ExitStack() as cleanup:
                                   lambda: n if (n := petals(thread_crop)) > 100 else None)
         if element_mjolnir:
             from mjolnir_journey import create_personal, remove_personal
-            create_personal(alice, SERVER)
+            create_personal(alice, SERVER, until)
         if element_previews:
             alice.click("DM", left=70, right=438)
             alice.see("Violet", left=440)

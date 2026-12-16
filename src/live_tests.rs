@@ -168,6 +168,8 @@ async fn guest_session_reads_public_history() -> Result<()> {
             server: matrix_sdk::ruma::ServerName::parse("garden.test")?, add: true,
         }), "edit directory servers"),
         (Command::ClearRoomSearches, "clear recent searches"),
+        (Command::AccountPreference("mjolnirRooms".into(), "[]".into()), "edit account settings"),
+        (Command::AccountPreference("mjolnirPersonalRoom".into(), String::new()), "edit account settings"),
     ] {
         let error = backend.request(command).await.expect_err("guest write accepted");
         ensure!(error.to_string() == format!("sign in to {reason}"), "{error}");

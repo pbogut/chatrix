@@ -421,7 +421,11 @@ def compare_policies(page):
     room = page.locator(".mx_RoomView_body")
     room.get_by_role("button", name=re.compile("Show anyways", re.I)).first.wait_for()
     expect(room.get_by_text("Marigold", exact=True)).to_be_visible()
+    expect(room.get_by_text("Aster", exact=True)).to_have_count(0)
     assert not room.get_by_text(re.compile("Welcome @alice:")).is_visible()
+    later = page.get_by_role("button", name="Later", exact=True)
+    if later.is_visible():
+        later.click()
     page.get_by_role("button", name="User menu").first.click()
     page.get_by_role("menuitem", name="All settings", exact=True).click()
     dialog = page.locator(".mx_UserSettingsDialog")
@@ -558,6 +562,23 @@ def capture(root, output, mode):
                         fallback = page.get_by_role("button", name="User menu").first.locator("[data-color]").first
                         expect(fallback).to_have_css("background-color", "rgb(34, 0, 106)")
                         expect(fallback).to_have_css("color", "rgb(173, 156, 254)")
+                    if mode == "--mjolnir":
+                        # Element checks the list when it first renders each message.
+                        ready = """() => {
+                            const get = key => window.mxSettingsStore.getValue(key, null);
+                            const id = get("mjolnirPersonalRoom");
+                            const list = id && window.mxMatrixClientPeg.get().getRoom(id);
+                            return {enabled:get("feature_mjolnir"), subscribed:!!id && get("mjolnirRooms").includes(id),
+                                entity:list?.currentState.getStateEvents("m.policy.rule.user", "rule:@bob:*")?.getContent().entity};
+                        }"""
+                        try:
+                            page.wait_for_function(f"""() => {{
+                                const state = ({ready})();
+                                return state.enabled && state.subscribed && state.entity === "@bob:*";
+                            }}""", polling=100)
+                        except Exception:
+                            print("Element moderation list:", page.evaluate(ready), flush=True)
+                            raise
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")

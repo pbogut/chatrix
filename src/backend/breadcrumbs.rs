@@ -120,7 +120,7 @@ impl Actor {
         ensure!(self.publishing_visits.is_none()
             && self.handle.state.read().unwrap().selection.pending_visits.is_empty(),
             "wait for pending room visits to sync");
-        let rooms = (!value.is_empty()).then(|| crate::preferences::room_ids(value, 20)).transpose()?;
+        let rooms = (!value.is_empty()).then(|| crate::preferences::room_ids(value, Some(20))).transpose()?;
         let mut data = server_data(client).await?;
         if let Some(rooms) = rooms {
             data.insert("recent_rooms".into(), json!(rooms));

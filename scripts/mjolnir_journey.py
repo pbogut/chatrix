@@ -5,7 +5,7 @@ import json
 import os
 
 
-def policies(alice, bob, api, until):
+def policies(alice, bob, api, until, new_device):
     user = alice.session()["session"]["user_id"]
     settings = "user/" + quote(user, safe="") + "/account_data/im.vector.web.settings"
     listing = api(bob, "createRoom", "POST", {"name":"Orchard policies", "preset":"public_chat",
@@ -73,6 +73,25 @@ def policies(alice, bob, api, until):
     alice.see("Reveal", left=440)
     assert hidden("Horehound")
     assert "Horehound" not in sidebar()
+    alice.enable_device_tools()
+    laptop = new_device()
+    laptop.login("alice")
+    laptop.enable_device_tools()
+    key = "mjolnirRooms"
+    member = "rooms/" + quote(listing, safe="") + "/state/m.room.member/" + quote(user, safe="")
+    original = {**api(alice, settings), "org.example.nested":{"other":[1, 2]}}
+    api(alice, settings, "PUT", original)
+    alice.edit_setting(key, "Account", [], [], ("Account",), [listing, listing], "distinct")
+    alice.see("Horehound", left=440)
+    assert api(alice, settings) == {**original, key:[]}
+    assert api(bob, member)["membership"] == "join"
+    laptop.edit_setting(key, "Account", None, [], ("Account",), ["#orchard:chatrix.test"], "array")
+    assert api(alice, settings) == {k:v for k,v in original.items() if k != key}
+    laptop.edit_setting(key, "Account", [listing], [listing], ("Account",))
+    alice.see("Reveal", left=440)
+    until("another device restored the rule", lambda: hidden("Horehound"))
+    assert api(alice, settings) == original
+    print("PASS: clearing and resetting moderation lists kept the room membership and nested settings. Restoring Orchard on another device hid Horehound again.", flush=True)
     api(bob, rule, "PUT", {})
     alice.see("Horehound", left=440)
     alice.button_bounds("React with 👍, 1")
@@ -161,7 +180,6 @@ def policies(alice, bob, api, until):
     alice.click("Ignored", buttons=True)
     alice.click("Unsubscribe")
     until("subscription removed", lambda: api(alice, settings)["mjolnirRooms"] == [])
-    member = "rooms/" + quote(listing, safe="") + "/state/m.room.member/" + quote(user, safe="")
     assert api(bob, member)["membership"] == "leave"
     alice.click("chat")
     until("unsubscribing revealed the same custom event", diagnostic)
@@ -183,7 +201,10 @@ def open_personal(alice):
     alice.click("Personal", buttons=True)
 
 
-def create_personal(alice, server):
+def create_personal(alice, server, until):
+    from recent_emoji_journey import peer_login
+    from session_record_journey import account_data
+
     alice.click("DM", left=70, right=438)
     alice.see("Welcome", left=440)
     alice.send("Marigold")
@@ -213,7 +234,49 @@ def create_personal(alice, server):
     state = "rooms/" + quote(personal, safe="") + "/state/"
     assert get(state + "m.room.name")["name"] == "My Ban List"
     assert get(state + "m.room.join_rules")["join_rule"] == "invite"
-    assert get(state + "m.policy.rule.user/" + quote("rule:@bob:*", safe=""))["entity"] == "@bob:*"
+    rule = state + "m.policy.rule.user/" + quote("rule:@bob:*", safe="")
+    assert get(rule)["entity"] == "@bob:*"
+    alice.enable_device_tools()
+    path = "user/" + quote(session["user_id"], safe="") + "/account_data/im.vector.web.settings"
+    key = "mjolnirPersonalRoom"
+    alice.edit_setting(key, "Account", None, "null", ("Account",), "My Ban List", "Matrix")
+    assert get(path) == {k:v for k,v in settings.items() if k != key}
+    alice.xdo("key", "ctrl+comma")
+    alice.press_button("Ignored users")
+    alice.button_bounds("View rules")
+    alice.press_button("Back to chat")
+    alice.edit_setting(key, "Account", personal, personal, ("Account",), "", "Matrix")
+    assert get(path) == settings
+    alice.edit_setting("mjolnirRooms", "Account", None, [], ("Account",))
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("Marigold", left=440)
+    open_personal(alice)
+    alice.button_bounds("Remove")
+    alice.press_button("Back to chat")
+    assert get(path) == {k:v for k,v in settings.items() if k != "mjolnirRooms"}
+    peer_login(server)("rooms/" + quote(alice.selected(), safe="") + "/send/m.room.message/aster",
+                       {"msgtype":"m.text", "body":"Aster"})
+    alice.see("Aster", left=440)
+    account_data(server, session, "im.vector.web.settings", {**settings, "mjolnirRooms":None})
+    open_personal(alice)
+    alice.press_button("Remove")
+    until("personal rule cleared while unsubscribed", lambda: get(rule) == {})
+    alice.see("rules")
+    alice.click("Server", 28)
+    alice.xdo("type", "@bob:*")
+    alice.click("Ignore", buttons=True, left=350, right=400)
+    alice.button_bounds("Remove")
+    alice.press_button("Back to chat")
+    assert get(rule)["entity"] == "@bob:*"
+    assert get(path)["mjolnirRooms"] is None
+    alice.see("Aster", left=440)
+    alice.edit_setting("mjolnirRooms", "Account", [personal], [personal], ("Account",))
+    alice.see("Reveal", left=440)
+    assert "Aster" not in alice.accessible_controls("--text")
+    assert get(path) == settings
+    print("PASS: resetting the personal list kept its subscription. Resetting subscriptions kept the personal rule editable after restart. Restoring both IDs kept the original room.", flush=True)
 
 
 def remove_personal(alice, until):

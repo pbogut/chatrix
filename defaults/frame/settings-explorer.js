@@ -60,6 +60,8 @@ const settings = [
   ["ctrlFForSearch", "ctrlFForSearch"],
   ["SpotlightSearch.showNsfwPublicRooms", "SpotlightSearch.showNsfwPublicRooms"],
   ["SpotlightSearch.recentSearches", "SpotlightSearch.recentSearches"],
+  ["mjolnirRooms", "mjolnirRooms"],
+  ["mjolnirPersonalRoom", "mjolnirPersonalRoom"],
   ["breadcrumb_rooms", "breadcrumb_rooms"],
   ["breadcrumbs", "breadcrumbs"],
   ["useCustomFontSize", "useCustomFontSize"],
@@ -177,6 +179,7 @@ export class SettingsExplorer {
           throw new Error("Enter an object with boolean values or null to inherit");
       } else if (value !== null && definition?.type === "string") {
         if (typeof value !== "string") throw new Error("Enter a quoted string or null to inherit");
+        if (name === "mjolnirPersonalRoom" && !value) throw new Error("Enter a Matrix room ID or null to reset");
       } else if (value !== null && definition?.type === "enum") {
         if (!definition.choices.includes(value)) throw new Error("Choose a listed value or null to inherit");
       } else if (value !== null && typeof value !== "boolean") throw new Error("Enter true, false or null to inherit");
@@ -323,6 +326,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "blockInvites", el => el.child(label("Block new invitations with the Matrix 1.18 rule. Reset leaves older invitation rules intact.")))
         .when(this.setting[0] === "inviteRules", el => el.child(label('Use {"allBlocked":true} to block new invitations with MSC4155. Reset removes the wildcard and keeps individual rules.')))
         .when(this.setting[0] === "SpotlightSearch.recentSearches", el => el.child(label("Enter up to ten distinct room IDs, newest first. Clearing searches keeps your recently viewed rooms.")))
+        .when(this.setting[0] === "mjolnirRooms", el => el.child(label("Enter distinct moderation list room IDs. This changes which lists you follow without joining or leaving rooms.")))
+        .when(this.setting[0] === "mjolnirPersonalRoom", el => el.child(label("Enter the ID of your private list room. New personal rules are published there. Reset keeps its rules and subscriptions.")))
         .when(this.setting[0] === "breadcrumb_rooms", el => el.child(label("Enter up to twenty distinct room IDs, newest first. Use [] to clear visits or null to inherit any legacy list.")))
         .when(this.setting[0] === "breadcrumbs", el => el.child(label("Stored for compatibility. Element 1.12.25 shows recently viewed rooms in search regardless of this switch.")))
         .when(this.setting[0].startsWith("debug_"), el => el.child(label("Write diagnostic counts or activity to the local console. No message text, account details or passwords are included.")))

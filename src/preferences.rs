@@ -1,13 +1,16 @@
 use anyhow::{Context, Result, bail};
-use matrix_sdk::{Client, ruma::serde::Raw};
+use matrix_sdk::{Client, ruma::{OwnedRoomId, RoomId, serde::Raw}};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeSet;
 
 mod timeline;
 pub use timeline::TimelineVisibility;
 
 pub const EVENT: &str = "im.vector.web.settings";
 pub const RECENT_SEARCHES: &str = "SpotlightSearch.recentSearches";
+pub const POLICY_ROOMS: &str = "mjolnirRooms";
+pub const PERSONAL_POLICY_ROOM: &str = "mjolnirPersonalRoom";
 pub type SettingFlags = std::collections::BTreeMap<String, bool>;
 
 pub fn background_image(value: &str) -> Result<Option<matrix_sdk::ruma::OwnedMxcUri>> {
@@ -23,11 +26,15 @@ pub fn default_meta_spaces() -> SettingFlags {
     SettingFlags::from([("home-space".into(), true)])
 }
 
-pub(crate) fn room_ids(value: &str, limit: usize) -> Result<Vec<matrix_sdk::ruma::OwnedRoomId>> {
-    let rooms: Vec<matrix_sdk::ruma::OwnedRoomId> = serde_json::from_str(value)
+pub(crate) fn room_ids(value: &str, limit: Option<usize>) -> Result<Vec<OwnedRoomId>> {
+    let rooms: Vec<OwnedRoomId> = serde_json::from_str(value)
         .context("enter an array of Matrix room IDs")?;
-    if rooms.len() > limit || rooms.iter().enumerate().any(|(i, id)| rooms[..i].contains(id)) {
+    if let Some(limit) = limit && rooms.len() > limit {
         bail!("enter at most {limit} distinct room IDs");
+    }
+    let mut seen = BTreeSet::new();
+    if rooms.iter().any(|id| !seen.insert(id)) {
+        bail!("enter distinct room IDs");
     }
     Ok(rooms)
 }
@@ -146,6 +153,8 @@ pub struct AccountPreferences {
     pub use_custom_font_size: Option<bool>,
     pub room_sections: crate::sections::Settings,
     pub recent_room_searches: Option<Vec<String>>,
+    pub policy_rooms: Option<Vec<OwnedRoomId>>,
+    pub personal_policy_room: Option<OwnedRoomId>,
     pub image_size: Option<ImageSize>,
     pub layout: Option<MessageLayout>,
     pub timestamps: Option<bool>,
@@ -208,6 +217,12 @@ impl AccountPreferences {
             use_custom_font_size: read("useCustomFontSize").as_bool(),
             room_sections: crate::sections::Settings::from_content(content),
             recent_room_searches: content.get(RECENT_SEARCHES).filter(|v| v.is_array()).map(|_| recent_rooms(content)),
+            policy_rooms: content.get(POLICY_ROOMS).and_then(Value::as_array).map(|ids| {
+                let mut seen = BTreeSet::new();
+                ids.iter().filter_map(Value::as_str).filter(|id| seen.insert(*id))
+                    .filter_map(|id| RoomId::parse(id).ok()).collect()
+            }),
+            personal_policy_room: serde_json::from_value(read(PERSONAL_POLICY_ROOM)).ok(),
             theme: serde_json::from_value(read("theme")).ok(),
             custom_themes: read("custom_themes").as_array().map(|themes| themes.iter()
                 .filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()),
@@ -333,9 +348,13 @@ impl AccountPreferences {
             }
             ("theme", value) => Some(json!(serde_json::from_value::<crate::appearance::Theme>(value.into())?)),
             ("custom_themes", value) => crate::appearance::CustomTheme::parse_list(value)?.map(|list| json!(list)),
-            (RECENT_SEARCHES, "") => None,
+            (RECENT_SEARCHES | POLICY_ROOMS | PERSONAL_POLICY_ROOM, "") => None,
+            (POLICY_ROOMS, value) => Some(json!(room_ids(value, None)?)),
+            (PERSONAL_POLICY_ROOM, value) => Some(json!(
+                RoomId::parse(value).context("enter a Matrix room ID")?
+            )),
             ("RoomList.backgroundImage", value) => background_image(value)?.map(|uri| json!(uri)),
-            (RECENT_SEARCHES, value) => Some(json!(room_ids(value, 10)?)),
+            (RECENT_SEARCHES, value) => Some(json!(room_ids(value, Some(10))?)),
             (crate::sections::DATA | crate::sections::ORDER, value) => crate::sections::parse(key, value)?,
             ("Spaces.allRoomsInHome" | "Spaces.enabledMetaSpaces" | "releaseAnnouncementData", "") => None,
             ("Spaces.enabledMetaSpaces" | "releaseAnnouncementData", value) => Some(json!(serde_json::from_str::<SettingFlags>(value)?)),
