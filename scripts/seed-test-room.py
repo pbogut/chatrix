@@ -223,6 +223,7 @@ if sys.argv[5:] == ["--previews"]:
     original = message(outside, "sprout", "Sprout")
     message(outside, "seedling", "> <@alice:chatrix.test> Sprout\n\nSeedling",
             **{"m.relates_to":{"m.in_reply_to":{"event_id":original}}})
+    message(dm, "literal", "A+b <br> & a+B")
     original = message(dm, "willow", "Willow")
     reply = message(dm, "birch", "> <@bob:chatrix.test> Willow\n\nBirch",
                     **{"m.relates_to":{"m.in_reply_to":{"event_id":original}}})

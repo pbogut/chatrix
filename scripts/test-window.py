@@ -5360,7 +5360,15 @@ with ExitStack() as cleanup:
             return until("one masked search result for " + term, found)
         alice.press_button("Search this room")
         alice.button_bounds("Search all rooms")
-        alice.xdo("type", "Dogwood")
+        alice.xdo("type", "a+b")
+        _, y, _, h = alice.button_bounds("Show message from bob: A+b <br> & a+B")
+        # A real <br> would put the second match on another line.
+        until("both literal matches painted on the same line", lambda:
+              alice.color_area((18, 154, 120), f"32x22+562+{y+h-24}") > 150 and
+              alice.color_area((18, 154, 120), f"45x22+635+{y+h-24}") > 150)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/literal-search.png")
+        print("PASS: searching for a+b highlighted A+b and a+B on either side of literal <br> & text.", flush=True)
+        alice.xdo("key", "ctrl+a", "type", "Dogwood")
         masked_match("Dogwood")
         alice.press_button("Search all rooms")
         alice.press_button("Find")
