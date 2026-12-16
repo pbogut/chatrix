@@ -89,7 +89,7 @@ def polls(alice, bob, api, until):
     assert (w, h) == (30, 30) and 8 <= int(question["top"]) - y - h <= 20, (question, x, y, w, h)
     assert abs(int(question["left"]) - x - 88) <= 2, (question, x)
     bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
-    bob.button_bounds("Verify identity")
+    bob.button_bounds("Send message to alice")
     bob.xdo("mousemove", "--window", bob.window, 1, 1)
     bob.press_button("Close profile")
     bob.see("Harvest", left=440)

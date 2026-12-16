@@ -1669,7 +1669,8 @@ with ExitStack() as cleanup:
             until(key + " focused " + name, lambda: name in json.loads(alice.accessible_controls("--focused")))
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-focused.png")
         alice.xdo("key", "Return")
-        alice.button_bounds("Verify identity")
+        until("no cross-signing identity", lambda: "User verification unavailable" in json.loads(alice.accessible_controls("--status")))
+        assert "Verify User" not in json.loads(alice.accessible_controls())
         for width in (1120, 640, 1120):
             alice.xdo("windowsize", "--sync", alice.window, width, 740)
             until("profile header at right edge", lambda: alice.button_bounds("Close profile")[0] == width-44)
@@ -2851,7 +2852,7 @@ with ExitStack() as cleanup:
         reader = until("Bob and his receipt time", lambda: next((label for label in json.loads(alice.accessible_controls())
                        if re.fullmatch(r"View profile: bob, Today \d{1,2}:\d\d", label)), None))
         alice.press_button(reader)
-        alice.button_bounds("Verify identity")
+        alice.button_bounds("Send message to bob")
         alice.press_button("Back to People")
         alice.press_button("Read by bob")
         alice.button_bounds("Close read receipts")
@@ -3375,7 +3376,7 @@ with ExitStack() as cleanup:
             reader = until("thread reader and time", lambda: next((label for label in json.loads(bob.accessible_controls())
                            if re.fullmatch(r"View profile: alice, Today \d{1,2}:\d\d", label)), None))
             bob.press_button(reader)
-            bob.button_bounds("Verify identity")
+            bob.button_bounds("Send message to alice")
             bob.press_button("Mention")
             until("Alice's mention in the room draft", lambda: any(
                 w["text"].lower().strip(":") == "alice" and int(w["top"]) > 660
@@ -7937,7 +7938,7 @@ with ExitStack() as cleanup:
         bob.see("Bluebell", left=440)
         bob.see("Play", left=440)
         bob.press_button("View sender profile: alice")
-        bob.button_bounds("Verify identity")
+        bob.button_bounds("Send message to alice")
         bob.press_button("Close profile")
         bob.button_bounds("Play audio: Chime.wav")
         assert not bob.audio_capture.exists()

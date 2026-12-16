@@ -454,6 +454,8 @@ declare module "chatrix" {
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;
   export interface Profile extends RoomMember { shared: string[]; ignored: boolean; own: boolean; timezone: string | null;
+    /** Cross-signing identity status, independent of the room and individual device trust. */
+    verification: "checking" | "unavailable" | "available" | "verified";
     /** Joined member's room power. A null level or maximum means infinite creator power. */
     power: { level: number | null; defaultLevel: number; maximum: number | null; editable: boolean } | null;
     /** A public or implicit read receipt for another user in the selected room. */

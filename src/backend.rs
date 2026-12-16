@@ -827,6 +827,7 @@ enum Event {
     Synced(String, bool, presence::Updates),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
     TrustChanged(String),
+    ProfileKeys(matrix_sdk::ruma::OwnedTransactionId),
     LatestRelease(String, Option<crate::updates::Update>),
     VisitsSaved(String, Vec<String>, Result<Vec<String>>),
     SpaceMembers(String),
@@ -1480,7 +1481,12 @@ impl Actor {
                     }
                     Ok(())
                 }
+                Event::ProfileKeys(request) => {
+                    self.refresh_profile_verification(Some(request)).await;
+                    Ok(())
+                }
                 Event::TrustChanged(device) if self.matches(&device) => {
+                    self.refresh_profile_verification(None).await;
                     if let Some(active) = &self.active {
                         let trust = dm_trust::read(active.timeline.room()).await.unwrap_or_default();
                         if self.handle.state.read().unwrap().dm_trust != trust {

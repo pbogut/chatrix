@@ -387,6 +387,11 @@ def capture_element(page, shot):
         expect(photo).to_have_css("width", "120px")
         expect(photo).to_have_css("height", "120px")
         assert abs(photo.bounding_box()["x"] - 895.5) <= 1 and photo.bounding_box()["y"] == 112, photo.bounding_box()
+        power = profile.get_by_role("combobox", name="Power level")
+        expect(power).to_have_value("0")
+        box = power.bounding_box()
+        assert [box[k] for k in ("x", "y", "width", "height")] == [818, 438.5, 275, 38.5], box
+        print("Element profile power level:", power.bounding_box(), flush=True)
         labels = ["Send message", "Jump to read receipt", "Share profile", "Mention"]
         rows = [profile.get_by_role("button", name=name, exact=True).bounding_box() for name in labels]
         assert all((row["x"], row["width"], row["height"]) == (817, 277, 40) for row in rows), rows
@@ -770,15 +775,15 @@ def capture_chatrix(app, output, until):
                 app.type_message("")
             if view == "dm" and width == 640:
                 app.press_button("bob (@bob:chatrix.test)")
-                app.button_bounds("Verify identity")
+                app.button_bounds("Send message to bob")
                 app.press_button("Close profile")
                 app.press_button("View profile: bob")
-                app.button_bounds("Verify identity")
+                app.button_bounds("Send message to bob")
                 app.press_button("Close profile")
                 app.button_bounds("View profile: bob")
             if view == "room" and width == 640:
                 app.press_button("View sender profile: bob")
-                app.button_bounds("Verify identity")
+                app.button_bounds("Send message to bob")
                 app.press_button("Close profile")
                 app.press_button("View room picture: Encrypted workshop")
                 app.button_bounds("Download image")
@@ -821,6 +826,9 @@ def capture_chatrix(app, output, until):
             bounds = app.button_bounds(label)
             assert bounds[0] == x and bounds[1] in (17, 18) and bounds[2:] == [28, 28], bounds
         labels = ["Send message to bob", "Jump to read receipt", "Share profile", "Mention"]
+        power = app.button_bounds("Power level: Default")
+        assert power == [817, 438, 277, 40], power
+        print("Chatrix profile power level:", power, flush=True)
         rows = [app.button_bounds(label) for label in labels]
         assert rows == [[817, 491+40*i, 277, 40] for i in range(4)], rows
         app.xdo("mousemove", "--window", app.window, 640, 380)

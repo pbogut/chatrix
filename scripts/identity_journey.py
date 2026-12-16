@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from urllib.request import Request, urlopen
 
@@ -50,7 +51,7 @@ def enable_recovery(app, password="chatrix-test-password"):
 
 def verify_peers(alice, bob, until):
     alice.open_member("bob")
-    alice.press_button("Verify identity")
+    alice.click_room_action("Verify User")
     try:
         until("contact verification started", lambda: "Cancel verification" in json.loads(alice.accessible_controls()))
     except AssertionError as error:
@@ -108,6 +109,13 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     until("Bob signed Alice's original identity", signed_by_bob)
     open_dm(bob)
     check_trust(bob, "Verified", until)
+    bob.press_button("View profile: alice")
+    def verified_profile():
+        return bob.accessible_controls("--status-bounds", "Verified", "800", "1120").strip()
+    badge = json.loads(until("verified identity on Alice's profile", verified_profile))
+    assert badge[2] >= 68 and badge[3] == 20, badge
+    bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/verified-profile.png")
+    assert "Verify User" not in json.loads(bob.accessible_controls())
     alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.see("Coriander", left=440)
@@ -146,6 +154,8 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     until("Bob sees the replacement identity signing Alice's device", replacement_signed_device)
     assert not signed_by_bob()
     check_trust(bob, "Untrusted", until)
+    bob.button_bounds("Verify User")
+    assert not verified_profile()
     assert not default_key() and account_api("room_keys/version") is None
     assert account_api("user/%40alice%3Achatrix.test/account_data/org.matrix.msc3814") == {"encrypted":{}}
     scroll(False)
@@ -165,6 +175,9 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     verify_peers(alice, bob, until)
     until("Bob signed the replacement identity", signed_by_bob)
     check_trust(bob, "Verified", until)
+    until("fresh verification on the open profile", verified_profile)
+    assert "Verify User" not in json.loads(bob.accessible_controls())
+    print("PASS: Alice's open profile replaced its Verified badge with Verify User after the reset. A fresh comparison restored the badge.", flush=True)
     print("PASS: Bob's open DM changed from Verified to Untrusted after Alice reset her identity. A fresh comparison restored Verified.", flush=True)
     print("PASS: Bob's signature on the retired identity did not carry over. A new SAS comparison signed Alice's replacement master key.", flush=True)
     print("PASS: cancelling both reset warnings kept the identity and backup. Bob saw a new master key and the same device signed by the replacement identity. The old recovery key failed and local history survived restart.", flush=True)

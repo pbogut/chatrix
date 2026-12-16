@@ -125,7 +125,7 @@ def group(app, server, room, until):
     app.xdo("key", "Return")
     focused("ivy")
     app.xdo("key", "Return")
-    app.button_bounds("Verify identity")
+    app.button_bounds("Send message to ivy")
     assert app.button_bounds("Send message")[0] < 800
     assert app.button_bounds(five)[0] < 800
     app.xdo("key", "Escape")

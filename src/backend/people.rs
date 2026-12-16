@@ -39,6 +39,33 @@ pub enum Moderation {
     Unban,
 }
 
+#[derive(Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Verification {
+    Checking,
+    Unavailable,
+    Available,
+    Verified,
+}
+
+impl Verification {
+    async fn cached(client: &matrix_sdk::Client, user: &UserId) -> Self {
+        let encryption = client.encryption();
+        let Ok(Some(identity)) = encryption.get_user_identity(user).await else {
+            return Self::Unavailable;
+        };
+        if identity.is_verified() {
+            Self::Verified
+        } else if client.user_id() != Some(user)
+            && encryption.get_user_devices(user).await.is_ok_and(|d| d.keys().next().is_some())
+        {
+            Self::Available
+        } else {
+            Self::Unavailable
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct Profile {
     #[serde(flatten)]
@@ -47,6 +74,7 @@ pub struct Profile {
     pub ignored: bool,
     pub own: bool,
     pub timezone: Option<String>,
+    verification: Verification,
     #[serde(skip)]
     lookup: matrix_sdk::ruma::OwnedTransactionId,
     #[serde(skip)]
@@ -76,6 +104,25 @@ impl super::State {
 }
 
 impl Actor {
+    pub(super) async fn refresh_profile_verification(&self, request: Option<matrix_sdk::ruma::OwnedTransactionId>) {
+        let Some(account) = self.account.as_ref().filter(|a| !a.guest) else { return };
+        let (user, previous) = {
+            let state = self.handle.state.read().unwrap();
+            let Some(card) = &state.profile else { return };
+            if request.is_some_and(|id| id != card.lookup) { return; }
+            (card.person.id.clone(), card.verification)
+        };
+        let Ok(id) = UserId::parse(&user) else { return };
+        let verification = Verification::cached(&account.client, &id).await;
+        if verification != previous {
+            self.handle.edit(|s| {
+                if let Some(card) = s.profile.as_mut().filter(|p| p.person.id == user) {
+                    card.verification = verification;
+                }
+            });
+        }
+    }
+
     // Once a receipt exists, moving it doesn't affect availability. Read its
     // current target on activation, even if the card has been open for a while.
     pub(super) async fn check_profile_receipt(&self) {
@@ -153,19 +200,40 @@ impl Actor {
                     }
                 };
                 let lookup = matrix_sdk::ruma::TransactionId::new();
+                let online = self.handle.state.read().unwrap().connection == "online";
+                let verification = if account.guest {
+                    Verification::Unavailable
+                } else if online && client.user_id() != Some(&user) {
+                    Verification::Checking
+                } else {
+                    Verification::cached(client, &user).await
+                };
                 let profile = Profile {
                     person,
                     shared,
                     own: client.user_id() == Some(&user),
                     ignored: client.is_user_ignored(&user).await,
                     timezone,
+                    verification,
                     lookup: lookup.clone(),
                     receipt_room: None,
                 };
                 self.handle.edit(|s| s.profile = Some(profile));
+                if verification == Verification::Checking {
+                    // A directory result may not share an encrypted room with us.
+                    // Fetch keys off the actor, then read the current store in event order.
+                    let client = client.clone();
+                    let id = user.clone();
+                    let tx = self.handle.tx.clone();
+                    let request = lookup.clone();
+                    tokio::spawn(async move {
+                        let _ = client.encryption().request_user_identity(&id).await;
+                        let _ = tx.send(super::Event::ProfileKeys(request));
+                    });
+                }
                 self.check_profile_receipt().await;
                 // Cached room profiles open immediately, even when the public profile is unavailable.
-                if fetch_timezone && self.handle.state.read().unwrap().connection == "online" {
+                if fetch_timezone && online {
                     let handle = self.handle.clone();
                     let api = client.account();
                     tokio::spawn(async move {

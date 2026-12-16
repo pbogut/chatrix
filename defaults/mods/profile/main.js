@@ -107,12 +107,12 @@ export default class Profile extends View {
       .items_center().justify_between().cursor_pointer().focus(el => el.border_color(colors.accent))
       .hover(el => el.border_color(colors.muted))
       .on_click((event, cx) => { if (event.source !== "mouse") toggle(!this.levelMenu, cx); })
-      .child(div().absolute().top(-8).left(8).px(2).bg(colors.panel).text_color(colors.muted)
-        .text_size(10 + fontDelta).child(t("Power level")))
       .child(title(level)).child(svg("shipped/icons/chevron-down.svg").w(16).h(16));
-    field.child(Popover.new("profile-power").open(!!this.levelMenu).on_open_change(toggle)
+    field.relative().child(Popover.new("profile-power").open(!!this.levelMenu).on_open_change(toggle)
       .track_focus(this.levelItems[0]).trigger(trigger)
-      .content(actionMenu(choices, this.levelItems, cx => toggle(false, cx), {colors, fontDelta}, t)));
+      .content(actionMenu(choices, this.levelItems, cx => toggle(false, cx), {colors, fontDelta}, t)))
+      .child(div().absolute().top(17 - fontDelta / 2).left(8).px(2).bg(colors.panel).text_color(colors.muted)
+        .text_size(10 + fontDelta).child(t("Power level")));
     const edit = this.levelEdit;
     if (edit?.submit) field.child(div().id("custom-level").flex_none().h(36)
       .on_size_change(() => {
@@ -126,6 +126,22 @@ export default class Profile extends View {
     if (edit?.error) field.child(div().role("status").accessibility_label(edit.error).text_color(colors.critical).child(edit.error));
     if (edit) field.child(button("cancel-level", t("Cancel"), cancel).disabled(!!this.busy));
     return field;
+  }
+  verification(p, {colors, fontDelta}, t, button) {
+    const row = h_flex().mt(16).min_h(36).items_center().justify_center();
+    if (p.verification === "verified") {
+      return row.child(h_flex().role("status").accessibility_label(t("Verified")).min_h(20).min_w(68)
+        .items_center().justify_center().rounded(6).gap(4).px(6).text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`).font_medium()
+        .bg(colors.successBadge).text_color(colors.successText)
+        .child(svg("shipped/icons/verified.svg").w(16).h(16)).child(t("Verified")));
+    }
+    if (isGuest() || p.verification === "available") {
+      return row.child(button("verify", t("Verify User"), cx => this.accountAction(cx, () => verifyContact(p.id)))
+        .min_h(36).rounded(18).px(16));
+    }
+    const status = t(p.verification === "checking" ? "Checking identity…" : "User verification unavailable");
+    return row.child(div().role("status").accessibility_label(status).text_size(13 + fontDelta)
+      .text_color(colors.muted).child(p.verification === "checking" ? status : `(${status})`));
   }
   render(cx) {
     const p = profile();
@@ -211,8 +227,7 @@ export default class Profile extends View {
             cx.notify();
           })
           .child(svg(`shipped/icons/${copied ? "check" : "copy"}.svg`).w(20).h(20))))
-      .when(!p.own, el => el.child(button("verify", t("Verify identity"), cx => this.accountAction(cx, () => verifyContact(p.id)))
-        .mt(16).min_h(36).rounded(18).px(16)));
+      .when(!p.own || p.verification === "verified", el => el.child(this.verification(p, {colors, fontDelta}, t, button)));
     body.child(identity);
     if (joined || invited) body.child(this.powerField(p, room, {colors, fontDelta}, t, button));
     else { this.powerKey = null; this.levelEdit = null; this.levelMenu = false; }

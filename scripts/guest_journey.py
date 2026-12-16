@@ -852,7 +852,7 @@ def run(app, server, until, stop):
     assert "Dismiss sections announcement" not in json.loads(app.accessible_controls())
     app.open_room_people()
     app.click("alice", left=app.member_text_x())
-    for action in ("Send message to alice", "Verify identity", "Ignore user", "Room moderation"):
+    for action in ("Send message to alice", "Verify User", "Ignore user", "Room moderation"):
         app.press_button(action)
         app.button_bounds("Continue to create an account")
         app.press_button("Cancel")

@@ -112,7 +112,7 @@ def run(server, root, sender, bob, second_device, until):
     bob.button_bounds(button, 800, 1120)
     x, y, w, h = bob.button_bounds("View sender profile: alice", 800, 1120)
     bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
-    bob.button_bounds("Verify identity")
+    bob.button_bounds("Send message to alice")
     bob.press_button("Back to thread")
     bob.button_bounds(button, 800, 1120)
     bob.button_bounds("Play voice message: Two tones.ogg", 800, 1120)
