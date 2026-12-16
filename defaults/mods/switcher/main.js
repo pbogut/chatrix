@@ -3,7 +3,7 @@ import { Button, Input, InputState, Textarea, TextareaState, h_flex, v_flex } fr
 import { rooms, selectedRoom, selectRoom, recentRoomSearches, recentlyViewedRooms, selectRoomSearchResult, clearRecentRoomSearches, showRoomSwitcher, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
 import { matchesChat } from "./spaces.js";
-import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, searchPeople, startDM, roomCreationPolicy } from "chatrix";
+import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, roomCreationPolicy } from "chatrix";
 import { translator } from "./language.js";
 
 export default class Switcher extends View {
@@ -57,6 +57,7 @@ export default class Switcher extends View {
         rows.push({id:p.id, name, avatar:p.avatar, person:true});
       };
       for (const p of members()) add(p);
+      for (const p of this.people.cached ?? []) add(p);
       for (const p of directory.values()) add(p);
       for (const [id, name] of Object.entries(labels)) add({id, name});
       return {rows, recentCount:0, viewed:[], actions:query ? ["Search user directory"] : []};
@@ -86,7 +87,13 @@ export default class Switcher extends View {
     const query = this.input.value().trim();
     if (action === "Messages") return showRoomSearch(true, query);
     if (action === "People") {
-      this.people = true; this.reset(); this.input.focus(); cx.notify();
+      const people = this.people = {};
+      this.reset(); this.input.focus(); cx.notify();
+      cx.spawn(async cx => {
+        try { people.cached = await cachedPeople(); }
+        catch (error) { if (this.people === people) this.error = String(error); }
+        if (this.people === people) cx.notify();
+      });
     } else if (action === "Search user directory" && query && !this.lookup?.busy) {
       const lookup = this.lookup = {busy:true};
       this.error = ""; this.input.focus(); cx.notify();

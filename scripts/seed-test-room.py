@@ -75,11 +75,12 @@ room = api("POST", "createRoom", {**version, "name": "Encrypted workshop", "invi
                              {"type": "m.room.avatar", "state_key": "", "content": {"url": room_image}}]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(room, safe=""), {}, tokens[1])
 space = api("POST", "createRoom", {**version, "name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
-if sys.argv[5:] == ["--roles"]:
+if sys.argv[5:] in (["--roles"], ["--recent-searches"]):
     charlie = login("charlie")
     api("POST", "rooms/" + quote(room, safe="") + "/invite", {"user_id":charlie["user_id"]}, tokens[0])
     api("POST", "join/" + quote(room, safe=""), {}, charlie["access_token"])
     api("POST", "logout", {}, charlie["access_token"])
+if sys.argv[5:] == ["--roles"]:
     api("POST", "rooms/" + quote(space, safe="") + "/invite", {"user_id": b["user_id"]}, tokens[0])
     api("POST", "join/" + quote(space, safe=""), {}, tokens[1])
 if sys.argv[5:] == ["--space-people"]:

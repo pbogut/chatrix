@@ -15,7 +15,6 @@ pub enum People {
     JumpToReceipt { user: String, room: String },
     Mention { user: String, room: String },
     ChangePower { user: String, room: String, previous: super::roles::ProfilePower, level: i64 },
-    Search(String),
     Label(String, String),
     Message(String, Option<String>),
     Invite(String, String),
@@ -159,6 +158,62 @@ impl super::State {
             .or(self.setting_defaults.prompt_before_invite)
             .unwrap_or(true)
     }
+}
+
+impl super::Backend {
+    pub async fn lookup_people(&self, session: String, directory: Option<String>) -> Result<Value> {
+        let (reply, result) = tokio::sync::oneshot::channel();
+        self.tx.send(super::Event::LookupPeople { session, directory, reply })
+            .map_err(|_| anyhow::anyhow!("Matrix worker stopped"))?;
+        result.await?
+    }
+}
+
+pub(super) async fn lookup(
+    backend: &super::Backend, client: &matrix_sdk::Client, session: &str, directory: Option<String>,
+) -> Result<Value> {
+    let active = || backend.media.session_id().as_deref() == Some(session);
+    ensure!(active(), "session changed");
+    let profiles = if let Some(query) = directory {
+        let query = query.trim();
+        if query.is_empty() { return Ok(json!([])); }
+        let mut results: Vec<_> = client.search_users(query, 30).await?.results.into_iter()
+            .map(|p| (p.user_id, p.display_name, p.avatar_url)).collect();
+        // The user directory can omit people who don't share a room.
+        if let Ok(user) = UserId::parse(query)
+            && !results.iter().any(|(id, ..)| id == &user)
+            && active()
+            && let Ok(profile) = client.account().fetch_user_profile_of(&user).await
+        {
+            results.insert(0, (user, profile.get_static::<DisplayName>()?, profile.get_static::<AvatarUrl>()?));
+        }
+        results
+    } else {
+        let mut known = BTreeMap::new();
+        for room in client.joined_rooms() {
+            ensure!(active(), "session changed");
+            if !room.direct_targets().is_empty()
+                || room.successor_room().is_some_and(|next| super::room_access::joined_replacement(&room, &next.room_id).is_some())
+            {
+                continue;
+            }
+            for member in room.members_no_sync(matrix_sdk::RoomMemberships::JOIN).await? {
+                if member.user_id() != room.own_user_id() {
+                    known.entry(member.user_id().to_owned()).or_insert_with(||
+                        (member.display_name().map(str::to_owned), member.avatar_url().map(ToOwned::to_owned)));
+                }
+            }
+        }
+        known.into_iter().map(|(id, (name, avatar))| (id, name, avatar)).collect()
+    };
+    ensure!(active(), "session changed");
+    let people: Vec<_> = profiles.into_iter().map(|(id, name, avatar)| Member {
+        name: name.unwrap_or_else(|| id.localpart().into()),
+        id: id.to_string(),
+        avatar: backend.media.avatar(avatar),
+    }).collect();
+    ensure!(active(), "session changed");
+    Ok(json!(people))
 }
 
 impl Actor {
@@ -348,37 +403,6 @@ impl Actor {
                 let invite = self.handle.state.read().unwrap().third_party_invites.iter()
                     .find(|invite| invite.event_id == event).cloned().context("invitation no longer pending")?;
                 super::third_party_invites::revoke(room, invite).await?;
-            }
-            People::Search(query) => {
-                let query = query.trim();
-                if query.is_empty() {
-                    return Ok(json!([]));
-                }
-                let mut people: Vec<_> = client
-                    .search_users(query, 30)
-                    .await?
-                    .results
-                    .into_iter()
-                    .map(|u| Member {
-                        name: u
-                            .display_name
-                            .unwrap_or_else(|| u.user_id.localpart().into()),
-                        id: u.user_id.to_string(),
-                        avatar: self.handle.media.avatar(u.avatar_url),
-                    })
-                    .collect();
-                // The user directory can omit people who don't share a room.
-                if let Ok(user) = UserId::parse(query)
-                    && !people.iter().any(|p| p.id == user.as_str())
-                    && let Ok(profile) = client.account().fetch_user_profile_of(&user).await
-                {
-                    people.insert(0, Member {
-                        id: user.to_string(),
-                        name: profile.get_static::<DisplayName>()?.unwrap_or_else(|| user.localpart().into()),
-                        avatar: self.handle.media.avatar(profile.get_static::<AvatarUrl>()?),
-                    });
-                }
-                return Ok(json!(people));
             }
             People::ChangePower { user, room, previous, level } => {
                 ensure!(!account.guest, "sign in to change power levels");

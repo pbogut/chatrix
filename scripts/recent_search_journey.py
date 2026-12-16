@@ -150,8 +150,18 @@ def chatrix(alice, until, open_element):
     container = os.environ["CHATRIX_TEST_CONTAINER"]
     subprocess.run(["docker", "pause", container], check=True)
     try:
+        alice.xdo("type", "charlie")
+        alice.xdo("key", "Up", "Return")
+        alice.button_bounds("Message @charlie:chatrix.test")
+        assert alice.selected() == outside
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/cached-picker-people.png")
+        alice.press_button("Search user directory")
+        alice.see("Searching")
+        alice.xdo("key", "Escape", "Escape")
+        open_picker()
         alice.press_button("Recently viewed: Encrypted workshop")
         alice.see("RecentDraft", left=440)
+        print("PASS: offline People found Charlie from another room. A pending directory request did not block returning to the workshop draft.", flush=True)
         workshop = alice.selected()
         open_picker()
         alice.press_button("Recently viewed: Workshop DM")

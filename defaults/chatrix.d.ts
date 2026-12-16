@@ -483,6 +483,8 @@ declare module "chatrix" {
   export function setProfilePowerLevel(userId: string, roomId: string, previous: NonNullable<Profile["power"]>, level: number): Promise<void>;
   export function contacts(): Record<string, string>;
   export function contactLabel(userId: string): string | null;
+  /** Other joined members cached across joined non-DM rooms, one per Matrix ID. Never fetches missing members. */
+  export function cachedPeople(): Promise<Member[]>;
   /** Search the homeserver directory. A full Matrix ID also checks the public profile if missing. */
   export function searchPeople(query: string): Promise<Member[]>;
   /** Device-private; pass an empty label to remove without changing any room. */

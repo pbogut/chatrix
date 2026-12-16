@@ -865,12 +865,22 @@ pub fn chat(
             })
         });
     }
+    for name in ["searchPeople", "cachedPeople"] {
+        let backend = backend.clone();
+        module = module.async_function(name, move |args| {
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let directory = if name == "searchPeople" { Some(args.string(0)?.to_owned()) } else { None };
+            let backend = backend.clone();
+            Ok(async move {
+                backend.lookup_people(session, directory).await.map(host).map_err(|e| HostError::new(format!("{e:#}")))
+            })
+        });
+    }
     for name in [
         "openProfile",
         "jumpToReadReceipt",
         "mentionProfile",
         "setProfilePowerLevel",
-        "searchPeople",
         "revokeThirdPartyInvite",
         "setContactLabel",
         "startDM",
@@ -896,7 +906,6 @@ pub fn chat(
                         }).ok_or_else(|| HostError::new("review the member's current role"))?;
                     People::ChangePower { user: id, room: args.string(1)?.into(), previous, level: args.integer(3)? }
                 }
-                "searchPeople" => People::Search(id),
                 "revokeThirdPartyInvite" => People::RevokeThirdPartyInvite(id, args.string(1)?.into()),
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),
                 "startDM" => People::Message(id, if args.len() > 1 { Some(args.string(1)?.into()) } else { None }),
