@@ -557,7 +557,7 @@ export default class Account extends View {
       if (this.stateExplorer) {
         return this.stateExplorer.render(page, button, label, field, cx => { this.stateExplorer = null; cx.notify(); });
       } else if (this.settingsExplorer) {
-        this.settingsExplorer.refreshTimeline(s.roomStateRevision, cx);
+        this.settingsExplorer.refreshRoomSettings(s.roomStateRevision, cx);
         return this.settingsExplorer.render(page, button, label, field, s, cx => { this.settingsExplorer = null; cx.notify(); });
       } else if (this.serversInRoom) {
         page.child(div().font_semibold().child("Servers in room"));

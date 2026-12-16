@@ -372,6 +372,13 @@ def settings_explorer(app, server, session, room, until, other_user):
     app.press_button("Back to settings list")
     app.press_button("Notifications.alwaysShowBadgeCounts")
     effective(False, False)
+    badge_key = "Notifications.alwaysShowBadgeCounts"
+    previous = api("Your account in this room")
+    api("Your account in this room", {**previous, badge_key:True})
+    effective(True, False)
+    api("Your account in this room", previous)
+    effective(False, False)
+    print("PASS: the DM explorer followed a personal badge override and reset without changing the global value or switching chats.", flush=True)
     assert not any(name in json.loads(app.accessible_controls()) for name in
                    ("Edit Shared room", "Edit Device", "Edit Room on this device"))
     edit("Account", "true")

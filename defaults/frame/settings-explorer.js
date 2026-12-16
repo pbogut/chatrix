@@ -145,7 +145,7 @@ export class SettingsExplorer {
     this.query = InputState.new({placeholder:"Filter settings"});
     this.query.on("change", (_, cx) => { this.expanded = null; cx.notify(); });
     this.query.on("submit", (_, cx) => {
-      if (this.busy || this.setting || !this.data) return;
+      if (this.busy || this.setting || this.roomRevision == null) return;
       const matches = this.matches();
       if (matches.length === 1) { this.setting = matches[0]; cx.notify(); }
     });
@@ -158,7 +158,7 @@ export class SettingsExplorer {
   canEdit(definition, scope, state) {
     return definition?.scopes.includes(scope) && !definition.locked && scope !== "config"
       && !(definition.timeline && this.timelineError)
-      && (scope !== "shared" || this.data.canPublish)
+      && (scope !== "shared" || this.data?.canPublish)
       && !(state.guest && ["account", "personal", "shared"].includes(scope));
   }
   startEdit(setting, scope, cx) {
@@ -171,41 +171,55 @@ export class SettingsExplorer {
   }
   load(cx) {
     this.busy = true; this.error = ""; cx.notify();
+    const revision = details(this.room).roomStateRevision;
     cx.spawn(async cx => {
       try {
-        [this.data, this.notifications, this.recipients, this.placements, this.openId, this.approvals] = await Promise.all([
-          perform("roomTimelineSettings", this.room, "read", "", ""),
-          perform("notificationSettings", this.room, "read", "", ""),
+        const [roomSettings, recipients, placements, permissions, approvals] = await Promise.all([
+          this.readRoomSettings(),
           perform("recipientSettings", this.room),
           perform("widgetPlacementSettings", this.room, "read", "", ""),
           perform(openId).catch(error => ({type:"widgetOpenId", locked:true, scopes:["device"], default:{allow:[], deny:[]},
             lockReason:"Could not read widget permissions: " + error})),
           perform("allowedWidgets", this.room, "read", ""),
         ]);
-        this.timelineError = "";
+        Object.assign(this, {recipients, placements, openId:permissions, approvals});
+        this.applyRoomSettings(revision, roomSettings);
       }
       catch (e) { this.error = String(e.message || e); }
       this.busy = false; cx.notify();
     });
   }
-  refreshTimeline(revision, cx) {
-    const previous = this.data;
-    if (!previous || this.busy || this.refreshing || previous.revision === revision) return;
+  readRoomSettings() {
+    return Promise.allSettled([
+      perform("roomTimelineSettings", this.room, "read", "", ""),
+      perform("notificationSettings", this.room, "read", "", ""),
+    ]);
+  }
+  applyRoomSettings(revision, [timeline, alerts]) {
+    this.roomRevision = revision;
+    this.timelineError = this.notificationError = "";
+    if (timeline.status === "fulfilled") this.data = timeline.value;
+    else this.timelineError = "Could not read timeline settings: " + timeline.reason;
+    if (alerts.status === "fulfilled") this.notifications = alerts.value;
+    else {
+      this.notificationError = "Could not read notification settings: " + alerts.reason;
+      for (const setting of Object.values(this.notifications ?? {})) {
+        setting.locked = true;
+        setting.lockReason = this.notificationError;
+      }
+    }
+  }
+  refreshRoomSettings(revision, cx) {
+    const previous = this.data, notifications = this.notifications;
+    if (this.roomRevision == null || this.busy || this.refreshing || this.roomRevision === revision) return;
     // The toolbox can inspect a different room from the open conversation.
     // Refresh its cached state without remounting the input or replacing unsaved JSON.
     this.refreshing = true;
     cx.spawn(async cx => {
       try {
-        const next = await perform("roomTimelineSettings", this.room, "read", "", "");
-        if (this.data === previous && !this.busy) {
-          this.data = next;
-          this.timelineError = "";
-        }
-      } catch (e) {
-        if (this.data === previous && !this.busy) {
-          previous.revision = revision;
-          this.timelineError = String(e.message || e);
-        }
+        const results = await this.readRoomSettings();
+        if (this.busy || this.data !== previous || this.notifications !== notifications) return;
+        this.applyRoomSettings(revision, results);
       } finally {
         this.refreshing = false;
         cx.notify();
@@ -297,7 +311,7 @@ export class SettingsExplorer {
           await perform(name, JSON.stringify(value));
         } else if (name === "RightPanel.phases") {
           await perform(name, this.room, JSON.stringify(value));
-        } else if (this.notifications[name]) {
+        } else if (this.notifications?.[name]) {
           this.notifications = await perform("notificationSettings", this.room, scope, key, JSON.stringify(value));
         } else if (this.placements[name]) {
           this.placements = await perform("widgetPlacementSettings", this.room, scope, key, JSON.stringify(value));
@@ -368,9 +382,10 @@ export class SettingsExplorer {
       .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
     if (this.error) page.child(label(this.error));
     if (this.timelineError) page.child(label(this.timelineError));
+    if (this.notificationError) page.child(label(this.notificationError));
     if (this.busy) return page.child(label("Loading settings…"));
-    if (!this.data) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
-    for (const setting of timeline) this.definitions[setting[0]] = timelineDefinition(setting, this.data, state);
+    if (this.roomRevision == null) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
+    if (this.data) for (const setting of timeline) this.definitions[setting[0]] = timelineDefinition(setting, this.data, state);
     if (!this.edit) page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
       const definition = this.definitions[this.setting[0]];

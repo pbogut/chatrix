@@ -420,6 +420,7 @@ pub struct State {
     filtered_rows: std::sync::OnceLock<Rows>,
     room_visibility: timeline_filter::RoomVisibility,
     pending_visibility: std::collections::HashMap<String, timeline_filter::PendingVisibility>,
+    pending_notification_settings: developer_tools::PendingNotifications,
     context_profiles: sender_profiles::ContextProfiles,
     pub navigation: navigation::TimelineNavigation,
     read_marker: Option<navigation::ReadMarker>,
@@ -1501,6 +1502,9 @@ impl Actor {
                         }
                         presence::apply(&mut s.rooms, &mut s.members, presence);
                         changed |= s.acknowledge_visibility(requested);
+                        if s.pending_notification_settings.acknowledge(requested) {
+                            s.room_state_revision += 1;
+                        }
                     });
                     self.publish_visits();
                     if reconnected && !changed { self.read_open_pins(); }
@@ -3906,7 +3910,7 @@ impl Actor {
                 let settings = crate::appearance::Appearance::change_room_url_previews(&account.directory, id, enabled)?;
                 self.handle.edit(|s| s.appearance = settings);
             }
-            Command::DeveloperTool(id, tool) => return developer_tools::run(client, &id, tool, account.guest).await,
+            Command::DeveloperTool(id, tool) => return developer_tools::run(client, &id, tool, account.guest, &self.handle).await,
             Command::RoomTimelineSettings { room, scope, key, value } => {
                 return self.room_timeline_settings(&room, &scope, &key, &value).await;
             }

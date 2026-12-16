@@ -839,6 +839,7 @@ def thread_activity(alice, bob, other, api, until):
 
 
 def room_sound(alice, bob, api, until, root):
+    import json
     import array
     import math
     import wave
@@ -901,6 +902,31 @@ def room_sound(alice, bob, api, until, root):
                          invalid=invalid, error_word=error_word, expected_room=room_value)
 
     lute = dict(sound, name="Lute")
+    bob.press_button("Quick settings")
+    bob.press_button("Developer tools")
+    bob.press_button("Settings explorer")
+    bob.press_button("notificationSound")
+    def displayed(prefix, expected):
+        return any(json.loads(line.removeprefix(prefix)) == expected for line in
+                   json.loads(bob.accessible_controls("--status")) if line.startswith(prefix))
+    until("inherited Lute in the explorer", lambda: displayed("Value in this room: ", lute))
+    api(bob, room_data, "PUT", {"keep":"untouched", "notificationSound":False})
+    until("remote standard room tone", lambda: displayed("Value in this room: ", False))
+    bob.press_button("Edit " + personal)
+    bob.button_bounds("Save setting value")
+    bob.xdo("key", "ctrl+a", "type", "null")
+    lyre = dict(sound, name="Lyre")
+    api(bob, account_data, "PUT", {"notificationSound":lyre, "other":"retained"})
+    until("account sound changed while editing", lambda: any(
+        line.startswith("Account: ") and "Lyre" in line for line in json.loads(bob.accessible_controls("--status"))))
+    bob.press_button("Save setting value")
+    until("typed null inherited the new account sound", lambda: displayed("Value in this room: ", lyre))
+    assert api(bob, room_data) == {"keep":"untouched"}
+    api(bob, account_data, "PUT", {"notificationSound":lute, "other":"retained"})
+    until("inherited sound restored without refresh", lambda: displayed("Value in this room: ", lute))
+    bob.press_button("Close")
+    print("PASS: the open explorer followed a remote standard tone and an account change during editing. Saving the typed null restored the new account sound without touching other room data.", flush=True)
+
     # Notifications are suppressed while the recipient is reading the DM.
     def check_sound(label, txn, frequency):
         open_sound()

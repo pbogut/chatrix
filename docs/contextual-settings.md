@@ -27,6 +27,8 @@ The explorer's global column excludes room-only values. In `--widget-permissions
 | `Widgets.layout` | Pin, unpin, resize, maximise, unmaximise and publish the widget layout. Default empty map. | Room account, then account. Personal geometry applies only to the matching shared layout event. Publishing shared state requires permission. | `--widgets` checks the account fallback, room override, independent resets, resize, publication, restart and stale-layout rejection. Inline live rendering remains open. |
 | `Spaces.showPeopleInSpace` | Space avatar menu > Preferences > People. On by default. The explorer uses the space timeline under inspection. | Room account data for that space. Regular rooms lock the editor. | `--space-people` checks nested members' DMs, other spaces, personal mods, keyboard access, restart and reset in Element. The explorer hides the nested DM across restart and resets only the space's People field. |
 
+The explorer tracks `notificationSound` and `Notifications.alwaysShowBadgeCounts` in the room under inspection, even when another chat is open. It reads the local cache on sync. After a successful write, the saved account or room values take precedence until a sync started after that write completes. An earlier sync cannot undo a save, and a later remote reset still takes effect.
+
 ## Source checks
 
 - [Registry and level ordering](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/settings/Settings.tsx).

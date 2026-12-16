@@ -11,6 +11,7 @@ use matrix_sdk::{
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 pub enum Tool {
     Servers,
@@ -32,6 +33,19 @@ pub enum Tool {
 const BADGES: &str = "Notifications.alwaysShowBadgeCounts";
 const SOUND: &str = "notificationSound";
 
+// Until the first sync started after a PUT, the SDK may still return the
+// previous im.vector.web.settings. Keep only the two fields we display.
+#[derive(Default)]
+pub(super) struct PendingNotifications(BTreeMap<Option<matrix_sdk::ruma::OwnedRoomId>, (Instant, Value)>);
+
+impl PendingNotifications {
+    pub(super) fn acknowledge(&mut self, requested: Instant) -> bool {
+        let before = self.0.len();
+        self.0.retain(|_, (saved, _)| *saved >= requested);
+        self.0.len() != before
+    }
+}
+
 fn validate_sound(sound: &Value) -> Result<()> {
     if sound == false {
         return Ok(());
@@ -46,7 +60,7 @@ fn validate_sound(sound: &Value) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn run(client: &Client, id: &str, tool: Tool, guest: bool) -> Result<Value> {
+pub(super) async fn run(client: &Client, id: &str, tool: Tool, guest: bool, backend: &super::Backend) -> Result<Value> {
     let room = client
         .get_room(&RoomId::parse(id)?)
         .filter(|room| room.state() == RoomState::Joined)
@@ -67,7 +81,10 @@ pub(super) async fn run(client: &Client, id: &str, tool: Tool, guest: bool) -> R
                     .map(|event| event.deserialize_as_unchecked::<Value>()).transpose()?.unwrap_or_default();
                 let personal = room.account_data(EVENT.into()).await?
                     .map(|event| event.get_field::<Value>("content")).transpose()?.flatten().unwrap_or_default();
-                (account, personal)
+                let state = backend.state.read().unwrap();
+                let pending = &state.pending_notification_settings.0;
+                (pending.get(&None).map_or(account, |(_, value)| value.clone()),
+                 pending.get(&Some(id)).map_or(personal, |(_, value)| value.clone()))
             } else {
                 ensure!(!guest, "sign in to edit notification settings");
                 let value: Value = serde_json::from_str(&input)?;
@@ -95,6 +112,11 @@ pub(super) async fn run(client: &Client, id: &str, tool: Tool, guest: bool) -> R
                     room.set_account_data_raw(EVENT.into(), Raw::new(&personal)?.cast_unchecked())
                         .await?;
                 }
+                let local = scope == "personal";
+                let saved = if local { &personal } else { &account };
+                let values = json!({BADGES:saved.get(BADGES), SOUND:saved.get(SOUND)});
+                backend.state.write().unwrap().pending_notification_settings.0
+                    .insert(local.then_some(id), (Instant::now(), values));
                 (Value::Object(account), Value::Object(personal))
             };
             // Element's pinned renderer does not use this flag. Keep the stored
