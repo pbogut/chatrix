@@ -953,6 +953,7 @@ impl Actor {
                 public,
                 encrypted,
             } => {
+                ensure!(!account.guest, "sign in to create a room");
                 ensure!(!public || self.deployment.setting_defaults.allow_public_rooms != Some(false),
                     "public room creation disabled by deployment");
                 ensure!(!name.trim().is_empty(), "enter a room name");
@@ -990,6 +991,7 @@ impl Actor {
                 parent,
                 members_can_join,
             } => {
+                ensure!(!account.guest, "sign in to create a space");
                 ensure!(!public || self.deployment.setting_defaults.allow_public_spaces != Some(false),
                     "public space creation disabled by deployment");
                 use matrix_sdk::ruma::{
@@ -1096,6 +1098,7 @@ impl Actor {
                 return Ok(Value::Null);
             }
             RoomAction::EditDirectoryServer { server, add } => {
+                ensure!(!account.guest, "sign in to edit directory servers");
                 let prefs = super::directory::change_server(client, &self.deployment.room_directory.servers, &server, add).await?;
                 self.set_preferences(prefs);
                 return Ok(Value::Null);

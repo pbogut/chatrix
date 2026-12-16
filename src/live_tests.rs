@@ -123,7 +123,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     backend.request(Command::SelectRoom(room.room_id().to_string())).await?;
     wait(&backend, "guest message", |s| s.rows.iter().any(|r| r.body == "GuestMarigold")).await?;
     let row = backend.state.read().unwrap().rows.iter().find(|r| r.body == "GuestMarigold").unwrap().id.clone();
-    use crate::backend::MessageAction;
+    use crate::backend::{MessageAction, RoomAction};
     for action in [
         MessageAction::Reply("Guest reply".into(), false),
         MessageAction::Thread("Guest thread".into(), false),
@@ -152,6 +152,24 @@ async fn guest_session_reads_public_history() -> Result<()> {
         ensure!(error.to_string().contains("sign in to start a chat"), "{error}");
     }
     println!("PASS: the backend rejected guest DM creation with and without a first message.");
+    for (command, reason) in [
+        (Command::Room(RoomAction::Create {
+            name: "Guest room".into(), public: false, encrypted: false,
+        }), "create a room"),
+        (Command::Room(RoomAction::CreateSpace {
+            name: "Guest space".into(), public: false, alias: String::new(),
+            topic: String::new(), parent: None, members_can_join: false,
+        }), "create a space"),
+        (Command::Room(RoomAction::EditDirectoryServer {
+            server: matrix_sdk::ruma::ServerName::parse("garden.test")?, add: true,
+        }), "edit directory servers"),
+        (Command::ClearRoomSearches, "clear recent searches"),
+    ] {
+        let error = backend.request(command).await.expect_err("guest write accepted");
+        ensure!(error.to_string() == format!("sign in to {reason}"), "{error}");
+    }
+    backend.request(Command::SelectSearchResult(room.room_id().to_string())).await?;
+    println!("PASS: a guest opened an existing room from search. The backend rejected room and space creation, directory edits and clearing account searches.");
     let error = backend.request(Command::Room(crate::backend::RoomAction::JoinLinkedRoom(
         room.room_id().to_string(),
     ))).await.expect_err("guest linked-room join accepted");
@@ -177,7 +195,6 @@ async fn guest_session_reads_public_history() -> Result<()> {
         let sent = public.send(content).await?;
         if index == 15 { public.redact(&sent.response.event_id, None, None).await?; }
     }
-    use crate::backend::RoomAction;
     backend.request(Command::Room(RoomAction::OpenLink(format!(
         "https://matrix.to/#/{}/{}", linked.room_id(), marker.response.event_id,
     )))).await?;

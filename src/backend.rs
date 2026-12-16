@@ -3091,12 +3091,15 @@ impl Actor {
                 if notification && self.handle.state.read().unwrap().widget_hides_chat() {
                     Box::pin(self.show_widget_chat(&id)).await?;
                 }
-                if record_search {
+                if record_search && !account.guest {
                     self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, Some(&id)).await?);
                 }
                 self.save_selection()?;
             }
-            Command::ClearRoomSearches => self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, None).await?),
+            Command::ClearRoomSearches => {
+                ensure!(!account.guest, "sign in to clear recent searches");
+                self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, None).await?);
+            }
             Command::RecordEmoji(emoji) => {
                 let choices = recent_emoji::record(client, &emoji).await?;
                 self.handle.edit(|s| s.emoji_history = choices);
