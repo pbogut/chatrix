@@ -393,6 +393,8 @@ Developer mode adds See room timeline to the space menu. `selectRoom(spaceId)` o
 
 The toolbox and Preferences show separate account and device switches for Developer mode. The device opt-out hid the command in Quick settings across restart while a second device kept it. Reset brought the command back. `--settings-explorer` exchanged 29 account switches with Element, including `developerMode`, `breadcrumbs` and `useCustomFontSize`, in addition to the seven room-scoped keys and three appearance choices.
 
+`--debug-settings` types straight into the explorer filter and uses Enter to inspect a single read-only result. Back restores the query and focus. Edit offers the writable scopes for `showJoinLeaves`. Cancelling a personal-room edit leaves the server data intact. The device-only timeline switch opens directly.
+
 `--debug-settings` checks the four device debug switches against the local console. It logged visible rows, timeline changes and the start and end of confetti. The second device stayed quiet. Reset stopped those entries while registration logging survived sign-out. The console entries omitted the test messages, passwords, access token and user and device IDs.
 
 `--send-timing` checks the deployment-only `Performance.addSendMessageTimingMetadata` switch. Bob received one matching response event per message, reply, thread and upload in a DM. In the encrypted workshop both events were encrypted. Removing the flag stopped timing and restarting did not repeat any responses.

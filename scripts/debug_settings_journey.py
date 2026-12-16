@@ -2,6 +2,8 @@
 import json
 import os
 
+from session_record_journey import account_data
+
 
 def run(alice, other_device, server, until):
     def diagnostics(device):
@@ -26,8 +28,55 @@ def run(alice, other_device, server, until):
     alice.enable_device_tools()
     assert not diagnostics(alice)
     keys = ["debug_scroll_panel", "debug_timeline_panel", "debug_animation", "debug_registration"]
+    def room_settings():
+        return account_data(server, alice.session()["session"], "im.vector.web.settings", room=alice.selected())
+    original = room_settings()
+    alice.press_button("Quick settings")
+    alice.press_button("Developer tools")
+    alice.press_button("Settings explorer")
+    alice.button_bounds(keys[0])
+    alice.xdo("type", "sHoWjOiN")
+    until("focused filter", lambda: keys[0] not in json.loads(alice.accessible_controls()))
+    alice.press_button("Edit setting: showJoinLeaves")
+    alice.button_bounds("Edit Shared room")
+    alice.press_button("Edit Your account in this room")
+    alice.button_bounds("Cancel setting edit")
+    assert "Scope: Your account in this room" in json.loads(alice.accessible_controls("--status"))
+    alice.xdo("key", "ctrl+a", "type", "false")
+    alice.press_button("Cancel setting edit")
+    alice.press_button("Edit Your account in this room")
+    alice.button_bounds("Cancel setting edit")
+    assert room_settings() == original
+    alice.press_button("Cancel setting edit")
+    alice.press_button("Back to settings list")
+    alice.button_bounds("showJoinLeaves")
+    assert keys[0] not in json.loads(alice.accessible_controls())
+    alice.xdo("key", "ctrl+a", "type", "Performance.addSend")
+    timing = "Performance.addSendMessageTimingMetadata"
+    alice.button_bounds(timing)
+    assert "Edit setting: " + timing not in json.loads(alice.accessible_controls())
+    alice.xdo("key", "Return")
+    alice.button_bounds("Back to settings list")
+    alice.press_button("Back to settings list")
+    alice.button_bounds(timing)
+    alice.xdo("key", "ctrl+a", "type", "debug_timeline")
+    until("only the timeline switch", lambda:
+          set(keys).intersection(json.loads(alice.accessible_controls())) == {keys[1]})
+    x, y, w, h = alice.button_bounds("Edit setting: " + keys[1])
+    assert 0 < x < x+w <= 1120 and 0 < y < y+h < 740, (x, y, w, h)
+    # AT-SPI can expose the new button before X11 paints the filtered list.
+    until("painted timeline switch beside Edit", lambda: y <= int(alice.see(keys[1], buttons=True)["top"]) < y+h)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/filtered-settings.png")
+    alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2, "click", 1)
+    alice.button_bounds("Save setting value")
+    alice.xdo("key", "ctrl+a", "type", "true")
+    alice.press_button("Save setting value")
+    until("debug switch saved directly", lambda: "Value: true" in json.loads(alice.accessible_controls("--status")))
+    alice.press_button("Close")
+    print("PASS: the explorer focused and restored the filter, offered a scope choice for joins, opened the sole read-only result with Enter and edited debug_timeline_panel directly.", flush=True)
     for key in keys:
-        alice.edit_device_only(key, True, "true", invalid=1 if key == keys[0] else None, error_word="true")
+        if key != keys[1]:
+            alice.edit_device_only(key, True, "true", invalid=1 if key == keys[0] else None, error_word="true")
     alice.click("DM", left=70, right=438)
     alice.button_bounds("Room info: Workshop DM")
     logged("timeline: subscribed")
@@ -72,9 +121,13 @@ def run(alice, other_device, server, until):
     alice.press_button("Sign out")
     alice.press_button("Confirm sign out of this device")
     alice.press_button("Create account")
+    alice.button_bounds("Back to sign in")
     alice.click("Homeserver", 28)
     alice.xdo("key", "ctrl+a", "type", server)
-    alice.click("Continue", buttons=True)
+    alice.xdo("key", "ctrl+a", "ctrl+c")
+    until("registration homeserver", lambda:
+          alice.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == server)
+    alice.press_button("Continue")
     for field, value in [("Username", "orchid"), ("Password", "Fig-flower-39"), ("Repeat", "Fig-flower-39")]:
         alice.click(field, 28)
         alice.xdo("type", value)

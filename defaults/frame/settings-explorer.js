@@ -1,5 +1,5 @@
 import { div } from "gpui-kit";
-import { InputState, TextareaState, Textarea } from "gpui-base";
+import { InputState, TextareaState, Textarea, h_flex } from "gpui-base";
 import { details, perform } from "account";
 
 const desktopNotifications = ["notificationsEnabled", "notificationBodyEnabled", "audioNotificationsEnabled"];
@@ -130,8 +130,32 @@ function timelineDefinition([name, key], data, state) {
 export class SettingsExplorer {
   constructor(room) {
     this.room = room;
+    this.focusFilter = true;
     this.query = InputState.new({placeholder:"Filter settings"});
-    this.query.on("change", (_, cx) => cx.notify());
+    this.query.on("change", (_, cx) => { this.expanded = null; cx.notify(); });
+    this.query.on("submit", (_, cx) => {
+      if (this.busy || this.setting || !this.data) return;
+      const matches = this.matches();
+      if (matches.length === 1) { this.setting = matches[0]; cx.notify(); }
+    });
+  }
+  matches() {
+    const extra = Object.keys(this.definitions).filter(key => key.startsWith("UIFeature.") || key.startsWith("Electron.") || key.startsWith("debug_")).map(key => [key, key]);
+    const query = this.query.value().toLowerCase();
+    return settings.concat(extra).filter(([name]) => name.toLowerCase().includes(query));
+  }
+  canEdit(definition, scope, state) {
+    return definition?.scopes.includes(scope) && !definition.locked && scope !== "config"
+      && (scope !== "shared" || this.data.canPublish)
+      && !(state.guest && ["account", "personal", "shared"].includes(scope));
+  }
+  startEdit(setting, scope, cx) {
+    this.setting = setting;
+    this.scope = scope;
+    this.expanded = null;
+    this.edit = TextareaState.new({value:JSON.stringify(this.value(scope))});
+    this.edit.focus();
+    cx.notify();
   }
   load(cx) {
     this.busy = true; this.error = ""; cx.notify();
@@ -160,7 +184,7 @@ export class SettingsExplorer {
     const state = details(this.room), definition = state.scopedSettings[name] ?? this.definitions[name];
     let value;
     try {
-      if (!definition || definition.locked || !definition.scopes.includes(scope))
+      if (!this.canEdit(definition, scope, state))
         throw new Error(definition?.lockReason || "This setting is no longer editable.");
       value = JSON.parse(this.edit.value());
       if (value !== null && definition?.type === "integer") {
@@ -291,22 +315,7 @@ export class SettingsExplorer {
     if (this.busy) return page.child(label("Loading settings…"));
     if (!this.data) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
     for (const setting of timeline) this.definitions[setting[0]] = timelineDefinition(setting, this.data, state);
-    if (this.edit) {
-      const {choices, locked, lockReason} = this.definitions[this.setting[0]] ?? {locked:true};
-      const indexing = this.setting[0] === "enableEventIndexing";
-      const restart = indexing || this.setting[0] === "language" || (this.setting[0] === recipients && this.scope === "device");
-      return page.child(label("Setting: " + this.setting[0])).child(label("Scope: " + this.scope))
-        .when(this.setting[0] === recipients, el => el.child(label("True restricts delivery to verified devices. False allows unverified devices. Room choices take precedence.")))
-        .when(indexing, el => el.child(label("False stops local indexing and deletes this device’s saved search index and key. True or null enables search without changing your storage choice.")))
-        .when(restart, el => el.child(label("Changing the device default restarts Chatrix with your saved draft.")))
-        .when(!!choices, el => el.child(label("Choices: " + choices.map(value => JSON.stringify(value)).join(", "))))
-        .child(label("Value as JSON. Use null to inherit."))
-        .child(Textarea.new(this.edit).w_full().h(80).p(7))
-        .when(!!locked && !!lockReason, el => el.child(label(lockReason)))
-        .child(button("save-setting", restart ? "Apply and restart" : "Save setting value", cx => this.save(cx)).disabled(!!locked))
-        .child(button("cancel-setting", "Cancel setting edit", cx => { this.edit = null; this.error = ""; cx.notify(); }));
-    }
-    page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
+    if (!this.edit) page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
       const definition = this.definitions[this.setting[0]];
       const global = "Value: " + display(this.value("global")), effective = "Value in this room: " + display(this.value("effective"));
@@ -360,27 +369,54 @@ export class SettingsExplorer {
         .when(this.setting[0] === "enableEventIndexing", el => el.child(label("Index messages for local search across rooms. Security & Privacy controls whether the index survives restart.")))
         .when(!!definition?.locked, el => el.child(label(definition.lockReason || (this.setting[0] === "sendReadReceipts"
           ? (state.privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")
-          : "Widgets are disabled by this deployment."))))
-        .child(label(global).role("status").accessibility_label(global))
+          : "Widgets are disabled by this deployment."))));
+      if (this.edit) {
+        const choices = definition?.choices;
+        const indexing = this.setting[0] === "enableEventIndexing";
+        const restart = indexing || this.setting[0] === "language" || (this.setting[0] === recipients && this.scope === "device");
+        const scopeName = "Scope: " + scopes.find(([scope]) => scope === this.scope)[1];
+        return page.child(label(scopeName).role("status").accessibility_label(scopeName))
+          .when(this.setting[0] === recipients, el => el.child(label("True restricts delivery to verified devices. False allows unverified devices. Room choices take precedence.")))
+          .when(indexing, el => el.child(label("False stops local indexing and deletes this device’s saved search index and key. True or null enables search without changing your storage choice.")))
+          .when(restart, el => el.child(label("Changing the device default restarts Chatrix with your saved draft.")))
+          .when(!!choices, el => el.child(label("Choices: " + choices.map(value => JSON.stringify(value)).join(", "))))
+          .child(label("Value as JSON. Use null to inherit."))
+          .child(Textarea.new(this.edit).w_full().h(80).p(7))
+          .child(button("save-setting", restart ? "Apply and restart" : "Save setting value", cx => this.save(cx))
+            .disabled(!this.canEdit(definition, this.scope, state)))
+          .child(button("cancel-setting", "Cancel setting edit", cx => { this.edit = null; this.error = ""; cx.notify(); }));
+      }
+      page.child(label(global).role("status").accessibility_label(global))
         .child(label(effective).role("status").accessibility_label(effective))
-        .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));
+        .child(button("back-settings-list", "Back to settings list", cx => {
+          this.setting = this.expanded = null; this.focusFilter = true; cx.notify();
+        }));
       for (const [scope, title] of scopes) {
         if (!definition?.scopes.includes(scope)) continue;
         page.child(label(title + ": " + JSON.stringify(this.value(scope))))
-          .when(!definition.locked && scope !== "config" && (scope !== "shared" || this.data.canPublish)
-            && !(state.guest && ["account", "personal", "shared"].includes(scope)), el =>
-            el.child(button("edit-setting-" + scope, "Edit " + title, cx => {
-              this.scope = scope;
-              this.edit = TextareaState.new({value:JSON.stringify(this.value(scope))});
-              this.edit.focus(); cx.notify();
-            })));
+          .when(this.canEdit(definition, scope, state), el =>
+            el.child(button("edit-setting-" + scope, "Edit " + title, cx => this.startEdit(this.setting, scope, cx))));
       }
       return page;
     }
-    page.child(label("Filter by setting key")).child(field("Filter settings", this.query));
-    const extra = Object.keys(this.definitions).filter(key => key.startsWith("UIFeature.") || key.startsWith("Electron.") || key.startsWith("debug_")).map(key => [key, key]);
-    for (const setting of settings.concat(extra).filter(([name]) => name.toLowerCase().includes(this.query.value().toLowerCase()))) {
-      page.child(button(setting[0], setting[0], cx => { this.setting = setting; cx.notify(); }))
+    page.child(field("Filter settings", this.query).id("settings-filter")
+      .on_size_change(() => {
+        if (this.focusFilter && !this.setting) { this.focusFilter = false; this.query.focus(); }
+      }));
+    const matches = this.matches();
+    if (!matches.length) page.child(label("No matching settings"));
+    for (const setting of matches) {
+      const [name] = setting;
+      const editable = scopes.filter(([scope]) => this.canEdit(this.definitions[name], scope, state));
+      page.child(h_flex().gap(6)
+        .child(button(name, name, cx => { this.setting = setting; cx.notify(); }).flex_1().min_w(0))
+        .when(editable.length > 0, row => row.child(button("edit-" + name, this.expanded === name ? "Cancel" : "Edit", cx => {
+          if (editable.length === 1) return this.startEdit(setting, editable[0][0], cx);
+          this.expanded = this.expanded === name ? null : name;
+          cx.notify();
+        }).accessibility_label((this.expanded === name ? "Cancel editing: " : "Edit setting: ") + name))))
+        .when(this.expanded === name, el => el.child(h_flex().gap(6).flex_wrap().children(editable.map(([scope, title]) =>
+          button("edit-setting-" + scope, "Edit " + title, cx => this.startEdit(setting, scope, cx))))))
         .child(label("Value: " + display(this.value("global", setting)) + " · In this room: " + display(this.value("effective", setting))));
     }
     return page;
