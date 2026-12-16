@@ -310,8 +310,23 @@ export default class Account extends View {
       cx.notify();
     } else this.run(cx, "renameSession", this.sessionEdit.id, name);
   }
+  scheduleSessionRefresh(cx, delay) {
+    // run() notifies the view, which is only allowed after render.
+    if (this.sessionRefresh) return;
+    this.sessionRefresh = cx.timer.after(delay, cx => {
+      this.sessionRefresh = null;
+      if (this.sessionPage && !this.sessionEdit && !this.sessionVerification && !this.endDevices) {
+        this.run(cx, "listSessions");
+      }
+    });
+  }
   run(cx, action, ...args) {
     if (this.busy) return;
+    if (action === "listSessions") {
+      this.sessionRefresh?.cancel();
+      this.sessionRefresh = null;
+      this.sessionTrustRevision = details().sessionTrustRevision;
+    }
     this.error = ""; this.info = ""; this.busy = true; cx.notify();
     cx.spawn(async cx => {
       try {
@@ -462,8 +477,8 @@ export default class Account extends View {
           this.deactivation = result;
           if (!result) { this.editor = null; this.info = "Account deactivated"; }
         }
-        if (action === "verifySession" && this.sessionPage) {
-          this.sessionVerification = {device:args[0], flow:result};
+        if ((action === "verifySession" || action === "verifyCurrentSession") && this.sessionPage) {
+          this.sessionVerification = {device:args[0], flow:result, current:action === "verifyCurrentSession"};
         }
         if (action === "listSessions") {
           this.sessions = result;
@@ -494,7 +509,12 @@ export default class Account extends View {
         }
       } catch (err) {
         this.error = String(err.message ?? err);
-        if (action === "listSessions") this.sessions = null;
+        if (action === "listSessions") {
+          // Hide stale actions immediately. Only a previously loaded list
+          // gets one retry, so persistent failures don't loop.
+          if (this.sessions && this.sessionPage && !this.sessionEdit) this.scheduleSessionRefresh(cx, 2000);
+          this.sessions = null;
+        }
         if (action === "recover") this.recoveryFailed = true;
       }
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
@@ -1539,11 +1559,28 @@ export default class Account extends View {
         .when(a.legal.length > 0, el => el.child(div().child("Legal"))
           .children(a.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
     } else if (this.sessionPage && this.sessionVerification) {
-      const {device, flow} = this.sessionVerification;
-      const current = flow === v.id && (!v.device || v.device === device);
-      content.child(label("Verify session " + device))
-        .child(current ? pairing(false) : label("Verification request changed."));
-      if (!current || ["done", "cancelled", "unsupported"].includes(v.phase)) {
+      const {device, flow, current} = this.sessionVerification;
+      const matches = flow && flow === v.id && (!v.device || v.device === device);
+      content.child(div().font_semibold().child(current ? "Verify this session" : "Verify session " + device));
+      if (flow) {
+        content.child(matches ? pairing(false) : label("Verification request changed."));
+      } else {
+        const peers = this.sessions.filter(d => d.canVerifyCurrent);
+        content.child(label(peers.length ? "Choose a session you recognise and compare both screens."
+          : "No other signed session is available. You can use your recovery key in Encryption."))
+          .children(peers.map(d => v_flex().gap(4)
+            .child(label(`${d.name || "Session"} · ${d.id}`))
+            .child(button("pair-" + d.id, "Verify with " + d.id, cx => this.run(cx, "verifyCurrentSession", d.id, false)))
+            .when(s.canPairQr, row => row.child(button("qr-" + d.id, "Pair by QR with " + d.id,
+              cx => this.run(cx, "verifyCurrentSession", d.id, true))))))
+          .child(button("recovery", "Open Encryption", cx => {
+            if (this.busy) return;
+            this.sessionPage = false; this.sessionVerification = null;
+            this.returnToSessions = true; this.encryption = true; this.encryptionStatus = null;
+            this.run(cx, "encryptionStatus");
+          }));
+      }
+      if (!matches || ["done", "cancelled", "unsupported"].includes(v.phase)) {
         content.child(button("back-sessions", "Back to sessions", cx => {
           if (this.busy) return;
           this.sessionVerification = null;
@@ -1583,6 +1620,10 @@ export default class Account extends View {
     } else if (this.sessionPage) {
       const selected = this.selectedDevices;
       const devices = this.sessions ?? [];
+      const trusted = devices.some(d => d.current && d.verified);
+      if (!this.busy && !this.sessionEdit && this.sessionTrustRevision !== s.sessionTrustRevision) {
+        this.scheduleSessionRefresh(cx, 0);
+      }
       const filter = this.sessionFilter || "All";
       const otherDevices = devices.filter(d => !d.current);
       const others = otherDevices.filter(d => matchesSessionFilter(d, filter));
@@ -1625,9 +1666,14 @@ export default class Account extends View {
       for (const d of [...devices.filter(d => d.current), ...others]) {
         const title = d.name || d.id;
         const description = `${d.current ? "Current session" : "Session"}: ${title} · ${d.id}`;
+        const trust = `${d.current ? "Current session · " : ""}${d.verified ? "Verified" : "Unverified"}`;
         content.child(v_flex().p(8).rounded(6).bg(c.field).gap(4)
           .child(div().font_semibold().role("status").accessibility_label(description).child(title))
-          .child(label(`${d.current ? "Current session · " : ""}${d.verified ? "Verified" : "Unverified"}`))
+          .child(label(trust).role("status").accessibility_label(trust))
+          .when(d.current && !d.verified && !this.sessionEdit, el =>
+            el.child(button("verify-current", "Verify this session", cx => {
+              if (!this.busy) { this.sessionVerification = {current:true}; cx.notify(); }
+            })))
            .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
              this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
            }).accessibility_label((this.expanded === d.id ? "Hide details for " : "Device details for ") + (d.name || d.id)))
@@ -1657,15 +1703,16 @@ export default class Account extends View {
               .child(button("save-" + d.id, "Save name", cx => this.saveSessionName(cx)).disabled(!!this.busy))
               .child(button("cancel-name", "Cancel rename", cx => { this.sessionEdit = null; this.error = ""; cx.notify(); }).disabled(!!this.busy))))
           .when(this.expanded === d.id && !this.sessionEdit, el => el.child(button("rename-" + d.id, "Rename", cx => {
+            if (this.busy) return;
             this.editSessionName(d);
             cx.notify();
-          })))
+          }).disabled(!!this.busy)))
           .when(!d.current, el => el.child(h_flex().gap(8)
              .when(!d.manageSession, row => row.child(button("select-" + d.id, selected.has(d.id) ? "Deselect" : "Select", cx => {
                if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
                cx.notify();
              }).accessibility_label((selected.has(d.id) ? "Deselect session " : "Select session ") + (d.name || d.id))))
-            .when(s.verified && d.canVerify, row => row.child(button("verify-" + d.id, "Verify", cx => this.run(cx, "verifySession", d.id, false))
+            .when(trusted && d.canVerify, row => row.child(button("verify-" + d.id, "Verify", cx => this.run(cx, "verifySession", d.id, false))
               .accessibility_label("Verify session " + d.id))
               .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, "Pair by QR", cx => this.run(cx, "verifySession", d.id, true))
                 .accessibility_label("Pair by QR with " + d.id)))))));
@@ -2740,10 +2787,13 @@ export default class Account extends View {
         .child(button("cancel-storage", "Cancel", cancel));
     } else if (this.encryption) {
       const status = this.encryptionStatus;
-      content.child(button("back-settings", "Back to settings", cx => {
+      content.child(button("back-settings", this.returnToSessions ? "Back to sessions" : "Back to settings", cx => {
         if (this.busy || this.recoveryKey) return;
         this.encryption = false; this.rotate = false; this.key.set_value(""); this.password.set_value("");
-        this.info = ""; this.error = ""; cx.notify();
+        if (this.returnToSessions) {
+          this.returnToSessions = false; this.sessionPage = true; this.sessions = null;
+          this.run(cx, "listSessions");
+        } else { this.info = ""; this.error = ""; cx.notify(); }
       })).child(div().font_semibold().child("Encryption"))
         .child(h_flex().items_center().gap(8).child(label(`Session ID: ${s.device}`))
           .child(button("copy-session-id", "Copy identifier", cx => cx.write_to_clipboard(s.device)).py(0)))

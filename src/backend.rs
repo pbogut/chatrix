@@ -1027,7 +1027,7 @@ pub enum Command {
         export: bool,
     },
     Pair(String),
-    VerifySession { device: String, qr: bool },
+    VerifySession { device: String, qr: bool, current: bool },
     VerifyFingerprint { session: String, device: String, fingerprint: String },
     PairQr(String),
     ShowVerificationQr(String),
@@ -3079,12 +3079,7 @@ impl Actor {
                 let encryption = client.encryption();
                 let user = client.user_id().context("signed out")?;
                 let other_verified = encryption.get_user_devices(user).await.is_ok_and(|keys| {
-                    keys.devices().any(|device| {
-                        Some(device.device_id()) != client.device_id()
-                            && !device.is_dehydrated()
-                            && device.curve25519_key().is_some()
-                            && device.is_cross_signed_by_owner()
-                    })
+                    keys.devices().any(|device| account.can_verify_current(&device))
                 });
                 let recoverable = other_verified || (encryption.recovery().state() == RecoveryState::Enabled
                     && encryption.backups().are_enabled().await
@@ -3690,7 +3685,10 @@ impl Actor {
                         .is_none_or(|v| v.is_cancelled() || v.is_done()),
                     "finish the current verification first"
                 );
-                let verify_session = matches!(c, Command::VerifySession { .. });
+                let verify_session = match &c {
+                    Command::VerifySession { current, .. } => Some(*current),
+                    _ => None,
+                };
                 let methods = if matches!(c, Command::PairQr(_) | Command::VerifySession { qr: true, .. }) {
                     ensure!(self.handle.state.read().unwrap().can_pair_qr, "set up a cryptographic identity before pairing by QR");
                     verification_qr::methods()
@@ -3704,12 +3702,15 @@ impl Actor {
                             .get_device(client.user_id().unwrap(), id.as_str().into())
                             .await?
                             .context("device not found")?;
-                        // Sessions verifies a different device from an already
-                        // trusted one. Encryption also supports the reverse flow.
-                        if verify_session {
-                            ensure!(encryption.verification_state().get() == matrix_sdk::encryption::VerificationState::Verified,
-                                "verify this session first");
-                            ensure!(account.can_verify_session(&device), "this session cannot be verified");
+                        if let Some(current) = verify_session {
+                            let trusted = encryption.get_own_device().await?
+                                .is_some_and(|own| own.is_verified_with_cross_signing());
+                            if current {
+                                ensure!(!trusted && account.can_verify_current(&device), "choose another signed session");
+                            } else {
+                                ensure!(trusted, "verify this session first");
+                                ensure!(account.can_verify_session(&device), "this session cannot be verified");
+                            }
                         }
                         device.request_verification_with_methods(methods).await?
                     }
@@ -3728,7 +3729,7 @@ impl Actor {
                     }
                     _ => unreachable!(),
                 };
-                let session_flow = verify_session.then(|| json!(request.flow_id()));
+                let session_flow = verify_session.map(|_| json!(request.flow_id()));
                 self.verification = Some(request);
                 self.update_verification().await?;
                 if let Some(flow) = session_flow { return Ok(flow); }

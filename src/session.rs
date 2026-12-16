@@ -412,6 +412,15 @@ impl Account {
             && !device.is_verified_with_cross_signing()
     }
 
+    // On a fresh session we haven't trusted our identity yet. Look for its
+    // signature on another device, then ask the user to compare both screens.
+    pub(crate) fn can_verify_current(&self, device: &matrix_sdk::encryption::identities::Device) -> bool {
+        Some(device.device_id()) != self.client.device_id()
+            && !device.is_dehydrated()
+            && device.curve25519_key().is_some()
+            && device.is_cross_signed_by_owner()
+    }
+
     async fn session_manager(&self) -> Result<Option<AuthorizationServerMetadata>> {
         match self.client.oauth().cached_server_metadata().await {
             Ok(metadata) => Ok(metadata.account_management_uri.is_some().then_some(metadata)),
@@ -423,7 +432,11 @@ impl Account {
     pub async fn devices(&self) -> Result<serde_json::Value> {
         use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AccountManagementActionData;
         let user = self.client.user_id().context("signed out")?;
-        let keys = self.client.encryption().get_user_devices(user).await?;
+        // A completed comparison can precede the sync carrying the new
+        // signature. Read fresh keys before applying the Sessions filter.
+        let encryption = self.client.encryption();
+        encryption.request_user_identity(user).await?;
+        let keys = encryption.get_user_devices(user).await?;
         let mut devices = self.client.devices().await?.devices;
         let metadata = self.session_manager().await?;
         // A failed push lookup must not prevent verification or sign-out.
@@ -465,6 +478,7 @@ impl Account {
             // A session with no published device keys belongs in Unverified,
             // but cannot accept a verification request.
             "verified":verified, "canVerify":key.as_ref().is_some_and(|k| self.can_verify_session(k)),
+            "canVerifyCurrent":key.as_ref().is_some_and(|k| self.can_verify_current(k)),
             "notifications":notifications, "notificationTarget":target, "pushError":push_error,
             }));
         }

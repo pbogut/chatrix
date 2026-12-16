@@ -22,6 +22,7 @@ pub struct Reminders {
     known_at_start: BTreeSet<String>,
     unsigned: BTreeMap<String, String>,
     trusted: bool,
+    pub trust_revision: u64,
     dismissed: BTreeSet<String>,
     snoozed_until: i64,
 }
@@ -78,6 +79,7 @@ pub(super) async fn watch(client: Client, handle: Backend, directory: &Path) -> 
             s.session_reminders.snoozed_until = snoozed_until;
         }
     });
+    let mut verified = BTreeSet::new();
     loop {
         let devices = encryption.get_user_devices(user).await?;
         let mut unsigned = BTreeMap::new();
@@ -88,13 +90,20 @@ pub(super) async fn watch(client: Client, handle: Backend, directory: &Path) -> 
                 }
             }
         }
-        let trusted = devices.get(own).is_some_and(|d| d.is_verified_with_cross_signing());
+        // A signature may arrive after the comparison screen has closed.
+        // Notify Sessions only when trust changes, not on every keys query.
+        let next: BTreeSet<_> = devices.devices().filter(|d| d.is_verified_with_cross_signing())
+            .map(|d| d.device_id().to_string()).collect();
         handle.edit(|s| {
             if s.device == own.as_str() {
                 s.session_reminders.unsigned = unsigned;
-                s.session_reminders.trusted = trusted;
+                s.session_reminders.trusted = next.contains(own.as_str());
+                if next != verified {
+                    s.session_reminders.trust_revision += 1;
+                }
             }
         });
+        verified = next;
         // Key import, device deletion and an expired snooze need not produce
         // a device-update event. Recheck those against the local crypto store.
         let recheck = tokio::time::sleep(Duration::from_secs(30));

@@ -1,11 +1,14 @@
 import json
 import os
 import time
+from threading import Event
+from urllib.request import Request, urlopen
 
 from identity_journey import compare_sas, enable_recovery, scroll_settings
+from room_loading_journey import matrix_proxy
 
 
-def run(alice, new_device, until):
+def run(alice, new_device, until, server, cleanup):
     alice.login()
     enable_recovery(alice)
     if "Dismiss sections announcement" in json.loads(alice.accessible_controls()):
@@ -16,9 +19,21 @@ def run(alice, new_device, until):
     def buttons():
         return json.loads(alice.accessible_controls())
 
+    refreshes = []
+    resume = Event()
+    def intercept(path, body):
+        if path.endswith("/devices") and observe:
+            refreshes.append(time.monotonic())
+            if len(refreshes) == 1:
+                return {"errcode":"M_UNKNOWN", "error":"Temporary device list failure"}
+            resume.wait(40)
+    observe = False
+    laptop_server = matrix_proxy(server, cleanup, intercept)
+    cleanup.callback(resume.set)
+
     def create(name, action):
         device = new_device(name)
-        device.sign_in("alice")
+        device.sign_in("alice", laptop_server if name == "laptop" else server)
         id = device.session()["session"]["device_id"]
         label = until("new login prompt for " + id, lambda: next((b for b in buttons()
                       if b.startswith(action + ": New login.") and b.endswith(id)), None), timeout=80)
@@ -40,7 +55,7 @@ def run(alice, new_device, until):
     assert abs(json.loads(snooze.read_text()) - time.time() - 7 * 86400) < 60
     restart()
     assert later not in buttons()
-    fresh, _ = create("tablet", "No")
+    fresh, tablet = create("tablet", "No")
     def show_unverified():
         alice.press_button("Unverified")
         until("both named devices in the unverified filter",
@@ -64,9 +79,31 @@ def run(alice, new_device, until):
     laptop.press_button("Sessions")
     laptop.button_bounds("Select all shown")
     assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in json.loads(laptop.accessible_controls()))
-    laptop.press_button("Back to settings")
+    laptop.press_button("Unverified")
+    laptop.press_button("Verify this session")
+    laptop.press_button("Open Encryption")
+    laptop.button_bounds("Copy fingerprint")
+    laptop.press_button("Back to sessions")
+    laptop.button_bounds("✓ Unverified")
+    laptop.press_button("Verify this session")
+    trusted = alice.session()["session"]["device_id"]
+    peers = json.loads(laptop.accessible_controls())
+    assert [b for b in peers if b.startswith("Verify with ")] == ["Verify with " + trusted], peers
+    assert "Pair by QR with " + fresh not in peers
     alice.open_settings()
+    laptop.press_button("Verify with " + trusted)
+    compare_sas(laptop, alice, until)
+    laptop.press_button("Cancel verification")
+    for app in (alice, laptop):
+        app.see("cancelled")
+    laptop.press_button("Back to sessions")
+    laptop.button_bounds("✓ Unverified")
+    laptop.button_bounds("Verify this session")
+    laptop.press_button("Back to settings")
+    print("PASS: the new laptop opened recovery and returned to Unverified. Only the signed device could help verify it. Cancelling on the laptop ended both comparisons.", flush=True)
     alice.press_button("Sessions")
+    alice.button_bounds("Select all shown")
+    assert "Verify this session" not in buttons()
     alice.press_button("Unverified")
     for cancel in (True, False):
         alice.press_button("Verify session " + old)
@@ -94,3 +131,50 @@ def run(alice, new_device, until):
     scroll_settings(laptop, False)
     laptop.see("Verified")
     print("PASS: an unverified laptop could not verify other sessions. Both windows cancelled once, then confirmed matching numbers. Only the laptop moved to Verified and the room draft survived.", flush=True)
+
+    def verified_peers(app):
+        return {s.rsplit(" · ", 1)[-1] for s in json.loads(app.accessible_controls("--status"))
+                if s.startswith("Session: ")}
+
+    laptop.press_button("Sessions")
+    laptop.button_bounds("Verify session " + fresh)
+    laptop.press_button("Verified")
+    until("only the original session is trusted on the laptop", lambda: verified_peers(laptop) == {trusted})
+    tablet.open_settings()
+    tablet.press_button("Sessions")
+    tablet.button_bounds("Verify this session")
+    tablet.press_button("Verified")
+    tablet.press_button("Verify this session")
+    tablet.press_button("Verify with " + trusted)
+    alice.open_settings()
+    compare_sas(tablet, alice, until)
+    observe = True
+    for app in (tablet, alice):
+        app.press_button("They match")
+    for app in (tablet, alice):
+        app.see("done")
+    tablet.press_button("Back to sessions")
+    tablet.button_bounds("✓ Verified")
+    tablet.button_bounds("Select all shown")
+    until("tablet trusts its own signature", lambda:
+          "Current session · Verified" in json.loads(tablet.accessible_controls("--status")))
+    assert "Verify this session" not in json.loads(tablet.accessible_controls())
+    alice.press_button("Sessions")
+    alice.button_bounds("Select all shown")
+    alice.press_button("Verified")
+    until("tablet and laptop both signed", lambda: verified_peers(alice) == {old, fresh})
+    until("laptop retried the failed read", lambda: len(refreshes) >= 2)
+    assert not verified_peers(laptop)
+    assert not any(b.startswith(("Device details", "Sign out", "Select session"))
+                   for b in json.loads(laptop.accessible_controls()))
+    resume.set()
+    until("tablet appeared in the laptop's open filter", lambda: verified_peers(laptop) == {trusted, fresh})
+    laptop.button_bounds("✓ Verified")
+    assert len(refreshes) == 2 and refreshes[1] - refreshes[0] >= 1.9, refreshes
+    print("PASS: the tablet verified itself with the original session. The laptop retried one failed device read and added the tablet to its open Verified list without a manual refresh.", flush=True)
+    token = tablet.session()["session"]["access_token"]
+    with urlopen(Request(server + "/_matrix/client/v3/logout", b"{}", {"Authorization":"Bearer " + token})):
+        pass
+    until("signed-out tablet left the laptop's list", lambda: verified_peers(laptop) == {trusted}, timeout=80)
+    laptop.button_bounds("✓ Verified")
+    print("PASS: the same open Verified list removed the tablet after sign-out.", flush=True)

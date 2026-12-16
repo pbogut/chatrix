@@ -2150,6 +2150,7 @@ pub fn account(
             Ok(host(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"guest":s.guest,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
+                "sessionTrustRevision":s.session_reminders.trust_revision,
                 "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login, "guestsEnabled":guests_enabled,
                 "loginLanguageSelector":login_language_selector,
                 "authentication":authentication,
@@ -2404,7 +2405,9 @@ pub fn account(
                 ),
                 "pair" => Command::Pair(arg(1)?),
                 "pairQr" => Command::PairQr(arg(1)?),
-                "verifySession" => Command::VerifySession { device: arg(1)?, qr: args.boolean(2)? },
+                "verifySession" | "verifyCurrentSession" => Command::VerifySession {
+                    device: arg(1)?, qr: args.boolean(2)?, current: args.string(0)? == "verifyCurrentSession",
+                },
                 "showVerificationQr" => Command::ShowVerificationQr(arg(1)?),
                 "accept" => Command::Accept(arg(1)?),
                 "confirm" => Command::Confirm(arg(1)?),

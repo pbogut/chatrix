@@ -773,7 +773,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--session-reminders"]:
         from session_reminder_journey import run
-        run(alice, lambda name: Desktop(name, root, cleanup), until)
+        run(alice, lambda name: Desktop(name, root, cleanup), until, SERVER, cleanup)
         sys.exit(0)
     if sys.argv[1:] == ["--graphics"]:
         alice.sign_in()
@@ -849,6 +849,9 @@ with ExitStack() as cleanup:
             laptop.click("Encryption", buttons=True)
             laptop.click("fingerprint", buttons=True)
             fingerprint = laptop.run("xclip", "-selection", "clipboard", "-o").stdout
+            laptop.press_button("Back to settings")
+            laptop.press_button("Sessions")
+            laptop.button_bounds("Verify this session")
             session = laptop.session()["session"]
             user = session["user_id"]
             def signed():
@@ -876,6 +879,12 @@ with ExitStack() as cleanup:
             alice.press_button("Verify session")
             alice.see("verified")
             until("device cross-signature on Synapse", signed)
+            laptop.press_button("Refresh sessions")
+            laptop.button_bounds("Verify this session")
+            laptop.press_button("Verify this session")
+            laptop.press_button("Verify with " + alice.session()["session"]["device_id"])
+            laptop.press_button("Cancel verification")
+            laptop.press_button("Back to sessions")
             alice.press_button("Close")
             review(fingerprint)
             alice.press_button("Verify session")
@@ -6827,13 +6836,25 @@ with ExitStack() as cleanup:
             alice.login("alice")
             alice.see("decryption", left=440)
             alice.open_settings()
-            alice.click("Encryption")
+            alice.press_button("Sessions")
+            alice.button_bounds("Verify this session")
+            assert "Current session · Unverified" in json.loads(alice.accessible_controls("--status"))
+            alice.press_button("Verified")
+            alice.press_button("Verify this session")
+            alice.press_button("Open Encryption")
+            alice.button_bounds("Copy fingerprint")
             alice.click("existing", 28)
             alice.xdo("type", replacement)
-            alice.click("keys", buttons=True)
+            alice.press_button("Recover keys")
             alice.see("complete")
-            alice.click("Back", buttons=True)
-            alice.click("chat")
+            alice.press_button("Back to sessions")
+            alice.button_bounds("✓ Verified")
+            alice.button_bounds("Select all shown")
+            assert session_ids(alice) == {original_device.session()["session"]["device_id"]}
+            assert "Current session · Verified" in json.loads(alice.accessible_controls("--status"))
+            assert "Verify this session" not in json.loads(alice.accessible_controls())
+            alice.press_button("Back to settings")
+            alice.press_button("Back to chat")
             alice.see("Chamomile", left=440)
             assert original_device.app.poll() == 0 and bob.app.poll() == 0
             alice.xdo("key", "ctrl+comma")
