@@ -6,6 +6,11 @@ use matrix_sdk::{
     ruma::{OwnedEventId, OwnedTransactionId, TransactionId},
 };
 use serde_json::{Value, json};
+use std::{collections::HashSet, sync::Arc};
+
+// Keep successful redactions out of a second review while sync catches up.
+// The lock covers just this open profile, not the Matrix actor or UI state.
+pub(super) type Redactions = Arc<tokio::sync::Mutex<HashSet<OwnedEventId>>>;
 
 pub(super) struct Review {
     room: String,
@@ -113,9 +118,12 @@ pub(super) async fn execute(
             .as_ref()
             .filter(|p| p.person.id == user)
             .context("profile changed")?;
-        Ok(card.lookup.clone())
+        Ok((card.lookup.clone(), card.redactions.clone()))
     };
-    let lookup = current()?;
+    let (lookup, redactions) = current()?;
+    let mut submitted = redactions
+        .try_lock()
+        .context("message removal already in progress")?;
     let Some((token, preserve)) = confirmation else {
         let client = room.client();
         let (cache, _handle) = client
@@ -123,7 +131,9 @@ pub(super) async fn execute(
             .context("room history unavailable")?
             .room(room.room_id())
             .await?;
-        let review = Review::new(id, &user, cache.events().await?);
+        let mut review = Review::new(id, &user, cache.events().await?);
+        review.messages.retain(|event| !submitted.contains(event));
+        review.system.retain(|event| !submitted.contains(event));
         let summary = json!({"review":review.id, "messages":review.messages.len(), "system":review.system.len()});
         let mut state = handle.state.write().unwrap();
         ensure!(state.can_remove_recent(id), "room permissions changed");
@@ -159,11 +169,12 @@ pub(super) async fn execute(
     );
     let mut removed = 0;
     for event in review.messages {
-        let active = current().with_context(|| format!("stopped after {removed} removals"))?;
+        let (active, _) = current().with_context(|| format!("stopped after {removed} removals"))?;
         ensure!(active == lookup, "profile changed after {removed} removals");
         room.redact(&event, None, None)
             .await
             .with_context(|| format!("stopped after {removed} removals"))?;
+        submitted.insert(event);
         removed += 1;
     }
     Ok(json!(removed))

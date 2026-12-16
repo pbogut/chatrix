@@ -112,6 +112,8 @@ pub struct Profile {
     #[serde(skip)]
     pub(super) removal: Option<super::bulk_redaction::Review>,
     #[serde(skip)]
+    pub(super) redactions: super::bulk_redaction::Redactions,
+    #[serde(skip)]
     receipt_room: Option<String>,
     #[serde(skip)]
     moderation: Option<RoomActions>,
@@ -284,6 +286,7 @@ impl Actor {
                     verification,
                     lookup: lookup.clone(),
                     removal: None,
+                    redactions: Default::default(),
                     receipt_room: None,
                     moderation: None,
                 };

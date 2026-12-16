@@ -90,10 +90,16 @@ def run(alice, bob, until, server, room):
     until("join and remaining message removed", lambda: not events(user, "m.room.encrypted") and not events(user, "m.room.member"))
     until("completion", lambda: "Messages removed: 2" in json.loads(alice.accessible_controls("--status")))
     alice.xdo("key", "Escape")
+    until("review closed", lambda: "Remove messages" in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
     until("wide profile", lambda: alice.button_bounds("Remove messages")[0] > 800)
-    alice.click_room_action("Remove messages")
-    until("empty history", lambda: f"No recent messages by {user} found" in json.loads(alice.accessible_controls("--status")))
+    alice.xdo("key", "Return")
+    try:
+        until("empty history", lambda: f"No recent messages by {user} found" in json.loads(alice.accessible_controls("--status")), 8)
+    except AssertionError:
+        snapshot(alice, "unexpected-review")
+        print(alice.accessible_controls(), alice.accessible_controls("--status"), flush=True)
+        raise
     assert len(events("@alice:chatrix.test", "m.room.encrypted")) == 1
     snapshot(alice, "empty")
     print("PASS: unchecking Preserve system messages removed Bob's remaining message and join. Reopening found no recent messages. Alice's message survived.", flush=True)
