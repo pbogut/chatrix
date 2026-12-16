@@ -21,6 +21,16 @@ def open_dm(app):
     app.button_bounds("Room info: Workshop DM")
 
 
+def check_request(app, label, until):
+    x, y, w, h = json.loads(until(label, lambda: app.accessible_controls("--status-bounds", label).strip()))
+    assert 440 <= x and x + w <= 1120 and 64 <= y and y + h <= 740, (x, y, w, h)
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/request-{app.name}.png")
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 3)
+    app.button_bounds("Copy link")
+    assert "Forward" not in json.loads(app.accessible_controls())
+    app.xdo("key", "Escape")
+
+
 def check_trust(app, label, until):
     other = "Untrusted" if label == "Verified" else "Verified"
     rect = until(f"{app.name}: {label} in DM header",
@@ -107,8 +117,14 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     def signed_by_bob():
         return peer_keys()["master_keys"][owner].get("signatures", {}).get("@bob:chatrix.test", {})
     until("Bob signed Alice's original identity", signed_by_bob)
+    if "Close profile" in json.loads(alice.accessible_controls()):
+        alice.press_button("Close profile")
+    open_dm(alice)
+    check_request(alice, "You sent a verification request: @bob:chatrix.test", until)
     open_dm(bob)
     check_trust(bob, "Verified", until)
+    check_request(bob, "alice wants to verify: @alice:chatrix.test", until)
+    print("PASS: both DMs showed the verification request and the other person's Matrix ID. The context menus offered Copy link without Forward.", flush=True)
     bob.press_button("View profile: alice")
     def verified_profile():
         return bob.accessible_controls("--status-bounds", "Verified", "800", "1120").strip()

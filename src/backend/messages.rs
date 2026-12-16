@@ -25,7 +25,8 @@ impl super::Backend {
         self.edit(|s| {
             if let Some((room, row)) = target {
                 if s.forward.is_some() { return; }
-                let Some(event) = s.visible_message(room, row).and_then(|r| r.event_id.clone()) else { return };
+                let Some(event) = s.visible_message(room, row)
+                    .filter(|r| r.verification_recipient.is_none()).and_then(|r| r.event_id.clone()) else { return };
                 s.forward = Some(ForwardTarget { room: room.into(), row: row.into(), event });
             } else if let Some(target) = s.forward.take()
                 && !target.row.starts_with("pin-")
@@ -692,6 +693,8 @@ impl Actor {
                             .content()
                             .as_message()
                             .context("this event cannot be forwarded")?;
+                        ensure!(!matches!(message.msgtype(), MessageType::VerificationRequest(_)),
+                            "verification requests cannot be forwarded");
                         let mut content = RoomMessageEventContent::new(forwarded_message(message.msgtype()));
                         content.mentions = Some(forwarded_mentions(
                             &content.msgtype, timeline.room().own_user_id(),

@@ -24,7 +24,7 @@ import { timelinePicture } from "./picture.js";
 import { Home } from "./home.js";
 import { InviteForm } from "./invite.js";
 import { EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
-import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
+import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus, verificationCard } from "./message-tools.js";
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
@@ -395,7 +395,7 @@ export default class Timeline extends View {
       if (r.message) {
         if (isGuest() || permissions?.canSendMessages) actions.push("Reply", "Reply in thread");
         if (isGuest() || permissions?.canReact) actions.push("React");
-        actions.push("Forward");
+        if (!r.verificationRecipient) actions.push("Forward");
       }
       if (r.attachment || r.sticker && r.largeImage) actions.push("Download");
       if (r.externalUrl) actions.push("Source URL");
@@ -932,7 +932,8 @@ export default class Timeline extends View {
                .child(stateNotice || r.pinChange || r.widgetChange || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
                   .when(stateNotice && !compact, text => text.line_height(`${noticeHeight}px`))
                  .child(stateNoticeContent(r, name, currentName, t, colors, this.revealedBans))
-                 : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
+                  : r.verificationRecipient ? verificationCard(r, name, prefs, t)
+                  : r.formattedBody ? this.spoilers.render("formatted-" + r.id, r.formattedBody, bodySize, prefs)
                  : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
                     .when((wideGroup || cardMessage) && bodySize !== 48, text => text.line_height(`${messageHeight}px`))
                   : div().min_w(0).text_size(bodySize).child(r.stateEventType === "m.room.tombstone" ? t("Upgraded this room.") : r.body))

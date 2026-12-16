@@ -58,6 +58,7 @@ pub fn concealed_text(source: &str) -> String {
 /// Display-only public preview HTML. Only explicitly revealed spoilers reach a mod.
 pub fn formatted_preview(content: &Value, revealed: &[String]) -> Option<(String, Vec<Value>)> {
     use matrix_sdk::ruma::html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html};
+    if content["msgtype"] == "m.key.verification.request" { return None; }
     if content["format"] != "org.matrix.custom.html" {
         return None;
     }
@@ -80,6 +81,7 @@ pub fn formatted_preview(content: &Value, revealed: &[String]) -> Option<(String
 }
 
 pub fn preview(content: &Value, fallback: &str) -> String {
+    if content["msgtype"] == "m.key.verification.request" { return "Verification request".into(); }
     let plain = content["body"].as_str().unwrap_or(fallback);
     if content["format"] != "org.matrix.custom.html" {
         return plain.to_owned();
@@ -101,6 +103,7 @@ pub fn preview(content: &Value, fallback: &str) -> String {
 /// Always mask spoilers here, even when revealed in an open timeline.
 pub fn room_list_preview(message: &Value, reply: bool) -> String {
     use matrix_sdk::ruma::events::room::message::sanitize::remove_plain_reply_fallback;
+    if message["msgtype"] == "m.key.verification.request" { return "Verification request".into(); }
     if message["format"] == "org.matrix.custom.html"
         && let Some(source) = message["formatted_body"].as_str().filter(|s| !s.is_empty())
     {

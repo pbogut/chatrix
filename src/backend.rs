@@ -245,6 +245,7 @@ pub struct Row {
     membership: Option<MembershipNotice>,
     third_party_invite: Option<third_party_invites::Notice>,
     widget_change: Option<widgets::Notice>,
+    verification_recipient: Option<String>,
     pin_change: Option<messages::PinChange>,
     #[serde(skip)]
     pin_preview: Option<String>,
@@ -4749,7 +4750,10 @@ pub(crate) fn row(
                     .zip(info.height)
                     .map(|(w, h)| (w.into(), h.into()));
             }
-            if let MessageType::Location(content) = msg.msgtype() {
+            if let MessageType::VerificationRequest(content) = msg.msgtype() {
+                row.verification_recipient = Some(content.to.to_string());
+                "Verification request".into()
+            } else if let MessageType::Location(content) = msg.msgtype() {
                 row.forward_location = messages::static_pin_body(content);
                 row.location = geo_uri::GeoUri::parse(content.geo_uri())
                     .ok()

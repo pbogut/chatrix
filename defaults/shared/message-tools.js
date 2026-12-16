@@ -12,6 +12,17 @@ const icons = {
   Hide:"hide", Download:"download",
 };
 
+export function verificationCard(row, name, {colors, fontDelta}, t) {
+  const title = row.own ? t("You sent a verification request") : t("{name} wants to verify", {name});
+  const user = row.own ? row.verificationRecipient : row.sender;
+  return h_flex().role("status").accessibility_label(`${title}: ${user}`).min_w(0).items_center().gap(12)
+    .p(12).rounded(12).bg(colors.eventCard)
+    .child(svg("shipped/icons/lock.svg").w(24).h(24).flex_none())
+    .child(v_flex().min_w(0).gap(2)
+      .child(div().text_size(15 + fontDelta).font_semibold().child(title))
+      .child(div().text_size(13 + fontDelta).text_color(colors.muted).child(user)));
+}
+
 export function messageFooter(row, room, prefs, t, member, expanded, active) {
   if (!row.eventId || row.hiddenByPolicy) return null;
   const reactions = row.reactionGroups.length && reactionButtons(row, room, prefs, t, member, expanded, active);
@@ -84,7 +95,7 @@ export class MessageToolFocus {
       actions.push(["View in room", "visible", cx => run(cx, () => openTimelineEvent(room.id, eventId))]);
     if (row.location) actions.push(["Open in OpenStreetMap", "explore", cx => cx.open_url(mapUrl(row.location))]);
     if (row.poll && !row.poll.ended && mayRemove) actions.push(["End poll", "poll-ended", cx => prompt("End poll", cx)]);
-    if (row.message) actions.push(["Forward", "forward", () => openForward(room.id, id)]);
+    if (row.message && !row.verificationRecipient) actions.push(["Forward", "forward", () => openForward(room.id, id)]);
     actions.push(["Share", "share", cx => run(cx, () => openMessageShare(room.id, id))]);
     if (!row.own) actions.push(["Report", "alert", cx => prompt("Report", cx)]);
     if (row.externalUrl) actions.push(["Source URL", "permalink", cx => cx.open_url(row.externalUrl)]);

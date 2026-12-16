@@ -441,6 +441,8 @@ const polish = {
   "Send message to {name}":"Wyślij wiadomość do {name}",
   "Verify User":"Zweryfikuj użytkownika",
   "Checking identity…":"Sprawdzanie tożsamości…",
+  "You sent a verification request":"Wysłano prośbę o weryfikację",
+  "{name} wants to verify":"{name} prosi o weryfikację",
   "User verification unavailable":"Weryfikacja użytkownika jest niedostępna",
   "Ignore user":"Ignoruj użytkownika",
   "Unignore user":"Przestań ignorować użytkownika",

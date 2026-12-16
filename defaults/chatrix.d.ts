@@ -126,6 +126,8 @@ declare module "chatrix" {
     pinChange: {kind: "pinned" | "unpinned"; eventId: string} | {kind: "changed"} | null;
     thirdPartyInvite: {revoked: boolean; name: string | null} | null;
     widgetChange: {kind: "added" | "modified" | "removed"; name: string} | {kind: "layout"} | null;
+    /** Matrix ID addressed by an in-room verification request. These requests cannot be forwarded. */
+    verificationRecipient: string | null;
     selfJoin: boolean;
     /** The affected member can differ from the sender, for example on an invitation. */
     membership: {kind: "join" | "invite" | "leave" | "kick" | "ban" | "unban" | "reject" | "revoke" | "other";

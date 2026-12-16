@@ -23,7 +23,7 @@ import { continuesMessage, dateDivider, editedMarker, eventClock } from "./times
 import { messageReceipts, ReaderMenu } from "./receipts.js";
 import { openForward, openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
-import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus } from "./message-tools.js";
+import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus, verificationCard } from "./message-tools.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ComposerMenu, composerControls, encryptionWarning, mapLink, mapUrl, postingNotice, submitComposer } from "./share.js";
 import { activatePollVote, pollCard, voteChoices } from "./poll.js";
@@ -258,7 +258,7 @@ export default class Members extends View {
     const actions = [["View in timeline", "visible", cx => this.run(cx, () => openTimelineEvent(room.id, row.eventId))]];
     if (canUnpin) actions.push(["Unpin", "unpin", cx => this.run(cx, () => setMessagePinned(room.id, row.eventId, false))]);
     if (!isGuest() && !this.unpinReview && !row.hiddenByPolicy) {
-      if (row.message) actions.push(["Forward", "forward", () => openForward(room.id, row.id)]);
+      if (row.message && !row.verificationRecipient) actions.push(["Forward", "forward", () => openForward(room.id, row.id)]);
       if ((row.message || row.poll) && (row.own ? room.canRedactOwn : room.canRedactOthers)) {
         actions.push(["Delete", "delete", cx => {
           this.pinAction = {room:room.id, id:row.id, reason:TextareaState.new({rows:2, placeholder:t("Reason (optional)")})};
@@ -339,6 +339,7 @@ export default class Members extends View {
             .child(svg("shipped/icons/more.svg").w(20).h(20))))
         .when(!!file || !!preview, el => this.attachmentControls(el, room, row, preview, download, colors, t))
         .when(!!caption && !row.poll, el => {
+          if (row.verificationRecipient) return el.child(verificationCard(row, name, prefs, t));
           const text = html ? TextView.html("pin-text-" + row.id, messageSpoilers(html, []).html)
             .scrollable(false).text_size(15 + fontDelta).text_color(colors.text) : div().child(row.body);
           return el.child(row.edited ? h_flex().items_end().gap(4).child(text.min_w(0))
@@ -860,7 +861,8 @@ export default class Members extends View {
                 .when(row.edited, line => line.items_end())
                 .when(row.highlighted, el => el.bg(colors.messageHighlight).rounded(4))
                 .when(row.emote, el => el.child("* " + name))
-                .child(row.formattedBody ? this.spoilers.render("reply-" + row.id, row.formattedBody, size, prefs) :
+                .child(row.verificationRecipient ? verificationCard(row, name, prefs, t) :
+                  row.formattedBody ? this.spoilers.render("reply-" + row.id, row.formattedBody, size, prefs) :
                   plainMessage("reply-" + row.id, row.body, i, colors).text_size(size)
                     .when(size !== 48, text => text.line_height(`${lineHeight}px`)))
                 .when(row.edited, line => line.child(editedMarker(row, prefs, t)))))
@@ -1054,7 +1056,7 @@ export default class Members extends View {
                 b => b.child(menuAction(t("View in room"), () => openTimelineEvent(room.id, thread.root))))
               .when(target.hasPreviewLinks && !!linkPreviews(room.id, target.eventId, false, thread.root)?.hidden,
                 b => b.child(menuAction("Unhide preview", () => setLinkPreviewsHidden(room.id, target.eventId, false, thread.root))))
-              .when(target.message, b => b.child(menuAction("Forward", () => openForward(room.id, target.id))))
+              .when(target.message && !target.verificationRecipient, b => b.child(menuAction("Forward", () => openForward(room.id, target.id))))
                .when(!!target.attachment || target.sticker && !!target.largeImage, b => b.child(menuAction("Download",
                 () => downloadAttachment(room.id, target.eventId))))
               .when(!!target.image || target.attachment?.video, b => {

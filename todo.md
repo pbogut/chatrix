@@ -519,6 +519,8 @@ In both themes, `--visual` measured the four profile actions at x=817 and y=491,
 
 `--identity` kept Alice's profile open on Bob's device across an identity reset. The 20 px Verified badge changed to Verify User. Comparing the new code restored the badge and Bob's signature covered only the new master key. `--accessibility` showed verification as unavailable for a contact without cross-signing keys.
 
+Both DM windows in `--identity` displayed a verification request with the other person's Matrix ID. The sender saw "You sent a verification request" and the recipient saw "alice wants to verify". Both context menus offered Copy link and omitted Forward.
+
 `--roles` muted Bob from his profile and checked that he lost the composer at level -1. Alice used Enter to unmute him after the encrypted posting threshold changed to 4. His composer returned and Synapse showed level 4, even though plaintext messages required level 10.
 
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.
