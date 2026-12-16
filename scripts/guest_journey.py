@@ -39,7 +39,7 @@ def run(app, server, until, stop):
             return json.load(response)
     owner = api("login", {"type": "m.login.password", "identifier": {
         "type": "m.id.user", "user": "alice"}, "password": "chatrix-test-password"})["access_token"]
-    room = api("createRoom", {"name": "GuestGarden", "topic": "GardenTopic", "preset": "public_chat", "visibility": "public",
+    room = api("createRoom", {"name": "GuestGarden", "room_alias_name": "guestgarden", "topic": "GardenTopic", "preset": "public_chat", "visibility": "public",
         "initial_state": [
             {"type": "m.room.guest_access", "state_key": "", "content": {"guest_access": "can_join"}},
             {"type": "m.room.history_visibility", "state_key": "", "content": {"history_visibility": "world_readable"}},
@@ -107,7 +107,14 @@ def run(app, server, until, stop):
     print("PASS: guest chat and space creation, including both empty-list actions, opened registration; cancellation retained the same guest.", flush=True)
     app.xdo("key", "ctrl+k")
     app.button_bounds("Close room switcher")
+    app.xdo("type", "#guestgarden:chatrix.test")
+    app.press_button("Join #guestgarden:chatrix.test")
+    app.button_bounds("Continue to create an account")
+    app.press_button("Cancel")
+    app.button_bounds("Join #guestgarden:chatrix.test")
+    app.xdo("key", "ctrl+a")
     app.xdo("type", "Guest")
+    until("guest edited the restored query", lambda: "Join #guestgarden:chatrix.test" not in json.loads(app.accessible_controls()))
     app.press_button("Public rooms")
     app.button_bounds("Directory: chatrix.test")
     app.xdo("key", "Return")

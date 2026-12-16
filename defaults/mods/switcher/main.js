@@ -3,10 +3,10 @@ import { Button, Input, InputState, Textarea, TextareaState, h_flex, v_flex } fr
 import { rooms, selectedRoom, selectRoom, recentRoomSearches, recentlyViewedRooms, selectRoomSearchResult, clearRecentRoomSearches, showRoomSwitcher, presentation } from "chatrix";
 import { avatar, roomAvatar } from "./avatar.js";
 import { matchesChat, matchesRoomAddress, roomGroupName } from "./spaces.js";
-import { selectSpace, spaceOrder, sidebar } from "chatrix";
+import { joinRoom, openSettings, selectSpace, spaceOrder, sidebar } from "chatrix";
 import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, roomCreationPolicy, failedSendRooms } from "chatrix";
 import { translator } from "./language.js";
-import { PublicDirectory, filterButton, icons, otherFilters, searchHeading } from "./directory.js";
+import { PublicDirectory, advertisesAlias, filterButton, icons, joinableAlias, otherFilters, searchHeading } from "./directory.js";
 
 function roomBadge(room, failed, {colors, showRoomActivity}, t) {
   const count = Math.max(room.mentions, room.notificationCount);
@@ -36,6 +36,7 @@ export default class Switcher extends View {
     });
     this.input.on("change", (_, cx) => { this.directory?.reset(); this.reset(); cx.notify(); });
     this.input.on("submit", (_, cx) => {
+      if (this.joining) return;
       if (this.directory) return this.directory.submit(cx);
       const {rows, recentCount, actions} = this.results();
       const index = this.selection(rows, actions);
@@ -51,13 +52,18 @@ export default class Switcher extends View {
     this.error = "";
   }
   selection(rows, actions) {
-    // Keep Enter on Messages when no room matches, even with other filters available.
-    const initial = !rows.length && actions.includes("Messages") ? actions.indexOf("Messages") : 0;
+    const text = this.input.value().trim();
+    if (this.index === null && text.startsWith("#")) {
+      const exact = rows.findIndex(room => room.altAliases && advertisesAlias(room, text));
+      if (exact >= 0) return exact;
+    }
+    // Unknown full aliases offer Join first. Other unmatched text searches messages.
+    const initial = !rows.length && actions.includes("Messages") && !actions.includes("Join {alias}") ? actions.indexOf("Messages") : 0;
     if (typeof this.index === "string" && actions.includes(this.index)) return rows.length + actions.indexOf(this.index);
     return Math.max(0, Math.min(typeof this.index === "number" ? this.index : initial, rows.length + actions.length - 1));
   }
   results() {
-    const query = this.input.value().trim().toLowerCase(), current = selectedRoom();
+    const text = this.input.value().trim(), query = text.toLowerCase(), current = selectedRoom();
     const joined = rooms();
     if (this.people) {
       const labels = contacts(), taken = new Set([myProfile()?.id]), rows = [];
@@ -80,9 +86,11 @@ export default class Switcher extends View {
       for (const [id, name] of Object.entries(labels)) add({id, name});
       const actions = otherFilters("People");
       if (query) actions.unshift("Search user directory");
+      if (joinableAlias(text)) actions.unshift("Join {alias}");
       return {rows, recentCount:0, viewed:[], actions};
     }
     const actions = otherFilters();
+    if (joinableAlias(text)) actions.unshift("Join {alias}");
     if (this.canSearchMessages()) actions.push("Messages");
     const available = joined.filter(r => matchesChat(r, query))
       .sort((a, b) => Number(a.id === current) - Number(b.id === current) || b.timestamp - a.timestamp);
@@ -116,6 +124,24 @@ export default class Switcher extends View {
   }
   action(action, cx) {
     const query = this.input.value().trim();
+    if (action === "Join {alias}") {
+      if (this.joining || !joinableAlias(query)) return;
+      if (isGuest()) {
+        this.input.focus();
+        return openSettings("register");
+      }
+      this.joining = true; this.error = ""; cx.notify();
+      cx.spawn(async cx => {
+        try { selectRoomSearchResult(await joinRoom(query)); }
+        catch (error) {
+          this.joining = false;
+          if (this.directory) this.directory.error = String(error);
+          else this.error = String(error);
+          this.input.focus(); cx.notify();
+        }
+      });
+      return;
+    }
     if (action === "Messages") return showRoomSearch(true, query);
     if (action === "Public rooms" || action === "Public spaces") {
       this.people = null;
@@ -145,7 +171,7 @@ export default class Switcher extends View {
     }
   }
   back(cx) {
-    if (this.sending || this.directory?.busy) return;
+    if (this.sending || this.joining || this.directory?.busy) return;
     if (this.directory) {
       if (!this.directory.back()) this.directory = null;
     } else if (this.person) { this.person = null; this.error = ""; }
@@ -169,7 +195,7 @@ export default class Switcher extends View {
     const overlay = v_flex().size_full().items_center().justify_center().px(16);
     const root = v_flex().w(Math.max(360, width * 0.6)).max_w_full().key_context("RoomSwitcher").rounded(8).overflow_hidden()
       .bg(colors.background).text_color(colors.text).text_size(15 + fontDelta)
-      .on_mouse_down_out(() => { if (!this.sending && !this.directory?.busy) showRoomSwitcher(false); })
+      .on_mouse_down_out(() => { if (!this.sending && !this.joining && !this.directory?.busy) showRoomSwitcher(false); })
       .on_action("switcher-escape", (_, cx) => this.back(cx));
     const back = label => Button.new("back").accessibility_label(t(label)).cursor_pointer().disabled(!!this.sending)
       .on_click((_, cx) => this.back(cx)).child(t(label));
@@ -200,22 +226,23 @@ export default class Switcher extends View {
     };
     const heading = label => div().text_size(12 + fontDelta).line_height(`${15 + fontDelta}px`)
       .font_semibold().text_color(colors.muted).child(t(label));
+    const busy = !!(this.joining || this.directory?.busy);
     const header = h_flex().items_center().flex_none().px(16).py(12).gap(8).border_b(1).border_color(colors.rowDivider)
       .when(!!filter, el => el.child(Button.new("remove-filter").accessibility_label(t("Back to rooms"))
         .h(30).px(8).items_center().gap(8).rounded(8).cursor_pointer().bg(colors.selected)
-        .on_click((_, cx) => this.back(cx))
+        .disabled(busy).on_click((_, cx) => this.back(cx))
         .child(svg(`shipped/icons/${icons[filter]}.svg`).w(18).h(18).text_color(colors.muted)).child(t(filter))
         .child(svg("shipped/icons/close.svg").w(14).h(14).text_color(colors.muted))))
-      .child(Input.new(this.input).disabled(!!this.directory?.busy)
+      .child(Input.new(this.input).disabled(busy)
         .accessibility_label(t(this.directory ? "Search" : this.people ? "Name or Matrix ID" : "Find a room")).flex_1().min_w(0).h(32))
       .child(Button.new("close").accessibility_label(t("Close room switcher")).tooltip(t("Close"))
         .w(28).h(28).items_center().justify_center().rounded(14).cursor_pointer()
         .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
-        .disabled(!!this.directory?.busy).on_click(() => showRoomSwitcher(false))
+        .disabled(busy).on_click(() => showRoomSwitcher(false))
         .child(svg("shipped/icons/close.svg").w(18).h(18).text_color(colors.muted)));
-    root.h(Math.min(height - 16, Math.max(360, height * 0.6)))
-      .on_action("switcher-up", (_, cx) => move(-1, cx)).on_action("switcher-down", (_, cx) => move(1, cx))
-      .child(header);
+    root.h(Math.min(height - 16, Math.max(360, height * 0.6))).child(header);
+    if (this.joining) return overlay.child(root.child(div().p(16).role("status").accessibility_label(t("Working…")).child(t("Working…"))));
+    root.on_action("switcher-up", (_, cx) => move(-1, cx)).on_action("switcher-down", (_, cx) => move(1, cx));
     if (this.directory) return overlay.child(root.child(this.directory.render(prefs, t)));
     const {rows, recentCount, viewed, actions} = this.results();
     const failures = new Set(failedSendRooms());
@@ -287,7 +314,7 @@ export default class Switcher extends View {
             cx.timer.after(2000, cx => { if (this.copied === copy) { this.copied = null; cx.notify(); } });
           }).child(svg(`shipped/icons/${this.copied ? "check" : "permalink"}.svg`).w(16).h(16)).child(copyLabel))))
       .child(searchHeading(this.input.value().trim(), prefs, t).mt(viewed.length ? 8 : 24))
-      .children(actions.map((action, i) => filterButton(action, index === rows.length + i, prefs, t)
+      .children(actions.map((action, i) => filterButton(action, index === rows.length + i, prefs, t, this.input.value().trim())
         .on_click((_, cx) => this.action(action, cx))));
     return overlay.child(root.child(body));
   }

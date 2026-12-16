@@ -1,11 +1,21 @@
 import { div, list, svg } from "gpui-kit";
 import { Button, h_flex, v_flex } from "gpui-base";
 import { directoryNetworks, directoryServers, selectDirectoryServer, searchRooms, rooms, otherRooms,
-  isGuest, joinRoom, knockRoom, openMatrixLink, openSettings, selectRoomSearchResult, showRoomListPage, showRoomSwitcher, presentation } from "chatrix";
+  isGuest, joinRoom, knockRoom, openMatrixLink, openSettings, plainMatrixLinks, selectRoomSearchResult, showRoomListPage, showRoomSwitcher, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
 import { visibleDirectoryRooms } from "./spaces.js";
 
-export const icons = {"Public spaces":"space", "Public rooms":"room", People:"profile", Messages:"chat"};
+export const icons = {"Public spaces":"space", "Public rooms":"room", People:"profile", Messages:"chat", "Join {alias}":"room"};
+
+export function advertisesAlias(room, query) {
+  return room.canonicalAlias === query || room.altAliases.includes(query);
+}
+
+export function joinableAlias(query) {
+  if (!query.startsWith("#")) return false;
+  const link = plainMatrixLinks(query)[0];
+  return link?.start === 0 && link.end === query.length && !rooms().some(room => advertisesAlias(room, query));
+}
 
 export function otherFilters(current) {
   const filters = ["Public spaces", "Public rooms"];
@@ -19,13 +29,14 @@ export function searchHeading(query, {colors, fontDelta}, t) {
     .font_semibold().text_color(colors.muted).mb(8).child(label);
 }
 
-export function filterButton(action, selected, {colors, fontDelta}, t) {
-  return Button.new(action).accessibility_label(t(action))
+export function filterButton(action, selected, {colors, fontDelta}, t, alias) {
+  const label = t(action, {alias});
+  return Button.new(action).accessibility_label(label)
     .w_full().flex_none().h(36 + fontDelta).px(4).gap(8).justify_start().items_center().rounded(8).cursor_pointer()
     .when(selected, row => row.bg(colors.selected))
     .hover(row => row.bg(colors.field)).focus(row => row.bg(colors.selected))
     .child(svg(`shipped/icons/${icons[action] || "search"}.svg`)
-      .w(24).h(24).text_color(colors.muted)).child(t(action));
+      .w(24).h(24).flex_none().text_color(colors.muted)).child(div().min_w(0).truncate().child(label));
 }
 
 export class PublicDirectory {
@@ -118,6 +129,7 @@ export class PublicDirectory {
     // Element omits other searches when browsing an unfiltered directory.
     const filters = query && !this.sources ? otherFilters(this.filter) : [];
     const rows = entries.slice();
+    if (!this.sources && joinableAlias(query)) rows.push({id:"alias", alias:query});
     if (filters.length) rows.push({id:"create", create:true});
     rows.push(...filters.map(filter => ({id:filter, filter})));
     // Enter submits a fresh query even when the only visible options
@@ -155,6 +167,7 @@ export class PublicDirectory {
       this.input.focus();
       return openSettings("register");
     }
+    if (row.alias) return this.switchFilter("Join {alias}", cx);
     const server = this.page?.server;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
@@ -205,7 +218,8 @@ export class PublicDirectory {
       // Reapply scrollTo when More becomes the first appended room at
       // the same numeric position, after GPUI discards the old heights.
       .when(!!rows.length, el => el.child(list("public-directory-" + (this.page?.rooms.length ?? 0), rows.length, i => rows[i].id, i => {
-        const {id, name, room, action, filter, create} = rows[i];
+        const {id, name, room, action, filter, create, alias} = rows[i];
+        if (alias) return filterButton("Join {alias}", i === index, prefs, t, alias).item_action(id);
         if (create) {
           const label = t("Create new room");
           return v_flex().pt(24)

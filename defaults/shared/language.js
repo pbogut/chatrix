@@ -118,6 +118,7 @@ const polish = {
   "Directory: {name}":"Katalog: {name}",
   "No matching spaces":"Nie znaleziono pasujących przestrzeni",
   "Join":"Dołącz",
+  "Join {alias}":"Dołącz do {alias}",
   "View":"Zobacz",
   "Ask to join":"Poproś o dołączenie",
   "Join requested":"Wysłano prośbę o dołączenie",

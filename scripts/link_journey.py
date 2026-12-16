@@ -321,3 +321,38 @@ def links(alice, bob, api, until):
     picker()
     assert "Messages" not in json.loads(alice.accessible_controls())
     print("PASS: Home offered room switching without a Messages action.", flush=True)
+    alias = "#juniper:chatrix.test"
+    alice.xdo("type", alias)
+    alice.button_bounds("Join " + alias)
+    for malformed in (" trailing", "#notes @alice:chatrix.test"):
+        alice.xdo("type", malformed)
+        until("malformed alias removed Join", lambda: not any(
+            label.startswith("Join #") for label in json.loads(alice.accessible_controls())))
+        alice.xdo("key", "ctrl+a")
+    alice.xdo("type", alias)
+    alice.button_bounds("Join " + alias)
+    alice.press_button("People")
+    alice.button_bounds("Join " + alias)
+    alice.press_button("Public rooms")
+    alice.button_bounds("Join " + alias)
+    alice.xdo("key", "Escape")
+    alice.button_bounds("Join " + alias)
+    assert room not in api(alice, "joined_rooms")["joined_rooms"]
+    alice.xdo("key", "Return")
+    until("joined Juniper from Home", lambda: alice.selected() == room and "Close room switcher" not in json.loads(alice.accessible_controls()))
+    assert room in api(alice, "joined_rooms")["joined_rooms"]
+    alice.button_bounds("Choose room emoji")
+    alice.xdo("type", "AliasDraft")
+    alice.see("AliasDraft", left=440)
+    decoy = alias + ".uk"
+    api(alice, "createRoom", "POST", {"name":decoy, "preset":"private_chat"})
+    picker()
+    alice.xdo("type", alias)
+    alice.button_bounds("Open " + decoy)
+    alice.button_bounds("Open Juniper")
+    assert "Join " + alias not in json.loads(alice.accessible_controls())
+    alice.xdo("key", "Return")
+    until("opened exact alias", lambda: "Close room switcher" not in json.loads(alice.accessible_controls()))
+    assert alice.selected() == room
+    alice.see("AliasDraft", left=440)
+    print("PASS: Ctrl+K offered Join only for the complete unjoined alias. Changing filters kept membership unchanged. Enter joined Juniper and focused the composer. Searching again opened the existing room and kept AliasDraft.", flush=True)
