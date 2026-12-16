@@ -1900,8 +1900,11 @@ with ExitStack() as cleanup:
             bounds = [alice.button_bounds(name) for name in names]
             assert all(y + h == following[1] for (_, y, _, h), following in zip(bounds, bounds[1:])), bounds
             assert bounds[-1][1] + bounds[-1][3] == 722, bounds
-            until("Bob's photo at the start of the search group", lambda:
-                  600 < alice.color_area((42, 191, 206), "30x500+506+165") < 820)
+            _, y, _, h = bounds[0]
+            photo = f"30x{h}+506+{y}"
+            until("dimmed context photo", lambda: 600 < alice.color_area((27, 87, 96), photo) < 730)
+            alice.xdo("mousemove", "--window", alice.window, 577, y + h // 2)
+            until("full context photo on hover", lambda: 600 < alice.color_area((42, 191, 206), photo) < 730)
             for _, y, _, h in bounds[1::2]:
                 assert alice.color_area((18, 154, 120), f"55x{h}+562+{y}") > 300
             _, y, _, h = bounds[3]
@@ -2075,8 +2078,8 @@ with ExitStack() as cleanup:
             alice.see("Lupin", left=440)
             alice.see("Dahlia", left=440)
             _, y, _, h = alice.button_bounds("Show context from bob in Encrypted workshop: Lupin")
-            until("cached picture in offline device results", lambda:
-                  600 < alice.color_area((42, 191, 206), f"30x{h}+506+{y}") < 820)
+            until("dimmed cached picture in offline device results", lambda:
+                  600 < alice.color_area((27, 87, 96), f"30x{h}+506+{y}") < 730)
             alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/grouped-device-search.png")
             assert alice.selected() != ROOM
         finally:

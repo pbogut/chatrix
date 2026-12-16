@@ -552,6 +552,7 @@ export default class Timeline extends View {
   }
   searchResults(room, prefs, t, currentName) {
     const {colors, fontDelta, compact, timestamps, lowBandwidth} = prefs;
+    const fadeContext = ["system", "dark", "light"].includes(prefs.theme);
     const placeholder = t("Find messages…");
     this.query.set_placeholder(placeholder);
     const query = this.query.value().trim();
@@ -642,13 +643,14 @@ export default class Timeline extends View {
             ? r.match ? "Show message from {sender} in {room}: {body}" : "Show context from {sender} in {room}: {body}"
             : r.match ? "Show message from {sender}: {body}" : "Show context from {sender}: {body}";
           const size = compact ? 22 : 30;
-          const clock = time && (timestamps || prefs.layout === "irc" || this.hoveredResult === r.id
-            || this.searchFocus.is_focused() && i === cursor);
+          const activeRow = this.hoveredResult === r.id || this.searchFocus.is_focused() && i === cursor;
+          const clock = time && (timestamps || prefs.layout === "irc" || activeRow);
           const row = Button.new(r.id).item_action(r.id).w_full().justify_start().cursor_pointer()
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.searchFocus))
             .accessibility_label(t(label, {sender, room:roomName, body:notice || r.body}))
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
             .child(v_flex().flex_1().min_w(0).relative().pl(compact ? 54 : 110).pr(this.wideSearch && !compact ? 90 : 12)
+              .when(!r.match && fadeContext && !activeRow, el => el.opacity(0.4))
               .pt(grouped || notice ? 0 : compact ? 6 : 14)
               .when(!grouped && !notice, el => el.child(h_flex().items_center().ml(compact ? -36 : -56).gap(compact ? 14 : 26)
                 .child(avatar(lowBandwidth ? null : r.avatar, sender, r.sender, size))
@@ -656,13 +658,12 @@ export default class Timeline extends View {
                   .text_color(avatarFallback(r.sender, sender).foreground).child(sender))))
               .child(div().relative()
                 .child(notice ? h_flex().items_center().gap(6).min_h(20).text_size(13 + fontDelta).text_color(colors.muted)
-                  .when(!clock && ["system", "dark", "light"].includes(prefs.theme), el => el.opacity(0.4))
                   .child(avatar(lowBandwidth ? null : r.avatar, sender, r.sender, 14))
                   .child(div().min_w(0).child(notice))
                   : div().min_w(0).py(2).text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
                   .when(r.highlighted, line => line.bg(colors.messageHighlight).rounded(8)
                     .when(!compact, el => el.ml(-64).pl(64)))
-                  .text_color(r.match ? colors.text : colors.muted).child(searchBody(r, pattern, colors, 15 + fontDelta)))
+                  .text_color(r.match || fadeContext ? colors.text : colors.muted).child(searchBody(r, pattern, colors, 15 + fontDelta)))
                 .when(clock, line => line.child(div().absolute().left(compact ? -54 : -70).top(notice ? 2 : 4)
                   .text_size(10 + fontDelta).text_color(colors.muted).child(time.clock)))));
           return v_flex()
