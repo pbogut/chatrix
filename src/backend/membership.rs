@@ -4,7 +4,8 @@ use matrix_sdk::{
     ruma::{
         EventId, UserId,
         api::client::state::get_state_event_for_key,
-        events::{StateEventType, room::member::MembershipState},
+        events::{AnyStateEventContent, StateEventType, room::member::MembershipState},
+        serde::Raw,
     },
 };
 use serde_json::{Value, json};
@@ -67,7 +68,11 @@ pub(super) async fn decide(room: &Room, user: &str, event: &str, action: &str) -
 }
 
 // Sync may still show a pending request or invitation after the person joins.
-pub(super) async fn check_current(room: &Room, user: &UserId, expected: &MembershipState) -> Result<()> {
+pub(super) async fn check_current(
+    room: &Room,
+    user: &UserId,
+    expected: &MembershipState,
+) -> Result<Raw<AnyStateEventContent>> {
     let request = get_state_event_for_key::v3::Request::new(
         room.room_id().to_owned(),
         StateEventType::RoomMember,
@@ -78,5 +83,5 @@ pub(super) async fn check_current(room: &Room, user: &UserId, expected: &Members
         current.get_field::<MembershipState>("membership")?.as_ref() == Some(expected),
         "membership changed; review the current request"
     );
-    Ok(())
+    Ok(current)
 }

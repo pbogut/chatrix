@@ -5,7 +5,7 @@ use matrix_sdk::ruma::{
     api::client::profile::{AvatarUrl, DisplayName},
     events::{
         StateEventType,
-        room::{member::RoomMemberEventContent, topic::RoomTopicEventContent},
+        room::{member::{MembershipState, RoomMemberEventContent}, topic::RoomTopicEventContent},
     },
     html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html},
 };
@@ -152,11 +152,12 @@ impl Actor {
         );
         let own = room.own_user_id();
         if matches!(target, EditTarget::Membership(_)) {
-            let mut raw = super::rooms::link_content(&room, StateEventType::RoomMember, own.as_str()).await?;
-            ensure!(raw["membership"] == "join", "no editable room membership");
-            let content: RoomMemberEventContent = serde_json::from_value(raw.clone())?;
+            ensure!(!session.guest, "sign in to edit your room profile");
             let (field, value) = match edit {
                 ProfileEdit::Read => {
+                    let raw = super::rooms::link_content(&room, StateEventType::RoomMember, own.as_str()).await?;
+                    let content: RoomMemberEventContent = serde_json::from_value(raw)?;
+                    ensure!(content.membership == MembershipState::Join, "no editable room membership");
                     return Ok(json!({"name":content.displayname.unwrap_or_default(),
                     "avatar":self.handle.media.avatar(content.avatar_url), "canName":true, "canAvatar":true}));
                 }
@@ -172,6 +173,11 @@ impl Actor {
                 ProfileEdit::AvatarUrl(uri) => ("avatar_url", Some(uri.to_string())),
                 ProfileEdit::Topic(_) => bail!("only rooms have topics"),
             };
+            // An upload can outlast a profile change on another device. Merge
+            // just this field into the latest joined membership, including extensions.
+            let mut raw: Value = super::membership::check_current(&room, own, &MembershipState::Join)
+                .await?
+                .deserialize_as_unchecked()?;
             if let Some(value) = value {
                 raw[field] = value.into();
             } else if let Some(map) = raw.as_object_mut() {

@@ -123,7 +123,14 @@ async fn guest_session_reads_public_history() -> Result<()> {
     backend.request(Command::SelectRoom(room.room_id().to_string())).await?;
     wait(&backend, "guest message", |s| s.rows.iter().any(|r| r.body == "GuestMarigold")).await?;
     let row = backend.state.read().unwrap().rows.iter().find(|r| r.body == "GuestMarigold").unwrap().id.clone();
-    use crate::backend::{MessageAction, People, RoomAction};
+    use crate::backend::{EditTarget, MessageAction, People, ProfileEdit, RoomAction};
+    for edit in [ProfileEdit::Name("Marigold".into()), ProfileEdit::Avatar(None)] {
+        let error = backend.request(Command::EditProfile(
+            EditTarget::Membership(room.room_id().to_string()), edit,
+        )).await.expect_err("guest changed the room profile");
+        ensure!(error.to_string() == "sign in to edit your room profile", "{error}");
+    }
+    println!("PASS: the backend rejected guest room profile name and picture changes.");
     for action in [
         MessageAction::Reply("Guest reply".into(), false),
         MessageAction::Thread("Guest thread".into(), false),

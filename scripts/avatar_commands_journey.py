@@ -3,17 +3,27 @@ import json
 import os
 import subprocess
 from threading import Event
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
 
 from room_loading_journey import matrix_proxy
 
 
 def run(alice, bob, server, root, until, cleanup):
-    reject = Event()
+    reject, pause, uploading, resume = Event(), Event(), Event(), Event()
+    membership_requests = []
+    cleanup.callback(resume.set)
     def intercept(path, body):
-        if reject.is_set() and path.endswith("/upload"):
+        if resume.is_set() and unquote(path).endswith("/" + unquote(member)):
+            membership_requests.append("write" if body else "read")
+        if not path.endswith("/upload"):
+            return
+        if reject.is_set():
             return {"errcode":"M_TOO_LARGE", "error":"Picture exceeds the test limit"}
+        if pause.is_set():
+            uploading.set()
+            if not resume.wait(40):
+                return {"errcode":"M_UNKNOWN", "error":"Upload was not released"}
     alice.login(server=matrix_proxy(server, cleanup, intercept))
     def api(app, path, value=None):
         req = Request(server + "/_matrix/client/v3/" + path,
@@ -148,9 +158,34 @@ def run(alice, bob, server, root, until, cleanup):
     assert saved["displayname"] == "Clementine" and saved["org.example.garden"] == {"bed":3}
     rejected_picture("My room profile", member, room_picture)
     assert api(bob, member) == saved
+    print("PASS: rejecting and cancelling a room profile upload kept Clementine's photo, name and custom membership data.", flush=True)
+    alice.press_button("Choose picture")
+    alice.pick_file(replacement)
+    alice.button_bounds("Save picture")
+    pause.set()
+    alice.press_button("Save picture")
+    try:
+        until("room profile upload started", uploading.is_set)
+        alice.see("Uploading")
+        changed = {**saved, "displayname":"Iris", "org.example.garden":{"bed":4, "plot":{"row":2}}}
+        api(alice, member, changed)
+        assert api(bob, member) == changed
+    finally:
+        pause.clear()
+        resume.set()
+    alice.button_bounds("Remove picture")
+    assert membership_requests == ["read", "write"], membership_requests
+    new_member = api(bob, member)
+    member_picture = new_member["avatar_url"]
+    assert member_picture != room_picture and new_member == {**changed, "avatar_url":member_picture}, new_member
+    bob.see("Iris", left=800)
+    until("purple profile picture on Bob", lambda: bob.color_area((116, 66, 200), "320x740+800+0") > 250)
+    alice.press_button("Back to settings")
+    alice.press_button("My room profile")
+    alice.see("Iris")
     alice.press_button("Back to settings")
     alice.press_button("Back to chat")
-    print("PASS: rejecting and cancelling a room profile upload kept Clementine's photo, name and custom membership data.", flush=True)
+    print("PASS: Bob saw the purple room profile picture. The name Iris and nested data written during upload survived saving and reopening.", flush=True)
     assert api(bob, profile)["avatar_url"] == bob_picture
     bob.send("/roomavatar " + bob_picture)
     bob.see("role", left=440)
@@ -182,7 +217,7 @@ def run(alice, bob, server, root, until, cleanup):
     alice.press_button("Back to chat")
     until("room camera removed", lambda: camera not in json.loads(alice.accessible_controls()))
     assert api(bob, state + "m.room.avatar")["url"].startswith("mxc://")
-    assert api(bob, profile)["avatar_url"] == bob_picture and api(bob, member)["avatar_url"] == room_picture
+    assert api(bob, profile)["avatar_url"] == bob_picture and api(bob, member) == new_member
     print("PASS: only the owner saw the room camera after removal. Cancellation and preview left the room empty of photos. Saving put the new photo in Bob's header and preserved both profile pictures.", flush=True)
     view = "View room picture: Encrypted workshop"
     show_intro(alice)
