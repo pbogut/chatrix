@@ -215,7 +215,13 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
         let summary = |raw: &matrix_sdk::ruma::serde::Raw<AnyTimelineEvent>| {
             let AnyTimelineEvent::MessageLike(AnyMessageLikeEvent::RoomMessage(MessageLikeEvent::Original(event))) =
                 raw.deserialize().ok()? else { return None };
-            if event.room_id != room || !state.can_show_search_message(room.as_str(), event.sender.as_str(), event.event_id.as_str())
+            // A replacement may match on both sources. Point both at the
+            // timeline message, and don't show the edit as its own neighbour.
+            let id = match &event.content.relates_to {
+                Some(Relation::Replacement(edit)) => &edit.event_id,
+                _ => &event.event_id,
+            };
+            if event.room_id != room || !state.can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str())
             {
                 return None;
             }
@@ -223,13 +229,15 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
             let name = profile.and_then(|p| p.displayname.as_deref());
             let avatar = backend.media.avatar(profile.and_then(|p| p.avatar_url.clone()));
             Some(json!({
-                "id":event.event_id, "room":room, "sender":event.sender, "name":name.unwrap_or(event.sender.as_str()),
+                "id":id, "room":room, "sender":event.sender, "name":name.unwrap_or(event.sender.as_str()),
                 "body":search_body(&event.content), "timestamp":event.origin_server_ts, "avatar":avatar
             }))
         };
         if let Some(mut item) = summary(&raw) {
-            item["before"] = json!(hit.context.events_before.first().and_then(summary));
-            item["after"] = json!(hit.context.events_after.first().and_then(summary));
+            for (key, events) in [("before", &hit.context.events_before), ("after", &hit.context.events_after)] {
+                item[key] = events.first().and_then(summary)
+                    .filter(|neighbour| neighbour["id"] != item["id"]).unwrap_or(Value::Null);
+            }
             items.push(item);
         }
     }

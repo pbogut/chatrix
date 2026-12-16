@@ -5322,19 +5322,27 @@ with ExitStack() as cleanup:
             def found():
                 controls = json.loads(alice.accessible_controls())
                 matches = [name for name in controls if name.startswith("Show message from ") and term in name]
-                if matches:
+                if matches and "1 match" in json.loads(alice.accessible_controls("--status")):
+                    assert len(matches) == 1, matches
                     assert all(name.endswith(": " + term + " [Spoiler]") for name in matches), matches
                     assert not any(word in name for name in controls if name.startswith(("Show message from ", "Show context from "))
                                    for word in ("Secret", "Magnolia", "Juniper")), controls
-                    return True
-            until("masked search result for " + term, found)
+                    return matches[0]
+            return until("one masked search result for " + term, found)
         alice.press_button("Search this room")
         alice.button_bounds("Search all rooms")
         alice.xdo("type", "Dogwood")
         masked_match("Dogwood")
         alice.press_button("Search all rooms")
         alice.press_button("Find")
-        masked_match("Dogwood")
+        alice.press_button(masked_match("Dogwood"))
+        until("the edited reply opened in the timeline", lambda:
+              "Search all rooms" not in json.loads(alice.accessible_controls()) and
+              "On this device" not in json.loads(alice.accessible_controls()))
+        alice.see("Dogwood", left=440)
+        alice.button_bounds("Reveal spoiler")
+        alice.press_button("Search this room")
+        alice.press_button("Search all rooms")
         alice.press_button("On this device")
         alice.xdo("key", "ctrl+a", "type", "Petals")
         alice.press_button("Find")
