@@ -56,7 +56,15 @@ def run(alice, server, until):
     assert not indicator("Online", True)
     people("Online", (18, 154, 120))
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-online.png")
+    alice.open_member("bob")
+    def profile_status(label):
+        bounds = json.loads(until("profile status: " + label, lambda:
+            alice.accessible_controls("--status-bounds", label, "800", "1120").strip()))
+        assert bounds[1] == 280 and bounds[3] == 20, bounds
+    profile_status("Online")
     set_presence("unavailable")
+    profile_status("Away")
+    alice.press_button("Back to People")
     people("Away", (74, 79, 85))
     set_presence("online")
     people("Online", (18, 154, 120))
@@ -92,6 +100,13 @@ def run(alice, server, until):
     assert not any(alice.accessible_controls("--image-bounds", "bob: " + label).strip()
                    for label in ("Offline", "Online", "Away", "Busy"))
     assert not any(indicator(label, header) for label in ("Offline", "Online", "Away", "Busy") for header in (True, False))
+    alice.open_member("bob")
+    assert not {"Offline", "Online", "Away", "Busy"} & set(json.loads(alice.accessible_controls("--status")))
+    alice.press_button("Close profile")
+    until("Close dismissed the profile and People", lambda: not {"Close profile", "View member profile: bob"}
+          & set(json.loads(alice.accessible_controls())))
+    alice.open_room_people()
+    print("PASS: Bob's profile changed from Online to Away, hid presence for a disabled homeserver and distinguished Back from Close.", flush=True)
     restart("https://elsewhere.test")
     set_presence("online")
     people("Online", (18, 154, 120))

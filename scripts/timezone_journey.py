@@ -143,7 +143,7 @@ def run(alice, other_device, server, until):
         x, y, _, h = json.loads(bob.accessible_controls("--bounds", "Send message"))
         bob.xdo("mousemove", "--window", bob.window, x - 40, y + h // 2, "click", 1, "type", "/whois @alice:chatrix.test")
         bob.press_button("Send message")
-        bob.see("Private")
+        bob.button_bounds("Copy Matrix ID")
     def has_clock(zone):
         words = " ".join(w["text"] for w in bob.words(enlarged=True))
         return zone in words and datetime.now(ZoneInfo(zone)).strftime("%H:%M") in words

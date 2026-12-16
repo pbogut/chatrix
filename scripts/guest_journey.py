@@ -852,13 +852,13 @@ def run(app, server, until, stop):
     assert "Dismiss sections announcement" not in json.loads(app.accessible_controls())
     app.open_room_people()
     app.click("alice", left=app.member_text_x())
-    for action in ("Message", "Verify identity", "Ignore user", "Room moderation"):
+    for action in ("Send message to alice", "Verify identity", "Ignore user", "Room moderation"):
         app.press_button(action)
         app.button_bounds("Continue to create an account")
         app.press_button("Cancel")
         app.button_bounds("Close profile")
         assert json.loads(session_file.read_text())["session"] == original["session"]
-    app.press_button("Close profile")
+    app.press_button("Back to People")
     app.press_button("Close")
     print("PASS: guest directory creation and account-only profile actions opened registration; cancellation kept the profile, room and session.", flush=True)
     threads = until("room threads button", lambda: next((name for name in json.loads(app.accessible_controls())

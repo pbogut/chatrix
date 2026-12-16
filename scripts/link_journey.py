@@ -20,9 +20,9 @@ def links(alice, bob, api, until):
         alice.xdo("key", "Return")
 
     visit("matrix:u/bob:chatrix.test")
-    alice.see("Private")
+    alice.button_bounds("Copy Matrix ID")
     alice.see("bob")
-    alice.click("Close", buttons=True)
+    alice.press_button("Close profile")
     assert alice.selected() == source
     alice.see("MapleDraft", left=440)
     alice.click("DM", left=70, right=438)
@@ -47,8 +47,8 @@ def links(alice, bob, api, until):
     alice.xdo("mousemove", "--window", alice.window,
               int(mention["left"]) + int(mention["width"]) - 10,
               int(mention["top"]) + int(mention["height"]) // 2, "click", 1)
-    alice.see("Private")
-    alice.click("Close", buttons=True)
+    alice.button_bounds("Copy Matrix ID")
+    alice.press_button("Close profile")
     room = api(bob, "createRoom", "POST", {
         "name":"Juniper", "room_alias_name":"juniper", "preset":"public_chat",
         "initial_state":[{"type":"m.room.history_visibility","state_key":"","content":{"history_visibility":"world_readable"}}],
@@ -154,7 +154,7 @@ def links(alice, bob, api, until):
     alice.xdo("key", "ctrl+comma")
     alice.see("pairing")
     subprocess.run(["gio", "open", "matrix:u/bob:chatrix.test"], check=True, env=env)
-    alice.see("Private")
+    alice.button_bounds("Copy Matrix ID")
     alice.see("MapleDraft", left=440)
     device = alice.session()["session"]["device_id"]
     alice.xdo("key", "alt+F4")
@@ -205,8 +205,7 @@ def links(alice, bob, api, until):
     before = set(api(alice, "joined_rooms")["joined_rooms"])
     def message_charlie():
         subprocess.run(["gio", "open", "matrix:u/charlie:chatrix.test"], check=True, env=env)
-        alice.see("Private")
-        alice.click("Message", buttons=True)
+        alice.click_room_action("Send message to charlie")
     message_charlie()
     dm = until("new DM opened", lambda: (r := alice.selected()) and r not in before and r)
     dm_state = "rooms/" + quote(dm, safe="") + "/state/m.room.member/" + quote("@charlie:chatrix.test", safe="")

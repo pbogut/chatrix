@@ -511,6 +511,10 @@ The room and thread now show a hollow circle during a send, a red exclamation on
 
 `--avatar-commands` opened the picture with Enter, rotated the preview and saved the original PNG byte for byte. Escape returned focus to the picture. Changing Alice's room picture closed Bob's viewer and updated her open profile.
 
+`--accessibility` measured Bob's 120 px profile picture at y=112. Send message, Jump to read receipt, Share profile and Mention measured 277 × 40 px at both window widths. `--presence` followed Bob from Online to Away and hid the status for a disabled homeserver. Back kept People open. Close dismissed both cards. `--avatars` returned to the same row at the bottom of the gallery.
+
+In both themes, `--visual` measured the four profile actions at x=817 and y=491, 531, 571 and 611 in both clients. Bob's picture started at x=895.5 in Element and x=895 in Chatrix.
+
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.
 
 Clicking an existing group picture opens the image viewer. `--visual` zooms the 64 px original in both themes at 640 px, checks that message actions are absent and closes with Escape. `--avatar-commands` compares the download with the original Matrix bytes and replaces the picture while the viewer is open. The viewer closes on replacement.

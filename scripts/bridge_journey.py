@@ -48,9 +48,9 @@ def bridges(alice, bob, api, room):
     bob.see("Maple")
     assert not any(w["text"] == "Atrium" for w in bob.words())
     bob.click("Manager", buttons=True)
-    bob.see("Private")
+    bob.button_bounds("Copy Matrix ID")
     bob.see("@alice:chatrix.test")
-    bob.click("Close", buttons=True)
+    bob.press_button("Close profile")
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()

@@ -47,9 +47,13 @@ export function memberAvatar(member, name, colors, t) {
   return withPresence(picture, member.id, member.presence, 32, colors, t, null, name);
 }
 
+export function presenceLabel(state, t) {
+  return t({online:"Online", unavailable:"Away", offline:"Offline", busy:"Busy"}[state]);
+}
+
 function withPresence(picture, id, state, size, colors, t, rowBackground, name) {
   if (!state || connection() !== "online") return picture;
-  const label = t({online:"Online", unavailable:"Away", offline:"Offline", busy:"Busy"}[state]);
+  const label = presenceLabel(state, t);
   const color = state === "online" ? colors.onlineIcon : state === "unavailable" ? colors.awayIcon : colors.secondaryIcon;
   const background = name ? colors.panel : rowBackground || colors.background;
   const icon = div().id("presence-" + id).role("image").accessibility_label(name ? `${name}: ${label}` : label).tooltip(label)

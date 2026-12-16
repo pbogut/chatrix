@@ -108,11 +108,13 @@ def run(alice, bob, until):
     print("PASS: Room info shared the room by default. Selecting the most recent message copied Larkspur's event link; closing kept the panel and draft.", flush=True)
     alice.click_room_action("People")
     alice.open_member("bob")
+    alice.xdo("mousemove", "--window", alice.window, 944, 540, "click", "--repeat", 12, 5)
     x, y, w, h = alice.button_bounds("Save contact")
     alice.xdo("mousemove", "--window", alice.window, x+w//2, y-26, "click", 1, "type", "Juniper")
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/profile-label.png")
     alice.press_button("Save contact")
     alice.button_bounds("Remove contact")
+    alice.xdo("mousemove", "--window", alice.window, 944, 540, "click", "--repeat", 12, 4)
     for member in ("bob", "alice"):
         if member == "alice":
             alice.open_member(member)
@@ -143,7 +145,7 @@ def run(alice, bob, until):
         if member == "bob":
             alice.press_button("Remove contact")
             until("label removed", lambda: "Remove contact" not in json.loads(alice.accessible_controls()))
-        alice.press_button("Close profile")
+        alice.press_button("Back to People")
         until("profile closed", lambda: "Close profile" not in json.loads(alice.accessible_controls()))
     alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
     alice.see("MapleDraft", left=440)

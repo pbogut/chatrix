@@ -1,5 +1,6 @@
 import { View, div, list, image, svg } from "gpui-kit";
 import { translator } from "./language.js";
+import { panelButton, panelHeader } from "./panel-header.js";
 import { actionMenu } from "./action-menu.js";
 import { widgetRemoval } from "./widget-removal.js";
 import { accountMenuActions, isGuest, openSettings, roomListPage, selectedDmTrust } from "chatrix";
@@ -130,28 +131,20 @@ export default class Members extends View {
       });
     });
   }
-  panelButton(icon, label, colors, action, id = "panel-" + icon) {
-    return Button.new(id).accessibility_label(label).tooltip(label)
-      .w(28).h(28).flex_none().rounded(14).items_center().justify_center().text_color(colors.muted).cursor_pointer()
-      .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
-      .on_click((event, cx) => action(cx, event)).child(svg(`shipped/icons/${icon}.svg`).w(20).h(20));
-  }
-  panelHeader({colors, fontDelta}, t, title, options, back = "info") {
+  panelHeader(prefs, t, title, options, back = "info") {
     const backLabel = {threads:"All threads", people:"Back to People", info:"Back to room info", extensions:"Back to Extensions"}[back];
-    return h_flex().flex_none().mx(-12).px(16).h(64).gap(12).items_center().border_b(1).border_color(colors.panelDivider)
-      .child(this.panelButton("chevron-left", t(backLabel), colors, cx => {
+    return panelHeader(prefs, title, {
+      backLabel:t(backLabel), options, closeLabel:t("Close"), close:() => closeRoomPanel(),
+      back:cx => {
         if (back !== "people") return showRoomPanel(back);
         this.thirdPartyEvent = null; this.error = ""; this.memberFocus.focus(); cx.notify();
-      }).bg(colors.eventCard))
-      .child(div().flex_1().min_w(0).truncate().font_medium().text_color(colors.muted).text_size(15 + fontDelta)
-        .child(title))
-      .when(!!options, el => el.child(options))
-      .child(this.panelButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard));
+      },
+    }).mx(-12);
   }
   peopleHeader(room, count, totalRows, {colors, fontDelta}, t, guest) {
     const large = totalRows >= 20;
     const search = large || this.findPeople || !!this.search.value();
-    const toggle = !large && this.panelButton(search ? "close" : "search",
+    const toggle = !large && panelButton(search ? "close" : "search",
       t(search ? "Close member search" : "Search room members"), colors, cx => {
         if (search) this.clearPeopleSearch();
         else { this.findPeople = true; this.search.focus(); }
@@ -196,7 +189,7 @@ export default class Members extends View {
     actions.push(["Copy link to thread", "permalink", cx => this.run(cx, async task =>
       task.write_to_clipboard(await threadLink(room, root)))]);
     return Popover.new("thread-options").open(open).on_open_change(toggle).anchor("top_right").track_focus(this.optionItems[0])
-      .trigger(this.panelButton("more", t("Thread options"), prefs.colors, (cx, event) => {
+      .trigger(panelButton("more", t("Thread options"), prefs.colors, (cx, event) => {
         if (event.source !== "mouse") toggle(!open, cx);
       }, "open-thread-options").when(open, el => el.bg(prefs.colors.field)))
       .content(actionMenu(actions, this.optionItems, cx => toggle(false, cx), prefs, t));
@@ -405,7 +398,7 @@ export default class Members extends View {
         .child(div().w(20).flex_none().child(i === current ? "✓" : ""))
         .child(v_flex().min_w(0).child(div().font_semibold().child(t(name))).child(div().text_color(colors.muted).child(t(description))))));
     return h_flex().flex_none().items_center().mx(-12).px(16).min_h(60).border_b(1).border_color(colors.border)
-      .child(this.panelButton("threads-read", mark, colors, cx => this.run(cx, () => markUnread(room, false))).disabled(!!this.busy))
+      .child(panelButton("threads-read", mark, colors, cx => this.run(cx, () => markUnread(room, false))).disabled(!!this.busy))
       .child(div().w(1).h(28).ml(12).mr(8).bg(colors.border))
       .child(Popover.new("thread-filters").open(open).on_open_change(toggle).track_focus(this.filterItems[current])
         .trigger(Button.new("thread-filter").accessibility_label(label).cursor_pointer().gap(2).items_center()
@@ -1276,7 +1269,7 @@ export default class Members extends View {
             .text_size(13 + fontDelta).text_color(colors.muted));
         } else text.child(room.topic);
         return h_flex().mt(16).w_full().px(12).items_start().child(text)
-          .child(this.panelButton(collapsed ? "chevron-right" : "chevron-down", label, colors,
+          .child(panelButton(collapsed ? "chevron-right" : "chevron-down", label, colors,
             cx => { this.topicCollapsed = !collapsed; cx.notify(); }, "toggle-topic").w(24).h(24));
       };
       return root.pt(0).pb(0)
@@ -1286,7 +1279,7 @@ export default class Members extends View {
             .border_color(colors.buttonBorder).text_color(colors.muted).text_size(15 + fontDelta)
             .child(svg("shipped/icons/search.svg").w(18).h(18).flex_none())
             .child(div().min_w(0).truncate().child(t("Search messages…"))))
-          .child(this.panelButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard)))
+          .child(panelButton("close", t("Close"), colors, () => closeRoomPanel()).bg(colors.eventCard)))
         .child(v_flex().id("room-info-" + room.id).flex_1().min_h(0).ml(-12).mr(-2).px(16).pb(32).overflow_y_scrollbar()
           .track_scroll(this.infoScroll).on_key_down(move)
           .child(v_flex().flex_none().items_center().pt(20)
@@ -1328,7 +1321,7 @@ export default class Members extends View {
           .child(section().child(h_flex().items_center()
             .child(entry("copy-link", t("Copy link"), cx =>
               this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))).mr(0).flex_1())
-            .child(track(this.panelButton("share", t("Share room"), colors, cx => this.run(cx, () => openRoomShare(room.id))), "share")))
+            .child(track(panelButton("share", t("Share room"), colors, cx => this.run(cx, () => openRoomShare(room.id))), "share")))
             .child(entry("polls", t("Polls"), () => openRoomSettings(room.id, "polls")))
             .child(entry("export-chat", t("Export chat"), () => openRoomExport(room.id)))
             .child(entry("room-settings", t("Room settings"), () => openRoomSettings(room.id))))

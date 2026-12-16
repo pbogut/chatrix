@@ -453,7 +453,7 @@ declare module "chatrix" {
   export function revokeThirdPartyInvite(roomId: string, eventId: string): Promise<void>;
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
   export function myProfile(): Member | null;
-  export interface Profile extends Member { shared: string[]; ignored: boolean; own: boolean; timezone: string | null;
+  export interface Profile extends RoomMember { shared: string[]; ignored: boolean; own: boolean; timezone: string | null;
     /** A public or implicit read receipt for another user in the selected room. */
     hasReadReceipt: boolean;
     /** Live membership in the selected room. Null if neither joined nor invited. */

@@ -413,6 +413,12 @@ pub fn install(home: &Path) -> Result<()> {
             &home.join("shipped/mods").join(name).join("language.js"),
             include_str!("../defaults/shared/language.js"),
         )?;
+        if matches!(*name, "members" | "profile") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("panel-header.js"),
+                include_str!("../defaults/shared/panel-header.js"),
+            )?;
+        }
         if matches!(*name, "timeline" | "widget") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("widget-tiles.js"),
@@ -576,6 +582,9 @@ pub fn install(home: &Path) -> Result<()> {
         ("notifications.svg", include_str!("../defaults/icons/notifications.svg")),
         ("favourite.svg", include_str!("../defaults/icons/favourite.svg")),
         ("mark-read.svg", include_str!("../defaults/icons/mark-read.svg")),
+        ("mention.svg", include_str!("../defaults/icons/mention.svg")),
+        ("check.svg", include_str!("../defaults/icons/check.svg")),
+        ("send-message.svg", include_str!("../defaults/icons/send-message.svg")),
         ("close.svg", include_str!("../defaults/icons/close.svg")),
         ("copy.svg", include_str!("../defaults/icons/copy.svg")),
         ("send.svg", include_str!("../defaults/icons/send.svg")),

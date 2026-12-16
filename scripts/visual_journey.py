@@ -380,7 +380,21 @@ def capture_element(page, shot):
         expect(tile.locator(".mx_MemberTileView_name")).to_have_css("font-size", "15px")
         print("Element People row and name:", tile.bounding_box(), tile.locator(".mx_MemberTileView_name").bounding_box(), flush=True)
         shot(f"{theme}-people")
-        page.locator(".mx_MemberListView .mx_BaseCard_header").get_by_role("button", name="Close", exact=True).click()
+        members.last.click()
+        profile = page.locator(".mx_UserInfo")
+        expect(profile).to_contain_text("@bob:chatrix.test")
+        photo = profile.locator(".mx_UserInfo_avatar .mx_BaseAvatar")
+        expect(photo).to_have_css("width", "120px")
+        expect(photo).to_have_css("height", "120px")
+        assert abs(photo.bounding_box()["x"] - 895.5) <= 1 and photo.bounding_box()["y"] == 112, photo.bounding_box()
+        labels = ["Send message", "Jump to read receipt", "Share profile", "Mention"]
+        rows = [profile.get_by_role("button", name=name, exact=True).bounding_box() for name in labels]
+        assert all((row["x"], row["width"], row["height"]) == (817, 277, 40) for row in rows), rows
+        print("Element profile picture and actions:", photo.bounding_box(), rows, flush=True)
+        page.mouse.move(640, 380)
+        shot(f"{theme}-profile")
+        profile.locator(".mx_BaseCard_header").get_by_role("button", name="Close", exact=True).click()
+        expect(profile).to_have_count(0)
         expect(members).to_have_count(0)
         page.locator(".mx_RoomHeader").get_by_role("button", name="Room info", exact=True).first.click()
         details = page.locator(".mx_RightPanel")
@@ -799,6 +813,24 @@ def capture_chatrix(app, output, until):
         until("Bob's photo in People", lambda: app.color_area((42, 191, 206), f"32x32+817+{rows[1][1]+12}") > 720)
         app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-people.png"))
         pair_people(output, theme)
+        app.open_member("bob")
+        photo = app.button_bounds("View profile picture: bob")
+        assert photo[0] in (895, 896) and photo[1:] == [112, 120, 120], photo
+        until("120 px profile picture", lambda: app.color_area((42, 191, 206), "120x120+895+112") > 11000)
+        for label, x in (("Back to People", 817), ("Close profile", 1076)):
+            bounds = app.button_bounds(label)
+            assert bounds[0] == x and bounds[1] in (17, 18) and bounds[2:] == [28, 28], bounds
+        labels = ["Send message to bob", "Jump to read receipt", "Share profile", "Mention"]
+        rows = [app.button_bounds(label) for label in labels]
+        assert rows == [[817, 491+40*i, 277, 40] for i in range(4)], rows
+        app.xdo("mousemove", "--window", app.window, 640, 380)
+        path = output / f"chatrix-{theme}-profile.png"
+        app.run("import", "-window", app.window, str(path))
+        subprocess.run(["convert", output / f"element-{theme}-profile.png", path, "+append",
+                        output / f"pair-{theme}-profile.png"], check=True)
+        app.press_button("Back to People")
+        until("People restored", lambda: "Close profile" not in json.loads(app.accessible_controls()))
+        print("Chatrix profile picture and actions:", photo, rows, flush=True)
         app.press_button("2 members")
         until("closed People", lambda: "View member profile: bob" not in json.loads(app.accessible_controls()))
         app.press_button("Room info")

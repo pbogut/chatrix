@@ -64,6 +64,7 @@ def run(alice, bob, server, root, until):
     uploaded = original_image(api(bob, profile)["avatar_url"])
     until("original profile picture saved", lambda: saved.exists() and saved.read_bytes() == uploaded)
     alice.xdo("key", "Escape")
+    alice.button_bounds(picture)
     until("picture regained focus", lambda: picture in json.loads(alice.accessible_controls("--focused")))
     alice.press_button("Close profile")
     print("PASS: Enter opened the original profile picture. Download saved the original PNG after rotation and Escape restored focus to the picture.", flush=True)
@@ -101,7 +102,7 @@ def run(alice, bob, server, root, until):
     until("replacement closed the old picture", lambda: "Close image" not in json.loads(bob.accessible_controls()))
     bob.button_bounds(picture)
     until("replacement reached the open profile", lambda: bob.color_area((219, 107, 41), f"{w}x{h}+{x}+{y}") > 2500)
-    bob.press_button("Close profile")
+    bob.press_button("Back to People")
     print("PASS: changing Clementine's room picture closed Bob's viewer and updated her open profile.", flush=True)
     saved = api(bob, member)
     assert saved["displayname"] == "Clementine" and saved["org.example.garden"] == {"bed":3}

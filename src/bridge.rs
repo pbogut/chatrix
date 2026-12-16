@@ -769,7 +769,10 @@ pub fn chat(
                     let mut data = json!(profile);
                     let id = &profile.person.id;
                     data["hasReadReceipt"] = json!(s.profile_has_receipt(profile));
-                    data["roomMembership"] = if s.members.iter().any(|m| &m.person.id == id) {
+                    let member = s.members.iter().find(|m| &m.person.id == id);
+                    data["presence"] = json!(member.and_then(|m| m.presence));
+                    data["role"] = json!(member.and_then(|m| m.role));
+                    data["roomMembership"] = if member.is_some() {
                         json!("join")
                     } else if s.invited_members.iter().any(|m| &m.id == id) {
                         json!("invite")
