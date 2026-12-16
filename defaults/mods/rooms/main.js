@@ -952,7 +952,9 @@ export default class Rooms extends View {
     }
     if (page !== "rooms" || this.spaceMenu !== group) this.spaceMenu = null;
     if (page !== "rooms") this.composeOpen = false;
-    if (page !== "createRoom" && !page.createRoomIn) this.creatingRoomIn = null;
+    const publicName = page.createPublicRoom?.name;
+    const standalone = page === "createRoom" || publicName !== undefined;
+    if (!standalone && !page.createRoomIn) this.creatingRoomIn = null;
     if (page === "startChat") {
       if (!this.directChatOpen) this.directChat.open();
       this.directChatOpen = true;
@@ -1090,13 +1092,15 @@ export default class Rooms extends View {
       return root.child("Space unavailable").child(chip("Back", false, () => showRoomListPage("rooms"), "Back to rooms"));
     }
     this.contentsTarget = null;
-    if (page === "createRoom" || page.createRoomIn) {
+    if (standalone || page.createRoomIn) {
       const parent = spaces.get(page.createRoomIn), {allowPublicRooms} = presentation();
-      const standalone = page === "createRoom", allowed = standalone || !!parent?.canManageChildren;
-      const destination = standalone ? "" : page.createRoomIn;
+      const allowed = standalone || !!parent?.canManageChildren;
+      const destination = page.createPublicRoom?.request ?? page.createRoomIn ?? "";
       if (this.creatingRoomIn !== destination) {
         this.creatingRoomIn = destination; this.createdSpaceRoom = null; this.notice = "";
-        this.childRoomName.set_value(""); this.childRoomPublic = parent?.access.join === "public"; this.childRoomEncrypted = null;
+        this.childRoomName.set_value(publicName ?? "");
+        this.childRoomPublic = publicName !== undefined || parent?.access.join === "public";
+        this.childRoomEncrypted = null;
         if (allowed) this.childRoomName.focus();
       }
       if (!allowPublicRooms) this.childRoomPublic = false;

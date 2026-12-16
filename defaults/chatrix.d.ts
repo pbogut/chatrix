@@ -204,6 +204,7 @@ declare module "chatrix" {
   export function moveRoomToSection(roomId: string, tag: string): Promise<void>;
   export type RoomListPage = "rooms" | "directory" | "startChat" | "createRoom" | "createSpace" | {invitation: string} | {spacePreferences: string}
     | {spaceContents: string} | {inviteTo: string} | {createRoomIn: string} | {createSpaceIn: string}
+    | {createPublicRoom: {name: string; request: string}}
     | {linkedRoom: {room: string; event: string | null; via: string[]}};
   export function roomListPage(): RoomListPage;
   /** Navigation runs in request order, including after selectSpace().
@@ -212,9 +213,12 @@ declare module "chatrix" {
    * spaceContents lists the named joined space's children and its permitted management actions.
    * inviteTo opens an invitation form for a joined room or space without selecting it.
    * createRoomIn opens room creation for a joined space where the user can manage children.
+   * createPublicRoom seeds the standalone form with a proposed name. The form stays private
+   * when public rooms are disabled. The user must confirm creation. roomListPage() returns
+   * a new request ID on each opening, even for the same name.
    * createSpaceIn opens subspace creation for that space.
    */
-  export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}>): void;
+  export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}> | {createPublicRoom: {name: string}}): void;
   export function connection(): "" | "syncing" | "online" | "offline" | "blocked";
   export function sidebar(): { roomsReady: boolean; chatDialogOpen: boolean; home: boolean; allRoomsInHome: boolean; accountAllRoomsInHome: boolean; allRoomsInHomeDeviceOverride: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };
   /** Acknowledge the room-list introduction for this account, without changing its sections. */

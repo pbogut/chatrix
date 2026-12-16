@@ -267,6 +267,10 @@ With Synapse paused, `--recent-searches` found Charlie from Encrypted workshop w
 
 In both clients Garden Fern measured 352 × 56 px at (144, 253) in the 640 px window and 640 × 56 px at (240, 253) in the 1120 px window. `--element-directory` checks the 24 px picture and visible room ID, member count and topic. Chatrix keeps an explicit Search button beside the directory selector.
 
+`--element-directory` switched between Public rooms, People and Public spaces by keyboard and pointer without sending a query to either directory. `--directory-servers` checked that repeated Enter during pagination kept membership unchanged. The highlight moved to result 31, then Down reached 32 and wrapped to the original first room.
+
+`--public-rooms` opened Create new room from both public filters. Cancelling the private-only form kept the workshop draft. At 640 px the personal room list offered Public and listed. Editing the name and confirming created one public Lupin grove. `--guest` cancelled registration and returned to the same directory results.
+
 `--recent-searches` found Lab in both clients. Chatrix switched the room list to Lab, Home and then the recent Lab after restart at 640 px. The workshop, draft and visits stayed intact. `--space-tree` found Sapling by ID without expanding either parent branch.
 
 `--element-sidebar` selected All rooms with Home disabled, then Video rooms and conferences and Rooms outside of a space. Ctrl+K followed the enabled groups after account changes and omitted disabled groups.

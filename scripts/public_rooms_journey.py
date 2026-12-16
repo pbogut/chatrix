@@ -1,5 +1,6 @@
-"""Exercise the public-room deployment setting at both creation entry points."""
+"""Exercise the public-room deployment setting across creation entry points."""
 import json
+import os
 import shutil
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -54,7 +55,20 @@ def chatrix(app, server, workshop, until, other):
         app.see("Private", left=70, right=438)
     def room_state(room):
         return {e["type"]:e["content"] for e in api(server, token, "rooms/" + quote(room, safe="") + "/state")
-                if e["state_key"] == ""}
+                 if e["state_key"] == ""}
+    def picker(filter_name, keyboard=False):
+        app.xdo("key", "ctrl+k")
+        app.button_bounds("Close room switcher")
+        app.xdo("type", "  LuPIN  ")
+        app.press_button(filter_name)
+        app.button_bounds("Create new room")
+        if keyboard:
+            app.xdo("key", "Down", "Return")
+        else:
+            app.press_button("Create new room")
+        app.button_bounds("Cancel room creation")
+        app.see("Lupin", left=70, right=438)
+        assert "Close room switcher" not in json.loads(app.accessible_controls())
     def private_created():
         room = until("new room selected", lambda: app.selected() if app.selected() != original_room else None)
         state = room_state(room)
@@ -64,6 +78,12 @@ def chatrix(app, server, workshop, until, other):
         app.click("Encrypted", left=70, right=438)
         app.see("HeatherDraft", left=440)
     restart(False)
+    before = set(api(server, token, "joined_rooms")["joined_rooms"])
+    picker("Public spaces")
+    assert {"Private", "Public and listed"}.isdisjoint(json.loads(app.accessible_controls()))
+    app.press_button("Cancel room creation")
+    app.see("HeatherDraft", left=440)
+    assert app.selected() == workshop and set(api(server, token, "joined_rooms")["joined_rooms"]) == before
     directory()
     assert {"Private", "Public and listed"}.isdisjoint(json.loads(app.accessible_controls()))
     app.click("Name", left=70, right=438)
@@ -109,3 +129,31 @@ def chatrix(app, server, workshop, until, other):
     app.press_button("Back to rooms")
     app.see("HeatherDraft", left=440)
     print("PASS: Chatrix created encrypted private rooms from the directory and room-settings alternative under the deployment restriction. Restart retained it; a personal mod's public request created nothing. Another device kept public creation, and removing the key restored it without changing the original room or draft.", flush=True)
+    app.xdo("windowsize", "--sync", app.window, 640, 740)
+    before = set(api(server, token, "joined_rooms")["joined_rooms"])
+    picker("Public rooms", keyboard=True)
+    app.button_bounds("Public and listed")
+    app.xdo("key", "ctrl+a")
+    app.xdo("type", "OldName")
+    app.press_button("Public and listed")
+    app.button_bounds("Private")
+    app.see("OldName", left=70, right=438)
+    picker("Public rooms", keyboard=True)
+    app.button_bounds("Public and listed")
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/picker-create-room.png")
+    assert set(api(server, token, "joined_rooms")["joined_rooms"]) == before
+    app.xdo("key", "ctrl+End")
+    app.xdo("type", " grove")
+    app.press_button("Create room")
+    app.button_bounds("Room info: Lupin grove")
+    room = app.selected()
+    assert set(api(server, token, "joined_rooms")["joined_rooms"]) == before | {room}
+    state = room_state(room)
+    assert state["m.room.name"]["name"] == "Lupin grove" and state["m.room.join_rules"]["join_rule"] == "public"
+    assert "m.room.encryption" not in state
+    app.xdo("key", "ctrl+k")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", "Encrypted workshop")
+    app.xdo("key", "Return")
+    app.see("HeatherDraft", left=82)
+    print("PASS: Ctrl+K > Public spaces opened private-only Lupin and cancelled without creation. At 640 px Public rooms opened the same seed in the personal room list. Confirming the edited name created one public Lupin grove and kept the workshop draft.", flush=True)

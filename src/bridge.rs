@@ -1319,6 +1319,11 @@ pub fn chat(
                     crate::backend::RoomListPage::InviteTo(id.into())
                 } else if let Some(id) = args.value(0)?.get("createRoomIn").and_then(HostValue::as_str) {
                     crate::backend::RoomListPage::CreateRoomIn(id.into())
+                } else if let Some(name) = args.value(0)?.get("createPublicRoom").and_then(|form| form.get("name")).and_then(HostValue::as_str) {
+                    crate::backend::RoomListPage::CreatePublicRoom {
+                        name: name.into(),
+                        request: matrix_sdk::ruma::TransactionId::new().to_string(),
+                    }
                 } else if let Some(id) = args.value(0)?.get("createSpaceIn").and_then(HostValue::as_str) {
                     crate::backend::RoomListPage::CreateSpaceIn(id.into())
                 } else {

@@ -1,7 +1,7 @@
 import { div, list, svg } from "gpui-kit";
 import { Button, h_flex, v_flex } from "gpui-base";
 import { directoryNetworks, directoryServers, selectDirectoryServer, searchRooms, rooms, otherRooms,
-  isGuest, joinRoom, knockRoom, openMatrixLink, openSettings, selectRoomSearchResult, showRoomSwitcher, presentation } from "chatrix";
+  isGuest, joinRoom, knockRoom, openMatrixLink, openSettings, selectRoomSearchResult, showRoomListPage, showRoomSwitcher, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
 import { visibleDirectoryRooms } from "./spaces.js";
 
@@ -117,7 +117,9 @@ export class PublicDirectory {
     const entries = this.entries(), query = this.input.value().trim();
     // Element omits other searches when browsing an unfiltered directory.
     const filters = query && !this.sources ? otherFilters(this.filter) : [];
-    const rows = entries.concat(filters.map(filter => ({id:filter, filter})));
+    const rows = entries.slice();
+    if (filters.length) rows.push({id:"create", create:true});
+    rows.push(...filters.map(filter => ({id:filter, filter})));
     // Enter submits a fresh query even when the only visible options
     // are other filters. Arrow keys can explicitly select those options.
     // Keep an explicit selection by ID when a network response inserts
@@ -134,13 +136,19 @@ export class PublicDirectory {
   }
   submit(cx, id) {
     if (this.busy) return;
-    const {rows, index, entries} = this.options();
+    const {rows, index, entries, query} = this.options();
     const row = id ? rows.find(r => r.id === id) : rows[index];
     if (!row) {
       if (!id && !entries && !this.page?.pending) this.search(cx);
       return;
     }
     if (row.filter) return this.switchFilter(row.filter, cx);
+    if (row.create) {
+      if (isGuest()) return openSettings("register");
+      const lower = query.toLowerCase(), first = String.fromCodePoint(lower.codePointAt(0));
+      showRoomListPage({createPublicRoom:{name:first.toUpperCase() + lower.slice(first.length)}});
+      return showRoomSwitcher(false);
+    }
     if (row.more) return this.search(cx, true);
     if (row.action === "Join requested") return;
     if (row.action === "Ask to join" && isGuest()) {
@@ -197,10 +205,23 @@ export class PublicDirectory {
       // Reapply scrollTo when More becomes the first appended room at
       // the same numeric position, after GPUI discards the old heights.
       .when(!!rows.length, el => el.child(list("public-directory-" + (this.page?.rooms.length ?? 0), rows.length, i => rows[i].id, i => {
-        const {id, name, room, action, filter} = rows[i];
+        const {id, name, room, action, filter, create} = rows[i];
+        if (create) {
+          const label = t("Create new room");
+          return v_flex().pt(24)
+            .child(div().text_size(12 + fontDelta).line_height(`${15 + fontDelta}px`).font_semibold()
+              .text_color(colors.muted).child(t("Some results may be hidden")))
+            .child(div().mt(8).text_color(colors.listMuted)
+              .child(t("If you can't find the room you're looking for, ask for an invite or create a new room.")))
+            .child(h_flex().mt(12).ml(4).child(Button.new(id).item_action(id).accessibility_label(label)
+              .h(30 + fontDelta).px(8).gap(4).items_center().rounded(16).border(1).border_color(colors.buttonBorder)
+              .cursor_pointer().font_semibold().when(i === index, el => el.bg(colors.selected))
+              .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+              .child(svg("shipped/icons/room.svg").w(16).h(16)).child(label)));
+        }
         if (filter) {
           const option = filterButton(filter, i === index, prefs, t).item_action(id);
-          return i === entries ? v_flex().pt(24).child(searchHeading(query, prefs, t)).child(option) : option;
+          return rows[i-1].create ? v_flex().pt(28).child(searchHeading(query, prefs, t)).child(option) : option;
         }
         const label = room ? `${t(action)}: ${name}` : name ?? t("More results");
         const row = Button.new(id).item_action(id).accessibility_label(label).cursor_pointer()

@@ -22,6 +22,8 @@ Ctrl+K also finds joined spaces, including nested spaces under collapsed branche
 
 In Ctrl+K, choose **Public rooms** or **Public spaces**, select a server or bridge, then press Enter or click **Search**. With text in the field, you can switch directly between either directory and **People**. Typing and switching filters keep the query on this device. **View** opens a joined room or a public preview. **Join** opens the room or selects the space. **Ask to join** sends a membership request. Escape returns to the previous list with your query intact.
 
+**Create new room** in either public search opens a form with your search text as the proposed name. Check the name and visibility before choosing **Create room**. Deployments can restrict new rooms to private access.
+
 Choose **People** in Ctrl+K to see direct chats, contacts and members cached from your rooms. **Search user directory** sends the query to your homeserver. Try a full Matrix ID if a name doesn't appear. Selecting someone who has no DM with you opens a message field. Sending the first message creates the chat and invites them. Escape goes back without sending an invitation.
 
 With a room open, choose **Messages** in Ctrl+K to search that room for the text you typed. If no room name matches, Enter selects **Messages**. The query stays on this device unless you choose **Search all rooms** and submit it to your homeserver.

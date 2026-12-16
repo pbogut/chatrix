@@ -122,6 +122,7 @@ pub enum RoomListPage {
     Directory,
     StartChat,
     CreateRoom,
+    CreatePublicRoom { name: String, request: String },
     CreateSpace,
     SpacePreferences(String),
     SpaceContents(String),
@@ -4085,7 +4086,7 @@ impl Actor {
         // Starting a DM can select the already-open room. In a narrow window
         // that still needs to return from the form to the conversation.
         self.handle.edit(|s| {
-            if matches!(s.room_list_page, RoomListPage::StartChat | RoomListPage::CreateRoom) {
+            if matches!(s.room_list_page, RoomListPage::StartChat | RoomListPage::CreateRoom | RoomListPage::CreatePublicRoom { .. }) {
                 s.room_list_page = RoomListPage::Rooms;
                 s.narrow_navigation = false;
             }
