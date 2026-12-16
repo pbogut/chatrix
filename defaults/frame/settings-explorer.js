@@ -146,6 +146,7 @@ export class SettingsExplorer {
   }
   canEdit(definition, scope, state) {
     return definition?.scopes.includes(scope) && !definition.locked && scope !== "config"
+      && !(definition.timeline && this.timelineError)
       && (scope !== "shared" || this.data.canPublish)
       && !(state.guest && ["account", "personal", "shared"].includes(scope));
   }
@@ -170,9 +171,34 @@ export class SettingsExplorer {
             lockReason:"Could not read widget permissions: " + error})),
           perform("allowedWidgets", this.room, "read", ""),
         ]);
+        this.timelineError = "";
       }
       catch (e) { this.error = String(e.message || e); }
       this.busy = false; cx.notify();
+    });
+  }
+  refreshTimeline(revision, cx) {
+    const previous = this.data;
+    if (!previous || this.busy || this.refreshing || previous.revision === revision) return;
+    // The toolbox can inspect a different room from the open conversation.
+    // Refresh its cached state without remounting the input or replacing unsaved JSON.
+    this.refreshing = true;
+    cx.spawn(async cx => {
+      try {
+        const next = await perform("roomTimelineSettings", this.room, "read", "", "");
+        if (this.data === previous && !this.busy) {
+          this.data = next;
+          this.timelineError = "";
+        }
+      } catch (e) {
+        if (this.data === previous && !this.busy) {
+          previous.revision = revision;
+          this.timelineError = String(e.message || e);
+        }
+      } finally {
+        this.refreshing = false;
+        cx.notify();
+      }
     });
   }
   value(scope, setting = this.setting) {
@@ -312,6 +338,7 @@ export class SettingsExplorer {
     page.child(div().font_semibold().child("Settings explorer"))
       .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
     if (this.error) page.child(label(this.error));
+    if (this.timelineError) page.child(label(this.timelineError));
     if (this.busy) return page.child(label("Loading settings…"));
     if (!this.data) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
     for (const setting of timeline) this.definitions[setting[0]] = timelineDefinition(setting, this.data, state);
@@ -376,6 +403,8 @@ export class SettingsExplorer {
         const restart = indexing || this.setting[0] === "language" || (this.setting[0] === recipients && this.scope === "device");
         const scopeName = "Scope: " + scopes.find(([scope]) => scope === this.scope)[1];
         return page.child(label(scopeName).role("status").accessibility_label(scopeName))
+          .when(this.scope === "shared" && !this.data.canPublish, el =>
+            el.child(label("Your role cannot change the room's timeline defaults.")))
           .when(this.setting[0] === recipients, el => el.child(label("True restricts delivery to verified devices. False allows unverified devices. Room choices take precedence.")))
           .when(indexing, el => el.child(label("False stops local indexing and deletes this device’s saved search index and key. True or null enables search without changing your storage choice.")))
           .when(restart, el => el.child(label("Changing the device default restarts Chatrix with your saved draft.")))

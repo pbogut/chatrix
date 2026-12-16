@@ -10,6 +10,7 @@ use matrix_sdk::{
     },
 };
 use serde_json::{Map, Value, json};
+use std::time::Instant;
 
 #[derive(Clone, Copy, Default)]
 pub(super) enum Notice {
@@ -48,6 +49,14 @@ pub(super) struct RoomVisibility {
     shared: TimelineVisibility,
 }
 
+// Account data has no event ID. Matching by value confuses repeated saves
+// with older echoes. Trust the cache after a sync started after the PUT.
+#[derive(Default)]
+pub(super) struct PendingVisibility {
+    personal: Option<(Instant, TimelineVisibility)>,
+    shared: Option<(Instant, TimelineVisibility)>,
+}
+
 impl RoomVisibility {
     fn effective(&self, state: &State, room: &str) -> TimelineVisibility {
         // Receipt visibility has personal scopes only, never shared room state.
@@ -70,7 +79,7 @@ impl RoomVisibility {
             .or(state.setting_defaults.timeline)
     }
 
-    pub(super) async fn read(room: &Room) -> Result<Self> {
+    async fn read(room: &Room) -> Result<Self> {
         let personal = room.account_data(EVENT.into()).await?.and_then(|event| {
             event
                 .get_field::<Map<String, Value>>("content")
@@ -92,6 +101,34 @@ impl RoomVisibility {
 }
 
 impl State {
+    pub(super) fn acknowledge_visibility(&mut self, requested: Instant) -> bool {
+        let mut changed = false;
+        self.pending_visibility.retain(|_, pending| {
+            for scope in [&mut pending.personal, &mut pending.shared] {
+                if scope.is_some_and(|(saved, _)| saved < requested) {
+                    *scope = None;
+                    changed = true;
+                }
+            }
+            pending.personal.is_some() || pending.shared.is_some()
+        });
+        changed
+    }
+
+    fn apply_pending_visibility(&self, id: &str, current: &mut RoomVisibility) {
+        if let Some(pending) = self.pending_visibility.get(id) {
+            if let Some((_, saved)) = pending.personal { current.personal = saved; }
+            if let Some((_, saved)) = pending.shared { current.shared = saved; }
+        }
+    }
+
+    pub(super) fn set_room_visibility(&mut self, visibility: RoomVisibility) {
+        if self.room_visibility != visibility {
+            self.room_visibility = visibility;
+            self.filtered_rows.take();
+        }
+    }
+
     pub(super) fn count_room_arrivals(
         &mut self,
         client: &matrix_sdk::Client,
@@ -201,6 +238,12 @@ impl State {
 }
 
 impl Actor {
+    pub(super) async fn read_visibility(&self, room: &Room) -> Result<RoomVisibility> {
+        let mut current = RoomVisibility::read(room).await?;
+        self.handle.state.read().unwrap().apply_pending_visibility(room.room_id().as_str(), &mut current);
+        Ok(current)
+    }
+
     pub(super) async fn room_timeline_settings(
         &self,
         id: &str,
@@ -242,7 +285,7 @@ impl Actor {
             .power_levels_or_default()
             .await
             .user_can_send_state(room.own_user_id(), EVENT.into());
-        let mut visibility = RoomVisibility::read(&room).await?;
+        let mut visibility = self.read_visibility(&room).await?;
         if scope == "roomDevice" {
             self.change_device_timeline(&account.directory, id, key, hidden)?;
         } else if scope != "read" {
@@ -284,10 +327,15 @@ impl Actor {
                     .await?;
                 visibility.shared = updated;
             }
+            let mut state = self.handle.state.write().unwrap();
+            let pending = state.pending_visibility.entry(id.into()).or_default();
+            let target = if scope == "personal" { &mut pending.personal } else { &mut pending.shared };
+            *target = Some((Instant::now(), updated));
         }
         let state = self.handle.state.read().unwrap();
         Ok(
-            json!({"personal":visibility.personal,"shared":visibility.shared,"canPublish":can_publish,
+            json!({"revision":state.room_state_revision,
+            "personal":visibility.personal,"shared":visibility.shared,"canPublish":can_publish,
             "device":state.appearance.timeline, "account":state.preferences.timeline,
             "config":state.setting_defaults.timeline,
             "global":RoomVisibility::default().effective(&state, ""),
@@ -310,5 +358,38 @@ impl Actor {
             s.appearance = appearance;
         });
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delayed_echoes_do_not_undo_later_saves_or_mask_remote_resets() {
+        let id = "!garden:example.org";
+        let mut state = State::default();
+        let hidden = TimelineVisibility { hide_join_leaves: Some(true), ..Default::default() };
+        let shown = TimelineVisibility { hide_join_leaves: Some(false), ..Default::default() };
+        let start = Instant::now();
+        let tick = std::time::Duration::from_secs(1);
+        let pending = state.pending_visibility.entry(id.into()).or_default();
+        pending.personal = Some((start + tick, hidden));
+        pending.shared = Some((start + 3 * tick, shown));
+        assert!(!state.acknowledge_visibility(start));
+        let mut cached = RoomVisibility { personal: shown, shared: hidden };
+        state.apply_pending_visibility(id, &mut cached);
+        assert_eq!(cached.personal.hide_join_leaves, Some(true));
+        assert_eq!(cached.shared.hide_join_leaves, Some(false));
+
+        // A reset on another device is authoritative only for scopes
+        // written before this request began.
+        assert!(state.acknowledge_visibility(start + 2 * tick));
+        let mut reset = RoomVisibility::default();
+        state.apply_pending_visibility(id, &mut reset);
+        assert_eq!(reset.personal.hide_join_leaves, None);
+        assert_eq!(reset.shared.hide_join_leaves, Some(false));
+        assert!(state.acknowledge_visibility(start + 4 * tick));
+        assert!(state.pending_visibility.is_empty());
     }
 }

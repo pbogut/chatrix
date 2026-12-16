@@ -34,6 +34,8 @@ An inherited value is not a saved override. Reset must remove only the chosen ke
 
 For the six timeline settings and the compatibility badge-count key, `--devtools` checks filtering, invalid input and the displayed global and room values. It writes all five editable scopes for join and leave visibility, restarts and removes the overrides one at a time. The owner and member checks exclude Platform. Only the owner in this fixture can edit shared defaults, and neither can set shared receipt visibility. `--guest-session` checks that Rust rejects account, personal-room and shared-room writes for guests.
 
+`--devtools` also changes account and personal-room settings while the explorer inspects a DM from another chat. Redacting the shared default restores inheritance. When Bob loses state permission, Save locks. Restoring permission lets him save the JSON he already typed. Rust keeps each successful room override until a sync request started after that write succeeds, so a delayed response cannot undo a later edit.
+
 `--settings-explorer` checks all seven keys in both directions with Element. It inspects the Matrix data for each account and personal-room override, including the five inverse `hide` flags. Removing a room override reveals the account value. Removing the account override restores the default. Both resets preserve unrelated nested data and the draft. The [control checklist](element-controls.md) tracks the other explorer keys.
 
 The inventory is not an acceptance claim. Entries marked open still need implementation or visible cross-client checks.

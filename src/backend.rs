@@ -419,6 +419,7 @@ pub struct State {
     pub rows: Rows,
     filtered_rows: std::sync::OnceLock<Rows>,
     room_visibility: timeline_filter::RoomVisibility,
+    pending_visibility: std::collections::HashMap<String, timeline_filter::PendingVisibility>,
     context_profiles: sender_profiles::ContextProfiles,
     pub navigation: navigation::TimelineNavigation,
     read_marker: Option<navigation::ReadMarker>,
@@ -850,8 +851,9 @@ enum Event {
     Lookup { session: String, request: Lookup, reply: Reply },
     MessageEdits { session: String, room: String, row: String, request: EditRequest, reply: Reply },
     RecentMessages { room: String, user: String, confirmation: Option<(String, bool)>, reply: Reply },
-    Synced(String, bool, presence::Updates),
+    Synced(String, bool, presence::Updates, std::time::Instant),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
+    RoomRedaction(String, matrix_sdk::ruma::OwnedRoomId),
     TrustChanged(String),
     ProfileKeys(matrix_sdk::ruma::OwnedTransactionId),
     LatestRelease(String, Option<crate::updates::Update>),
@@ -1485,7 +1487,7 @@ impl Actor {
                     }
                     result.map(drop)
                 }
-                Event::Synced(device, changed, presence) if self.matches(&device) => {
+                Event::Synced(device, mut changed, presence, requested) if self.matches(&device) => {
                     let reconnected = self.handle.state.read().unwrap().connection != "online";
                     // A recipient policy change pauses sends until a new client
                     // with that policy has been built.
@@ -1498,6 +1500,7 @@ impl Actor {
                             s.notice.clear();
                         }
                         presence::apply(&mut s.rooms, &mut s.members, presence);
+                        changed |= s.acknowledge_visibility(requested);
                     });
                     self.publish_visits();
                     if reconnected && !changed { self.read_open_pins(); }
@@ -1505,6 +1508,16 @@ impl Actor {
                         self.handle.edit(|s| s.notice = format!("Updating public timezone: {error:#}"));
                     }
                     self.synced(changed).await
+                }
+                Event::RoomRedaction(device, id) if self.matches(&device) => {
+                    // A state redaction may arrive without a state delta. Invalidate
+                    // inspected rooms too, without rebuilding the entire room list.
+                    self.handle.edit(|s| s.room_state_revision += 1);
+                    if let Ok(timeline) = self.timeline(id.as_str()) {
+                        self.read_visibility(timeline.room()).await.map(|visibility| {
+                            self.handle.edit(|s| s.set_room_visibility(visibility));
+                        })
+                    } else { Ok(()) }
                 }
                 Event::RoomActivity(device, id) if self.matches(&device) => {
                     // Serialize these reads with synced(): a slower room-list
@@ -2038,7 +2051,11 @@ impl Actor {
             let mut retry_client_info = None;
             let client_info_event = crate::session::client_information::event_type(&device);
             let mut trust_changes = dm_trust::changes(&client).await;
+            // sync_stream starts its next request only after yielding. Other
+            // select branches may run while the same long poll is in flight.
+            let mut sync_started = None;
             loop {
+                let requested = *sync_started.get_or_insert_with(std::time::Instant::now);
                 let response = tokio::select! {
                     Some(()) = trust_changes.next() => {
                         let _ = tx.send(Event::TrustChanged(device.clone()));
@@ -2092,6 +2109,7 @@ impl Actor {
                         continue;
                     }
                 };
+                sync_started = None;
                 let event = match response {
                     Ok(r) => {
                         if first || r.account_data.iter().any(|e|
@@ -2371,10 +2389,19 @@ impl Actor {
                             // The SDK updates the event cache before yielding sync.
                             // Reactions and their removal don't change its latest event.
                             for (id, update) in &r.rooms.joined {
-                                if update.timeline.events.iter().any(|e| matches!(
-                                    e.raw().get_field::<String>("type").ok().flatten().as_deref(),
-                                    Some("m.reaction" | "m.room.redaction")
-                                )) {
+                                let mut refresh_activity = false;
+                                for event in &update.timeline.events {
+                                    match event.raw().get_field::<String>("type").ok().flatten().as_deref() {
+                                        Some("m.room.redaction") => {
+                                            let _ = tx.send(Event::RoomRedaction(device.clone(), id.clone()));
+                                            refresh_activity = true;
+                                            break;
+                                        }
+                                        Some("m.reaction") => refresh_activity = true,
+                                        _ => (),
+                                    }
+                                }
+                                if refresh_activity {
                                     let _ = tx.send(Event::RoomActivity(device.clone(), Some(id.clone())));
                                 }
                             }
@@ -2382,7 +2409,7 @@ impl Actor {
                         first = false;
                         // A room rebuild reads the latest presence from the SDK store in one batch.
                         let presence = if changed { Default::default() } else { presence::parse(r.presence) };
-                        Event::Synced(device.clone(), changed, presence)
+                        Event::Synced(device.clone(), changed, presence, requested)
                     }
                     Err(e)
                         if matches!(
@@ -4156,7 +4183,7 @@ impl Actor {
             self.thread_list = None;
             self.thread_timeline = None;
             let widgets = widgets::list(&room, &self.deployment, &self.handle).await?;
-            Some((people, draft, timeline_filter::RoomVisibility::read(&room).await?, widgets))
+            Some((people, draft, self.read_visibility(&room).await?, widgets))
         };
         let read_marker = if same_room {
             navigation::ReadMarker::load(&room).await
@@ -4577,7 +4604,7 @@ impl Actor {
                 if self.timeline(&id).is_ok() {
                     let room = self.timeline(&id)?.room();
                     let read_marker = navigation::ReadMarker::load(room).await;
-                    let visibility = timeline_filter::RoomVisibility::read(room).await?;
+                    let visibility = self.read_visibility(room).await?;
                     let people = members(room, &self.handle.media, show_presence).await?;
                     let trust = dm_trust::read(room).await.unwrap_or_default();
                     let widgets = widgets::list(room, &self.deployment, &self.handle).await?;
@@ -4593,10 +4620,7 @@ impl Actor {
                         panel_changed = was_maximised != s.has_maximised_widget() && s.sync_widget_chat();
                         s.update_managed_widgets(&self.deployment.integration_manager);
                         s.set_room_people(people);
-                        if s.room_visibility != visibility {
-                            s.room_visibility = visibility;
-                            s.filtered_rows.take();
-                        }
+                        s.set_room_visibility(visibility);
                     });
                     if panel_changed { self.save_selection()?; }
                     self.load_pins();

@@ -14,6 +14,14 @@ def editors(app):
     return {name for name in json.loads(app.accessible_controls()) if name.startswith("Edit ")}
 
 
+def matrix(server, session, path, value=None):
+    headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
+    with urlopen(Request(server + "/_matrix/client/v3/" + path,
+                         None if value is None else json.dumps(value).encode(), headers,
+                         method="GET" if value is None else "PUT")) as response:
+        return json.load(response)
+
+
 def run(app, server, until, other_user):
     def room_menu(word):
         bounds = app.see(word, left=70, right=438)
@@ -117,7 +125,31 @@ def run(app, server, until, other_user):
     bob.press_button("Back to developer tools")
     bob.press_button("Settings explorer")
     bob.press_button("showJoinLeaves")
+    bob.button_bounds("Edit Account")
     assert editors(bob) == PERSONAL_EDITORS
+    def room_state(kind, content=None):
+        return matrix(server, session, f"rooms/{quote(dm, safe='')}/state/{kind}/", content)
+    key = "im.vector.web.settings"
+    levels, shared = room_state("m.room.power_levels"), room_state(key)
+    allowed = {**levels, "events":{**levels.get("events", {}), key:0}}
+    room_state(key, {**shared, "hideJoinLeaves":True})
+    until("live shared room default", lambda:
+          "Value in this room: false" in json.loads(bob.accessible_controls("--status")))
+    room_state("m.room.power_levels", allowed)
+    bob.press_button("Edit Shared room")
+    bob.button_bounds("Save setting value")
+    bob.xdo("key", "ctrl+a", "type", "true")
+    room_state("m.room.power_levels", levels)
+    until("revoked shared edit", lambda: bob.accessible_controls("--can-press", "Save setting value").strip() == "false")
+    assert room_state(key) == {**shared, "hideJoinLeaves":True}
+    room_state("m.room.power_levels", allowed)
+    until("restored shared edit", lambda: bob.accessible_controls("--can-press", "Save setting value").strip() == "true")
+    bob.press_button("Save setting value")
+    until("retained unsaved JSON", lambda: room_state(key) == {**shared, "hideJoinLeaves":False})
+    room_state("m.room.power_levels", levels)
+    room_state(key, shared)
+    until("shared editor removed", lambda: editors(bob) == PERSONAL_EDITORS)
+    print("PASS: Bob followed a shared default without refreshing. Losing permission locked Save. Regaining it kept his typed JSON, and revoking it again removed the shared editor.", flush=True)
     bob.press_button("Back to developer tools")
     print("PASS: the ordinary member read the owner's update but had no edit button.", flush=True)
 
@@ -254,7 +286,6 @@ def space_timeline(app, server, session, workshop, until):
 
 
 def settings_explorer(app, server, session, room, until, other_user):
-    headers = {"Authorization":"Bearer " + session["access_token"], "Content-Type":"application/json"}
     user = quote(session["user_id"], safe="")
     paths = {
         "Account": f"user/{user}/account_data/im.vector.web.settings",
@@ -262,10 +293,7 @@ def settings_explorer(app, server, session, room, until, other_user):
         "Shared room": f"rooms/{quote(room, safe='')}/state/im.vector.web.settings/",
     }
     def api(scope, value=None):
-        with urlopen(Request(server + "/_matrix/client/v3/" + paths[scope],
-                             None if value is None else json.dumps(value).encode(), headers,
-                             method="GET" if value is None else "PUT")) as response:
-            return json.load(response)
+        return matrix(server, session, paths[scope], value)
     original = api("Account")
     api("Account", {**original, "org.chatrix.keep":{"nested":17}})
     for scope in ("Your account in this room", "Shared room"):
@@ -282,6 +310,20 @@ def settings_explorer(app, server, session, room, until, other_user):
             "Value in this room: " + str(value).lower(), "Value: " + str(global_value).lower()
         }.issubset(set(json.loads(app.accessible_controls("--status")))))
     effective(True, True)
+    for level in ("Account", "Your account in this room"):
+        previous = api(level)
+        api(level, {**previous, "hideJoinLeaves":True})
+        effective(False, level != "Account")
+        api(level, previous)
+        effective(True, True)
+    print("PASS: the open explorer followed account and room-account changes for the inspected DM while the encrypted workshop stayed selected.", flush=True)
+    shared = api("Shared room")
+    event = api("Shared room", {**shared, "hideJoinLeaves":True})["event_id"]
+    effective(False, True)
+    matrix(server, session, f"rooms/{quote(room, safe='')}/redact/{quote(event, safe='')}/clear-settings", {})
+    effective(True, True)
+    api("Shared room", shared)
+    print("PASS: redacting the shared timeline default restored inheritance in the open explorer without a manual refresh.", flush=True)
     def edit(scope, value):
         app.press_button("Edit " + scope)
         app.click("JSON", dy=34)
@@ -420,9 +462,8 @@ def settings_explorer(app, server, session, room, until, other_user):
         until("DM selected for send shortcut", lambda: device.selected() == room)
         first, second = "ShortcutBirch" + str(shortcut_count), "Fir"
         def received(body):
-            with urlopen(Request(server + "/_matrix/client/v3/rooms/" + quote(room, safe="") +
-                                 "/messages?dir=b&limit=20", headers=headers)) as response:
-                return any(event.get("content", {}).get("body") == body for event in json.load(response)["chunk"])
+            history = matrix(server, session, f"rooms/{quote(room, safe='')}/messages?dir=b&limit=20")
+            return any(event.get("content", {}).get("body") == body for event in history["chunk"])
         x, y, _, h = device.button_bounds("Send message")
         device.xdo("mousemove", "--window", device.window, x - 40, y + h // 2, "click", 1, "type", first)
         device.xdo("key", "Return")

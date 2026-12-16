@@ -146,7 +146,7 @@ Enter `/devtools` to copy the room or thread ID or see how many joined users bel
 
 **Disable bandwidth-heavy features** in Developer tools stops avatar downloads, outgoing typing notices and automatic read updates on this device. The next sync stops advertising you as online. You can still send and read encrypted messages. Reset `lowBandwidth` to `null` in the settings explorer to follow the deployment default.
 
-In **Developer tools > Settings explorer**, filter by key to inspect the global value, the value for that room and each stored override. For switches, enter JSON `true` or `false`. Use `null` to inherit. Shared room defaults require permission to change room state.
+In **Developer tools > Settings explorer**, type part of a setting key. Press Enter to inspect a single match or click **Edit** beside a result to choose where to save it. For switches, enter JSON `true` or `false`. Use `null` to inherit. If you lose permission to edit shared timeline defaults, Save becomes unavailable and the editor keeps your text.
 
 Filter for `debug_` to log visible row ranges, timeline updates, chat animations or registration steps to the local console. Each switch defaults to off and applies to this device across sign-out. If you set `RUST_LOG`, include `chatrix::debug=debug` to see these entries.
 

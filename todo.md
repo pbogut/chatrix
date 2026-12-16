@@ -411,6 +411,8 @@ All 17 `--devtools` checks pass. Turning on hidden events from a thread showed a
 
 Developer tools now has a settings explorer for the six timeline visibility keys. `--devtools` checks the exact owner and member editors, rejects a non-boolean JSON value, writes five scopes, restarts and resets each override without losing unrelated nested fields. Receipt visibility excludes shared-room edits. `--guest-session` rejects synced changes by guests. In `--effects`, Linux reduced motion locked an open editor and forced both effective values off. Restoring motion brought back the original choices.
 
+`--devtools` kept the encrypted workshop selected while the DM explorer followed account changes, personal-room changes and redaction of the shared default. Bob lost and regained permission during a shared edit. Save locked until permission returned and the editor kept his unsaved text.
+
 `--settings-explorer` writes account and personal-room overrides in Element for joins and leaves, redactions, display names, avatars, read receipts, chat effects and badge counts. Chatrix displays both values, reverses them and checks that Element reads them back. The test checks the five inverse storage keys and resets each scope without losing unrelated nested data or the draft. After restart with widgets disabled, the explorer locks Stickers while Poll remains editable.
 
 The explorer edits `mjolnirRooms` and `mjolnirPersonalRoom` independently at account scope. `--mjolnir` restored a shared list from a second device without rejoining it. `--element-mjolnir` edited a personal rule after resetting subscriptions and restarting. The new message stayed visible until resubscription, then both clients hid it.
