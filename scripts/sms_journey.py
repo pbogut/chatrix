@@ -113,6 +113,22 @@ def run(app, server, until, container):
     app.click("Confirm", buttons=True)
     until("removed phone number", lambda: not numbers())
     print("PASS: the SMS delegate rejected an incorrect code. The verified phone number survived restart, cancelling removal kept it, and confirming removal cleared it on Synapse.", flush=True)
+    app.click("Country", 28)
+    app.xdo("key", "ctrl+a", "type", "GB")
+    app.click("National", 28)
+    app.xdo("type", "07700900456")
+    app.press_button("Add number")
+    app.button_bounds("Cancel verification")
+    subprocess.run(["docker", "pause", container], check=True)
+    try:
+        app.press_button("Cancel verification")
+        app.button_bounds("Add number")
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True)
+    app.press_button("Refresh")
+    app.button_bounds("Add number")
+    assert numbers() == []
+    print("PASS: the pending SMS verification could be cancelled with Synapse paused.", flush=True)
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["--delegate"]:

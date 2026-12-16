@@ -62,7 +62,7 @@ export class Home {
     return root.child(div().flex_1()).child(v_flex().w_full().px(25).py(20).items_center().gap(4)
       .when(!!me && !isGuest(), el => {
         const face = avatar(me.avatar, me.name, me.id, 52);
-        return el.child(me.avatar ? action("my-profile", t("My profile"), cx => cx.spawn(async () => openProfile(me.id)))
+        return el.child(me.avatar || !me.canChangeAvatar ? action("my-profile", t("My profile"), cx => cx.spawn(async () => openProfile(me.id)))
           .tooltip(t("My profile")).w(52).h(52).rounded(26).child(face)
           : addPhotoButton("add-photo", t("Add a photo so people know it's you."), face, colors).on_click(() => openSettings("avatar")));
       })

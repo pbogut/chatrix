@@ -2,12 +2,13 @@ use super::Actor;
 use anyhow::{Context, Result, bail, ensure};
 use matrix_sdk::ruma::{
     OwnedMxcUri, RoomId,
-    api::client::profile::{AvatarUrl, DisplayName},
+    api::client::{discovery::get_capabilities::v3::Capabilities, profile::{AvatarUrl, DisplayName}},
     events::{
         StateEventType,
         room::{member::{MembershipState, RoomMemberEventContent}, topic::RoomTopicEventContent},
     },
     html::{HtmlSanitizerMode, RemoveReplyFallback, sanitize_html},
+    profile::ProfileFieldName,
 };
 use serde_json::{Value, json};
 use std::future::IntoFuture;
@@ -26,6 +27,20 @@ pub enum ProfileEdit {
     AvatarUrl(OwnedMxcUri),
 }
 
+// Some servers advertise Matrix 1.16 but still only send the older per-field
+// restrictions. The SDK infers unrestricted profile fields on those servers.
+#[allow(deprecated)]
+pub(super) fn can_change_avatar(caps: &Capabilities) -> bool {
+    caps.set_avatar_url.enabled && caps.profile_fields.as_ref()
+        .is_none_or(|fields| fields.can_set_field(&ProfileFieldName::AvatarUrl))
+}
+
+#[allow(deprecated)]
+fn can_change_name(caps: &Capabilities) -> bool {
+    caps.set_displayname.enabled && caps.profile_fields.as_ref()
+        .is_none_or(|fields| fields.can_set_field(&ProfileFieldName::DisplayName))
+}
+
 pub(super) async fn formatted_topic(room: &matrix_sdk::Room) -> Result<Option<String>> {
     let event = room
         .get_state_event_static::<RoomTopicEventContent>()
@@ -40,6 +55,12 @@ pub(super) async fn formatted_topic(room: &matrix_sdk::Room) -> Result<Option<St
 }
 
 impl Actor {
+    async fn profile_capabilities(&self, session: &crate::session::Account) -> Result<Capabilities> {
+        let caps = session.capabilities().await?;
+        self.handle.edit(|s| s.can_change_avatar = !session.guest && can_change_avatar(&caps));
+        Ok(caps)
+    }
+
     pub(super) async fn load_own_profile(&self) -> Result<()> {
         let client = &self.account.as_ref().context("sign in first")?.client;
         let profile = client.account().fetch_user_profile().await?;
@@ -91,13 +112,14 @@ impl Actor {
                 let account = client.account();
                 if matches!(edit, ProfileEdit::Avatar(_) | ProfileEdit::AvatarUrl(_)) {
                     ensure!(!session.guest, "sign in to change your picture");
-                    ensure!(client.homeserver_capabilities().can_change_avatar().await?,
+                    ensure!(can_change_avatar(&self.profile_capabilities(session).await?),
                         "this homeserver does not allow changing the profile picture");
                 }
                 let uri = match edit {
                     ProfileEdit::Read => {
                         let p = account.fetch_user_profile().await?;
-                        let caps = client.homeserver_capabilities();
+                        let caps = self.profile_capabilities(session).await.ok();
+                        let editable = caps.as_ref().filter(|_| !session.guest);
                         let management = client
                             .oauth()
                             .cached_server_metadata()
@@ -108,14 +130,15 @@ impl Actor {
                             json!({"name":p.get_static::<DisplayName>()?.unwrap_or_default(),
                             "avatar":self.handle.media.avatar(p.get_static::<AvatarUrl>()?),
                             "manageAccount":management,
-                            "showIdentifiers":management.is_none() || caps.can_change_thirdparty_ids().await?,
-                            "canName":!session.guest && caps.can_change_displayname().await?, "canAvatar":!session.guest && caps.can_change_avatar().await?,
-                            "canChangePassword":caps.can_change_password().await?}),
+                            "capabilitiesUnavailable":caps.is_none(),
+                            "showIdentifiers":editable.is_some_and(|c| management.is_none() || c.thirdparty_id_changes.enabled),
+                            "canName":editable.is_some_and(can_change_name), "canAvatar":editable.is_some_and(can_change_avatar),
+                            "canChangePassword":editable.is_some_and(|c| c.change_password.enabled)}),
                         );
                     }
                     ProfileEdit::Name(name) => {
                         ensure!(!session.guest, "sign in to change your display name");
-                        ensure!(client.homeserver_capabilities().can_change_displayname().await?,
+                        ensure!(can_change_name(&self.profile_capabilities(session).await?),
                             "this homeserver does not allow changing the display name");
                         let name = name.trim();
                         account.set_display_name((!name.is_empty()).then_some(name)).await?;
@@ -128,7 +151,12 @@ impl Actor {
                         return Ok(Value::Null);
                     }
                     ProfileEdit::Topic(_) => bail!("only rooms have topics"),
-                    ProfileEdit::Avatar(Some(id)) => Some(self.upload_avatar(client, &id).await?),
+                    ProfileEdit::Avatar(Some(id)) => {
+                        let uri = self.upload_avatar(client, &id).await?;
+                        ensure!(can_change_avatar(&self.profile_capabilities(session).await?),
+                            "this homeserver does not allow changing the profile picture");
+                        Some(uri)
+                    }
                     ProfileEdit::AvatarUrl(uri) => Some(uri),
                     ProfileEdit::Avatar(None) => None,
                 };

@@ -2,7 +2,7 @@ use super::{Backend, Row, State};
 use linkify::{LinkFinder, LinkKind};
 use matrix_sdk::{
     Client,
-    ruma::html::{Html, NodeRef},
+    ruma::{api::client::discovery::get_capabilities::v3::Capabilities, html::{Html, NodeRef}},
 };
 use serde_json::{Value, json};
 
@@ -44,13 +44,11 @@ pub(super) async fn account_setting(client: &Client) -> anyhow::Result<Option<bo
         .map(|disabled| !disabled))
 }
 
-pub(super) async fn server_support(client: &Client) -> anyhow::Result<bool> {
-    use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::Request;
-    let capabilities = client.send(Request::new()).await?.capabilities;
-    Ok(capabilities.preview_url.enabled
+pub(super) fn server_support(capabilities: &Capabilities) -> bool {
+    capabilities.preview_url.enabled
         && capabilities
             .get("io.element.msc4452.preview_url")
-            .is_none_or(|c| c["enabled"] != false))
+            .is_none_or(|c| c["enabled"] != false)
 }
 
 pub(super) fn links(plain: &str, formatted: Option<&str>) -> Vec<String> {

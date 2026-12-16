@@ -363,17 +363,20 @@ impl Account {
             ))
         }
     }
+    pub(crate) async fn capabilities(&self) -> Result<matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::Capabilities> {
+        use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::Request;
+        Ok(self.client.send(Request::new()).await?.capabilities)
+    }
+
     pub async fn change_password(&self, current: String, new: String) -> Result<()> {
         use matrix_sdk::ruma::api::client::account::change_password::v3::Request;
+        ensure!(!self.guest, "sign in to change your password");
         ensure!(
             !current.is_empty() && !new.is_empty(),
             "enter both passwords"
         );
         ensure!(
-            self.client
-                .homeserver_capabilities()
-                .can_change_password()
-                .await?,
+            self.capabilities().await?.change_password.enabled,
             "this homeserver does not allow password changes"
         );
         let user = self.client.user_id().context("signed out")?;

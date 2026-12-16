@@ -432,6 +432,7 @@ pub struct State {
     send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<String>>,
     pub user: String,
     pub identity: Option<Member>,
+    pub can_change_avatar: bool,
     pub account_management: Option<String>,
     pub device: String,
     pub devices: Vec<String>,
@@ -2054,7 +2055,7 @@ impl Actor {
             let resuming = has_token && !needs_summaries;
             let mut stream = Box::pin(client.sync_stream(settings).await);
             let mut first = true;
-            let mut retry_preview_policy = None;
+            let mut retry_capabilities = None;
             let mut retry_timezone_support = None;
             let mut retry_client_info = None;
             let client_info_event = crate::session::client_information::event_type(&device);
@@ -2259,17 +2260,23 @@ impl Actor {
                                 }
                             });
                         }
-                        if first || retry_preview_policy.is_some_and(|at| std::time::Instant::now() >= at)
+                        if first || retry_capabilities.is_some_and(|at| std::time::Instant::now() >= at)
                             || r.account_data.iter().any(|e| e.get_field::<String>("type").ok().flatten().as_deref() == Some(url_previews::ACCOUNT_EVENT)) {
+                            use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::Request;
                             let enabled = url_previews::account_setting(&client).await;
                             let mut supported = activity_handle.state.read().unwrap().url_preview_server;
-                            if supported.is_none() {
-                                supported = url_previews::server_support(&client).await.ok();
+                            let mut avatar = None;
+                            if supported.is_none() && let Ok(response) = client.send(Request::new()).await {
+                                supported = Some(url_previews::server_support(&response.capabilities));
+                                avatar = Some(profile_editor::can_change_avatar(&response.capabilities));
                             }
-                            retry_preview_policy = (supported.is_none() || enabled.is_err())
+                            retry_capabilities = (supported.is_none() || enabled.is_err())
                                 .then(|| std::time::Instant::now() + Duration::from_secs(60));
                             activity_handle.edit(|s| {
                                 if s.device == device {
+                                    if let Some(allowed) = avatar {
+                                        s.can_change_avatar = !s.guest && allowed;
+                                    }
                                     s.url_preview_server = supported.filter(|_| enabled.is_ok());
                                     s.account_url_previews = enabled.unwrap_or(None);
                                 }
@@ -3532,10 +3539,8 @@ impl Actor {
                     self.deployment.setting_defaults.third_party_id != Some(false),
                     "contact details disabled by deployment"
                 );
-                let editable = client
-                    .homeserver_capabilities()
-                    .can_change_thirdparty_ids()
-                    .await?;
+                let editable = !matches!(edit, IdentifierEdit::Cancel)
+                    && account.capabilities().await?.thirdparty_id_changes.enabled;
                 ensure!(
                     editable || matches!(edit, IdentifierEdit::List | IdentifierEdit::Cancel),
                     "the homeserver does not allow contact detail changes"
@@ -3547,7 +3552,10 @@ impl Actor {
                 };
                 match edit {
                     IdentifierEdit::List => (),
-                    IdentifierEdit::Cancel => *validation = None,
+                    IdentifierEdit::Cancel => {
+                        *validation = None;
+                        return Ok(Value::Null);
+                    }
                     IdentifierEdit::Request { address, country } => {
                         *validation = Some(third_party_ids::PendingValidation::request(
                             client, &address, country.as_deref(),

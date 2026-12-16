@@ -462,7 +462,10 @@ declare module "chatrix" {
   export function thirdPartyInvites(): {eventId: string; name: string; sender: string; canRevoke: boolean}[];
   export function revokeThirdPartyInvite(roomId: string, eventId: string): Promise<void>;
   /** Signed-in account, or null before sign-in. Uses its Matrix ID until its name and avatar load. */
-  export function myProfile(): Member | null;
+  export function myProfile(): (Member & {
+    /** False for guests and until the homeserver allows account picture changes. */
+    canChangeAvatar: boolean;
+  }) | null;
   export interface Profile extends RoomMember { shared: string[]; ignored: boolean; own: boolean; timezone: string | null;
     /** Cross-signing identity status, independent of the room and individual device trust. */
     verification: "checking" | "unavailable" | "available" | "verified";

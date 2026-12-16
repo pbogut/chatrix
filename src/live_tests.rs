@@ -175,6 +175,9 @@ async fn guest_session_reads_public_history() -> Result<()> {
             server: matrix_sdk::ruma::ServerName::parse("garden.test")?, add: true,
         }), "edit directory servers"),
         (Command::ClearRoomSearches, "clear recent searches"),
+        (Command::ChangePassword("current".into(), "new".into()), "change your password"),
+        (Command::EditProfile(EditTarget::Account, ProfileEdit::Name("Iris".into())), "change your display name"),
+        (Command::EditProfile(EditTarget::Account, ProfileEdit::Avatar(None)), "change your picture"),
         (Command::AccountIdentifiers(
             matrix_sdk::ruma::thirdparty::Medium::Email,
             crate::backend::IdentifierEdit::Remove("guest@chatrix.test".into()),

@@ -1,5 +1,6 @@
 """Open the account provider and a specific device from a disposable session."""
 import json
+import os
 import socket
 import subprocess
 from urllib.parse import parse_qs, urlsplit
@@ -7,8 +8,8 @@ from urllib.request import Request, urlopen
 
 
 def run(alice, root, cleanup, stop, until, server):
-    # Keep real Matrix login, sync and device IDs. Only the OAuth metadata
-    # endpoint differs from a stock Synapse instance.
+    # Keep real Matrix login, sync and device IDs. Supply provider metadata
+    # and disable the account fields managed by that provider.
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -22,6 +23,13 @@ def run(alice, root, cleanup, stop, until, server):
         "account_management_actions_supported": ["org.matrix.session_view"],
     }
     config = root / "nginx.conf"
+    capabilities = {"capabilities": {name: {"enabled": False} for name in (
+        "m.3pid_changes", "m.set_displayname", "m.set_avatar_url", "m.change_password",
+    )}}
+    name_only = root / "allow-name"
+    caps_unavailable = root / "permissions-unavailable"
+    partial = {"capabilities": {"m.profile_fields": {"enabled": True, "allowed": ["displayname"]},
+                                "m.3pid_changes": {"enabled": False}, "m.change_password": {"enabled": False}}}
     unavailable = root / "metadata-unavailable"
     config.write_text(f"""
 daemon off;
@@ -40,7 +48,12 @@ http {{
             if (-f {unavailable}) {{ return 403 '{{"errcode":"M_FORBIDDEN","error":"Discovery unavailable"}}'; }}
             return 200 '{json.dumps(metadata)}';
         }}
-        location ~ /capabilities$ {{ default_type application/json; return 200 '{{"capabilities":{{"m.3pid_changes":{{"enabled":false}}}}}}'; }}
+        location ~ /capabilities$ {{
+            default_type application/json;
+            if (-f {caps_unavailable}) {{ return 403 '{{"errcode":"M_FORBIDDEN","error":"Permissions unavailable"}}'; }}
+            if (-f {name_only}) {{ return 200 '{json.dumps(partial)}'; }}
+            return 200 '{json.dumps(capabilities)}';
+        }}
         location / {{ proxy_pass {server}; }}
     }}
 }}
@@ -72,6 +85,15 @@ http {{
                          {"Content-Type":"application/json"})) as response:
         other = json.load(response)["device_id"]
     alice.type_message("Oriole")
+    alice.xdo("key", "ctrl+alt+h")
+    alice.button_bounds("Send a Direct Message")
+    alice.button_bounds("My profile", 440, 1120)
+    assert "Add a photo so people know it's you." not in json.loads(alice.accessible_controls())
+    alice.xdo("key", "ctrl+k")
+    alice.button_bounds("Close room switcher")
+    alice.xdo("type", "Encrypted workshop")
+    alice.xdo("key", "Return")
+    alice.see("Oriole", left=440)
     alice.press_button("Account menu")
     alice.press_button("Manage account")
     until("account-menu management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management])
@@ -80,7 +102,14 @@ http {{
     alice.see("pairing")
     alice.click("profile", buttons=True)
     alice.see("username", buttons=True)
-    assert not any(w["text"].casefold() in {"deactivate", "phone", "email"} for w in alice.words(True, enlarged=True))
+    controls = set(json.loads(alice.accessible_controls()))
+    assert not controls.intersection({"Deactivate account", "Phone numbers", "Email addresses",
+                                      "Choose picture", "Remove picture", "Change password"}), controls
+    status = json.loads(alice.accessible_controls("--status"))
+    assert "Your account provider manages some profile details." in status, status
+    assert "Display name: alice" in status, status
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/managed-profile.png")
+    print("PASS: Home offered My profile instead of a camera. The provider-managed name remained visible without local profile, password or contact edits.", flush=True)
     alice.click("Manage", buttons=True)
     until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management, management])
     alice.click("Back", buttons=True)
@@ -113,6 +142,33 @@ http {{
     until("keyboard opened the provider after restart", lambda: len(lines := opened.read_text().splitlines()) == 5 and lines[-1] == management)
     alice.see("Oriole", left=440)
     print("PASS: The account menu and My profile opened the provider's account URL. Sessions opened each device without offering local bulk revocation. Enter reopened the menu link after restart, preserving the room draft.", flush=True)
+
+    name_only.touch()
+    alice.open_settings()
+    alice.press_button("My profile")
+    alice.click("Display", 28)
+    alice.xdo("key", "ctrl+a", "type", "Bluebell")
+    alice.button_bounds("Save name")
+    assert "Choose picture" not in json.loads(alice.accessible_controls())
+    name_only.unlink()
+    alice.press_button("Save name")
+    until("revoked display name permission", lambda: "does not allow changing the display name" in alice.accessible_controls("--status"))
+    alice.press_button("Back to settings")
+    alice.press_button("My profile")
+    until("provider name unchanged", lambda: "Display name: alice" in json.loads(alice.accessible_controls("--status")))
+    print("PASS: m.profile_fields allowed only the name. Revoking permission before Save kept the original name.", flush=True)
+    alice.press_button("Back to settings")
+    caps_unavailable.touch()
+    alice.press_button("My profile")
+    alice.button_bounds("Manage account")
+    status = json.loads(alice.accessible_controls("--status"))
+    assert "Could not check permissions. Reopen My profile to try again." in status, status
+    assert "Display name: alice" in status, status
+    assert not set(json.loads(alice.accessible_controls())).intersection({"Choose picture", "Change password", "Deactivate account"})
+    alice.press_button("Manage account")
+    until("provider link available despite failed permissions", lambda: opened.read_text().splitlines()[5:] == [management])
+    caps_unavailable.unlink()
+    print("PASS: a permissions outage kept the name and Manage account link available.", flush=True)
 
     # Restart to drop the SDK's cached metadata before simulating failure.
     alice.xdo("key", "alt+F4")

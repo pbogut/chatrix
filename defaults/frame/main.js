@@ -465,7 +465,9 @@ export default class Account extends View {
         if (action === "notificationTargets") this.notificationTargets = result;
         if (["notificationKeyword", "groupedNotification"].includes(action) && args[0] === "add") this.keyword.set_value("");
         if (action === "emailAddresses" || action === "phoneNumbers") {
-          this.identifiers = result; this.removeIdentifier = null;
+          if (args[0] === "cancel") this.identifiers.pending = null;
+          else this.identifiers = result;
+          this.removeIdentifier = null;
           this.emailCode.set_value("");
           if (["request","confirm","cancel"].includes(args[0]))
             (action === "phoneNumbers" ? this.phoneInput : this.emailInput).set_value("");
@@ -1175,14 +1177,15 @@ export default class Account extends View {
               .when(pending.needsCode, el => el.child(field("Verification code", this.emailCode, !!this.busy)))
               .child(field("Current password if required", this.password, !!this.busy))
               .child(button("finish-validation", "Continue", cx => this.confirmIdentifier(cx))
-                .disabled(!!this.busy || (pending.needsCode && !this.emailCode.value().trim())))
-              .child(button("cancel-verification", "Cancel verification", cx => this.run(cx, page, "cancel")));
+                .disabled(!!this.busy || (pending.needsCode && !this.emailCode.value().trim())));
           } else if (phone) {
             content.child(field("Country (two-letter code)", this.phoneCountry, !!this.busy)).child(field("National number", this.phoneInput, !!this.busy))
               .child(button("add-phone", "Add number", cx => this.requestIdentifier(cx, page)).disabled(!!this.busy));
           } else content.child(field("New email address", this.emailInput, !!this.busy))
             .child(button("add-email", "Add email", cx => this.requestIdentifier(cx, page)).disabled(!!this.busy));
         }
+        if (this.identifiers.pending) content.child(button("cancel-verification", "Cancel verification",
+          cx => this.run(cx, page, "cancel")).disabled(!!this.busy));
       }
       content.child(button("refresh-identifiers", "Refresh", cx => this.run(cx, page, "list")));
     } else if (this.targetsPage) {
@@ -2726,6 +2729,10 @@ export default class Account extends View {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
       const roomProfile = this.editor.target === "room";
+      const lockedProfile = this.editor.target === "account" && (!f.canName || !f.canAvatar);
+      const restriction = f.capabilitiesUnavailable ? t("Could not check permissions. Reopen My profile to try again.")
+        : f.manageAccount ? t("Your account provider manages some profile details.")
+        : t("Your homeserver limits which profile details you can change.");
       const canRemovePicture = this.draft === null ? !!f.avatar : roomProfile && !!this.draft;
       inlineError = !roomProfile && !this.busy && !!this.error;
       const changes = [];
@@ -2747,6 +2754,7 @@ export default class Account extends View {
        })).when(roomProfile || s.avatarSettings, el => el.child(button("back-chat",
          s.avatarSettings && !s.room ? "Back to Home" : "Back to chat", () => closeSettings())))
          .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
+         .when(lockedProfile, el => el.child(label(restriction).role("status").accessibility_label(restriction)))
          .when(this.editor.topicFirst, topicAndSave)
          .when(this.editor.target === "room", el => el.child(h_flex().flex_wrap().gap(5).when(s.advancedSettings, d => d.child(button("advanced", "Advanced", cx => {
            if (this.busy) return;
@@ -2819,7 +2827,11 @@ export default class Account extends View {
                this.displayName.set_value(f.name || ""); this.info = ""; this.error = ""; cx.notify();
              }).disabled(!!this.busy))))
            .when(this.editor.target === "member", d => d.child(button("save-name", "Save name", cx => this.update(cx, ["name", this.displayName.value()])))))
-         .when(!f.canName, el => el.child(label(f.name)))
+         .when(!f.canName && !lockedProfile, el => el.child(label(f.name)))
+         .when(!f.canName && lockedProfile, el => {
+           const name = t("Display name") + ": " + (f.name || t("Not set"));
+           return el.child(label(name).role("status").accessibility_label(name));
+         })
          .when(!this.editor.topicFirst, topicAndSave)
         .when(this.editor.target === "room", el => el.child(button("leave", f.space ? "Leave space" : "Leave room",
           cx => this.run(cx, "leaveOptions", this.editor.id))))
@@ -2831,7 +2843,7 @@ export default class Account extends View {
         .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {
           this.passwordPage = true; this.error = ""; this.info = ""; cx.notify();
         })))
-        .when(this.editor.target === "account" && s.allowDeactivation && !f.manageAccount, el =>
+        .when(this.editor.target === "account" && s.allowDeactivation && !f.manageAccount && !f.capabilitiesUnavailable, el =>
           el.child(button("deactivate-account", "Deactivate account", cx => {
             if (!this.busy) { this.deactivation = {}; this.erase = false; this.error = ""; this.info = ""; cx.notify(); }
           })))

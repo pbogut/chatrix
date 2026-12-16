@@ -739,11 +739,15 @@ pub fn chat(
                 "accountMenuActions" => json!({"feedback":feedback_enabled, "manageAccount":s.account_management.is_some(),
                     "registration":s.setting_defaults.registration.unwrap_or(true)}),
                 "spaceRailExpanded" => json!(s.space_rail_expanded),
-                "myProfile" => match &s.identity {
-                    Some(identity) => json!(identity),
-                    None if !s.user.is_empty() => json!({"id":s.user, "name":s.user, "avatar":null}),
-                    None => Value::Null,
-                },
+                "myProfile" if s.user.is_empty() => Value::Null,
+                "myProfile" => {
+                    let mut profile = match &s.identity {
+                        Some(identity) => json!(identity),
+                        None => json!({"id":s.user, "name":s.user, "avatar":null}),
+                    };
+                    profile["canChangeAvatar"] = s.can_change_avatar.into();
+                    profile
+                }
                 "avatarFallback" => crate::appearance::avatar_fallback(
                     args.string(0)?,
                     args.string(1)?,
