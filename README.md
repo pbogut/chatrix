@@ -88,7 +88,9 @@ Use **Room info** in the header to open the right panel. In a group room, click 
 
 Choose **Invite** in People to invite someone to the room. **Search room members** filters by name, contact label or Matrix ID. The search field opens automatically when the list reaches 20 rows, including the divider before invitations. Press Enter to search the homeserver directory.
 
-Pending invitations appear below the joined members. To cancel a Matrix invitation, open the person's profile and choose **Room moderation > Withdraw invitation**. For an email invitation, open it to see who sent it and choose **Revoke invite**. Both actions require permission.
+Pending invitations appear below the joined members. To cancel a Matrix invitation, open the person's profile and choose **Withdraw invitation**. For an email invitation, open it to see who sent it and choose **Revoke invite**. Both actions require permission.
+
+Moderators can choose **Remove from room** or **Ban from room** on a profile. Enter an optional reason and select **Apply action**, or press Escape to cancel. To lift a ban, search for the person in People, open their profile and choose **Unban from room**.
 
 Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 

@@ -2,11 +2,18 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, Button, InputState, Input, Popover, ScrollHandle } from "gpui-base";
 import { actionMenu } from "./action-menu.js";
 import { profile, openProfile, openProfileAvatar, openProfileShare, jumpToReadReceipt, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
-  startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson, isGuest } from "chatrix";
+  startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderatePerson, isGuest } from "chatrix";
 import { avatar, presenceLabel } from "./avatar.js";
 import { panelHeader } from "./panel-header.js";
 import { translator } from "./language.js";
 import { roomPanel, closeRoomPanel, hasRoomPanel, threadConversation, connection, mentionProfile, roomListPage, selectedRoomCanSendMessages, setProfilePowerLevel } from "chatrix";
+
+const moderation = {
+  kick:["Remove from room", "leave", "Remove {user} from {room}?"],
+  withdraw:["Withdraw invitation", "leave", "Withdraw the invitation for {user}?"],
+  ban:["Ban from room", "ban", "Ban {user} from {room}?"],
+  unban:["Unban from room", "ban", "Unban {user} from {room}?"],
+};
 
 export default class Profile extends View {
   init(_, cx) {
@@ -14,7 +21,7 @@ export default class Profile extends View {
     this.pictureFocus = cx.focus_handle();
     this.copyFocus = cx.focus_handle();
     this.scroll = ScrollHandle.new();
-    this.actionFocus = Object.fromEntries(["dm", "invite", "account", "receipt", "share", "mention", "mute", "ignore", "moderate"]
+    this.actionFocus = Object.fromEntries(["dm", "invite", "account", "receipt", "share", "mention", "mute", "ignore", "moderate", ...Object.keys(moderation)]
       .map(id => [id, cx.focus_handle()]));
     this.sharedFocus = cx.focus_handle();
     this.levelItems = Array.from({length:5}, () => cx.focus_handle());
@@ -26,7 +33,8 @@ export default class Profile extends View {
     this.label = InputState.new({});
     this.label.on("focus", (_, cx) => { this.scroll.scroll_to_item(this.contactIndex); cx.notify(); });
     this.label.on("submit", (_, cx) => this.save(cx));
-    this.reason = InputState.new({placeholder: "Optional reason"});
+    this.reason = InputState.new({});
+    this.reason.on("focus", (_, cx) => { this.scroll.scroll_to_item(this.contactIndex - 1); cx.notify(); });
   }
   run(cx, operation) {
     if (this.busy) return;
@@ -187,7 +195,7 @@ export default class Profile extends View {
     });
     const allRooms = rooms(), current = allRooms.find(r => r.id === room);
     const shared = allRooms.filter(r => r.id === room ? joined : p.shared.includes(r.id));
-    const canInvite = !p.own && current?.canInvite && !joined && !invited && !isGuest();
+    const canInvite = p.canInvite && !joined && !invited;
     const {level, maximum, messageLevel} = p.power || {};
     const muted = level < messageLevel;
     const nextLevel = muted ? messageLevel : messageLevel - 1;
@@ -195,7 +203,9 @@ export default class Profile extends View {
       && (maximum === null || (level < maximum && nextLevel <= maximum));
     const disabled = id => id === "receipt" && !p.hasReadReceipt || id === "mention" && !selectedRoomCanSendMessages()
       || id === "mute" && (!canMute || this.busy || this.levelEdit) || id === "invite" && !canInvite;
-    if (disabled(this.actionCursor)) this.actionCursor = null;
+    if (disabled(this.actionCursor) || moderation[this.actionCursor] && !p.moderation.includes(this.actionCursor)) {
+      this.actionCursor = null;
+    }
     // The identity and optional power field precede the two action groups.
     const stops = [];
     let group = joined || invited ? 2 : 1;
@@ -213,11 +223,17 @@ export default class Profile extends View {
       return item.track_focus(focus).tab_stop(this.actionCursor ? id === this.actionCursor : stops.length === 1);
     };
     const context = `${room}/${p.id}/${p.roomMembership}`;
-    if (this.context !== context) {
-      this.context = context; this.moderation = null; this.confirm = null; this.reason.set_value("");
+    if (this.context !== context || this.confirm && !p.moderation.includes(this.confirm)) {
+      this.context = context; this.confirm = null; this.reason.set_value("");
       this.actionCursor = this.sharedCursor = null;
       this.scroll.scroll_to_item(0);
     }
+    const cancelModeration = cx => {
+      this.actionFocus[this.confirm]?.focus();
+      this.confirm = null;
+      this.reason.set_value("");
+      cx.notify();
+    };
     const sharedIndex = Math.max(0, shared.findIndex(r => r.id === this.sharedCursor));
     const tab = (backwards, cx) => {
       if (this.levelMenu) {
@@ -264,7 +280,8 @@ export default class Profile extends View {
       .on_action("close-profile", (_, cx) => {
         if (this.levelMenu || this.levelEdit) {
           this.levelMenu = false; this.levelEdit = null; this.levelTrigger.focus(); cx.notify();
-        } else dismiss(cx);
+        } else if (this.confirm) cancelModeration(cx);
+        else dismiss(cx);
       })
       .bg(colors.panel).text_color(colors.text).text_size(15 + fontDelta).child(header);
     const body = v_flex().id("profile-" + p.id).flex_1().min_h(0).mr(10).px(16).pt(48).pb(24).overflow_y_scrollbar()
@@ -310,29 +327,38 @@ export default class Profile extends View {
         cx => this.run(cx, () => this.showConversation(p.id, room, () => mentionProfile(p.id, room))))));
     body.child(actions);
     group++;
-    const more = v_flex().flex_none().border_t(1).border_color(colors.panelDivider).pt(8).gap(8);
+    const more = v_flex().flex_none().border_t(1).border_color(colors.panelDivider).pt(8);
     if (canMute) {
       more.child(action("mute", "hide", t(muted ? "Unmute" : "Mute"), cx => power.choose(nextLevel, cx))
         .text_color(colors.critical));
     }
+    for (const kind of p.moderation) {
+      const [label, icon] = moderation[kind];
+      more.child(action(kind, icon, t(label), cx => {
+        if (this.busy) return;
+        this.confirm = kind;
+        this.reason.set_placeholder(t("Optional reason"));
+        this.reason.set_value("");
+        cx.notify();
+      }).text_color(colors.critical));
+    }
     more
       .when(!p.own, el => el.child(action("ignore", "hide", t(p.ignored ? "Unignore user" : "Ignore user"),
         cx => this.accountAction(cx, () => setIgnored(p.id, !p.ignored)))))
-      .when(!p.own && !!room, el => el.child(action("moderate", "people", t("Room moderation"), cx => this.accountAction(cx, async () => {
-        this.confirm = null;
-        const allowed = await moderationActions(p.id, room);
-        if (this.context === context) this.moderation = allowed;
-      }))))
-      .when(this.moderation?.length === 0, el => el.child(div().text_size(13).child("No moderation actions available")))
-      .when(!!this.moderation?.length, el => el.child(div().text_size(13).child("In " + (current?.name ?? room)))
-        .children(this.moderation.map(action => button(action, {kick:"Kick", withdraw:"Withdraw invitation", ban:"Ban", unban:"Unban"}[action], cx => {
-          this.confirm = action; this.reason.set_value(""); cx.notify();
-        }))))
-      .when(!!this.confirm, el => el.child(div().child(this.confirm === "withdraw"
-        ? `Withdraw the invitation for ${p.id}?` : `Confirm ${this.confirm} for ${p.id}?`))
-        .child(Input.new(this.reason).w_full().h(36).p(6).bg(colors.field))
-        .child(button("apply", "Apply action", cx => this.run(cx, () => moderatePerson(p.id, room, this.confirm, this.reason.value()))))
-        .child(button("cancel", "Cancel", cx => { this.confirm = null; this.reason.set_value(""); cx.notify(); })));
+      .when(!p.own && !!room && isGuest(), el => el.child(action("moderate", "people", t("Room moderation"), () => openSettings("register"))));
+    if (this.confirm) {
+      const kind = this.confirm;
+      more.child(v_flex().flex_none().mt(8).pb(12).gap(8)
+        .child(div().child(t(moderation[kind][2], {user:p.id, room:current?.name || room})))
+        .child(div().id("reason-" + kind).h(36).flex_none()
+          .on_size_change(() => { if (this.confirm === kind) this.reason.focus(); })
+          .child(Input.new(this.reason).size_full().p(6).bg(colors.field)))
+        .child(button("apply", t("Apply action"), cx => {
+          if (this.context !== context || this.confirm !== kind) return;
+          this.run(cx, () => moderatePerson(p.id, room, kind, this.reason.value()));
+        }).disabled(!!this.busy))
+        .child(button("cancel", t("Cancel"), cancelModeration).disabled(!!this.busy)));
+    }
     body.child(more);
     this.contactIndex = group + 1;
     body.child(v_flex().flex_none().mt(8).gap(8)

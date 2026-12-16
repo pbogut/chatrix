@@ -39,6 +39,38 @@ pub enum Moderation {
     Unban,
 }
 
+impl Moderation {
+    fn allowed(
+        room: &matrix_sdk::Room,
+        target: &UserId,
+        membership: Option<&MembershipState>,
+        powers: &matrix_sdk::ruma::events::room::power_levels::RoomPowerLevels,
+    ) -> Vec<Self> {
+        let own = room.own_user_id();
+        if own == target || room.state() != matrix_sdk::RoomState::Joined {
+            return Vec::new();
+        }
+        let mut allowed = Vec::new();
+        if membership == Some(&MembershipState::Ban) {
+            if powers.user_can_unban_user(own, target) {
+                allowed.push(Self::Unban);
+            }
+            return allowed;
+        }
+        if powers.user_can_kick_user(own, target) {
+            match membership {
+                Some(MembershipState::Invite) => allowed.push(Self::Withdraw),
+                Some(MembershipState::Join | MembershipState::Knock) => allowed.push(Self::Kick),
+                _ => {}
+            }
+        }
+        if powers.user_can_ban_user(own, target) {
+            allowed.push(Self::Ban);
+        }
+        allowed
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Verification {
@@ -79,6 +111,15 @@ pub struct Profile {
     lookup: matrix_sdk::ruma::OwnedTransactionId,
     #[serde(skip)]
     receipt_room: Option<String>,
+    #[serde(skip)]
+    moderation: Option<RoomActions>,
+}
+
+#[derive(PartialEq)]
+pub struct RoomActions {
+    room: String,
+    pub actions: Vec<Moderation>,
+    pub can_invite: bool,
 }
 
 pub(super) fn labels(dir: &Path) -> Result<BTreeMap<String, String>> {
@@ -90,6 +131,13 @@ pub(super) fn labels(dir: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 impl super::State {
+    pub fn profile_moderation<'a>(&self, card: &'a Profile) -> Option<&'a RoomActions> {
+        if self.guest || matches!(self.room_list_page, super::RoomListPage::LinkedRoom(_)) {
+            return None;
+        }
+        card.moderation.as_ref().filter(|m| m.room == self.selection.room)
+    }
+
     pub fn profile_has_receipt(&self, profile: &Profile) -> bool {
         profile.receipt_room.as_ref() == Some(&self.selection.room)
             && !matches!(self.room_list_page, super::RoomListPage::LinkedRoom(_))
@@ -123,22 +171,39 @@ impl Actor {
         }
     }
 
-    // Once a receipt exists, moving it doesn't affect availability. Read its
-    // current target on activation, even if the card has been open for a while.
-    pub(super) async fn check_profile_receipt(&self) {
+    pub(super) async fn refresh_profile_room(&self) {
         let Some(active) = &self.active else { return };
         let room = active.timeline.room();
-        let user = {
+        let (user, check_receipt, guest) = {
             let state = self.handle.state.read().unwrap();
             let Some(card) = &state.profile else { return };
-            if card.own || card.receipt_room.as_deref() == Some(room.room_id().as_str()) || room.is_space() { return; }
-            card.person.id.clone()
+            if card.own { return; }
+            (card.person.id.clone(), !state.profile_has_receipt(card) && !room.is_space(), state.guest)
         };
         let Ok(id) = UserId::parse(&user) else { return };
-        if let Ok(Some(_)) = super::navigation::room_receipt(&active.timeline, &id).await {
+        // The People lists omit banned and former members. A directory result
+        // still needs to distinguish a ban from an available invitation.
+        let moderation = if !guest && let Ok(member) = room.get_member_no_sync(&id).await
+            && let Ok(powers) = room.power_levels().await
+        {
+            let membership = member.as_ref().map(|m| m.membership());
+            Some(RoomActions {
+                room: room.room_id().to_string(),
+                actions: Moderation::allowed(room, &id, membership, &powers),
+                can_invite: room.state() == matrix_sdk::RoomState::Joined
+                    && powers.user_can_invite(room.own_user_id())
+                    && !matches!(membership, Some(MembershipState::Ban | MembershipState::Join | MembershipState::Invite)),
+            })
+        } else {
+            None
+        };
+        // Once a receipt exists, read its latest position only on activation.
+        let found = check_receipt && matches!(super::navigation::room_receipt(&active.timeline, &id).await, Ok(Some(_)));
+        if found || self.handle.state.read().unwrap().profile.as_ref().is_some_and(|p| p.moderation != moderation) {
             self.handle.edit(|s| {
                 if let Some(card) = s.profile.as_mut().filter(|p| p.person.id == user) {
-                    card.receipt_room = Some(room.room_id().to_string());
+                    card.moderation = moderation;
+                    if found { card.receipt_room = Some(room.room_id().to_string()); }
                 }
             });
         }
@@ -217,6 +282,7 @@ impl Actor {
                     verification,
                     lookup: lookup.clone(),
                     receipt_room: None,
+                    moderation: None,
                 };
                 self.handle.edit(|s| s.profile = Some(profile));
                 if verification == Verification::Checking {
@@ -231,7 +297,7 @@ impl Actor {
                         let _ = tx.send(super::Event::ProfileKeys(request));
                     });
                 }
-                self.check_profile_receipt().await;
+                self.refresh_profile_room().await;
                 // Cached room profiles open immediately, even when the public profile is unavailable.
                 if fetch_timezone && online {
                     let handle = self.handle.clone();
@@ -313,7 +379,6 @@ impl Actor {
                 ensure!(!account.guest, "sign in to moderate the room");
                 let target = UserId::parse(user)?;
                 let room = self.timeline(&room)?.room();
-                let own = room.own_user_id();
                 let member = room.get_member(&target).await?;
                 let membership = member.as_ref().map(|m| m.membership());
                 let powers = if action.is_some() {
@@ -321,38 +386,12 @@ impl Actor {
                 } else {
                     room.power_levels().await?
                 };
-                let mut allowed = Vec::new();
-                if own != target && room.state() == matrix_sdk::RoomState::Joined {
-                    if membership == Some(&MembershipState::Ban) {
-                        if powers.user_can_unban_user(own, &target) {
-                            allowed.push(Moderation::Unban);
-                        }
-                    } else {
-                        if matches!(
-                            membership,
-                            Some(
-                                MembershipState::Join
-                                    | MembershipState::Invite
-                                    | MembershipState::Knock
-                            )
-                        ) && powers.user_can_kick_user(own, &target)
-                        {
-                            // /kick and /remove also apply to invitations. A profile
-                            // withdrawal must never turn into a kick after acceptance.
-                            if membership == Some(&MembershipState::Invite) {
-                                allowed.push(Moderation::Withdraw);
-                            } else {
-                                allowed.push(Moderation::Kick);
-                            }
-                        }
-                        if powers.user_can_ban_user(own, &target) {
-                            allowed.push(Moderation::Ban);
-                        }
-                    }
-                }
+                let allowed = Moderation::allowed(room, &target, membership, &powers);
                 let Some(action) = action else {
                     return Ok(json!(allowed));
                 };
+                // /kick and /remove also apply to invitations. A profile
+                // withdrawal must never turn into a kick after acceptance.
                 let action = if action == Moderation::Kick && membership == Some(&MembershipState::Invite) {
                     Moderation::Withdraw
                 } else {
@@ -362,13 +401,12 @@ impl Actor {
                     allowed.contains(&action),
                     "your role or this person's membership does not permit that action"
                 );
+                if let Some(expected) = membership {
+                    super::membership::check_current(room, &target, expected).await?;
+                }
                 let reason = Some(reason.trim()).filter(|reason| !reason.is_empty());
                 match action {
-                    Moderation::Kick => room.kick_user(&target, reason).await?,
-                    Moderation::Withdraw => {
-                        super::membership::check_current(room, &target, &MembershipState::Invite).await?;
-                        room.kick_user(&target, reason).await?;
-                    }
+                    Moderation::Kick | Moderation::Withdraw => room.kick_user(&target, reason).await?,
                     Moderation::Ban => room.ban_user(&target, reason).await?,
                     Moderation::Unban => room.unban_user(&target, reason).await?,
                 }

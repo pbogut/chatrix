@@ -969,10 +969,9 @@ with ExitStack() as cleanup:
         alice.focus_button("Send message to bob")
         alice.xdo("key", "Down")
         until("Down skipped disabled receipt", lambda: "Share profile" in json.loads(alice.accessible_controls("--focused")))
-        alice.press_button("Room moderation")
         alice.press_button("Withdraw invitation")
         alice.button_bounds("Apply action")
-        assert not {"Invite to this room", "Kick"} & set(json.loads(alice.accessible_controls()))
+        assert not {"Invite to this room", "Remove from room"} & set(json.loads(alice.accessible_controls()))
         base = SERVER + "/_matrix/client/v3/"
         headers = {"Content-Type":"application/json"}
         login = {"type":"m.login.password", "identifier":{"type":"m.id.user", "user":"bob"}, "password":"chatrix-test-password"}
@@ -984,8 +983,7 @@ with ExitStack() as cleanup:
               not {"Apply action", "Withdraw invitation"} & set(json.loads(alice.accessible_controls())))
         until("the join supplied an implicit receipt", lambda: alice.accessible_controls("--can-press", jump).strip() == "true")
         print("PASS: Down skipped the invitee's disabled Jump to read receipt. The action became available when Bob joined.", flush=True)
-        alice.press_button("Room moderation")
-        alice.button_bounds("Kick")
+        alice.button_bounds("Remove from room")
         alice.press_button("Back to People")
         until("accepted invitation lost its badge", lambda: "bob: Invited" not in people_status() and "Results: 1" in people_status())
         alice.button_bounds("View member profile: bob", 800, 1120)
@@ -1693,7 +1691,7 @@ with ExitStack() as cleanup:
             until(key + " focused " + label, lambda: label in json.loads(alice.accessible_controls("--focused")), 5)
             until(label + " fully visible", lambda: (b := alice.button_bounds(label, 800, 1120))[1] >= 64 and b[1] + b[3] <= 740, 5)
         alice.focus_button("Send message to bob")
-        for key, name in (("End", "Room moderation"), ("Down", "Send message to bob"), ("Up", "Room moderation"),
+        for key, name in (("End", "Ignore user"), ("Down", "Send message to bob"), ("Up", "Ignore user"),
                           ("Home", "Send message to bob"), ("Down", "Jump to read receipt"), ("Down", "Share profile")):
             profile_key(key, name)
         alice.xdo("key", "Tab")
@@ -2205,6 +2203,18 @@ with ExitStack() as cleanup:
         bob.press_button("Back to People")
         bob.open_member("charlie")
         print("PASS: Bob's self-demotion waited for confirmation. Alice saw the change and restored Admin from his open profile.", flush=True)
+        bob.click_room_action("Ban from room")
+        bob.button_bounds("Apply action")
+        alice.click_room_action("Power level: Admin")
+        alice.click_room_action("Default")
+        until("demotion closed the ban review", lambda: {"Remove from room", "Ban from room", "Apply action"}.isdisjoint(
+              json.loads(bob.accessible_controls())))
+        bob.button_bounds("Close profile")
+        alice.click_room_action("Power level: Default")
+        alice.click_room_action("Admin")
+        bob.button_bounds("Ban from room")
+        assert "Apply action" not in json.loads(bob.accessible_controls())
+        print("PASS: demotion closed the ban review and removed both actions. Restoring Admin left the review closed.", flush=True)
         bob.click_room_action("Power level: Default")
         bob.click_room_action("Admin")
         bob.button_bounds("Confirm change")
@@ -4931,9 +4941,8 @@ with ExitStack() as cleanup:
         bob = Desktop("bob", root, cleanup)
         bob.login()
         bob.open_member("alice")
-        bob.click_room_action("Room moderation")
-        bob.xdo("mousemove", "--window", bob.window, 944, 540, "click", "--repeat", 12, 5)
-        bob.see("available")
+        bob.button_bounds("Ignore user")
+        assert {"Room moderation", "Remove from room", "Ban from room", "Mute"}.isdisjoint(json.loads(bob.accessible_controls()))
         bob.press_button("Back to People")
         bob.send("Daffodil")
         row = alice.see("Daffodil", left=440)
@@ -4958,9 +4967,9 @@ with ExitStack() as cleanup:
         def membership():
             with urlopen(Request(SERVER + path, headers={"Authorization": "Bearer " + token})) as response:
                 return json.load(response)
-        for action, expected, reason in [("Kick", "leave", "First warning"), ("Ban", "ban", "Repeated spam"),
-                                          ("Unban", "leave", "Appeal accepted")]:
-            if action != "Kick":
+        for action, expected, reason in [("Remove from room", "leave", "First warning"), ("Ban from room", "ban", "Repeated spam"),
+                                          ("Unban from room", "leave", "Appeal accepted")]:
+            if action != "Remove from room":
                 if "Search room members" in json.loads(alice.accessible_controls()):
                     alice.press_button("Search room members")
                 else:
@@ -4970,22 +4979,26 @@ with ExitStack() as cleanup:
                 alice.xdo("type", "bob")
                 alice.xdo("key", "Return")
             alice.open_member("bob")
-            alice.press_button("Room moderation")
-            alice.press_button(action)
-            if action == "Kick":
-                alice.press_button("Cancel")
+            alice.click_room_action(action)
+            alice.button_bounds("Apply action")
+            if action == "Remove from room":
+                alice.xdo("key", "Escape")
+                until("returned to Remove", lambda: action in json.loads(alice.accessible_controls("--focused")))
                 assert membership()["membership"] == "join"
-                alice.press_button(action)
-            alice.xdo("mousemove", "--window", alice.window, 944, 540, "click", "--repeat", 12, 5)
-            x, y, _, _ = alice.button_bounds("Apply action")
-            alice.xdo("mousemove", "--window", alice.window, x + 24, y - 25, "click", 1)
+                alice.xdo("key", "Return")
+            elif action == "Unban from room":
+                # The room introduction has its own Invite to this room button.
+                assert not alice.accessible_controls("--bounds", "Invite to this room", "800", "1120").strip()
+            until("visible moderation review", lambda: 64 < alice.button_bounds("Apply action")[1] < 700)
             alice.xdo("type", reason)
-            alice.press_button("Apply action")
+            alice.see(reason.split()[0], left=800)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/" + action.split()[0] + "-review.png")
+            alice.click_room_action("Apply action")
             until(action + " membership and reason", lambda: (m := membership())["membership"] == expected and m.get("reason") == reason)
-            if action == "Kick":
+            if action == "Remove from room":
                 alice.see("removed", left=440, right=800)
                 alice.see("warning", left=440, right=800)
-            elif action == "Ban":
+            elif action == "Ban from room":
                 alice.see("banned", left=440, right=800)
                 alice.see("spam", left=440, right=800)
                 alice.press_button("Reveal banned user")
@@ -5011,14 +5024,13 @@ with ExitStack() as cleanup:
         until("room invitation takes precedence over directory match", lambda:
               "bob: Invited" in json.loads(alice.accessible_controls("--status")))
         alice.open_member("bob")
-        alice.press_button("Room moderation")
         alice.press_button("Withdraw invitation")
         alice.press_button("Apply action")
         until("withdrawal reached the server", lambda: membership()["membership"] == "leave")
         until("directory match lost its invitation", lambda:
               "bob: Invited" not in json.loads(alice.accessible_controls("--status")))
         alice.open_member("bob")
-        alice.button_bounds("Invite to this room")
+        alice.button_bounds("Invite to this room", 800, 1120)
         alice.press_button("Close profile")
         print("PASS: Bob's pending invitation replaced his directory match. Withdrawing it from his profile restored the directory result and Invite action.", flush=True)
         for command, expected, reason in [

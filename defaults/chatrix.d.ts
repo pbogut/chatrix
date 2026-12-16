@@ -458,6 +458,10 @@ declare module "chatrix" {
   export interface Profile extends RoomMember { shared: string[]; ignored: boolean; own: boolean; timezone: string | null;
     /** Cross-signing identity status, independent of the room and individual device trust. */
     verification: "checking" | "unavailable" | "available" | "verified";
+    /** Actions permitted against this person in the selected room. */
+    moderation: ModerationAction[];
+    /** False for existing members, pending invitations and banned users. */
+    canInvite: boolean;
     /** Joined member's room power. A null level or maximum means infinite creator power. */
     power: { level: number | null; defaultLevel: number; maximum: number | null; editable: boolean;
       /** Minimum power to post in this room. Null in spaces and replaced rooms. */

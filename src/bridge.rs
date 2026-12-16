@@ -769,6 +769,9 @@ pub fn chat(
                     let mut data = json!(profile);
                     let id = &profile.person.id;
                     data["hasReadReceipt"] = json!(s.profile_has_receipt(profile));
+                    let moderation = s.profile_moderation(profile);
+                    data["moderation"] = json!(moderation.map_or(&[][..], |m| m.actions.as_slice()));
+                    data["canInvite"] = json!(moderation.is_some_and(|m| m.can_invite));
                     let member = s.members.iter().find(|m| &m.person.id == id);
                     data["presence"] = json!(member.and_then(|m| m.presence));
                     data["role"] = json!(member.and_then(|m| m.role));
