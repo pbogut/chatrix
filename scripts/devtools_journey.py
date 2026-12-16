@@ -141,9 +141,11 @@ def run(app, server, until, other_user):
     bob.xdo("key", "ctrl+a", "type", "true")
     room_state("m.room.power_levels", levels)
     until("revoked shared edit", lambda: bob.accessible_controls("--can-press", "Save setting value").strip() == "false")
+    assert "Shared room: false · Read only" in json.loads(bob.accessible_controls("--status"))
     assert room_state(key) == {**shared, "hideJoinLeaves":True}
     room_state("m.room.power_levels", allowed)
     until("restored shared edit", lambda: bob.accessible_controls("--can-press", "Save setting value").strip() == "true")
+    assert "Shared room: false · Editable" in json.loads(bob.accessible_controls("--status"))
     bob.press_button("Save setting value")
     until("retained unsaved JSON", lambda: room_state(key) == {**shared, "hideJoinLeaves":False})
     room_state("m.room.power_levels", levels)

@@ -109,8 +109,18 @@ const settings = [
 const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
   ["personal", "Your account in this room"], ["account", "Account"], ["shared", "Shared room"],
   ["platform", "Platform"], ["config", "Deployment"]];
+const roomScopes = new Set(["roomDevice", "personal", "shared"]);
 
 const display = value => typeof value === "object" ? JSON.stringify(value) : String(value);
+
+function settingDefinition([name, key], definition) {
+  const {type, minimum, maximum, choices} = definition;
+  const parts = ["Type: " + type, "Default: " + JSON.stringify(definition.default)];
+  if (minimum != null && maximum != null) parts.push(`Range: ${minimum} to ${maximum}`);
+  if (choices) parts.push("Choices: " + choices.map(value => JSON.stringify(value)).join(", "));
+  if (name !== key) parts.push("Inverse of " + key);
+  return parts.join(" · ");
+}
 
 function timelineDefinition([name, key], data, state) {
   const locked = name === "showChatEffects" && state.reducedMotion;
@@ -121,7 +131,7 @@ function timelineDefinition([name, key], data, state) {
     return stored == null ? null : name === key ? stored : !stored;
   };
   return {
-    timeline:true, scopes:levels, default:true, locked,
+    timeline:true, type:"boolean", scopes:levels, default:true, locked,
     lockReason:locked ? "Chat effects are off while your system requests reduced motion." : null,
     global:!locked && (value("global") ?? true), effective:!locked && (value("effective") ?? true),
     ...Object.fromEntries(levels.map(scope => [scope, value(scope)])),
@@ -168,7 +178,7 @@ export class SettingsExplorer {
           perform("notificationSettings", this.room, "read", "", ""),
           perform("recipientSettings", this.room),
           perform("widgetPlacementSettings", this.room, "read", "", ""),
-          perform(openId).catch(error => ({locked:true, scopes:["device"], default:{allow:[], deny:[]},
+          perform(openId).catch(error => ({type:"widgetOpenId", locked:true, scopes:["device"], default:{allow:[], deny:[]},
             lockReason:"Could not read widget permissions: " + error})),
           perform("allowedWidgets", this.room, "read", ""),
         ]);
@@ -207,6 +217,22 @@ export class SettingsExplorer {
     // A room-only setting can have a null global value and a nonempty room value.
     if (scope === "global" && definition && !("global" in definition)) return definition.effective;
     return definition?.[scope] ?? null;
+  }
+  levels(page, button, label, definition, state) {
+    for (const room of [false, true]) {
+      const levels = scopes.filter(([scope]) => roomScopes.has(scope) === room && definition.scopes.includes(scope));
+      if (!levels.length) continue;
+      page.child(div().font_semibold().child(room ? "Room overrides" : "Global overrides"));
+      for (const [scope, title] of levels) {
+        const writable = this.canEdit(definition, scope, state);
+        const text = `${title}: ${JSON.stringify(this.value(scope))} · ${writable ? "Editable" : "Read only"}`;
+        page.child(h_flex().items_center().gap(8)
+          .child(label(text).role("status").accessibility_label(text).flex_1().min_w(0))
+          .when(writable && !this.edit, el => el.child(button("edit-setting-" + scope, "Edit " + title,
+            cx => this.startEdit(this.setting, scope, cx)))));
+      }
+    }
+    return page;
   }
   save(cx) {
     const [name, key] = this.setting, scope = this.scope;
@@ -348,8 +374,16 @@ export class SettingsExplorer {
     if (!this.edit) page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
     if (this.setting) {
       const definition = this.definitions[this.setting[0]];
+      const back = () => button("back-settings-list", "Back to settings list", cx => {
+        this.setting = this.edit = this.expanded = null;
+        this.focusFilter = true;
+        cx.notify();
+      });
+      if (!definition) return page.child(label("This setting is no longer available.")).child(back());
       const global = "Value: " + display(this.value("global")), effective = "Value in this room: " + display(this.value("effective"));
-      page.child(label("Setting: " + this.setting[0])).child(label("Default: " + display(definition ? definition.default : true)))
+      const summary = settingDefinition(this.setting, definition);
+      page.child(label("Setting: " + this.setting[0]))
+        .child(label(summary).role("status").accessibility_label(summary))
         .when(this.setting[0] === "notificationSound", el => el.child(label("Enter a sound with name, audio MIME type in type, size in bytes and an mxc:// URL in url. Use false for the standard sound or null to inherit.")))
         .when(definition?.scopes.length === 1 && definition.scopes[0] === "config", el => el.child(label("Only the deployment can change this setting.")))
         .when(this.setting[0] === "Performance.addSendMessageTimingMetadata", el => el.child(label("Share the send start time and a separate response time event with the room for messages and attachments.")))
@@ -403,35 +437,26 @@ export class SettingsExplorer {
           ? (state.privateReceiptsSupported === false ? "This homeserver only supports public read receipts." : "Checking private receipt support…")
           : "Widgets are disabled by this deployment."))));
       if (this.edit) {
-        const choices = definition?.choices;
         const indexing = this.setting[0] === "enableEventIndexing";
         const restart = indexing || this.setting[0] === "language" || (this.setting[0] === recipients && this.scope === "device");
         const scopeName = "Scope: " + scopes.find(([scope]) => scope === this.scope)[1];
-        return page.child(label(scopeName).role("status").accessibility_label(scopeName))
+        page.child(label(scopeName).role("status").accessibility_label(scopeName))
           .when(this.scope === "shared" && !this.data.canPublish, el =>
             el.child(label("Your role cannot change the room's timeline defaults.")))
           .when(this.setting[0] === recipients, el => el.child(label("True restricts delivery to verified devices. False allows unverified devices. Room choices take precedence.")))
           .when(indexing, el => el.child(label("False stops local indexing and deletes this device’s saved search index and key. True or null enables search without changing your storage choice.")))
           .when(restart, el => el.child(label("Changing the device default restarts Chatrix with your saved draft.")))
-          .when(!!choices, el => el.child(label("Choices: " + choices.map(value => JSON.stringify(value)).join(", "))))
           .child(label("Value as JSON. Use null to inherit."))
           .child(Textarea.new(this.edit).w_full().h(80).p(7))
           .child(button("save-setting", restart ? "Apply and restart" : "Save setting value", cx => this.save(cx))
             .disabled(!this.canEdit(definition, this.scope, state)))
           .child(button("cancel-setting", "Cancel setting edit", cx => { this.edit = null; this.error = ""; cx.notify(); }));
+        return this.levels(page, button, label, definition, state);
       }
       page.child(label(global).role("status").accessibility_label(global))
         .child(label(effective).role("status").accessibility_label(effective))
-        .child(button("back-settings-list", "Back to settings list", cx => {
-          this.setting = this.expanded = null; this.focusFilter = true; cx.notify();
-        }));
-      for (const [scope, title] of scopes) {
-        if (!definition?.scopes.includes(scope)) continue;
-        page.child(label(title + ": " + JSON.stringify(this.value(scope))))
-          .when(this.canEdit(definition, scope, state), el =>
-            el.child(button("edit-setting-" + scope, "Edit " + title, cx => this.startEdit(this.setting, scope, cx))));
-      }
-      return page;
+        .child(back());
+      return this.levels(page, button, label, definition, state);
     }
     page.child(field("Filter settings", this.query).id("settings-filter")
       .on_size_change(() => {

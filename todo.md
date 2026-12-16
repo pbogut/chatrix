@@ -397,6 +397,8 @@ The toolbox and Preferences show separate account and device switches for Develo
 
 `--debug-settings` types straight into the explorer filter and uses Enter to inspect a single read-only result. Back restores the query and focus. Edit offers the writable scopes for `showJoinLeaves`. Cancelling a personal-room edit leaves the server data intact. The device-only timeline switch opens directly.
 
+At 1120 and 640 px, the explorer shows all six `showJoinLeaves` levels in separate global and room groups. `--debug-settings` clicks the personal-room button in the narrow window, checks the inverse field, and reads the input limits for `fontSizeDelta` and choices for `Images.size`.
+
 `--debug-settings` checks the four device debug switches against the local console. It logged visible rows, timeline changes and the start and end of confetti. The second device stayed quiet. Reset stopped those entries while registration logging survived sign-out. The console entries omitted the test messages, passwords, access token and user and device IDs.
 
 `--send-timing` checks the deployment-only `Performance.addSendMessageTimingMetadata` switch. Bob received one matching response event per message, reply, thread and upload in a DM. In the encrypted workshop both events were encrypted. Removing the flag stopped timing and restarting did not repeat any responses.

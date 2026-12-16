@@ -148,6 +148,8 @@ Enter `/devtools` to copy the room or thread ID or see how many joined users bel
 
 In **Developer tools > Settings explorer**, type part of a setting key. Press Enter to inspect a single match or click **Edit** beside a result to choose where to save it. For switches, enter JSON `true` or `false`. Use `null` to inherit. If you lose permission to edit shared timeline defaults, Save becomes unavailable and the editor keeps your text.
 
+The setting definition shows the expected type, default and any choices or limits. **Global overrides** and **Room overrides** show what each level stores. While you edit, these rows still show the saved values.
+
 Filter for `debug_` to log visible row ranges, timeline updates, chat animations or registration steps to the local console. Each switch defaults to off and applies to this device across sign-out. If you set `RUST_LOG`, include `chatrix::debug=debug` to see these entries.
 
 `Performance.addSendMessageTimingMetadata` is off by default. When a deployment enables it in `setting_defaults`, messages and attachments include the send start time. After the homeserver accepts the message, Chatrix sends the response time and message ID to the same room in an `io.element.performance_metric` event. Room members can read both times.
