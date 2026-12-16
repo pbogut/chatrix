@@ -361,7 +361,9 @@ export default class Account extends View {
     if (form === "register") {
       this.run(cx, "register", this.passwordRegistration, this.user.value(), next);
     } else if (form === "reset") {
-      if (this.logoutAfterReset && !this.confirmReset) { this.confirmReset = true; cx.notify(); return; }
+      if (this.logoutAfterReset && !this.confirmReset) {
+        this.error = ""; this.confirmReset = true; cx.notify(); return;
+      }
       this.run(cx, "finishPasswordReset", next, this.emailCode.value(), !!this.logoutAfterReset);
     } else this.run(cx, "changePassword", this.password.value(), next);
   }

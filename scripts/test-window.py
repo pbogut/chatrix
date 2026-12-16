@@ -4104,6 +4104,7 @@ with ExitStack() as cleanup:
             polish.xdo("type", "9")
             polish.xdo("key", "Return")
             polish.focus_button(confirm)
+            assert "Powtórz nowe hasło" not in json.loads(polish.accessible_controls("--status"))
             polish.run("import", "-window", polish.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/reset-pl.png")
             for app in (bob, fresh):
                 assert api(app, "account/whoami")["user_id"] == "@bob:chatrix.test"
