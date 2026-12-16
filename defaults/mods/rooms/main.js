@@ -932,6 +932,8 @@ export default class Rooms extends View {
     const publicName = page.createPublicRoom?.name;
     const standalone = page === "createRoom" || publicName !== undefined;
     if (!standalone && !page.createRoomIn) this.creatingRoomIn = null;
+    if (!page.inviteTo) this.inviteOpen = null;
+    if (page !== "createSpace" && !page.createSpaceIn) this.spaceFormOpen = null;
     if (page === "startChat") {
       if (!this.directChatOpen) this.directChat.open();
       this.directChatOpen = true;
@@ -946,6 +948,10 @@ export default class Rooms extends View {
       if (this.routeInvite.roomId !== target.id) {
         this.routeInvite.roomId = target.id;
         this.routeInvite.query.set_value(""); this.routeInvite.results = []; this.routeInvite.notice = "";
+      }
+      if (this.inviteOpen !== target.id) {
+        this.inviteOpen = target.id;
+        this.routeInvite.query.focus();
       }
       return root.child(this.routeInvite.render(target, colors, () => showRoomListPage("rooms")));
     }
@@ -1123,6 +1129,10 @@ export default class Rooms extends View {
       if (!allowPublicSpaces) this.spacePublic = false;
       if (target && !parent?.canManageChildren) return root.child("Your role cannot add spaces to this space.")
         .child(chip("Back", false, () => showRoomListPage("rooms"), "Back to rooms"));
+      if (!form.created && this.spaceFormOpen !== form) {
+        this.spaceFormOpen = form;
+        this.spaceName.focus();
+      }
       const field = input => Input.new(input).disabled(!!this.busy).h(36).p(5).bg(colors.field);
       return root.child(v_flex().gap(8).child(div().font_semibold().child(parent ? "Create space in " + parent.name : "Create space"))
         .when(!form.created, el => el.child(field(this.spaceName)).child(field(this.topic))

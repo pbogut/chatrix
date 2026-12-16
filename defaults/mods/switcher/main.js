@@ -336,7 +336,7 @@ export default class Switcher extends View {
       });
     if (this.directory) return overlay.child(root.child(this.directory.render(prefs, t, this.blurred)));
     const {rows, recentCount, viewed, actions} = this.results();
-    const target = rows.find(row => row.id === this.menu.target?.id && !row.person && !row.space);
+    const target = rows.find(row => row.id === this.menu.target?.id && !row.person && !row.icon);
     if (!target && this.menu.target) this.menu.close();
     const failures = new Set(failedSendRooms());
     const me = this.people && !this.group && myProfile()?.id;
@@ -361,8 +361,11 @@ export default class Switcher extends View {
     const text = this.input.value().trim();
     const status = this.lookup?.busy ? t("Searching…") : rows.length || !text && (!this.people || this.group) ? ""
       : t(this.people ? "No matching people" : "No matching rooms");
-    // Reserve the same trailing scrollbar gutter even for a single result.
-    const body = v_flex().flex_1().min_h(0).p(16).pr(26)
+    // A short, unfiltered search has no scrollbar. Visits and People
+    // include additional controls and keep the trailing gutter.
+    const headings = (rows.length ? 23 + fontDelta : 0) + (split > 0 ? 47 + fontDelta : 0) + 47 + fontDelta;
+    const fits = text && !filter && !status && !this.error && count * (36 + fontDelta) + headings <= dialogHeight - 89;
+    const body = v_flex().flex_1().min_h(0).p(16).pr(fits ? 16 : 26)
       .when(!!this.group, el => {
         const targets = this.group.targets;
         return el.child(h_flex().flex_none().items_center().mb(8).child(div().flex_1().font_semibold().child(t("Start a group chat")))
@@ -425,11 +428,12 @@ export default class Switcher extends View {
         }
         const r = rows[i];
         const showId = r.person || oneToOne(r);
-        const options = !r.person && !r.space && (i === index || this.hovered === r.id || target === r);
+        const options = !r.person && !r.icon && (i === index || this.hovered === r.id || target === r);
         const badge = !r.person && !r.icon && roomBadge(r, failures.has(r.id), prefs, t);
         const title = i < recentCount ? "Open recent result {name}" : r.space ? "Open space {name}" : "Open {name}";
         const row = Button.new(r.id).item_action(r.id).w_full().justify_start().items_center().gap(8).px(4).h(36 + fontDelta).rounded(8).cursor_pointer()
-          .bg(i === index && !this.blurred ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected))
+          .bg(i === index && !this.blurred || target === r ? colors.eventCard : colors.background)
+          .when(target !== r, el => el.hover(b => b.bg(colors.selected)))
           .accessibility_label(r.person ? t(this.group ? "Add {id}" : "Message {id}", {id:r.id}) : t(title, {name:r.name}))
           .child(r.icon ? svg(`shipped/icons/${r.icon}.svg`).w(24).h(24).text_color(colors.muted)
             : roomAvatar(lowBandwidth ? {...r, avatar:null} : r, 24, colors, t))
@@ -439,7 +443,7 @@ export default class Switcher extends View {
           .when(!showId, el => el.child(div().flex_1()))
           .child(h_flex().flex_none().gap(4).items_center()
             .when(i === index && !this.blurred, el => el.child(keycap("↵", prefs)))
-            .when(options, el => el.child(roomButtons(r, colors, t))));
+            .when(options, el => el.child(roomButtons(r, colors, t, target === r))));
         return i > 0 && i === split
           ? v_flex().child(heading(nextSection).mt(24).mb(8)).child(row) : row;
       // Selecting a popup trigger pins the row by ID. Leave the scroll
@@ -453,7 +457,7 @@ export default class Switcher extends View {
         .on_item_click((id, cx, bounds) => {
           if (id.startsWith("more:") || id.startsWith("notify:")) {
             const room = rows.find(r => r.id === id.slice(id.indexOf(":") + 1));
-            if (!room || room.person || room.space) return;
+            if (!room || room.person || room.icon || room.space && id.startsWith("notify:")) return;
             this.index = room.id;
             return this.menu.open(room, id.startsWith("notify:"), bounds, cx);
           }

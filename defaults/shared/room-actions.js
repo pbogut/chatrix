@@ -2,10 +2,10 @@ import { div, svg } from "gpui-kit";
 import { Button, Toggle, h_flex } from "gpui-base";
 import { markUnread, roomNotificationMode, setFavourite, setLowPriority, setRoomNotificationMode } from "chatrix";
 
-export function roomControl(title, label, icon, choose, checked, focus, colors, compact = false) {
+export function roomControl(title, label, icon, choose, checked, focus, colors, compact = false, key = icon || title) {
   const size = compact ? 16 : 24;
-  const control = checked === undefined ? Button.new(icon || title).when(!!choose, el => el.on_click((_, cx) => choose(cx)))
-    : Toggle.new(icon).pressed(checked).on_change((_, cx) => choose(cx));
+  const control = checked === undefined ? Button.new(key).when(!!choose, el => el.on_click((_, cx) => choose(cx)))
+    : Toggle.new(key).pressed(checked).on_change((_, cx) => choose(cx));
   return control.accessibility_label(label).track_focus(focus)
     .min_h(compact ? 38.5 : 40).pl(compact ? 12 : 8).pr(compact ? 16 : 8).gap(compact ? 14 : 12)
     .items_center().rounded(compact ? 0 : 6).cursor_pointer()

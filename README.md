@@ -24,6 +24,8 @@ In Ctrl+K, hover over a chat or highlight it with the arrow keys. Use **More Opt
 
 Ctrl+K also finds joined spaces, including nested spaces under collapsed branches, and enabled sidebar groups such as Home. Picking one changes the room list and keeps the open chat and draft. Joined spaces appear in recent searches alongside rooms.
 
+Open **Space options** on a result to explore its rooms or change your preferences. If you can manage the space, **Add** opens a form for a new room or subspace. **Invite** opens a share link for public spaces and an invitation form for private spaces where you can invite people.
+
 Enter a full address such as `#garden:example.org` in Ctrl+K to open a joined room or choose **Join**. The address stays on this device until you activate an action. Guests can sign in or register to join.
 
 In Ctrl+K, choose **Public rooms** or **Public spaces**, select a server or bridge, then press Enter or click **Search**. With text in the field, you can switch directly between either directory and **People**. Typing and switching filters keep the query on this device. **View** opens a joined room or a public preview. **Join** opens the room or selects the space. **Ask to join** sends a membership request. Escape returns to the previous list with your query intact.

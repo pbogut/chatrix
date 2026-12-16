@@ -261,6 +261,10 @@ In Ctrl+K > People > Start a group chat, `--creation-policy` and `--account` sel
 
 `--recent-searches` measured the Ctrl+K menu and bell buttons at 20 × 20 px in both clients at 640 and 1120 px. `--room-notifications` changed the DM's favourite tag and push rule without navigating away from the workshop. Renaming the target from another session dismissed its menu and restored typing in the query.
 
+`--sections` verified that priority changes kept Grove membership and the order on `u.botany`. `--long-list` opened and dismissed the fifth result's menu without moving the trigger. Down resumed scrolling.
+
+`--space-people` measured the Lab result's Space options button at x=856 in both clients. Lab offered Settings and Add, while Bay offered Leave. Returning to Create space from Preferences put typing back in the name field and preserved the chat draft. Public Invite copied Cove's room-only link after restart. `--recent-searches` opened a recent space's menu at 640 px and checked that Home had no menu.
+
 Ctrl+Alt+Up recalled `Snowdrop` in the new chat. Ctrl+Alt+Down restored `FernDraft` without sending again. `--creation-policy` also blocked the selection write after Mint's invitation. The unsent text survived restart. Enter sent it to Mint as one message in the same room, even though it started with `/msg @bob:chatrix.test`.
 
 With Synapse paused, `--recent-searches` found Charlie from Encrypted workshop while Alice was in Outside space. Starting a directory search and closing the picker let her return to the workshop draft while the request was still pending.

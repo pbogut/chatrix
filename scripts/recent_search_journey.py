@@ -8,6 +8,11 @@ def dm_bounds(width):
     return [width // 5 + 16, 244, width * 3 // 5 - 42, 36]
 
 
+def check_popup(kind, bounds):
+    expected = [823, 281, 149, 38.5] if kind == "menu" else [842, 287, 202, 38.5]
+    assert all(abs(a-b) <= 1 for a, b in zip(bounds, expected)), (kind, bounds)
+
+
 def element(page, readback):
     from playwright.sync_api import expect
 
@@ -83,7 +88,9 @@ def element(page, readback):
             items = page.locator(".mx_IconizedContextMenu_item")
             expect(items.last).to_be_visible()
             assert items.all_text_contents()[-4:] == labels, items.all_text_contents()
-            print(f"Element picker {kind}: {items.first.bounding_box()}", flush=True)
+            box = items.first.bounding_box()
+            check_popup(kind, [box[k] for k in ("x", "y", "width", "height")])
+            print(f"Element picker {kind}: {box}", flush=True)
             page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/element-picker-{kind}.png")
             page.keyboard.press("Escape")
             expect(items).to_have_count(0)
@@ -179,11 +186,13 @@ def chatrix(alice, until, open_element):
             assert alice.button_bounds(action + ": Workshop DM") == [x+w-offset, y+8, 20, 20]
         print(f"Chatrix {width} DM: {alice.button_bounds('Open Workshop DM')}", flush=True)
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-picker-people-{width}.png")
-    for kind, action, label in (("menu", "More Options", "Favourite Workshop DM"),
+    for kind, action, label in (("menu", "More Options", "Mark Workshop DM as read"),
                                 ("notifications", "Notification options", "Match default setting")):
         x, y, w, h = alice.button_bounds(action + ": Workshop DM")
         alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2, "click", 1)
-        print(f"Chatrix picker {kind}: {alice.button_bounds(label)}", flush=True)
+        bounds = alice.button_bounds(label)
+        check_popup(kind, bounds)
+        print(f"Chatrix picker {kind}: {bounds}", flush=True)
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-picker-{kind}.png")
         alice.xdo("key", "Escape")
         until("returned to the People filter", lambda: label not in json.loads(alice.accessible_controls()))
@@ -390,6 +399,8 @@ def chatrix(alice, until, open_element):
           account_data(server, session, settings).get("SpotlightSearch.recentSearches") == [lab])
     open_picker()
     alice.xdo("type", "Home")
+    alice.button_bounds("Open space Home")
+    assert "Space options: Home" not in json.loads(alice.accessible_controls())
     alice.press_button("Open space Home")
     until("Home room list", lambda: selected_space() == "home-space")
     alice.see("RecentDraft", left=440)
@@ -399,6 +410,13 @@ def chatrix(alice, until, open_element):
     alice.see("RecentDraft", left=440)
     alice.xdo("windowsize", "--sync", alice.window, 640, 740)
     open_picker()
+    alice.button_bounds("Open recent result Lab")
+    alice.xdo("key", "Down")
+    alice.press_button("Space options: Lab")
+    alice.button_bounds("Space settings")
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-recent-space-640.png")
+    alice.xdo("key", "Escape")
+    until("closed recent space menu", lambda: "Space settings" not in json.loads(alice.accessible_controls()))
     alice.press_button("Open recent result Lab")
     alice.button_bounds("Open space menu")
     assert selected_space() == lab and alice.selected() == workshop and history() == before
