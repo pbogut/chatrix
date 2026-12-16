@@ -572,31 +572,47 @@ export default class Timeline extends View {
     };
     const button = (id, text, action) => Button.new(id).accessibility_label(t(text)).p(6).rounded(5).cursor_pointer()
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-      .on_click((_, cx) => action(cx)).child(t(text));
+      .on_click((_, cx) => action(cx)).child(div().when(id === "scope", el => el.underline()).child(t(text)));
     const status = text => div().role("status").accessibility_label(text).text_color(colors.muted).child(text);
-    return v_flex().size_full().px(12).pt(8).pb(18).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
+    const count = !!query && (!global || (page && !page.loading && (!this.searchError || items.length)));
+    const scope = button("scope", global ? "Search this room" : "Search all rooms", cx => {
+      this.allRooms = !global;
+      this.hoveredResult = this.focusedResult = this.globalResults = null;
+      this.searchError = ""; this.query.focus(); cx.notify();
+    }).text_size(15 + fontDelta).font_medium();
+    return v_flex().size_full().px(12).pb(18).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
+      .id("message-search").on_size_change(({width}, cx) => {
+        const wide = width >= 520;
+        if (wide !== this.wideSearch) { this.wideSearch = wide; cx.notify(); }
+      })
       .on_action("focus-chat", () => this.query.focus())
-      .child(h_flex().items_center().gap(4).key_context("ChatrixSearchQuery")
-         .on_action("query-down", (_, cx) => move(first, cx))
-         .on_action("query-up", (_, cx) => move(rows.findLastIndex(r => r.match), cx))
-         .child(Input.new(this.query).accessibility_label(placeholder).flex_1().min_w(0).h(36).px(6).bg(colors.field))
-         .child(button("close-search", "Close", () => showRoomSearch(false))))
-      .child(h_flex().items_center().flex_wrap().gap(6)
-        .child(button("scope", global ? "Search this room" : "Search all rooms", cx => {
-          this.allRooms = !global; this.focusedResult = null; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
-        }))
+      .child(h_flex().flex_none().min_h(84).py(12).items_center().gap(8)
+        .child(div().flex_none().p(8).rounded(8).bg(colors.eventCard)
+          .child(svg("shipped/icons/search.svg").w(24).h(24).text_color(colors.muted)))
+        .child(v_flex().flex_1().min_w(0).text_size(15 + fontDelta).key_context("ChatrixSearchQuery")
+          .on_action("query-down", (_, cx) => move(first, cx))
+          .on_action("query-up", (_, cx) => move(rows.findLastIndex(r => r.match), cx))
+          .child(Input.new(this.query).accessibility_label(placeholder).w_full().h(36 + fontDelta).px(6).rounded(6).bg(colors.field))
+          .when(count, el => el.child(status(items.length
+            ? t(items.length === 1 ? "1 match" : "{count} matches", {count:items.length})
+            : t(atStart ? "No matching messages" : "No matches in loaded messages")).px(6).text_size(13 + fontDelta))))
+        .when(this.wideSearch, el => el.child(scope.mr(10)))
+        .child(Button.new("close-search").accessibility_label(t("Close")).tooltip(t("Close")).cursor_pointer()
+          .w(32).h(32).flex_none().items_center().justify_center().rounded(16).text_color(colors.criticalText)
+          .hover(el => el.bg(colors.field)).focus(el => el.border(1).border_color(colors.accent))
+          .on_click(() => showRoomSearch(false)).child(svg("shipped/icons/close.svg").w(20).h(20))))
+      .when(!this.wideSearch || local || global && !!query, el => el.child(h_flex().items_center().flex_wrap().gap(6)
+        .when(!this.wideSearch, row => row.child(scope))
         .when(local, el => el.child(button("search-source", this.deviceSearch ? "Use homeserver" : "On this device", cx => {
-          this.deviceSearch = !this.deviceSearch; this.focusedResult = null; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
+          this.deviceSearch = !this.deviceSearch; this.hoveredResult = this.focusedResult = this.globalResults = null;
+          this.searchError = ""; this.query.focus(); cx.notify();
         })))
-        .when(global && !!query, el => el.child(button("run-search", "Find", cx => this.searchAll(cx, false)))))
+        .when(global && !!query, el => el.child(button("run-search", "Find", cx => this.searchAll(cx, false))))))
       .when(global, el => el.child(status(t(!local
         ? "Find sends the query to your homeserver. Local indexing is off."
         : this.deviceSearch
         ? "Search messages indexed on this device, including decrypted messages."
         : "Find sends the query to your homeserver and also searches messages on this device."))))
-      .when(!!query && (!global || (page && !page.loading && (!this.searchError || items.length))), el => el.child(status(items.length
-        ? t(items.length === 1 ? "1 match" : "{count} matches", {count:items.length})
-        : t(atStart ? "No matching messages" : "No matches in loaded messages"))))
       .when(global && page?.loading, el => el.child(status(t("Searching…"))))
       .when(global && page?.hasMore() && !page.loading, el => el.child(button("more-global", "More results", cx => this.searchAll(cx, true))))
       .when(!!query && !atStart, el => el.child(button("search-earlier", this.loadingSearch ? "Searching…" : "Search earlier messages", cx => {
@@ -631,16 +647,18 @@ export default class Timeline extends View {
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.searchFocus))
             .accessibility_label(t(label, {sender, room:roomName, body:r.body}))
             .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-            .child(v_flex().flex_1().min_w(0).relative().pl(compact ? 54 : 110).pr(12)
+            .child(v_flex().flex_1().min_w(0).relative().pl(compact ? 54 : 110).pr(this.wideSearch && !compact ? 90 : 12)
               .pt(grouped ? 0 : compact ? 6 : 14)
               .when(!grouped, el => el.child(h_flex().items_center().ml(compact ? -36 : -56).gap(compact ? 14 : 26)
                 .child(avatar(lowBandwidth ? null : r.avatar, sender, r.sender, size))
                 .child(div().min_w(0).truncate().text_size(15 + fontDelta).font_semibold()
                   .text_color(avatarFallback(r.sender, sender).foreground).child(sender))))
-              .child(h_flex().relative().py(2)
+              .child(div().relative()
                 .when(clock, line => line.child(div().absolute().left(compact ? -54 : -70).top(4)
                   .text_size(10 + fontDelta).text_color(colors.muted).child(time.clock)))
-                .child(div().min_w(0).text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
+                .child(div().min_w(0).py(2).text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
+                  .when(r.highlighted, line => line.bg(colors.messageHighlight).rounded(8)
+                    .when(!compact, el => el.ml(-64).pl(64)))
                   .text_color(r.match ? colors.text : colors.muted).child(searchBody(r, pattern, colors, 15 + fontDelta)))));
           return v_flex()
             .when(i === 0 && complete, el => el.child(div().px(6).pb(18).font_bold().text_size(23 + fontDelta)

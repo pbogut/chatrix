@@ -329,6 +329,8 @@ def capture_element(page, shot):
                     expect(close).to_be_hidden()
                     expect(hit).to_be_visible()
                 expect(hit).to_have_css("background-color", "rgb(18, 154, 120)" if theme == "dark" else "rgb(0, 122, 97)")
+                summary = page.locator(".mx_RoomSearchAuxPanel").bounding_box()
+                assert (summary["y"], summary["height"]) == (64, 84), summary
                 print("Element search highlight:", theme, width, hit.bounding_box(),
                       hit.evaluate("el => getComputedStyle(el).backgroundColor"), flush=True)
                 page.mouse.move(width - 1, HEIGHT - 1)
@@ -774,9 +776,13 @@ def capture_chatrix(app, output, until):
                 app.button_bounds("Close room switcher")
                 app.xdo("type", "Welcome")
                 app.xdo("key", "Return")
-                app.button_bounds("Show message from bob: Welcome @alice:chatrix.test")
+                _, y, _, h = app.button_bounds("Show message from bob: Welcome @alice:chatrix.test")
+                assert y + h == HEIGHT - 18, (width, y, h)
+                assert app.button_bounds("Close", left, width) == [width - 44, 90, 32, 32]
+                sx, sy, sw, sh = app.button_bounds("Search all rooms")
+                assert abs(sy + sh / 2 - 106) <= 1 and sx + sw == width - 62, (sx, sy, sw, sh)
                 color = bytes.fromhex("129a78" if theme == "dark" else "007a61")
-                area = f"74x600+{left+122}+128"
+                area = f"74x26+{left+122}+696"
                 until("highlight painted", lambda: app.color_area(color, area) > 400)
                 basename = f"{theme}-{width}-search.png"
                 path = output / ("chatrix-" + basename)
@@ -784,8 +790,20 @@ def capture_chatrix(app, output, until):
                 reference = output / ("element-" + basename)
                 subprocess.run(["convert", reference, path, "+append", output / ("pair-" + basename)], check=True)
                 for image in (reference, path):
-                    pixels = subprocess.check_output(["convert", image, "-crop", area, "-depth", "8", "rgb:-"])
+                    # Element keeps Room info open at 1120, so its DM wraps.
+                    beside_info = image == reference and width == 1120
+                    x = 456 if beside_info else left + 12
+                    right = 800 if beside_info else width
+                    tile = subprocess.check_output(["convert", image, "-crop", f"40x40+{x}+86", "-depth", "8", "rgb:-"])
+                    assert tile.count(bytes.fromhex("1d1f24" if theme == "dark" else "f0f2f5")) > 1300, image
+                    close = subprocess.check_output(["convert", image, "-crop", f"32x32+{right-44}+90", "-depth", "8", "rgb:-"])
+                    assert close.count(bytes.fromhex("fd3e3c" if theme == "dark" else "d51928")) >= 8, image
+                    top = 652 if beside_info else 696
+                    pixels = subprocess.check_output(["convert", image, "-crop", f"74x26+{left+122}+{top}", "-depth", "8", "rgb:-"])
                     assert pixels.count(color) > 400, (image, pixels.count(color))
+                    gutter = subprocess.check_output(["convert", image, "-crop", f"48x26+{left+70}+{top}", "-depth", "8", "rgb:-"])
+                    assert gutter.count(bytes.fromhex("25271f" if theme == "dark" else "fff8e0")) > 1200, image
+                print(f"PASS: {theme} {width} Welcome kept the mention background beside the search highlight.", flush=True)
                 app.xdo("key", "Escape")
                 app.button_bounds("View sender profile: bob")
             if view == "room":

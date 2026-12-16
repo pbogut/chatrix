@@ -704,6 +704,8 @@ With Synapse paused, `--search` measured one 30 px picture for Bob's five messag
 
 `--search` highlighted both Scarlet matches for `sCaRlEt`, showed the clock on hover and opened Aster by clicking the highlighted word. In `--visual`, Welcome matched Element's dark `#129a78` and light `#007a61` highlights at both widths.
 
+The paired captures also show the 84 px search header, 40 px icon tile, red Close icon and a separate mention background. The last line ends 18 px above the bottom. Chatrix keeps the query editable and moves the scope button below it when the search panel is narrower than 520 px. `--previews` highlighted both matches in `A+b <br> & a+B` on one line and kept spoilers hidden.
+
 `--previews` found the edited reply `Dogwood [Spoiler]` in room and all-room search without its quotation. The combined search returned one match and opened the edited reply in the timeline. After revealing Magnolia in the timeline, device search still showed `Petals [Spoiler]`. The neighbouring message also kept its spoiler hidden in the window and in the accessibility tree.
 
 `--threads` hides a reply's image preview, restores the room setting and downloads the PNG from the reply menu. Its bytes match the original file. The room keeps its own staged attachment and caption.

@@ -41,6 +41,7 @@ impl super::State {
                 json!({
                     "id":row.id, "sender":row.sender, "name":row.name, "avatar":row.avatar,
                     "body":text.as_ref().unwrap_or(&row.body), "timestamp":row.timestamp,
+                    "highlighted":row.highlighted,
                 })
             };
             let neighbour = |i: usize| events.get(i).filter(|row| visible(row)).map(|row| summary(row));

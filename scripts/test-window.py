@@ -2005,9 +2005,8 @@ with ExitStack() as cleanup:
         alice.press_button("Search this room")
         alice.press_button("Search all rooms")
         def global_search(term):
-            close = alice.see("Close", left=440)
-            alice.xdo("mousemove", "--window", alice.window, 540,
-                      int(close["top"]) + int(close["height"]) // 2, "click", 1)
+            # The query shifts up within the 84 px header once a count appears.
+            alice.xdo("mousemove", "--window", alice.window, 540, 98, "click", 1)
             alice.xdo("key", "ctrl+a")
             alice.xdo("type", term)
             alice.xdo("key", "Return")
