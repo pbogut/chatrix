@@ -828,14 +828,16 @@ impl Node {
         None
     }
 
-    pub fn has_condition(&self, condition: VisibleWhen) -> bool {
-        self.when == Some(condition)
-            || match &self.kind {
-                Kind::Row { children } | Kind::Column { children } => {
-                    children.iter().any(|child| child.has_condition(condition))
-                }
-                Kind::Block { .. } => false,
+    pub fn find_condition(&self, condition: VisibleWhen) -> Option<&str> {
+        if self.when == Some(condition) {
+            return Some(&self.id);
+        }
+        match &self.kind {
+            Kind::Row { children } | Kind::Column { children } => {
+                children.iter().find_map(|child| child.find_condition(condition))
             }
+            Kind::Block { .. } => None,
+        }
     }
     pub fn panels(
         &self,

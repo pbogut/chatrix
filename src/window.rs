@@ -73,9 +73,10 @@ struct CycleLandmark {
 const COLLAPSED_WIDTH: f32 = 14.;
 
 #[derive(Clone, Copy)]
-struct RoomLayout {
+struct RoomLayout<'a> {
     room: bool,
     details: bool,
+    profile_slot: Option<&'a str>,
     maximised: bool,
     timeline: bool,
 }
@@ -979,8 +980,8 @@ impl ChatWindow {
         }
         fit_panels(&layout, &self.panels, cx);
         self.backend.set_panel_availability(
-            layout.has_condition(config::VisibleWhen::RoomDetails),
-            layout.has_condition(config::VisibleWhen::MaximisedWidget),
+            layout.find_condition(config::VisibleWhen::RoomDetails).is_some(),
+            layout.find_condition(config::VisibleWhen::MaximisedWidget).is_some(),
             layout.room_list_size(),
         );
         self.layout = layout;
@@ -1171,22 +1172,24 @@ impl ChatWindow {
         &self,
         node: &Node,
         in_column: bool,
-        layout: RoomLayout,
+        layout: RoomLayout<'_>,
         row_width: Option<Rc<Cell<f32>>>,
         cx: &Context<Self>,
     ) -> Div {
         use crate::config::VisibleWhen;
-        let RoomLayout { room, details, maximised, timeline } = layout;
+        let RoomLayout { room, details, profile_slot, maximised, timeline } = layout;
         let visible = |child: &&Node| match child.when {
-            Some(VisibleWhen::RoomDetails) => room && details,
+            Some(VisibleWhen::RoomDetails) => room && (details || profile_slot == Some(child.id.as_str())),
             Some(VisibleWhen::Room) => room,
             Some(VisibleWhen::MainRoom) => room && !maximised,
             Some(VisibleWhen::MaximisedWidget) => room && maximised,
             Some(VisibleWhen::ChatTimeline) => timeline,
             None => true,
         };
-        let thread = node.id == "members" && self.backend.state.read().unwrap().conversation.is_some();
+        let profile = self.profile_panel.as_ref().filter(|_| profile_slot == Some(node.id.as_str()));
+        let thread = profile.is_none() && node.id == "members" && self.backend.state.read().unwrap().conversation.is_some();
         let element = match &node.kind {
+            _ if profile.is_some() && !details => div(),
             Kind::Block { .. } => div().when_some(self.panels.get(&node.id), |el, panel| {
                 el.track_focus(&panel.focus).child(panel.root.clone())
             }),
@@ -1216,6 +1219,10 @@ impl ChatWindow {
                     .map(|n| self.node(n, true, layout, None, cx)),
             ),
         }
+        // Keep an existing card mounted so Back can restore its scroll position and focus.
+        .when_some(profile, |el, panel| {
+            el.relative().child(div().absolute().inset_0().occlude().child(panel.root.clone()))
+        })
         .when((node.id == "chat" && timeline) || thread, |el| {
             el.on_drop(cx.listener(move |this, paths, _, cx| this.drop_attachment(paths, thread, cx)))
         })
@@ -1527,7 +1534,12 @@ impl Render for ChatWindow {
         let maximised = !preview && state.room_search_request.is_none() && state.has_maximised_widget();
         let room = !state.selection.room.is_empty();
         let timeline = !maximised || !state.widget_hides_chat();
-        let layout = RoomLayout { room, details, maximised, timeline };
+        let profile_slot = if self.profile_panel.is_some() && room && !preview && (!maximised || details) {
+            self.layout.find_condition(config::VisibleWhen::RoomDetails)
+        } else {
+            None
+        };
+        let layout = RoomLayout { room, details, profile_slot, maximised, timeline };
         let requested = state.verification["phase"] == "requested";
         let focus_draft = state.focus_draft.is_some();
         drop(state);
@@ -1682,14 +1694,14 @@ impl Render for ChatWindow {
                         )
                     })
                     .child(self.node(&self.layout, true, layout, None, cx).relative())
-                    .when_some(self.profile_panel.as_ref(), |root, panel| {
+                    .when_some(self.profile_panel.as_ref().filter(|_| profile_slot.is_none()), |root, panel| {
                         root.child(
                             div()
                                 .absolute()
                                 .right_0()
                                 .top(px(if requested { 26. } else { 0. }))
                                 .bottom_0()
-                                .w(px(300.))
+                                .w(px(320.))
                                 .max_w_full()
                                 .occlude()
                                 .child(panel.root.clone()),

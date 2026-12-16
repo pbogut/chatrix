@@ -79,6 +79,8 @@ The `rooms` divider accepts Left, Right, Home, End and Enter when focused, inclu
 
 A resizable `"when":"roomDetails"` panel has its handle on the left. It starts at 320 px in the default layout and can grow to half its parent row, which contains the chat and details. Its configured minimum still applies in narrow windows. Closing details and restarting Chatrix both preserve the width.
 
+The `profile` mod uses the first `"when":"roomDetails"` slot in the open room. An existing card stays mounted behind it so closing the profile can return to the same place. Without that slot, in a public preview or over a maximised widget's Chat, the profile floats at the right edge, up to 320 px wide.
+
 With a maximised widget, the `"when":"chatTimeline"` column moves to the right. It starts at 420 px or half the available width. Dragging its left edge saves a width for this column on the device, independently of Room info.
 
 In layouts with a room-details slot, `roomPanel()` returns `"timeline"` when that column is beside a maximised widget. `closeRoomPanel()` hides it and `showRoomPanel("timeline")` brings it back. The host reuses the timeline and composer mods. A custom details mod only renders the other cards. Without a details slot, chat stays visible.

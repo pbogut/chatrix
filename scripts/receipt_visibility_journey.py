@@ -126,8 +126,11 @@ def group(app, server, room, until):
     focused("ivy")
     app.xdo("key", "Return")
     app.button_bounds("Verify identity")
+    assert app.button_bounds("Send message")[0] < 800
+    assert app.button_bounds(five)[0] < 800
     app.xdo("key", "Escape")
     until("return from profile", lambda: five in json.loads(app.accessible_controls("--focused")))
+    until("closing the profile restored the room width", lambda: app.button_bounds("More message options")[0] > 1000)
     app.xdo("key", "Return")
     focused("ivy")
     app.xdo("key", "Return")

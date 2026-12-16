@@ -5602,9 +5602,14 @@ with ExitStack() as cleanup:
         def members_x():
             return alice.button_bounds("Back to room info", 700, 1120)[0]
         assert 808 <= members_x() <= 820
+        alice.open_member("bob")
+        alice.button_bounds("Copy Matrix ID", 800, 1120)
         alice.xdo("mousemove", "--window", alice.window, 802, 360, "mousedown", 1,
                   "mousemove", "--window", alice.window, 650, 360, "mouseup", 1)
         # The details panel stops halfway across the room view (1120 - 335).
+        until("profile left room for the composer", lambda: 680 <= alice.button_bounds("More message options")[0] < 700)
+        alice.xdo("key", "Escape")
+        until("profile closed", lambda: "Close profile" not in json.loads(alice.accessible_controls()))
         until("right panel stopped at half of room view", lambda: 735 <= members_x() <= 746)
         alice.click("Close", left=710)
         alice.open_room_people()
@@ -5619,12 +5624,20 @@ with ExitStack() as cleanup:
         tree = json.loads(original_layout)
         room_view = next(n for n in tree["children"] if n["id"] == "room-view")
         room_view["children"] = [n for n in room_view["children"] if n["id"] != "members"]
+        alice.open_member("bob")
+        assert 680 <= alice.button_bounds("More message options")[0] < 700
         layout.write_text(json.dumps(tree))
         until("panel removed from the layout", lambda: "Back to room info" not in json.loads(alice.accessible_controls()))
+        until("profile floats over the full conversation", lambda: alice.button_bounds("More message options")[0] > 1000)
+        x, y, w, h = alice.button_bounds("Copy Matrix ID", 800, 1120)
+        alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2, "click", 1)
+        alice.button_bounds("Matrix ID copied")
+        alice.press_button("Close profile")
+        until("floating profile closed", lambda: "Close profile" not in json.loads(alice.accessible_controls()))
         alice.see("AshTree", left=335)
         layout.write_text(original_layout)
         until("restored layout reopens People", lambda: 735 <= members_x() <= 746)
-        print("PASS: removing the panel from the layout hid People. Adding it back restored People at its saved width and kept the draft.", flush=True)
+        print("PASS: resizing Bob's profile resized People across restart. Removing the panel kept Copy Matrix ID working in a floating profile. Restoring it kept the width and draft.", flush=True)
         alice.xdo("mousemove", "--window", alice.window, 730, 360, "mousedown", 1,
                   "mousemove", "--window", alice.window, 860, 360, "mouseup", 1)
         until("right panel minimum width", lambda: 808 <= members_x() <= 820)
