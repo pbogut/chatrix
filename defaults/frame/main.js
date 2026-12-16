@@ -8,8 +8,9 @@ import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
+import { SessionFilter } from "./session-filter.js";
 import { sessionDetails } from "./session-details.js";
-import { sessionFilterLabel, translator } from "./language.js";
+import { translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
@@ -120,6 +121,7 @@ export default class Account extends View {
     this.policyAddress = InputState.new({placeholder: "#list:server"});
     this.policyPattern = InputState.new({placeholder: "@bot:* or example.org"});
     this.selectedDevices = new Set();
+    this.filterMenu = new SessionFilter(cx);
     this.expandedDevices = new Set();
     this.password.set_masked(true);
     this.newPassword = InputState.new();
@@ -498,6 +500,7 @@ export default class Account extends View {
   run(cx, action, ...args) {
     if (this.busy) return;
     if (action === "listSessions") {
+      this.refreshingSessions = true;
       this.sessionRefresh?.cancel();
       this.sessionRefresh = null;
       this.sessionTrustRevision = details().sessionTrustRevision;
@@ -728,6 +731,7 @@ export default class Account extends View {
         }
         if (action === "recover") this.recoveryFailed = true;
       }
+      this.refreshingSessions = false;
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
       if (action === "changePassword" || action === "register") this.clearNewPassword();
       cx.notify();
@@ -1864,15 +1868,18 @@ export default class Account extends View {
       const otherDevices = devices.filter(d => !d.current);
       const others = otherDevices.filter(d => matchesSessionFilter(d, filter));
       const selectable = others.filter(d => !d.manageSession);
+      const filterDisabled = !!this.busy && !this.refreshingSessions;
+      if (!otherDevices.length || selected.size || filterDisabled) this.filterMenu.open = false;
       const clearSelection = () => { selected.clear(); this.password.set_value(""); };
       const confirmSignOut = (ids, cx) => {
         if (!this.busy) { this.password.set_value(""); this.error = ""; this.endDevices = ids; cx.notify(); }
       };
       const showFilter = (name, cx) => {
-        if (this.busy) return;
+        if (filterDisabled) return;
         this.sessionFilter = name; this.sessionEdit = null; clearSelection(); cx.notify();
       };
       const leaveSessions = () => {
+        this.filterMenu.open = false;
         this.linkDevice = false;
         this.sessionPage = false; this.sessionEdit = null;
         this.sessionFilter = "All"; this.expandedDevices.clear(); clearSelection();
@@ -1987,12 +1994,9 @@ export default class Account extends View {
           else clearSelection();
           cx.notify();
         };
-        const filters = h_flex().flex_wrap().gap(5).text_size(13 + p.fontDelta)
-          .children(["All", ...Object.keys(sessionFilters)].map(name =>
-            button("filter-" + name, (filter === name ? "✓ " : "") + sessionFilterLabel(name, language.effective),
-              cx => showFilter(name, cx))));
         content.child(sessionHeader({
-          count:selected.size, language:language.effective, filters,
+          count:selected.size, language:language.effective,
+          filters:this.filterMenu.render(filter, showFilter, language.effective, p, t, filterDisabled),
           all:selectable.every(d => selected.has(d.id)), select:selectable.length ? select : null,
           cancel:cx => select(false, cx), remove:cx => confirmSignOut([...selected], cx),
         }, p, t));

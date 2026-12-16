@@ -57,7 +57,7 @@ def run(alice, new_device, until, server, cleanup):
     assert later not in buttons()
     fresh, tablet = create("tablet", "No")
     def show_unverified():
-        alice.press_button("Unverified")
+        alice.filter_sessions("Unverified")
         until("both named devices in the unverified filter",
               lambda: all("Pair by QR with " + id in buttons() for id in (old, fresh)))
         alice.press_button("Back to settings")
@@ -79,12 +79,12 @@ def run(alice, new_device, until, server, cleanup):
     laptop.press_button("Sessions")
     laptop.checkbox_bounds("Select all shown")
     assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in json.loads(laptop.accessible_controls()))
-    laptop.press_button("Unverified")
+    laptop.filter_sessions("Unverified")
     laptop.press_button("Verify this session")
     laptop.press_button("Open Encryption")
     laptop.button_bounds("Copy fingerprint")
     laptop.press_button("Back to sessions")
-    laptop.button_bounds("✓ Unverified")
+    laptop.button_bounds("Show: Unverified")
     laptop.press_button("Verify this session")
     trusted = alice.session()["session"]["device_id"]
     peers = json.loads(laptop.accessible_controls())
@@ -97,14 +97,14 @@ def run(alice, new_device, until, server, cleanup):
     for app in (alice, laptop):
         app.see("cancelled")
     laptop.press_button("Back to sessions")
-    laptop.button_bounds("✓ Unverified")
+    laptop.button_bounds("Show: Unverified")
     laptop.button_bounds("Verify this session")
     laptop.press_button("Back to settings")
     print("PASS: the new laptop opened recovery and returned to Unverified. Only the signed device could help verify it. Cancelling on the laptop ended both comparisons.", flush=True)
     alice.press_button("Sessions")
     alice.checkbox_bounds("Select all shown")
     assert "Verify this session" not in buttons()
-    alice.press_button("Unverified")
+    alice.filter_sessions("Unverified")
     alice.press_button("Device details for Chatrix · " + old)
     alice.button_bounds("Hide details for Chatrix · " + old)
     assert "Verify this session if you recognise it. Otherwise, sign it out." in json.loads(alice.accessible_controls("--status"))
@@ -120,10 +120,10 @@ def run(alice, new_device, until, server, cleanup):
         for app in (alice, laptop):
             app.see("cancelled" if cancel else "done")
         alice.press_button("Back to sessions")
-        alice.button_bounds("✓ Unverified")
+        alice.button_bounds("Show: Unverified")
         alice.button_bounds("Verify session " + fresh)
     until("signed laptop left Unverified", lambda: "Verify session " + old not in buttons())
-    alice.press_button("Verified")
+    alice.filter_sessions("Verified", "Unverified")
     until("only the laptop in Verified", lambda: [s.rsplit(" · ", 1)[-1]
           for s in json.loads(alice.accessible_controls("--status")) if s.startswith("Session: ")] == [old])
     assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in buttons())
@@ -152,12 +152,12 @@ def run(alice, new_device, until, server, cleanup):
 
     laptop.press_button("Sessions")
     laptop.button_bounds("Verify session " + fresh)
-    laptop.press_button("Verified")
+    laptop.filter_sessions("Verified")
     until("only the original session is trusted on the laptop", lambda: verified_peers(laptop) == {trusted})
     tablet.open_settings()
     tablet.press_button("Sessions")
     tablet.button_bounds("Verify this session")
-    tablet.press_button("Verified")
+    tablet.filter_sessions("Verified")
     tablet.press_button("Verify this session")
     tablet.press_button("Verify with " + trusted)
     alice.open_settings()
@@ -168,14 +168,14 @@ def run(alice, new_device, until, server, cleanup):
     for app in (tablet, alice):
         app.see("done")
     tablet.press_button("Back to sessions")
-    tablet.button_bounds("✓ Verified")
+    tablet.button_bounds("Show: Verified")
     tablet.checkbox_bounds("Select all shown")
     until("tablet trusts its own signature", lambda:
           "Current session · Verified" in json.loads(tablet.accessible_controls("--status")))
     assert "Verify this session" not in json.loads(tablet.accessible_controls())
     alice.press_button("Sessions")
     alice.checkbox_bounds("Select all shown")
-    alice.press_button("Verified")
+    alice.filter_sessions("Verified")
     until("tablet and laptop both signed", lambda: verified_peers(alice) == {old, fresh})
     until("laptop retried the failed read", lambda: len(refreshes) >= 2)
     assert not verified_peers(laptop)
@@ -183,12 +183,12 @@ def run(alice, new_device, until, server, cleanup):
                    for b in json.loads(laptop.accessible_controls("--text")))
     resume.set()
     until("tablet appeared in the laptop's open filter", lambda: verified_peers(laptop) == {trusted, fresh})
-    laptop.button_bounds("✓ Verified")
+    laptop.button_bounds("Show: Verified")
     assert len(refreshes) == 2 and refreshes[1] - refreshes[0] >= 1.9, refreshes
     print("PASS: the tablet verified itself with the original session. The laptop retried one failed device read and added the tablet to its open Verified list without a manual refresh.", flush=True)
     token = tablet.session()["session"]["access_token"]
     with urlopen(Request(server + "/_matrix/client/v3/logout", b"{}", {"Authorization":"Bearer " + token})):
         pass
     until("signed-out tablet left the laptop's list", lambda: verified_peers(laptop) == {trusted}, timeout=80)
-    laptop.button_bounds("✓ Verified")
+    laptop.button_bounds("Show: Verified")
     print("PASS: the same open Verified list removed the tablet after sign-out.", flush=True)

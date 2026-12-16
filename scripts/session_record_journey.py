@@ -61,6 +61,24 @@ def element(page, server, session):
     }""")
     base = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile")
     page.screenshot(path=base + ".png")
+    trigger = dialog.locator(".mx_FilteredDeviceListHeader .mx_Dropdown_input")
+    expect(trigger).to_contain_text("Show: All")
+    trigger.click()
+    dropdown = trigger.locator(".mx_Dropdown_menu")
+    expect(dropdown).to_be_visible()
+    geometry["filter"] = dropdown.evaluate("""menu => {
+        const button = menu.closest(".mx_Dropdown_input").getBoundingClientRect();
+        const first = menu.querySelector(".mx_FilterDropdown_option").getBoundingClientRect();
+        return {height:button.height, offset:[button.right - first.right, first.top - button.bottom],
+                rows:[...menu.querySelectorAll(".mx_FilterDropdown_option")].map(el => {
+            const box = el.getBoundingClientRect();
+            return [box.width, box.height];
+        })};
+    }""")
+    assert len(geometry["filter"]["rows"]) == 4, geometry
+    page.screenshot(path=base + "-filter.png")
+    page.keyboard.press("Escape")
+    expect(dropdown).not_to_be_visible()
     device.get_by_role("button", name=re.compile("details", re.I)).click()
     app = device.get_by_role("table").filter(has_text="Application")
     expect(app).to_contain_text("Chatrix")
@@ -177,6 +195,19 @@ def chatrix(alice, until, open_element, server):
     assert ax == x and ay * 2 + ah == hy * 2 + hh, (ax, ay, ah, hx, hy, hh)
     assert [hw, hh, x - hx, ty - hy - hh] == reference["header"], (hx, hy, hw, hh, x, ty, reference)
     print("PASS: Element and Chatrix other-session toolbar width, height, inset and gap:", reference["header"], flush=True)
+    fx, fy, fw, fh = alice.button_bounds("Show: All")
+    alice.xdo("mousemove", "--window", alice.window, fx + fw // 2, fy + fh // 2, "click", 1)
+    choices = [alice.button_bounds(label) for label in ("All", "Verified", "Unverified", "Inactive")]
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-session-tile-filter.png")
+    first_x, first_y, first_w, _ = choices[0]
+    measured = {"height":fh, "offset":[fx + fw - first_x - first_w, first_y - fy - fh],
+                "rows":[bounds[2:] for bounds in choices]}
+    assert measured == reference["filter"], (measured, reference)
+    assert all(0 <= y and y + h <= 740 for _, y, _, h in choices)
+    alice.xdo("mousemove", "--window", alice.window, hx + 80, hy + 15, "click", 1)
+    until("dismissed filter", lambda: "Inactive" not in json.loads(alice.accessible_controls()))
+    assert alice.button_bounds("Show: All") == [fx, fy, fw, fh]
+    print("PASS: Element and Chatrix filter control height and option sizes:", reference["filter"], flush=True)
     alice.press_button("Device details for " + name)
     alice.button_bounds("Hide details for " + name)
     details = reference["details"]

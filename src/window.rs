@@ -239,6 +239,10 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/session-tile.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("session-filter.js"),
+            include_bytes!("../defaults/frame/session-filter.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("session-details.js"),
             include_bytes!("../defaults/frame/session-details.js"),
         )?;
@@ -316,6 +320,9 @@ impl ChatWindow {
         ]);
         cx.bind_keys(["home", "end", "up", "down", "pageup", "pagedown", "escape"].map(|key| {
             KeyBinding::new(key, herdr_shell::action::ShellAction::new(format!("shortcuts-{key}")), Some("ChatrixShortcuts"))
+        }));
+        cx.bind_keys(["escape", "tab", "shift-tab"].map(|key| {
+            KeyBinding::new(key, herdr_shell::action::ShellAction::new("dismiss-session-menu"), Some("ChatrixSessionMenu"))
         }));
         menus::install(cx);
         App::on_action(cx, |action: &CycleLandmark, cx| {

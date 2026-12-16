@@ -298,6 +298,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def press_button(self, name):
         until(f"{self.name}: accessible button {name}", lambda: self.accessible_controls("--press-if-present", name).strip() == "pressed")
 
+    def filter_sessions(self, name, current="All"):
+        self.press_button("Show: " + current)
+        self.press_button(name)
+        self.button_bounds("Show: " + name)
+
     def press_checkbox(self, name):
         until(f"{self.name}: checkbox {name}", lambda: self.accessible_controls("--press-checkbox", name).strip() == "pressed")
 
@@ -935,8 +940,10 @@ with ExitStack() as cleanup:
             assert session_ids(alice) == others, (others, session_ids(alice))
             assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in json.loads(alice.accessible_controls()))
             assert session_ids(alice, "Current session: ") == {alice.session()["session"]["device_id"]}
+            current = "All"
             for name, ids in (("Verified", {new_device}), ("Unverified", others - {new_device}), ("All", others)):
-                alice.press_button(name)
+                alice.filter_sessions(name, current)
+                current = name
                 until(name + " filter", lambda: session_ids(alice) == ids)
                 alice.press_checkbox("Select all shown")
                 alice.press_button("Remove 1 session" if len(ids) == 1 else f"Remove {len(ids)} sessions")
@@ -978,7 +985,7 @@ with ExitStack() as cleanup:
                 desktop.see("cancelled" if cancel else "done")
         alice.press_button("Back to sessions")
         alice.checkbox_bounds("Select all shown")
-        alice.press_button("Verified")
+        alice.filter_sessions("Verified")
         until("QR peer in Verified", lambda: session_ids(alice) == {new_device})
         laptop.press_button("Back to chat")
         laptop.xdo("key", "alt+F4")
@@ -7088,7 +7095,7 @@ with ExitStack() as cleanup:
             alice.press_button("Sessions")
             alice.button_bounds("Verify this session")
             assert "Current session · Unverified" in json.loads(alice.accessible_controls("--status"))
-            alice.press_button("Verified")
+            alice.filter_sessions("Verified")
             alice.press_button("Verify this session")
             alice.press_button("Open Encryption")
             alice.button_bounds("Copy fingerprint")
@@ -7097,7 +7104,7 @@ with ExitStack() as cleanup:
             alice.press_button("Recover keys")
             alice.see("complete")
             alice.press_button("Back to sessions")
-            alice.button_bounds("✓ Verified")
+            alice.button_bounds("Show: Verified")
             alice.checkbox_bounds("Select all shown")
             assert session_ids(alice) == {original_device.session()["session"]["device_id"]}
             assert "Current session · Verified" in json.loads(alice.accessible_controls("--status"))
@@ -7398,8 +7405,15 @@ with ExitStack() as cleanup:
         assert session_name() == "Desk"
         print("PASS: help preserved Garden and Cancel kept Chatrix. Refresh picked up Orchard while editing. Enter cleared the name. A paste at the 100-unit limit kept a whole emoji and the suffix. Save set Desk.", flush=True)
         from room_loading_journey import matrix_proxy
+        from threading import Event
+        refreshing, resume = Event(), Event()
+        resume.set()
+        cleanup.callback(resume.set)
         renames = []
         def refuse_first_rename(path, body):
+            if path.endswith("/devices") and not resume.is_set():
+                refreshing.set()
+                resume.wait(40)
             if "/devices/" in path and body and "display_name" in json.loads(body):
                 renames.append((path.rsplit("/", 1)[-1], json.loads(body)["display_name"]))
                 if len(renames) == 1:
@@ -7420,7 +7434,44 @@ with ExitStack() as cleanup:
         laptop.click("Back", buttons=True)
         laptop.click("Sessions")
         laptop.see("Desk")
-        laptop.click("Inactive")
+        laptop.focus_button("Show: All")
+        laptop.xdo("key", "Down")
+        def focused(label):
+            until("focus on " + label, lambda: label in json.loads(laptop.accessible_controls("--focused")))
+        focused("All")
+        assert laptop.accessible_controls("--pressed", "All").strip() == "true"
+        laptop.xdo("key", "Up")
+        focused("Inactive")
+        assert laptop.accessible_controls("--pressed", "Inactive").strip() == "false"
+        laptop.xdo("key", "Escape")
+        focused("Show: All")
+        assert session_ids(laptop) == other_sessions(laptop)
+        resume.clear()
+        laptop.press_button("Refresh sessions")
+        assert refreshing.wait(10)
+        laptop.press_button("Show: All")
+        ux, uy, uw, uh = laptop.button_bounds("Unverified")
+        laptop.xdo("mousemove", "--window", laptop.window, ux + uw // 2, uy + uh // 2)
+        focused("Unverified")
+        laptop.xdo("key", "Return")
+        focused("Show: Unverified")
+        resume.set()
+        until("device list refreshed", lambda: "Working…" not in json.loads(laptop.accessible_controls("--status")))
+        focused("Show: Unverified")
+        laptop.xdo("mousemove", "--window", laptop.window, 80, 60)
+        print("PASS: hovering Unverified then pressing Enter applied it while the device request was pending. Refresh kept the filter.", flush=True)
+        laptop.xdo("key", "Return")
+        focused("Unverified")
+        laptop.xdo("key", "End")
+        focused("Inactive")
+        laptop.xdo("key", "Return")
+        focused("Show: Inactive")
+        laptop.xdo("key", "space")
+        focused("Inactive")
+        assert laptop.accessible_controls("--pressed", "Inactive").strip() == "true"
+        laptop.xdo("key", "Tab")
+        focused("Show: Inactive")
+        print("PASS: Down opened the sessions filter, Up wrapped to Inactive, Escape restored Show: All, and End then Enter applied Inactive.", flush=True)
         laptop.see("found")
         assert "No inactive sessions found." in json.loads(laptop.accessible_controls("--status"))
         assert "Learn more" not in json.loads(laptop.accessible_controls())
@@ -7441,7 +7492,7 @@ with ExitStack() as cleanup:
         laptop.xdo("mousemove", "--window", laptop.window, x + 10, y + 16, "click", 1)
         until("Desk checked", lambda: laptop.accessible_controls("--checked", "Deselect session Desk").strip() == "true")
         assert "1 session selected" in json.loads(laptop.accessible_controls("--status"))
-        assert "Inactive" not in json.loads(laptop.accessible_controls())
+        assert "Show: All" not in json.loads(laptop.accessible_controls())
         assert laptop.checkbox_bounds("Deselect session Desk") == [x, y, 32, 32]
         laptop.button_bounds("Device details for Desk")
         laptop.xdo("key", "space")
@@ -7487,7 +7538,7 @@ with ExitStack() as cleanup:
             until("expanded cards fit at " + str(width), expanded_bounds)
             laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/session-details-{width}.png")
         laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/expanded-sessions.png")
-        laptop.press_button("Inactive")
+        laptop.filter_sessions("Inactive")
         laptop.button_bounds("Show all")
         laptop.button_bounds("Hide details for Chatrix")
         laptop.press_button("Hide details for Chatrix")
@@ -7595,7 +7646,7 @@ with ExitStack() as cleanup:
         laptop.press_button("Learn more")
         laptop.see("keys")
         laptop.press_button("Back to sessions")
-        laptop.button_bounds("✓ Inactive")
+        laptop.button_bounds("Show: Inactive")
         seen = time.localtime(stamp)
         date = time.strftime("%b %-d" if seen.tm_year == time.localtime().tm_year else "%b %-d, %Y", seen)
         inactive = f"Inactive for 90+ days ({date}) · 192.0.2.17"
@@ -7659,7 +7710,7 @@ with ExitStack() as cleanup:
         until("review lists all other IDs", lambda: session_ids(laptop, "Sign out: ") == other_ids)
         laptop.press_button("Cancel sign out")
         laptop.press_button("Cancel selection")
-        laptop.press_button("Inactive")
+        laptop.filter_sessions("Inactive", "Unverified")
         laptop.press_button(all_others)
         until("confirming only reviewed devices", lambda: session_ids(laptop, "Sign out: ") == other_ids)
         late = new_session("Violet")["device_id"]
@@ -7679,6 +7730,43 @@ with ExitStack() as cleanup:
                      for name in ("birch", "Érable", "Łan", "LARCH", "Walnut")]
         assert positions == sorted(set(positions)), positions
         print("PASS: tied sessions appeared in English name order: birch, Érable, Łan, ID-only LARCH, Walnut.", flush=True)
+        def resize_sessions(size, choice, new_size):
+            laptop.press_button("Back to settings")
+            laptop.press_button("Appearance")
+            laptop.press_button(f"Text size: {size} px")
+            laptop.press_button(choice)
+            laptop.button_bounds(f"Text size: {new_size} px")
+            laptop.press_button("Back to settings")
+            laptop.press_button("Sessions")
+            laptop.button_bounds("Show: All")
+        resize_sessions(16, "36", 36)
+        laptop.xdo("windowsize", "--sync", laptop.window, 640, 480)
+        def visible_trigger():
+            x, y, w, h = laptop.button_bounds("Show: All")
+            if x + w > 640:
+                return
+            if 0 <= y and y + h <= 480:
+                return x + w // 2, y + h // 2
+            laptop.xdo("mousemove", "--window", laptop.window, 100, 240, "click", 5 if y > 0 else 4)
+        centre = until("visible Show: All at maximum text size", visible_trigger)
+        laptop.xdo("mousemove", "--window", laptop.window, *centre, "click", 1)
+        focused("All")
+        laptop.xdo("key", "Return")
+        focused("Show: All")
+        laptop.xdo("key", "Return")
+        focused("All")
+        laptop.xdo("key", "End")
+        focused("Inactive")
+        def visible_option():
+            x, y, w, h = laptop.button_bounds("Inactive")
+            return x >= 0 and y >= 0 and x + w <= 640 and y + h <= 480
+        until("last option visible at maximum text size", visible_option)
+        laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/large-filter.png")
+        laptop.xdo("key", "Return")
+        focused("Show: Inactive")
+        laptop.xdo("windowsize", "--sync", laptop.window, 1120, 740)
+        resize_sessions(36, "16 (default)", 16)
+        print("PASS: End revealed Inactive at 640 × 480 with 36 px text. Enter applied it.", flush=True)
         session = laptop.session()
         whoami = Request(SERVER + "/_matrix/client/v3/account/whoami",
                          headers={"Authorization": "Bearer " + session["session"]["access_token"]})
