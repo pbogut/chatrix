@@ -531,12 +531,12 @@ declare module "chatrix" {
   export type RoomSearchMessage = SearchMessage & Pick<Row, "membership" | "stateEventType">;
   /** Matches in the selected room's loaded history, newest first, with one visible event on either side when available. */
   export function searchRoomHistory(query: string): { items: (RoomSearchMessage & { before: RoomSearchMessage | null; after: RoomSearchMessage | null })[]; atStart: boolean };
-  /** Recheck cached matches and context against current ignore and moderation rules. */
+  /** Check every match and neighbour on each render. During open search this also applies the result room's live join, leave and profile visibility settings. */
   export function canShowSearchMessage(roomId: string, sender: string, eventId: string): boolean;
   export type GlobalSearchMessage = RoomSearchMessage & {room: string; timestamp: number};
   /** Whether this session indexes messages locally. Independent of current-room history filtering. */
   export function deviceSearchEnabled(): boolean;
-  /** Neighbours can include room settings, invitations and moderation. Bans omit the affected member. Device searches require deviceSearchEnabled() and only use cached history. */
+  /** Neighbours can include membership, profile and room setting changes. Filter with canShowSearchMessage before display. Bans omit the affected member. Device searches require deviceSearchEnabled() and only use cached history. */
   export function searchMessages(query: string, next: string, source?: "server" | "device"): Promise<{ items: (GlobalSearchMessage & { before: GlobalSearchMessage | null; after: GlobalSearchMessage | null })[]; next: string | null }>;
   export function loadEarlierHistory(roomId: string): Promise<void>;
   /** Reveal an event in a joined room. Loads its surrounding history if needed. */

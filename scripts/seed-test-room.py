@@ -229,6 +229,10 @@ if sys.argv[5:] in (["--message-notifications"], ["--grouped-notifications"]):
     api("POST", "logout", {}, third["access_token"])
 api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/mention",
     {"msgtype": "m.text", "body": "Welcome " + a["user_id"], "m.mentions": {"user_ids": [a["user_id"]]}}, tokens[1])
+if sys.argv[5:] == ["--search-index"]:
+    member = "rooms/" + quote(dm, safe="") + "/state/m.room.member/" + quote(b["user_id"], safe="")
+    original = api("GET", member, token=tokens[1])
+    api("PUT", member, {**original, "displayname":"Sorrel"}, tokens[1])
 if sys.argv[5:] == ["--previews"]:
     def message(target, key, body, **fields):
         prefix = "rooms/" + quote(target, safe="") + "/send/m.room.message/"

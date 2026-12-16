@@ -760,6 +760,8 @@ With Synapse paused, `--search` measured one 30 px picture for Bob's five messag
 
 The same three searches found Mallow between an invitation and a ban. They showed who was invited and kept the banned member and reason out of the results.
 
+Offline and homeserver search showed the join and name change beside Welcome in Workshop DM. With the workshop selected, a DM override hid both notices. A new search started with both hidden. Resetting the override brought them back without submitting the query again. `--membership-events` also checks an open all-room search while another client hides and restores the picture change beside Parsley.
+
 The paired captures also show the 84 px search header, 40 px icon tile, red Close icon and a separate mention background. The last line ends 18 px above the bottom. Chatrix keeps the query editable and moves the scope button below it when the search panel is narrower than 520 px. `--previews` highlighted both matches in `A+b <br> & a+B` on one line and kept spoilers hidden.
 
 `--previews` found the edited reply `Dogwood [Spoiler]` in room and all-room search without its quotation. The combined search returned one match and opened the edited reply in the timeline. After revealing Magnolia in the timeline, device search still showed `Petals [Spoiler]`. The neighbouring message also kept its spoiler hidden in the window and in the accessibility tree.

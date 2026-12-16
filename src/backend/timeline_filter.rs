@@ -25,6 +25,29 @@ pub(super) enum Notice {
     },
 }
 
+impl Notice {
+    pub(super) fn visible(self, filter: TimelineVisibility) -> bool {
+        match self {
+            Self::Always => true,
+            Self::HiddenEvent => false,
+            Self::Removed => filter.hide_redactions != Some(true),
+            Self::JoinOrLeave => filter.hide_join_leaves != Some(true),
+            Self::Profile { name, picture } => {
+                !(name && filter.hide_displayname_changes == Some(true)
+                    || picture && filter.hide_avatar_changes == Some(true))
+            }
+        }
+    }
+
+    pub(super) fn profile_text(name: bool, picture: bool) -> &'static str {
+        match (name, picture) {
+            (true, false) => "Changed their display name",
+            (false, true) => "Changed their profile picture",
+            _ => "Updated their profile",
+        }
+    }
+}
+
 // Named state keys are meaningful for membership, invites, widgets and
 // moderation rules. A second key on a singleton is not another room name,
 // encryption change, etc.
@@ -58,7 +81,7 @@ pub(super) struct PendingVisibility {
 }
 
 impl RoomVisibility {
-    fn effective(&self, state: &State, room: &str) -> TimelineVisibility {
+    pub(super) fn effective(&self, state: &State, room: &str) -> TimelineVisibility {
         // Receipt visibility has personal scopes only, never shared room state.
         let shared = TimelineVisibility {
             hide_read_receipts: None,
@@ -175,16 +198,10 @@ impl State {
 
     pub(super) fn shows_event(&self, filter: TimelineVisibility, row: &super::Row, thread: bool) -> bool {
         match row.notice {
-            Notice::Always => true,
             Notice::HiddenEvent => self.appearance.show_hidden_events_in_timeline == Some(true)
                 && (thread || row.thread_root.is_none())
                 && !self.ignored_users.contains(&row.sender),
-            Notice::Removed => filter.hide_redactions != Some(true),
-            Notice::JoinOrLeave => filter.hide_join_leaves != Some(true),
-            Notice::Profile { name, picture } => {
-                !(name && filter.hide_displayname_changes == Some(true)
-                    || picture && filter.hide_avatar_changes == Some(true))
-            }
+            notice => notice.visible(filter),
         }
     }
 
@@ -237,13 +254,15 @@ impl State {
     }
 }
 
-impl Actor {
+impl super::Backend {
     pub(super) async fn read_visibility(&self, room: &Room) -> Result<RoomVisibility> {
         let mut current = RoomVisibility::read(room).await?;
-        self.handle.state.read().unwrap().apply_pending_visibility(room.room_id().as_str(), &mut current);
+        self.state.read().unwrap().apply_pending_visibility(room.room_id().as_str(), &mut current);
         Ok(current)
     }
+}
 
+impl Actor {
     pub(super) async fn room_timeline_settings(
         &self,
         id: &str,
@@ -285,7 +304,7 @@ impl Actor {
             .power_levels_or_default()
             .await
             .user_can_send_state(room.own_user_id(), EVENT.into());
-        let mut visibility = self.read_visibility(&room).await?;
+        let mut visibility = self.handle.read_visibility(&room).await?;
         if scope == "roomDevice" {
             self.change_device_timeline(&account.directory, id, key, hidden)?;
         } else if scope != "read" {

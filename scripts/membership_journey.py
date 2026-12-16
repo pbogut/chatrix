@@ -72,6 +72,8 @@ def chatrix(alice, until, open_element, server, new_desktop):
         assert "Show message from Coriander: Welcome @alice:chatrix.test" in controls, controls
         assert ("Show context: Coriander joined the room" in controls) == visible, controls
         assert "Show context: alice removed Coriander" in controls, controls
+        # After restart, Search earlier messages can have taken focus.
+        alice.xdo("mousemove", "--window", alice.window, 540, 98, "click", 1)
         alice.xdo("key", "ctrl+a", "type", "Parsley")
         alice.button_bounds("Show message from Coriander: Parsley")
         controls = json.loads(alice.accessible_controls())
@@ -160,6 +162,29 @@ def chatrix(alice, until, open_element, server, new_desktop):
     def open_timeline_settings():
         alice.press_button("Open room settings")
         alice.press_button("Timeline visibility")
+
+    def global_context(query):
+        alice.xdo("key", "ctrl+a", "type", query)
+        alice.xdo("key", "Return")
+        until(query + " in Workshop DM", lambda: any(label.startswith("Show message from ")
+              and " in Workshop DM: " + query in label for label in json.loads(alice.accessible_controls())))
+        return [s for s in json.loads(alice.accessible_controls()) if s.startswith("Show context in Workshop DM: ")]
+
+    alice.press_button("Search this room")
+    alice.press_button("Search all rooms")
+    welcome = global_context("Welcome")
+    assert any(" joined the room" in s for s in welcome) and any(" removed " in s for s in welcome), welcome
+    parsley = global_context("Parsley")
+    picture = next((s for s in parsley if s.endswith(" · Changed their profile picture")), None)
+    assert picture, parsley
+    room_data(personal, {"hideAvatarChanges":True})
+    until("picture hidden beside Parsley", lambda: picture not in json.loads(alice.accessible_controls()))
+    assert "1 match" in json.loads(alice.accessible_controls("--status"))
+    room_data(personal, {})
+    alice.button_bounds(picture)
+    alice.press_button("Close")
+    alice.see("MemberDraft", left=440)
+    print("PASS: all-room search showed the join and removal beside Welcome. A room override hid the picture change beside Parsley and reset restored it without another search.", flush=True)
 
     def select(app, path, key, button, expected, session=session):
         app.press_button(button)

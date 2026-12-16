@@ -310,6 +310,7 @@ pub(crate) type Rows = imbl::Vector<Arc<Row>>;
 pub struct RoomSearchRequest {
     pub revision: u32,
     pub initial_query: Option<String>,
+    context: std::collections::BTreeMap<matrix_sdk::ruma::OwnedRoomId, search::ContextFilter>,
 }
 
 #[derive(Default)]
@@ -1208,9 +1209,11 @@ impl Backend {
                 s.room_switcher_open = false;
                 s.narrow_navigation = false;
             }
+            let previous = s.room_search_request.take();
             s.room_search_request = Some(RoomSearchRequest {
-                revision: s.room_search_request.as_ref().map_or(1, |r| r.revision.wrapping_add(1)),
+                revision: previous.as_ref().map_or(1, |r| r.revision.wrapping_add(1)),
                 initial_query: initial_query.map(str::to_owned),
+                context: previous.filter(|_| initial_query.is_none()).map(|r| r.context).unwrap_or_default(),
             });
         });
     }
@@ -1517,8 +1520,9 @@ impl Actor {
                     // A state redaction may arrive without a state delta. Invalidate
                     // inspected rooms too, without rebuilding the entire room list.
                     self.handle.edit(|s| s.room_state_revision += 1);
+                    self.handle.refresh_search_context(&self.account.as_ref().unwrap().client, Some(&id)).await;
                     if let Ok(timeline) = self.timeline(id.as_str()) {
-                        self.read_visibility(timeline.room()).await.map(|visibility| {
+                        self.handle.read_visibility(timeline.room()).await.map(|visibility| {
                             self.handle.edit(|s| s.set_room_visibility(visibility));
                         })
                     } else { Ok(()) }
@@ -4187,7 +4191,7 @@ impl Actor {
             self.thread_list = None;
             self.thread_timeline = None;
             let widgets = widgets::list(&room, &self.deployment, &self.handle).await?;
-            Some((people, draft, self.read_visibility(&room).await?, widgets))
+            Some((people, draft, self.handle.read_visibility(&room).await?, widgets))
         };
         let read_marker = if same_room {
             navigation::ReadMarker::load(&room).await
@@ -4391,6 +4395,7 @@ impl Actor {
         let account = self.account.clone().unwrap();
         let client = &account.client;
         if changed {
+            self.handle.refresh_search_context(client, None).await;
             let mut rooms = Vec::new();
             let latest = client.latest_events().await;
             if let Some(latest) = latest {
@@ -4608,7 +4613,7 @@ impl Actor {
                 if self.timeline(&id).is_ok() {
                     let room = self.timeline(&id)?.room();
                     let read_marker = navigation::ReadMarker::load(room).await;
-                    let visibility = self.read_visibility(room).await?;
+                    let visibility = self.handle.read_visibility(room).await?;
                     let people = members(room, &self.handle.media, show_presence).await?;
                     let trust = dm_trust::read(room).await.unwrap_or_default();
                     let widgets = widgets::list(room, &self.deployment, &self.handle).await?;
@@ -4984,11 +4989,7 @@ pub(crate) fn row(
                     let name = p.displayname_change().is_some();
                     let picture = p.avatar_url_change().is_some();
                     row.notice = timeline_filter::Notice::Profile { name, picture };
-                    match (name, picture) {
-                        (true, false) => "Changed their display name",
-                        (false, true) => "Changed their profile picture",
-                        _ => "Updated their profile",
-                    }.into()
+                    timeline_filter::Notice::profile_text(name, picture).into()
                 }
                 TimelineItemContent::OtherState(state) if row.state_event_type.as_deref()
                     .is_some_and(|kind| timeline_filter::hidden_state(kind, state.state_key())) =>

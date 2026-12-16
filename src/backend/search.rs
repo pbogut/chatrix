@@ -1,3 +1,4 @@
+use super::timeline_filter::{Notice, RoomVisibility};
 use anyhow::{Result, ensure};
 use futures_util::{StreamExt, TryStreamExt};
 use matrix_sdk::{
@@ -24,8 +25,50 @@ use std::collections::BTreeMap;
 pub(super) const CRAWLER_DELAY_KEY: &[u8] = b"chatrix.crawlerSleepTime";
 pub(super) const DEFAULT_DELAY_MS: u32 = 3000;
 
+// Only rooms with filterable neighbours need cached visibility. Drop the
+// event IDs and room overrides together when the search closes.
+#[derive(Default)]
+pub(super) struct ContextFilter {
+    visibility: Option<RoomVisibility>,
+    notices: BTreeMap<OwnedEventId, Notice>,
+}
+
+impl super::Backend {
+    pub(super) async fn refresh_search_context(&self, client: &Client, only: Option<&RoomId>) {
+        let rooms = {
+            let state = self.state.read().unwrap();
+            let Some(request) = &state.room_search_request else { return };
+            request.context.keys().filter(|id| only.is_none_or(|room| room == **id)).cloned().collect::<Vec<_>>()
+        };
+        if rooms.is_empty() { return; }
+        let mut updates = Vec::new();
+        for id in rooms {
+            let Some(room) = client.get_room(&id) else { continue };
+            updates.push((id, self.read_visibility(&room).await.ok()));
+        }
+        self.edit(|s| {
+            let Some(request) = &mut s.room_search_request else { return };
+            for (id, visibility) in updates {
+                if let Some(filter) = request.context.get_mut(&id) {
+                    filter.visibility = visibility;
+                }
+            }
+        });
+    }
+}
+
 impl super::State {
     pub fn can_show_search_message(&self, room: &str, sender: &str, event: &str) -> bool {
+        if let Some(filter) = self.room_search_request.as_ref().and_then(|r| r.context.get(room))
+            && let Some(notice) = filter.notices.get(event)
+            && !filter.visibility.as_ref().is_some_and(|v| notice.visible(v.effective(self, room)))
+        {
+            return false;
+        }
+        self.search_allowed(room, sender, event)
+    }
+
+    fn search_allowed(&self, room: &str, sender: &str, event: &str) -> bool {
         !self.ignored_users.iter().any(|id| id == sender)
             && !self.hidden_by_policy(room, sender, Some(event))
     }
@@ -41,7 +84,7 @@ impl super::State {
             let events: Vec<_> = rows.iter().filter(|row| row.event_id.is_some()).collect();
             let visible = |row: &super::Row| {
                 row.event_id.as_deref().is_some_and(|id|
-                    self.can_show_search_message(&self.selection.room, &row.sender, id))
+                    self.search_allowed(&self.selection.room, &row.sender, id))
             };
             let message = |row: &super::Row| row.message || row.poll.is_some();
             let summary = |row: &super::Row| {
@@ -136,9 +179,33 @@ struct GlobalPreview<'a> {
     body: String,
     state: Option<String>,
     membership: Option<super::MembershipNotice>,
+    notice: Notice,
 }
 
 impl GlobalPreview<'_> {
+    async fn prepare(&self, backend: &super::Backend, room: &matrix_sdk::Room, sender: &str) -> bool {
+        let id = room.room_id();
+        if !backend.state.read().unwrap().search_allowed(id.as_str(), sender, self.id.as_str()) {
+            return false;
+        }
+        // Keep both neighbours for an open search. canShowSearchMessage applies
+        // the current presentation preference, which can change in either direction.
+        if !matches!(self.notice, Notice::Always) {
+            let cached = backend.state.read().unwrap().room_search_request.as_ref()
+                .is_some_and(|r| r.context.contains_key(id));
+            let visibility = if cached { None } else { backend.read_visibility(room).await.ok() };
+            let mut state = backend.state.write().unwrap();
+            if let Some(request) = &mut state.room_search_request {
+                let filter = request.context.entry(id.to_owned()).or_default();
+                if !cached { filter.visibility = visibility; }
+                filter.notices.insert(self.id.to_owned(), self.notice);
+            } else if !visibility.is_some_and(|v| self.notice.visible(v.effective(&state, id.as_str()))) {
+                return false;
+            }
+        }
+        true
+    }
+
     fn message(&self, event: &AnySyncTimelineEvent, room: &RoomId, name: &str, avatar: Option<&str>, highlighted: bool) -> Value {
         json!({"id":self.id, "room":room, "sender":event.sender(), "body":self.body,
             "stateEventType":self.state, "membership":self.membership, "timestamp":event.origin_server_ts(),
@@ -150,6 +217,7 @@ impl GlobalPreview<'_> {
 // the same allowlist and route edits to their original timeline message.
 fn global_preview(event: &AnySyncTimelineEvent, neighbour: bool) -> Option<GlobalPreview<'_>> {
     let mut membership = None;
+    let mut notice = Notice::Always;
     let (id, body, state) = match event {
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(msg))) => {
             let id = match &msg.content.relates_to {
@@ -160,6 +228,17 @@ fn global_preview(event: &AnySyncTimelineEvent, neighbour: bool) -> Option<Globa
         }
         AnySyncTimelineEvent::State(AnySyncStateEvent::RoomMember(SyncStateEvent::Original(member))) if neighbour => {
             let kind = match member.membership_change() {
+                MembershipChange::Joined | MembershipChange::InvitationAccepted => "join",
+                MembershipChange::Left => "leave",
+                MembershipChange::InvitationRejected => "reject",
+                MembershipChange::ProfileChanged { displayname_change, avatar_url_change } => {
+                    let name = displayname_change.is_some();
+                    let picture = avatar_url_change.is_some();
+                    return Some(GlobalPreview {
+                        id: event.event_id(), body: Notice::profile_text(name, picture).into(),
+                        state: Some("m.room.member".into()), membership: None, notice: Notice::Profile { name, picture },
+                    });
+                }
                 MembershipChange::Invited => "invite",
                 MembershipChange::InvitationRevoked => "revoke",
                 MembershipChange::Kicked => "kick",
@@ -167,6 +246,9 @@ fn global_preview(event: &AnySyncTimelineEvent, neighbour: bool) -> Option<Globa
                 MembershipChange::Unbanned => "unban",
                 _ => return None,
             };
+            if matches!(kind, "join" | "leave" | "reject") {
+                notice = Notice::JoinOrLeave;
+            }
             // A search preview has no reveal control. Never send the banned
             // person's name, ID or reason to the search mod.
             let body = if kind == "ban" {
@@ -189,7 +271,7 @@ fn global_preview(event: &AnySyncTimelineEvent, neighbour: bool) -> Option<Globa
         }
         _ => return None,
     };
-    Some(GlobalPreview { id, body, state, membership })
+    Some(GlobalPreview { id, body, state, membership, notice })
 }
 
 async fn device_message(
@@ -203,7 +285,7 @@ async fn device_message(
     let event = hit.raw().deserialize().ok()?;
     let preview = global_preview(&event, neighbour)?;
     let sender = event.sender();
-    if !backend.state.read().unwrap().can_show_search_message(room.room_id().as_str(), sender.as_str(), preview.id.as_str()) {
+    if !preview.prepare(backend, room, sender.as_str()).await {
         return None;
     }
     // Read each sender once per room, without asking the server for missing members.
@@ -305,7 +387,7 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
             let event = AnySyncTimelineEvent::from(event);
             let preview = global_preview(&event, neighbour)?;
             let sender = event.sender();
-            if !backend.state.read().unwrap().can_show_search_message(room.as_str(), sender.as_str(), preview.id.as_str()) {
+            if !preview.prepare(backend, &joined, sender.as_str()).await {
                 return None;
             }
             let profile = hit.context.profile_info.get(sender);

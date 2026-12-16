@@ -27,17 +27,28 @@ def check_index(alice, bob, until):
         alice.xdo("type", name)
         alice.xdo("key", "Return")
 
-    def welcome_mention(source):
+    def welcome_notices():
+        return [s for s in json.loads(alice.accessible_controls()) if s.startswith("Show context in Workshop DM: ")]
+
+    def welcome_mention(source, initially_hidden=False):
         alice.xdo("key", "ctrl+a", "type", "Welcome")
         alice.xdo("key", "Return")
         label = until(source + " Welcome result", lambda: next((s for s in json.loads(alice.accessible_controls())
                       if s.startswith("Show message from ") and s.endswith(" in Workshop DM: Welcome @alice:chatrix.test")), None))
+        if initially_hidden:
+            assert not welcome_notices(), welcome_notices()
+            account_data(server, session, event, saved, room=dm)
+            until("reset restored both neighbours without resubmitting", lambda: len(welcome_notices()) == 2)
+        notices = welcome_notices()
+        assert any(s.endswith(" joined the room") for s in notices), notices
+        assert any(s.endswith(" · Changed their display name") for s in notices), notices
+        assert all("Juniper" not in s for s in notices), notices
         _, y, _, h = alice.button_bounds(label)
         until(source + " mention background and literal mark", lambda:
               alice.color_area((37, 39, 31), f"48x26+510+{y+h-26}") > 1200 and
               alice.color_area((18, 154, 120), f"74x26+562+{y+h-26}") > 400)
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/{source}-mention.png")
-        print(f"PASS: {source} search kept the mention background around Welcome in Workshop DM.", flush=True)
+        print(f"PASS: {source} search kept the join, mention background and name change around Welcome in Workshop DM.", flush=True)
 
     alice.button_bounds("View member profile: Juniper", 800, 1120)
     bob.login()
@@ -273,7 +284,17 @@ def check_index(alice, bob, until):
     alice.see("indexing", left=440)
     assert "On this device" not in json.loads(alice.accessible_controls())
     welcome_mention("homeserver")
+    from session_record_journey import account_data
+    server, session = os.environ["CHATRIX_TEST_SERVER"], alice.session()["session"]
+    dm, = account_data(server, session, "m.direct")["@bob:chatrix.test"]
+    event = "im.vector.web.settings"
+    saved = account_data(server, session, event, room=dm)
+    account_data(server, session, event, {**saved, "hideJoinLeaves":True, "hideDisplaynameChanges":True}, room=dm)
+    until("DM override hid both neighbours in workshop search", lambda: not welcome_notices())
+    assert "1 match" in json.loads(alice.accessible_controls("--status"))
     room_changes("homeserver")
+    welcome_mention("homeserver", initially_hidden=True)
+    print("PASS: the DM override hid both notices in the open workshop search. A new search began with both hidden and a remote reset restored them in place.", flush=True)
     alice.press_button("Close")
     print("PASS: cancelling kept the encrypted index. Disabling enableEventIndexing removed its key and files, hid device search and still received Coriander in the encrypted room.", flush=True)
     open_privacy()
