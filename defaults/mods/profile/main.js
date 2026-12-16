@@ -12,8 +12,8 @@ import { roomPanel, closeRoomPanel, hasRoomPanel, threadConversation, connection
 const moderation = {
   kick:["Remove from room", "leave", "Remove {user} from {room}?"],
   withdraw:["Withdraw invitation", "leave", "Withdraw the invitation for {user}?"],
-  ban:["Ban from room", "ban", "Ban {user} from {room}?"],
-  unban:["Unban from room", "ban", "Unban {user} from {room}?"],
+  ban:["Ban from room", "chat-problem", "Ban {user} from {room}?"],
+  unban:["Unban from room", "chat-problem", "Unban {user} from {room}?"],
 };
 
 export default class Profile extends View {
@@ -380,17 +380,17 @@ export default class Profile extends View {
         cx => this.run(cx, () => this.showConversation(p.id, room, () => mentionProfile(p.id, room))))));
     body.child(actions);
     group++;
-    const more = v_flex().flex_none().border_t(1).border_color(colors.panelDivider).pt(8);
+    const more = v_flex().flex_none().border_t(1).border_color(colors.panelDivider).pt(8).pb(16);
     if (canMute) {
       more.child(action("mute", "hide", t(muted ? "Unmute" : "Mute"), cx => power.choose(nextLevel, cx))
-        .text_color(colors.critical));
+        .text_color(colors.criticalText));
     }
     if (canRemove) {
       more.child(action("removeMessages", "close", t("Remove messages"), cx => this.run(cx, async () => {
         this.confirm = null;
         const review = await reviewRecentMessages(p.id, room);
         if (this.context === context) this.removal = {...review, preserve:true};
-      })).text_color(colors.critical));
+      })).text_color(colors.criticalText));
     }
     for (const kind of p.moderation) {
       const [label, icon] = moderation[kind];
@@ -401,12 +401,16 @@ export default class Profile extends View {
         this.reason.set_placeholder(t("Optional reason"));
         this.reason.set_value("");
         cx.notify();
-      }).text_color(colors.critical));
+      }).text_color(colors.criticalText));
     }
-    more
-      .when(!p.own, el => el.child(action("ignore", "hide", t(p.ignored ? "Unignore user" : "Ignore user"),
-        cx => this.accountAction(cx, () => setIgnored(p.id, !p.ignored)))))
-      .when(!p.own && !!room && isGuest(), el => el.child(action("moderate", "people", t("Room moderation"), () => openSettings("register"))));
+    if (!p.own) {
+      more.child(v_flex().flex_none()
+        .when(canMute || canRemove || p.moderation.length, el => el.mt(16).border_t(1).border_color(colors.panelDivider).pt(8))
+        .child(action("ignore", "ban", t(p.ignored ? "Unignore" : "Ignore"),
+          cx => this.accountAction(cx, () => setIgnored(p.id, !p.ignored)), t(p.ignored ? "Unignore user" : "Ignore user"))
+          .text_color(colors.criticalText))
+        .when(!!room && isGuest(), el => el.child(action("moderate", "people", t("Room moderation"), () => openSettings("register")))));
+    }
     if (this.confirm) {
       const kind = this.confirm;
       more.child(v_flex().flex_none().mt(8).pb(12).gap(8)

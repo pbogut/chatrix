@@ -8,6 +8,8 @@ import subprocess
 WIDTHS = (1120, 640)
 HEIGHT = 740
 ADD_PHOTO = "Add a photo so people know it's you."
+MODERATION = ["Mute", "Remove messages", "Remove from room", "Ban from room"]
+MODERATION_ROWS = [[817, y, 277, 40] for y in (676, 716, 756, 796, 861)]
 EMPTY_CARDS = [
     ("Extensions", "Boost productivity with more tools, widgets and bots", (833, 377, 245, 51)),
     ("Pinned messages", "Pin important messages so that they can be easily discovered", (817, 367, 277, 51)),
@@ -398,6 +400,12 @@ def capture_element(page, shot):
         print("Element profile picture and actions:", photo.bounding_box(), rows, flush=True)
         page.mouse.move(640, 380)
         shot(f"{theme}-profile")
+        controls = [profile.get_by_role("button", name=name, exact=True) for name in MODERATION + ["Ignore"]]
+        admin = [list(control.bounding_box().values()) for control in controls]
+        print("Element profile moderation:", admin, flush=True)
+        assert admin == MODERATION_ROWS, admin
+        controls[-1].scroll_into_view_if_needed()
+        shot(f"{theme}-moderation")
         profile.locator(".mx_BaseCard_header").get_by_role("button", name="Close", exact=True).click()
         expect(profile).to_have_count(0)
         expect(members).to_have_count(0)
@@ -836,6 +844,21 @@ def capture_chatrix(app, output, until):
         app.run("import", "-window", app.window, str(path))
         subprocess.run(["convert", output / f"element-{theme}-profile.png", path, "+append",
                         output / f"pair-{theme}-profile.png"], check=True)
+        admin = [app.button_bounds(label, 800, 1120) for label in MODERATION + ["Ignore user"]]
+        print("Chatrix profile moderation:", admin, flush=True)
+        assert admin == MODERATION_ROWS, admin
+        app.focus_button("Send message to bob")
+        app.xdo("key", "End")
+        until("last profile action visible", lambda: app.button_bounds("Ignore user")[1] == 684)
+        app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-moderation.png"))
+        pair = pair_panel(output, theme, "moderation")
+        pixels = subprocess.check_output(["convert", pair, "-depth", "8", "rgb:-"])
+        critical = bytes.fromhex("fd3e3c" if theme == "dark" else "d51928")
+        for offset in (0, 320):
+            for _, top, _, _ in admin:
+                ink = sum(pixels[3*(640*y+offset+17):3*(640*y+offset+294)].count(critical)
+                          for y in range(top-177, top-137))
+                assert ink > 45, (theme, offset, top, ink)
         app.press_button("Back to People")
         until("People restored", lambda: "Close profile" not in json.loads(app.accessible_controls()))
         print("Chatrix profile picture and actions:", photo, rows, flush=True)
