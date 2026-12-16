@@ -6191,7 +6191,10 @@ with ExitStack() as cleanup:
             alice.xdo("type", "/whois @bob:chatrix.test ")
             alice.xdo("key", "Return")
             alice.button_bounds("Share profile")
-            alice.see("@bob:chatrix.test", left=810)
+            alice.button_bounds("Copy Matrix ID", 800, 1120)
+            alice.press_button("Copy Matrix ID")
+            alice.button_bounds("Matrix ID copied")
+            assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == "@bob:chatrix.test"
             alice.xdo("key", "Escape")
             alice.xdo("type", "FernDraft")
             alice.see("FernDraft", left=440)
