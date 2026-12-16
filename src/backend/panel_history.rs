@@ -188,7 +188,7 @@ impl State {
         });
         settings["RightPanel.phases"] = json!({
             "type":"panelHistory", "scopes":["roomDevice"], "default":null,
-            "roomDevice":current, "effective":current, "locked":!self.has_room_panel || room.is_none(),
+            "roomDevice":current, "global":null, "effective":current, "locked":!self.has_room_panel || room.is_none(),
             "lockReason":"Choose a joined room in a layout with a right panel.",
         });
     }

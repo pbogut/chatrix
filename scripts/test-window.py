@@ -6172,8 +6172,8 @@ with ExitStack() as cleanup:
         def panel(*names, opened=True):
             return {"isOpen":opened, "history":[{"phase":name, "state":{}} for name in names]}
         def set_local(value, invalid=None, word=None):
-            alice.edit_setting(local_panel, room_scope, value, value if value is not None else "null",
-                               (room_scope,), invalid, word)
+            alice.edit_setting(local_panel, room_scope, value, "null", (room_scope,), invalid, word,
+                               expected_room=value if value is not None else "null")
         global_files = panel("FilePanel")
         people = panel("RoomSummary", "MemberList")
         alice.edit_device_only(global_panel, global_files, global_files, {"isOpen":1, "history":[]}, "boolean")

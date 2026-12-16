@@ -440,7 +440,7 @@ impl super::Actor {
         Ok(json!({
             "type":"booleanMap", "scopes":["personal","roomDevice"], "default":{},
             "personal":(!personal.is_empty()).then_some(personal),
-            "roomDevice":state.appearance.allowed_widgets.get(id), "effective":effective,
+            "roomDevice":state.appearance.allowed_widgets.get(id), "global":{}, "effective":effective,
             "locked":!writable, "lockReason":"Widget approvals require a signed-in account and widgets enabled by the deployment.",
         }))
     }

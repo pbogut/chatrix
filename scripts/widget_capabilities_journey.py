@@ -299,7 +299,8 @@ def run(owner, member, room, api, until):
             assert original and stored["other.widget"] is True
             scopes = ("Your account in this room", "Room on this device")
             def approve(scope, value, effective, invalid=None):
-                member.edit_setting("allowedWidgets", scopes[scope], value, effective, scopes, invalid, "expected")
+                member.edit_setting("allowedWidgets", scopes[scope], value, {}, scopes, invalid, "expected",
+                                    expected_room=effective)
             approve(1, {iris:True}, original, {"bad":True})
             assert api(member, allowed) == stored and options not in buttons()
             approve(0, None, {iris:True})

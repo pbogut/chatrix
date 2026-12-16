@@ -232,6 +232,8 @@ Voice previews now expose 39 normalized waveform amplitudes and draw the played 
 
 The explorer edits `RightPanel.phases` for a room on this device. `--layout` opens People after restart and checks that resetting the separate `RightPanel.phasesGlobal` value keeps People open. Profiles and verification do not overwrite the saved card.
 
+`--widget-permissions` checked both columns in Element's explorer with Fern open. The room had panel history and two widget decisions. The global values stayed `null` and `{}`. Chatrix checks those values across panel and widget edits in `--layout` and `--widget-permissions`.
+
 `--layout` resized Bob's profile, reopened People at that width after restart and copied his ID after removing the details slot from the running layout. `--receipt-group` checked that opening Ivy's profile beside the chat kept both the receipt and Send visible. Escape restored the full room width and returned focus to the receipt.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.
 - [ ] Match the spaces rail and room list: account menu, Home, space switcher, search, room creation, filters, favourites, DMs, invites, unread counts, mentions, previews and ordering. Include empty, loading, offline and long-list states.

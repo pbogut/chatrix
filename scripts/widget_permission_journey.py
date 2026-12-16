@@ -53,6 +53,20 @@ def element(page):
     expect(approve).to_be_visible()
     assert len([url for url in requests if "Fern" in url]) == before
     print("PASS: Element loaded both services after Continue. Revocation in Chatrix removed Fern's open iframe. Reopening Fern asked again with no new request, while Mint still loaded.", flush=True)
+    page.locator(".mx_MessageComposer [contenteditable=true]").first.fill("/devtools")
+    page.locator(".mx_MessageComposer_sendMessage").first.click()
+    page.get_by_text("Settings explorer", exact=True).click()
+    for key, default in (("RightPanel.phases", None), ("allowedWidgets", {})):
+        cells = page.locator(".mx_DevTools_SettingsExplorer tbody tr").filter(
+            has=page.get_by_text(key, exact=True)).locator("td code")
+        expect(cells).to_have_count(3)
+        global_value, room_value = map(json.loads, cells.all_text_contents()[1:])
+        assert global_value == default, (key, global_value)
+        if key == "RightPanel.phases":
+            assert room_value["isOpen"] and room_value["history"], room_value
+        else:
+            assert sorted(flag for event, flag in room_value.items() if event.startswith("$")) == [False, True]
+    print("PASS: Element showed global null for panel history and {} for widget approvals beside the open room card and both permission decisions.", flush=True)
 
 
 def run(owner, member, server, until, open_element):

@@ -4,6 +4,8 @@ Baseline: Element Desktop 1.12.25 and Element Web `a2a996a`. These are all 17 ke
 
 An inherited value is not a saved override. Reset must remove only the chosen key or nested field, preserving unrelated data. Personal room settings require membership, not permission to change room state.
 
+The explorer's global column excludes room-only values. In `--widget-permissions`, Element showed `null` for `RightPanel.phases` and `{}` for `allowedWidgets` beside an open card and two room permission decisions. `--layout` and `--widget-permissions` check the same distinction in Chatrix after edits and resets.
+
 | Key | Control, choices and default | Storage and reset | Evidence or open requirement |
 |---|---|---|---|
 | `mediaPreviewConfig` | Room settings > General > Show media in timeline. Show, hide or inherit. Account default shows media and invitation avatars. | The controller reads the room's `io.element.msc4278.media_preview_config` account data, then account data, field by field. It overrides the registry's nominal device/config levels. Reset removes the room field. | `--element-previews` checks the room exception, restart, reset and unrelated fields. Account invitation-avatar controls have their own checklist row. |

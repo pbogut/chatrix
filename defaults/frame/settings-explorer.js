@@ -204,7 +204,9 @@ export class SettingsExplorer {
   }
   value(scope, setting = this.setting) {
     const definition = this.definitions[setting[0]];
-    return scope === "global" ? definition?.global ?? definition?.effective : definition?.[scope] ?? null;
+    // A room-only setting can have a null global value and a nonempty room value.
+    if (scope === "global" && definition && !("global" in definition)) return definition.effective;
+    return definition?.[scope] ?? null;
   }
   save(cx) {
     const [name, key] = this.setting, scope = this.scope;
