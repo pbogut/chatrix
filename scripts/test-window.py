@@ -1894,14 +1894,22 @@ with ExitStack() as cleanup:
         subprocess.run(["docker", "pause", container], check=True)
         try:
             search("sCaRlEt")
-            expected = ["Hawthorn", "Primrose", "Heather", "Poppy", "Foxglove"]
-            def search_rows():
-                words = sorted(alice.words(region=(440, 800)), key=lambda word: int(word["top"]))
-                return [word["text"] for word in words if word["text"] in expected]
-            until("two matches with one shared neighbour, in timeline order", lambda: search_rows() == expected)
+            expected = ["Hawthorn", "Scarlet Primrose", "Heather", "Scarlet Poppy", "Foxglove"]
+            names = [f"Show {'message' if 'Scarlet' in text else 'context'} from bob: {text}" for text in expected]
+            until("two matches with three neighbours", lambda: set(names) <= set(json.loads(alice.accessible_controls())))
+            bounds = [alice.button_bounds(name) for name in names]
+            assert all(y + h == following[1] for (_, y, _, h), following in zip(bounds, bounds[1:])), bounds
             until("Bob's photo at the start of the search group", lambda:
                   600 < alice.color_area((42, 191, 206), "30x500+506+165") < 820)
+            for _, y, _, h in bounds[1::2]:
+                assert alice.color_area((18, 154, 120), f"55x{h}+562+{y}") > 300
+            _, y, _, h = bounds[3]
+            gutter = f"50x{h}+490+{y}"
+            assert alice.color_area((16, 19, 23), gutter) == 50 * h
+            alice.xdo("mousemove", "--window", alice.window, 577, y + h // 2)
+            until("hover clock beside Scarlet Poppy", lambda: 50 * h - 240 < alice.color_area((32, 35, 41), gutter) < 50 * h - 40)
             alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/grouped-room-search.png")
+            print("PASS: sCaRlEt highlighted both Scarlet matches in green. Hover showed the second result's clock.", flush=True)
             result_key("Down", "Scarlet Primrose")
             result_key("Down", "Heather")
             result_key("End", "Foxglove")
@@ -2043,7 +2051,7 @@ with ExitStack() as cleanup:
         assert "Workshop DM" in result("Sequoia")
         alice.see("Sequoia", left=440)
         alice.see("Welcome", left=440)
-        alice.click("Outside", left=70, right=438)
+        alice.press_button("Outside space")
         alice.see("Brambleberrypie", left=440)
         print("PASS: all-room search paged from 20 to 40 matches. Amber returned one encrypted workshop message and two plaintext messages, once each. Opening the DM result kept the other drafts.", flush=True)
         alice.click("Encrypted", left=70, right=438)
@@ -2052,7 +2060,7 @@ with ExitStack() as cleanup:
             bob.send(body)
             alice.xdo("mousemove", "--window", alice.window, 560, 380, "click", "--repeat", 20, 5)
             alice.see(body.split()[-1], left=440, right=800)
-        alice.click("Outside", left=70, right=438)
+        alice.press_button("Outside space")
         until("outside room opened", lambda: alice.selected() != ROOM)
         alice.press_button("Search this room")
         alice.press_button("Search all rooms")
@@ -2071,7 +2079,9 @@ with ExitStack() as cleanup:
             assert alice.selected() != ROOM
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
-        alice.click("Aster", left=440)
+        _, y, _, h = alice.button_bounds("Show message from bob in Encrypted workshop: Ultramarine Aster")
+        assert alice.color_area((18, 154, 120), f"85x{h}+562+{y}") > 550
+        alice.xdo("mousemove", "--window", alice.window, 580, y + h // 2, "click", 1)
         alice.see("UnsentDraft", left=440)
         assert alice.selected() == ROOM
         print("PASS: device search found Aster between Lupin and Dahlia in another encrypted room with the server paused. Opening it restored the room and its draft.", flush=True)

@@ -223,9 +223,26 @@ function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
     .when(!!reason, el => el.child(div().min_w(0).child(reason)));
 }
 
+function escape(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function searchBody(row, pattern, colors, size) {
+  // Match the masked plain preview, not its HTML entities or the original event.
+  if (!row.match || !pattern) return row.body;
+  let html = "", end = 0;
+  for (const match of row.body.matchAll(pattern)) {
+    html += escape(row.body.slice(end, match.index));
+    html += `<mark color="${colors.brand}"><font color="#f4f6fa">${escape(match[0])}</font></mark>`;
+    end = match.index + match[0].length;
+  }
+  if (!end) return row.body;
+  html += escape(row.body.slice(end));
+  return TextView.html("search-body-" + row.id, html.replace(/\n/g, "<br>"))
+    .selectable(false).scrollable(false).text_color(colors.text).text_size(size);
+}
+
 function introDetail(room, creator, name, t) {
-  // Only the emphasis is markup. A room or sender name can contain literal HTML.
-  const escape = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const values = {room:`<strong>${escape(room.name)}</strong>`};
   if (room.direct) return t("This is the beginning of your direct message history with {room}.", values);
   const created = creator.own ? t("You created this room.") : t("{name} created this room.", {name:escape(name)});
@@ -337,7 +354,7 @@ export default class Timeline extends View {
       ({keystroke, action:"query-" + keystroke, context:"ChatrixSearchQuery > Input"})));
     this.query = InputState.new({});
     this.query.on("change", (_, cx) => {
-      this.focusedResult = null;
+      this.hoveredResult = this.focusedResult = null;
       this.globalResults = null; this.searchError = ""; cx.notify();
     });
     this.query.on("submit", (_, cx) => { if (this.allRooms) this.searchAll(cx, false); });
@@ -542,6 +559,7 @@ export default class Timeline extends View {
     const names = global ? new Map(rooms().map(r => [r.id, r.name])) : null;
     const {items, atStart} = global ? {items:page?.visibleItems(names) ?? [], atStart:true} : searchRoomHistory(query);
     const rows = searchRows(items);
+    const pattern = query && new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
     const first = rows.findIndex(r => r.match);
     const active = rows.findIndex(r => r.id === this.focusedResult);
     const cursor = active < 0 ? first : active;
@@ -594,7 +612,8 @@ export default class Timeline extends View {
             ? r.match ? "Show message from {sender} in {room}: {body}" : "Show context from {sender} in {room}: {body}"
             : r.match ? "Show message from {sender}: {body}" : "Show context from {sender}: {body}";
           const size = compact ? 22 : 30;
-          const clock = time && (timestamps || prefs.layout === "irc" || this.searchFocus.is_focused() && i === cursor);
+          const clock = time && (timestamps || prefs.layout === "irc" || this.hoveredResult === r.id
+            || this.searchFocus.is_focused() && i === cursor);
           const row = Button.new(r.id).item_action(r.id).w_full().justify_start().cursor_pointer()
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.searchFocus))
             .accessibility_label(t(label, {sender, room:roomName, body:r.body}))
@@ -609,12 +628,17 @@ export default class Timeline extends View {
                 .when(clock, line => line.child(div().absolute().left(compact ? -54 : -70).top(4)
                   .text_size(10 + fontDelta).text_color(colors.muted).child(time.clock)))
                 .child(div().min_w(0).text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
-                  .text_color(r.match ? colors.text : colors.muted).child(r.body))));
+                  .text_color(r.match ? colors.text : colors.muted).child(searchBody(r, pattern, colors, 15 + fontDelta)))));
           return v_flex()
             .when(global && rows[i - 1]?.room !== r.room, el => el.child(div().pt(12).px(6).font_bold().child(roomName)))
             .when(newDay, el => el.child(dateDivider("search-day-" + r.id, time.dayLabel, colors, fontDelta).px(compact ? 8 : 46)))
             .child(row);
-        }, {scrollTo:cursor >= 0 && this.searchFocus.is_focused() ? cursor : null}).size_full().on_item_click((id, cx) => {
+        }, {scrollTo:cursor >= 0 && this.searchFocus.is_focused() ? cursor : null}).size_full()
+        .on_item_hover((id, hovered, cx) => {
+          if (!hovered && id !== this.hoveredResult) return;
+          this.hoveredResult = hovered ? id : null;
+          cx.notify();
+        }).on_item_click((id, cx) => {
           if (global) {
             const hit = rows.find(item => item.id === id);
             if (hit) cx.spawn(async cx => {
@@ -742,7 +766,7 @@ export default class Timeline extends View {
     if (request !== null && request !== this.lastSearchRequest) {
       const initial = roomSearchInitialQuery();
       if (initial !== null) this.query.set_value(initial);
-      this.focusedResult = null;
+      this.hoveredResult = this.focusedResult = null;
       this.query.focus();
       if (initial !== null || this.lastSearchRequest == null) {
         this.allRooms = false; this.deviceSearch = false; this.globalResults = null; this.searchError = "";

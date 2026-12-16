@@ -314,6 +314,30 @@ def capture_element(page, shot):
             assert (avatar["x"], avatar["y"]) == (18, 120), avatar
             page.mouse.move(width - 1, HEIGHT - 1)
             shot(f"{theme}-{width}-{view}")
+            if view == "dm":
+                page.keyboard.press("Control+k")
+                spotlight.get_by_role("textbox").fill("Welcome")
+                spotlight.locator("#mx_SpotlightDialog_button_searchMessages").click()
+                hit = page.locator(".mx_RoomView_searchResultsPanel .mx_EventTile_searchHighlight").first
+                expect(hit).to_have_text("Welcome")
+                close = page.locator(".mx_RightPanel").get_by_role("button", name="Close", exact=True)
+                if width == 640:
+                    # The pinned release leaves only 238 px for results beside
+                    # Room info and clips Welcome. Compare with the card closed.
+                    shot(f"{theme}-{width}-search-with-info")
+                    close.click()
+                    expect(close).to_be_hidden()
+                    expect(hit).to_be_visible()
+                expect(hit).to_have_css("background-color", "rgb(18, 154, 120)" if theme == "dark" else "rgb(0, 122, 97)")
+                print("Element search highlight:", theme, width, hit.bounding_box(),
+                      hit.evaluate("el => getComputedStyle(el).backgroundColor"), flush=True)
+                page.mouse.move(width - 1, HEIGHT - 1)
+                shot(f"{theme}-{width}-search")
+                page.locator(".mx_RoomSearchAuxPanel").get_by_role("button", name="Cancel").click()
+                expect(hit).to_be_hidden()
+                if close.is_visible():
+                    close.click()
+                    expect(close).to_be_hidden()
             if view == "room":
                 receipt.click()
                 popup = page.locator(".mx_ReadReceiptGroup_popup")
@@ -746,6 +770,24 @@ def capture_chatrix(app, output, until):
                 check_encryption_card(reference, path, theme, view, width)
             if view == "dm":
                 check_sender_line(reference, path, theme, width)
+                app.xdo("key", "ctrl+k")
+                app.button_bounds("Close room switcher")
+                app.xdo("type", "Welcome")
+                app.xdo("key", "Return")
+                app.button_bounds("Show message from bob: Welcome @alice:chatrix.test")
+                color = bytes.fromhex("129a78" if theme == "dark" else "007a61")
+                area = f"74x600+{left+122}+128"
+                until("highlight painted", lambda: app.color_area(color, area) > 400)
+                basename = f"{theme}-{width}-search.png"
+                path = output / ("chatrix-" + basename)
+                app.run("import", "-window", app.window, str(path))
+                reference = output / ("element-" + basename)
+                subprocess.run(["convert", reference, path, "+append", output / ("pair-" + basename)], check=True)
+                for image in (reference, path):
+                    pixels = subprocess.check_output(["convert", image, "-crop", area, "-depth", "8", "rgb:-"])
+                    assert pixels.count(color) > 400, (image, pixels.count(color))
+                app.xdo("key", "Escape")
+                app.button_bounds("View sender profile: bob")
             if view == "room":
                 check_join_line(reference, path, theme, width)
                 join = app.button_bounds("View sender profile: bob")
