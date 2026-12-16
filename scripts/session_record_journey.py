@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import subprocess
 import time
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -56,8 +57,6 @@ def element(page, server, session):
                 title:name.height, toggle:[toggle.width, toggle.height]};
     }""")
     base = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile")
-    with open(base + ".json", "w") as out:
-        json.dump(geometry, out)
     page.screenshot(path=base + ".png")
     device.get_by_role("button", name=re.compile("details", re.I)).click()
     app = device.get_by_role("table").filter(has_text="Application")
@@ -72,8 +71,26 @@ def element(page, server, session):
     expect(device.locator(".mx_DeviceDetailHeading")).to_contain_text("Linden")
     notifications = device.get_by_role("switch")
     expect(notifications).to_be_checked()
+    geometry["details"] = device.evaluate("""row => {
+        const box = selector => row.querySelector(selector).getBoundingClientRect();
+        const card = box(".mx_DeviceDetails"), metadata = box(".mx_DeviceDetails_metadataTable");
+        const toggle = box(".mx_ToggleSwitch");
+        return {inset:card.x - row.getBoundingClientRect().x, padding:metadata.x - card.x,
+                width:metadata.width, toggle:[toggle.width, toggle.height]};
+    }""")
+    def thumb():
+        return notifications.evaluate("""async el => {
+            const ball = el.querySelector(".mx_ToggleSwitch_ball");
+            await Promise.all(ball.getAnimations().map(a => a.finished));
+            const rect = ball.getBoundingClientRect();
+            return [rect.x - el.getBoundingClientRect().x, rect.width];
+        }""")
+    geometry["details"]["on"] = thumb()
     notifications.click()
     expect(notifications).not_to_be_checked()
+    geometry["details"]["off"] = thumb()
+    with open(base + ".json", "w") as out:
+        json.dump(geometry, out)
     dialog.get_by_role("button", name=re.compile("show details", re.I)).first.click()
     own = dialog.locator(".mx_CurrentDeviceSection_deviceDetails").get_by_role("switch")
     expect(own).to_be_checked()
@@ -152,15 +169,49 @@ def chatrix(alice, until, open_element, server):
     assert abs(actual["height"] - reference["height"]) <= 1, (actual, reference)
     assert sx == tx and all(actual[k] == reference[k] for k in ("width", "inset", "title", "toggle")), (actual, reference)
     print("PASS: Element and Chatrix session tiles:", actual, flush=True)
+    alice.press_button("Device details for " + name)
+    alice.button_bounds("Hide details for " + name)
+    details = reference["details"]
+    mx, my, mw, mh = json.loads(alice.accessible_controls("--status-bounds", "Session ID: " + peer_id))
+    assert mx - x == details["inset"] + details["padding"] and mw == details["width"], (mx, x, mw, details)
+    from identity_journey import scroll_settings
+    scroll_settings(alice, True)
+    def check_switch(state):
+        label = "Session notifications: " + state
+        nx, ny, nw, nh = alice.button_bounds(label)
+        assert [nw, nh] == details["toggle"] and nx + nw == mx + mw, (nx, nw, nh, mx, mw, details)
+        assert 0 < ny < ny + nh <= 740 and json.loads(alice.accessible_controls("--pressed", label)) == (state == "on")
+        # Sample the painted centre line. The thumb must fill the same span
+        # as Element's, with track pixels on the opposite side.
+        left, size = details[state]
+        def painted():
+            row = subprocess.check_output(["import", "-window", alice.window, "-crop",
+                    f"{nw}x1+{nx}+{ny + nh//2}", "-depth", "8", "rgb:-"], env=alice.env)
+            pixels = list(zip(row[::3], row[1::3], row[2::3]))
+            track = pixels[nw//2]
+            ball = [i for i in range(2, nw-2) if pixels[i] != track]
+            return ball and abs(ball[0] - left) <= 1 and abs(ball[-1] + 1 - left - size) <= 1
+        until("painted " + state + " thumb", painted)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/session-{state}.png")
+        return nx + nw // 2, ny + nh // 2
+    for state in ("on", "off"):
+        centre = check_switch(state)
+        alice.xdo("mousemove", "--window", alice.window, *centre, "click", 1)
+    alice.button_bounds("Session notifications: on")
+    scroll_settings(alice, False)
+    alice.press_button("Hide details for " + name)
     alice.press_button("Device details for Linden")
     alice.button_bounds("Session notifications: off")
+    print("PASS: other-session metadata and notification switch matched Element:", details, flush=True)
     alice.press_button("Rename")
     alice.button_bounds("Save name")
     alice.xdo("key", "ctrl+a", "type", "Willow")
     alice.xdo("key", "Return")
     alice.button_bounds("Hide details for Willow")
-    alice.press_button("Session notifications: off")
+    alice.focus_button("Session notifications: off")
+    alice.xdo("key", "space")
     alice.button_bounds("Session notifications: on")
+    assert json.loads(alice.accessible_controls("--pressed", "Session notifications: on"))
     alice.press_button("Back to settings")
     alice.press_button("Back to chat")
     restart()

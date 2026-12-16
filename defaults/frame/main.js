@@ -8,6 +8,7 @@ import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { sessionTile } from "./session-tile.js";
+import { sessionDetails } from "./session-details.js";
 import { sessionFilterLabel, translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
@@ -1874,14 +1875,15 @@ export default class Account extends View {
         }
       }
       const status = text => label(text).role("status").accessibility_label(text);
-      const detail = (name, value) => status(t(name) + ": " + value);
       const titles = new Map();
       for (const {id, name} of devices) titles.set(name || id, (titles.get(name || id) || 0) + 1);
       const sessionCard = d => {
         const title = d.name || d.id;
         const target = titles.get(title) > 1 || title.includes(" · ") ? `${title} · ${d.id}` : title;
-        const detailButton = (id, text, action) => button(id + d.id, t(text), action)
-          .accessibility_label(this.expandedDevices.size > 1 ? `${t(text)}: ${target}` : t(text));
+        const actionLabel = text => this.expandedDevices.size > 1 ? `${t(text)}: ${target}` : t(text);
+        const detailButton = (id, text, action) => Button.new(id + d.id).accessibility_label(actionLabel(text))
+          .justify_start().cursor_pointer().font_semibold().underline().focus(el => el.bg(c.selected))
+          .hover(el => el.bg(c.field)).on_click((_, cx) => action(cx)).child(t(text));
         const expanded = this.expandedDevices.has(d.id);
         const editing = this.sessionEdit?.id === d.id;
         const toggle = cx => {
@@ -1908,53 +1910,51 @@ export default class Account extends View {
           if (checked) selected.add(d.id); else selected.delete(d.id);
           cx.notify();
         };
-        return v_flex().id("session-card-" + d.id).gap(4).py(4).when(!d.current, el => el.px(16))
+        const card = v_flex().id("session-card-" + d.id).gap(4).py(4).when(!d.current, el => el.px(16))
           .when(d.current, el => el.child(status(t("Current session") + " · " + trust).text_size(16 + p.fontDelta).font_semibold().text_color(c.text)))
           .child(sessionTile(d, {target, title, summary:summary.filter(Boolean).join(" · "),
-            expanded, selected:selected.has(d.id), toggle, select}, p, t))
-          .when(d.current && !d.verified && !this.sessionEdit, el =>
-            el.child(button("verify-current", t("Verify this session"), cx => {
-              if (!this.busy) { this.sessionVerification = {current:true}; cx.notify(); }
-            })))
-          .when(expanded && !editing, el => el
-            .child(v_flex().gap(4).p(8).rounded(5).bg(c.panel)
-              .child(div().font_semibold().child(t(d.verified ? "Verified session" : "Unverified session")))
-              .child(status(t(explanation)))
-              .child(detailButton("learn-trust-", "About verification", cx => {
-                this.sessionHelp = verification; cx.notify();
-              })))
-            .when(!!d.manageSession, row => row.child(detailButton("manage-", "Manage session",
-               cx => cx.open_url(d.manageSession))))
-             .when(d.current, row => row.child(signOut()))
-             .when(!d.current && !d.manageSession, row => row.child(button("sign-out-" + d.id, t("Sign out session"),
-                 cx => confirmSignOut([d.id], cx)).accessibility_label(t("Sign out session {target}", {target}))))
-            .when(d.notifications != null, row => row.child(detailButton("notify-", `Session notifications: ${d.notifications ? "on" : "off"}`,
-               cx => this.run(cx, "sessionNotifications", d.id, !d.notifications, d.notificationTarget))
-               .disabled(!d.notificationTarget || !!this.busy)))
-             .when(!!d.pushError, row => row.child(label(d.pushError).role("status").accessibility_label(d.pushError)))
-             .when(!d.manageSession, row => row.child(detail("Session ID", d.id))
-               .when(!!activity, r => r.child(detail("Last activity", activity.detail)))
-               .when(!!d.appName, r => r.child(detail("Application", d.appName)))
-               .when(!!d.appVersion, r => r.child(detail("Version", d.appVersion)))
-               .when(!!d.appUrl, r => r.child(detail("URL", d.appUrl)))
-               .when(!!d.ip, r => r.child(detail("IP address", d.ip)))))
-          .when(editing, el => el.child(label(t("Session name")))
-            .child(Input.new(this.sessionName).w_full().h(36).p(7).rounded(5).bg(c.panel).text_color(c.text).disabled(!!this.busy))
-            .child(label(t("People you chat with can see this name.")))
-            .child(button("rename-help", t("About session names"), cx => { this.sessionHelp = "Renaming"; cx.notify(); }))
-            .child(h_flex().flex_wrap().gap(5)
-              .child(button("save-" + d.id, t("Save name"), cx => this.saveSessionName(cx)).disabled(!!this.busy))
-              .child(button("cancel-name", t("Cancel rename"), cx => { this.sessionEdit = null; this.error = ""; cx.notify(); }).disabled(!!this.busy))))
-          .when(expanded && !this.sessionEdit, el => el.child(detailButton("rename-", "Rename", cx => {
-            if (this.busy) return;
-            this.editSessionName(d);
-            cx.notify();
-          }).disabled(!!this.busy)))
-          .when(!d.current && trusted && d.canVerify, el => el.child(h_flex().gap(8).flex_wrap()
+            expanded, selected:selected.has(d.id), toggle, select}, p, t));
+        let verify;
+        if (d.current && !d.verified && !this.sessionEdit) {
+          verify = button("verify-current", t("Verify this session"), cx => {
+            if (!this.busy) { this.sessionVerification = {current:true}; cx.notify(); }
+          });
+        } else if (!d.current && trusted && d.canVerify) {
+          verify = h_flex().gap(8).flex_wrap()
             .child(button("verify-" + d.id, t("Verify"), cx => this.run(cx, "verifySession", d.id, false))
               .accessibility_label(t("Verify session {id}", {id:d.id})))
-              .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, t("Pair by QR"), cx => this.run(cx, "verifySession", d.id, true))
-                .accessibility_label(t("Pair by QR with {id}", {id:d.id}))))));
+            .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, t("Pair by QR"), cx => this.run(cx, "verifySession", d.id, true))
+              .accessibility_label(t("Pair by QR with {id}", {id:d.id}))));
+        }
+        if (!expanded) return verify ? card.child(verify) : card;
+        const heading = editing
+          ? v_flex().gap(16).child(t("Session name"))
+            .child(Input.new(this.sessionName).accessibility_label(t("Session name")).w_full().h(36).p(7)
+              .rounded(5).bg(c.panel).text_color(c.text).disabled(!!this.busy))
+            .child(label(t("People you chat with can see this name.")))
+            .child(detailButton("rename-help-", "About session names", cx => { this.sessionHelp = "Renaming"; cx.notify(); })
+              .accessibility_label(t("About session names")))
+            .child(h_flex().flex_wrap().gap(8)
+              .child(button("save-" + d.id, t("Save name"), cx => this.saveSessionName(cx)).disabled(!!this.busy))
+              .child(button("cancel-name", t("Cancel rename"), cx => { this.sessionEdit = null; this.error = ""; cx.notify(); }).disabled(!!this.busy)))
+          : h_flex().items_center().gap(16)
+            .child(div().min_w(0).flex_1().truncate().tooltip(title).font_semibold().text_size(18 + p.fontDelta).child(title))
+            .when(!this.sessionEdit, el => el.child(detailButton("rename-", "Rename", cx => {
+              if (this.busy) return;
+              this.editSessionName(d);
+              cx.notify();
+            }).flex_none().disabled(!!this.busy)));
+        const footer = h_flex().gap(16).flex_wrap()
+          .when(!!d.manageSession, el => el.child(detailButton("manage-", "Manage session", cx => cx.open_url(d.manageSession))))
+          .when(d.current, el => el.child(detailButton("logout-", "Sign out", cx => this.run(cx, "reviewLogout"))
+            .accessibility_label(t("Sign out")).text_color(c.criticalText)))
+          .when(!d.current && !d.manageSession, el => el.child(detailButton("sign-out-", "Sign out session",
+            cx => confirmSignOut([d.id], cx)).accessibility_label(t("Sign out session {target}", {target})).text_color(c.criticalText)));
+        return card.child(sessionDetails(d, {
+          activity, heading, verify, footer, actionLabel, busy:!!this.busy, explanation:t(explanation),
+          learn:detailButton("learn-trust-", "About verification", cx => { this.sessionHelp = verification; cx.notify(); }),
+          changeNotifications:(checked, cx) => this.run(cx, "sessionNotifications", d.id, checked, d.notificationTarget),
+        }, p, t));
       };
       content.children(devices.filter(d => d.current).map(sessionCard));
       if (otherDevices.length) {

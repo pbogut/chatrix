@@ -7459,6 +7459,22 @@ with ExitStack() as cleanup:
         details = set(json.loads(laptop.accessible_controls("--status")))
         assert ids <= details
         assert "Verify your current session to confirm your identity." in details, details
+        laptop.xdo("mousemove", "--window", laptop.window, 80, 60)
+        for width in (1120, 640, 1120):
+            laptop.xdo("windowsize", "--sync", laptop.window, width, 740)
+            def expanded_bounds():
+                x, y, w, h = laptop.button_bounds("Hide details for Chatrix")
+                if abs(x + w - (width + min(638, width - 40)) // 2) > 1:
+                    return
+                right = x + w - 25
+                for device, inset in ((second_id, 56), (first_id, 88 + 16)):
+                    label = "Session ID: " + device
+                    mx, my, mw, mh = json.loads(laptop.accessible_controls("--status-bounds", label))
+                    assert mx == width - x - w + inset + 25, (width, label, mx, x)
+                    assert mx + mw == right - (0 if device == second_id else 16), (width, label, mx, mw)
+                return True
+            until("expanded cards fit at " + str(width), expanded_bounds)
+            laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/session-details-{width}.png")
         laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/expanded-sessions.png")
         laptop.press_button("Inactive")
         laptop.button_bounds("Show all")
@@ -7565,6 +7581,7 @@ with ExitStack() as cleanup:
         scroll_settings(laptop, True)
         for field in ("Hawthorn", "7.2.1", "garden.example"):
             laptop.see(field)
+        laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/archive-details.png")
         laptop.press_button("Hide details for Archive")
         scroll_settings(laptop, False)
         laptop.press_button("Select all shown")
@@ -7631,12 +7648,13 @@ with ExitStack() as cleanup:
         x, y, w, h = laptop.button_bounds("Device details for Lilac")
         laptop.xdo("mousemove", "--window", laptop.window, x + w//2, y + h//2, "click", 1)
         laptop.button_bounds("Hide details for Lilac")
-        laptop.click("out", buttons=True)
+        laptop.focus_button("Sign out")
+        laptop.xdo("key", "Return")
         laptop.see("lose")
         laptop.click("Cancel", buttons=True)
         with urlopen(whoami) as response:
             assert json.load(response)["device_id"] == second_id
-        laptop.click("out", buttons=True)
+        laptop.press_button("Sign out")
         laptop.click("Review", buttons=True)
         laptop.click("Enable", buttons=True)
         laptop.click("Copy", buttons=True)

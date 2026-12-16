@@ -239,6 +239,10 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/session-tile.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("session-details.js"),
+            include_bytes!("../defaults/frame/session-details.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("settings-explorer.js"),
             include_bytes!("../defaults/frame/settings-explorer.js"),
         )?;
