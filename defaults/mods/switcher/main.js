@@ -1,10 +1,24 @@
 import { View, div, list, svg } from "gpui-kit";
 import { Button, Input, InputState, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { rooms, selectedRoom, selectRoom, recentRoomSearches, recentlyViewedRooms, selectRoomSearchResult, clearRecentRoomSearches, showRoomSwitcher, presentation } from "chatrix";
-import { avatar } from "./avatar.js";
+import { avatar, roomAvatar } from "./avatar.js";
 import { matchesChat } from "./spaces.js";
-import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, roomCreationPolicy } from "chatrix";
+import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, roomCreationPolicy, failedSendRooms } from "chatrix";
 import { translator } from "./language.js";
+
+function roomBadge(room, failed, {colors, showRoomActivity}, t) {
+  const count = Math.max(room.mentions, room.notificationCount);
+  const dot = !failed && !count && !room.markedUnread;
+  if (!failed && (room.muted || dot && (!room.unread || !showRoomActivity))) return null;
+  const label = failed ? room.name + t(", failed sends")
+    : room.mentions ? t("Unread mention") : t("Unread notification");
+  return h_flex().flex_none().items_center().justify_center().role("image")
+    .accessibility_label(count && !failed ? `${label}: ${count}` : label)
+    .min_w(dot ? 8 : 16).h(dot ? 8 : 16).rounded(8).px(dot ? 0 : 4)
+    .bg(dot ? colors.activityDot : failed || room.mentions ? colors.highlightBadge : colors.notificationBadge)
+    .text_color("#ffffff").text_size(10).line_height("14px").font_semibold()
+    .child(failed ? "!" : count > 99 ? "99+" : count ? String(count) : "");
+}
 
 export default class Switcher extends View {
   init(_, cx) {
@@ -122,7 +136,7 @@ export default class Switcher extends View {
     });
   }
   render() {
-    const {colors, fontDelta, language, lowBandwidth} = presentation(), t = translator(language);
+    const prefs = presentation(), {colors, fontDelta, language, lowBandwidth} = prefs, t = translator(language);
     const {height, width} = window.viewport_size();
     const overlay = v_flex().size_full().items_center().justify_center().px(16);
     const root = v_flex().w(Math.max(360, width * 0.6)).max_w_full().key_context("RoomSwitcher").rounded(8).overflow_hidden()
@@ -146,6 +160,9 @@ export default class Switcher extends View {
           .p(8).rounded(6).cursor_pointer().on_click((_, cx) => this.send(cx)).child(t("Send"))));
     }
     const {rows, recentCount, viewed, actions} = this.results();
+    const failures = new Set(failedSendRooms());
+    const me = this.people && myProfile()?.id;
+    const copyLabel = t(this.copied ? "Link copied" : "Copy invite link");
     const count = rows.length + actions.length, index = this.selection(rows, actions);
     this.input.set_placeholder(t(this.people ? "Name or Matrix ID" : "Room, person, alias or Matrix ID"));
     if (!this.opened) { this.opened = true; this.input.focus(); }
@@ -159,7 +176,7 @@ export default class Switcher extends View {
     const section = this.people ? (suggestions === 0 ? "Suggestions" : "Recent Conversations") : "Rooms";
     const split = this.people ? suggestions : recentCount;
     const sectionHeight = split > 0 && split < rows.length ? 47 + fontDelta : 0;
-    const header = h_flex().items_center().flex_none().px(16).py(12).gap(8).border_b(1).border_color(colors.border)
+    const header = h_flex().items_center().flex_none().px(16).py(12).gap(8).border_b(1).border_color(colors.rowDivider)
       .when(!!this.people, el => el.child(Button.new("remove-filter").accessibility_label(t("Back to rooms"))
         .h(30).px(8).items_center().gap(8).rounded(8).cursor_pointer().bg(colors.selected)
         .on_click((_, cx) => this.back(cx))
@@ -200,10 +217,12 @@ export default class Switcher extends View {
         .child(t(this.lookup?.busy ? "Searching…" : this.people ? "No matching people" : "No matching rooms"))))
       .when(!!rows.length, el => el.child(list("switch-results", rows.length, i => rows[i].id, i => {
         const r = rows[i];
+        const badge = !r.person && roomBadge(r, failures.has(r.id), prefs, t);
         const row = Button.new(r.id).item_action(r.id).w_full().justify_start().items_center().gap(8).px(4).h(36 + fontDelta).rounded(8).cursor_pointer()
-          .bg(i === index ? colors.field : colors.background).hover(el => el.bg(colors.selected))
+          .bg(i === index ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected))
           .accessibility_label(r.person ? t("Message {id}", {id:r.id}) : t(i < recentCount ? "Open recent result {name}" : "Open {name}", {name:r.name}))
-          .child(avatar(lowBandwidth ? null : r.avatar, r.name, r.dmPartner || r.id, 24)).child(div().min_w(0).truncate().child(r.name))
+          .child(roomAvatar(lowBandwidth ? {...r, avatar:null} : r, 24, colors, t))
+          .child(div().min_w(0).truncate().child(r.name)).when(!!badge, el => el.child(badge))
           .when(r.person || !!r.dmPartner && r.activeMemberCount <= 2 && (this.people || !!this.input.value().trim()), el =>
             el.child(div().flex_1().min_w(0).truncate().text_size(12 + fontDelta).text_color(colors.muted).child(r.dmPartner || r.id)));
         return sectionHeight && i === split
@@ -214,7 +233,18 @@ export default class Switcher extends View {
           const i = rows.findIndex(row => row.id === id);
           if (i >= 0) this.choose(rows[i], i < recentCount, cx);
         })))
-      .when(!!actions.length, el => el.child(heading(this.people ? "Some results may be hidden for privacy" : "Search for").mt(24).mb(8)))
+      .when(!!me, el => el.child(heading("Some results may be hidden for privacy").mt(24).mb(8))
+        .child(div().text_color(colors.listMuted).child(t("If you can't see who you're looking for, send them your invite link.")))
+        .child(h_flex().mt(16).ml(4).child(Button.new("copy-invite").accessibility_label(copyLabel)
+          .h(30).items_center().gap(4).px(8).rounded(15).border(1).border_color(colors.buttonBorder)
+          .cursor_pointer().font_semibold().hover(el => el.bg(colors.field)).focus(el => el.border_color(colors.accent))
+          .on_click((_, cx) => {
+            cx.write_to_clipboard("https://matrix.to/#/" + me);
+            const copy = this.copied = {};
+            this.input.focus(); cx.notify();
+            cx.timer.after(2000, cx => { if (this.copied === copy) { this.copied = null; cx.notify(); } });
+          }).child(svg(`shipped/icons/${this.copied ? "check" : "permalink"}.svg`).w(16).h(16)).child(copyLabel))))
+      .when(!!actions.length, el => el.child(heading("Search for").mt(24).mb(8)))
       .children(actions.map((action, i) => Button.new(action).accessibility_label(t(action))
         .w_full().flex_none().h(36 + fontDelta).px(4).gap(8).justify_start().items_center().rounded(8).cursor_pointer()
         .when(index === rows.length + i, row => row.bg(colors.selected))

@@ -97,14 +97,19 @@ def chatrix(alice, until, open_element):
     for width in (640, 1120):
         alice.xdo("windowsize", "--sync", alice.window, width, 740)
         until("picker at new size", lambda: alice.button_bounds("Open Workshop DM") == dm_bounds(width))
+        x, y, w, h = dm_bounds(width)
+        until("mention badge in the DM result", lambda: alice.color_area((213, 25, 40), f"{w}x{h}+{x}+{y}") > 110)
         print(f"Chatrix {width} DM: {alice.button_bounds('Open Workshop DM')}", flush=True)
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-picker-people-{width}.png")
+    alice.press_button("Copy invite link")
+    alice.button_bounds("Link copied")
+    assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == "https://matrix.to/#/" + session["user_id"]
     alice.xdo("key", "Escape")
     alice.button_bounds("Messages")
     assert "Open Workshop DM" in json.loads(alice.accessible_controls())
     alice.xdo("key", "Escape")
     assert open_element("--recent-searches").wait(timeout=100) == 0
-    print("PASS: Ctrl+K > People found Bob's existing DM once in both pickers. Escape returned to the same query in Chatrix.", flush=True)
+    print("PASS: Ctrl+K > People found Bob's existing DM once in both pickers. Chatrix showed its mention badge and copied Alice's invite link. Escape returned to the same query.", flush=True)
     open_picker()
     until("recent searches in Element's order", outside_first)
     alice.xdo("key", "Escape", "alt+F4")
