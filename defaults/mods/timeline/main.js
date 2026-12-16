@@ -334,7 +334,7 @@ export default class Timeline extends View {
       ({keystroke, action:"result-" + keystroke, context:"ChatrixSearchResults"})));
     cx.bind_keys(["up", "down"].map(keystroke =>
       ({keystroke, action:"query-" + keystroke, context:"ChatrixSearchQuery > Input"})));
-    this.query = InputState.new({placeholder: "Find messages…"});
+    this.query = InputState.new({});
     this.query.on("change", (_, cx) => {
       this.focusedResult = null;
       this.globalResults = null; this.searchError = ""; cx.notify();
@@ -525,13 +525,16 @@ export default class Timeline extends View {
     this.globalResults = page; this.searchError = ""; cx.notify();
     cx.spawn(async cx => {
       try {
-        const error = await page.load(() => page === this.globalResults && roomSearchRequest() !== null);
+        const error = await page.load(() => page === this.globalResults && roomSearchRequest() !== null,
+          translator(presentation().language));
         if (page === this.globalResults) this.searchError = error || "";
       } catch (error) { if (page === this.globalResults) this.searchError = String(error); }
       finally { page.loading = false; cx.notify(); }
     });
   }
-  searchResults(room, colors, fontDelta) {
+  searchResults(room, colors, fontDelta, t) {
+    const placeholder = t("Find messages…");
+    this.query.set_placeholder(placeholder);
     const query = this.query.value().trim();
     const global = this.allRooms, page = this.globalResults, local = global && deviceSearchEnabled();
     const names = global ? new Map(rooms().map(r => [r.id, r.name])) : null;
@@ -546,16 +549,17 @@ export default class Timeline extends View {
       this.searchFocus.focus();
       cx.notify();
     };
-    const button = (id, text, action) => Button.new(id).accessibility_label(text).p(6).rounded(5).cursor_pointer()
+    const button = (id, text, action) => Button.new(id).accessibility_label(t(text)).p(6).rounded(5).cursor_pointer()
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-      .on_click((_, cx) => action(cx)).child(text);
+      .on_click((_, cx) => action(cx)).child(t(text));
+    const status = text => div().role("status").accessibility_label(text).text_color(colors.muted).child(text);
     return v_flex().size_full().px(12).py(8).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
       .child(h_flex().items_center().gap(4).key_context("ChatrixSearchQuery")
          .on_action("query-down", (_, cx) => move(first, cx))
          .on_action("query-up", (_, cx) => move(rows.findLastIndex(r => r.match), cx))
-         .child(Input.new(this.query).flex_1().h(36).px(6).bg(colors.field))
+         .child(Input.new(this.query).accessibility_label(placeholder).flex_1().min_w(0).h(36).px(6).bg(colors.field))
          .child(button("close-search", "Close", () => showRoomSearch(false))))
-      .child(h_flex().items_center().gap(6)
+      .child(h_flex().items_center().flex_wrap().gap(6)
         .child(button("scope", global ? "Search this room" : "Search all rooms", cx => {
           this.allRooms = !global; this.focusedResult = null; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
         }))
@@ -563,25 +567,29 @@ export default class Timeline extends View {
           this.deviceSearch = !this.deviceSearch; this.focusedResult = null; this.globalResults = null; this.searchError = ""; this.query.focus(); cx.notify();
         })))
         .when(global && !!query, el => el.child(button("run-search", "Find", cx => this.searchAll(cx, false)))))
-      .when(global, el => el.child(div().text_color(colors.muted).child(!local
+      .when(global, el => el.child(status(t(!local
         ? "Find sends the query to your homeserver. Local indexing is off."
         : this.deviceSearch
         ? "Search messages indexed on this device, including decrypted messages."
-        : "Find sends the query to your homeserver and also searches messages on this device.")))
-      .when(!!query && (!global || (page && !page.loading && (!this.searchError || items.length))), el => el.child(div().text_color(colors.muted).child(items.length
-        ? `${items.length} ${items.length === 1 ? "match" : "matches"}` : atStart ? "No matching messages" : "No matches in loaded messages")))
+        : "Find sends the query to your homeserver and also searches messages on this device."))))
+      .when(!!query && (!global || (page && !page.loading && (!this.searchError || items.length))), el => el.child(status(items.length
+        ? t(items.length === 1 ? "1 match" : "{count} matches", {count:items.length})
+        : t(atStart ? "No matching messages" : "No matches in loaded messages"))))
       .child(div().flex_1().min_h(0).key_context("ChatrixSearchResults")
         .on_action("result-up", (_, cx) => cursor === 0 ? this.query.focus() : move(cursor - 1, cx))
         .on_action("result-down", (_, cx) => move(cursor + 1, cx))
         .on_action("result-home", (_, cx) => move(0, cx))
         .on_action("result-end", (_, cx) => move(rows.length - 1, cx))
         .child(list("search-results-" + (global ? "all" : room), rows.length, i => rows[i].id, i => {
-        const r = rows[i];
-         const sender = contactLabel(r.sender) || r.name || r.sender;
-         const roomName = global ? names.get(r.room) || r.room : "";
+          const r = rows[i];
+          const sender = contactLabel(r.sender) || r.name || r.sender;
+          const roomName = global ? names.get(r.room) || r.room : "";
+          const label = global
+            ? r.match ? "Show message from {sender} in {room}: {body}" : "Show context from {sender} in {room}: {body}"
+            : r.match ? "Show message from {sender}: {body}" : "Show context from {sender}: {body}";
           return Button.new(r.id).item_action(r.id).w_full().justify_start().cursor_pointer()
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.searchFocus))
-            .accessibility_label(`${r.match ? "Show message" : "Show context"} from ${sender}${global ? " in " + roomName : ""}: ${r.body}`)
+            .accessibility_label(t(label, {sender, room:roomName, body:r.body}))
            .focus(el => el.bg(colors.selected)).border_b(1).border_color(colors.border)
            .child(v_flex().min_w(0).py(6).gap(3)
              .when(global, el => el.child(div().font_semibold().child(roomName)))
@@ -598,7 +606,7 @@ export default class Timeline extends View {
          }
          this.reveal = id; this.highlight = id; this.target = null; showRoomSearch(false);
         })))
-      .when(global && page?.loading, el => el.child("Searching…"))
+      .when(global && page?.loading, el => el.child(status(t("Searching…"))))
       .when(global && page?.hasMore() && !page.loading, el => el.child(button("more-global", "More results", cx => this.searchAll(cx, true))))
       .when(!!query && !atStart, el => el.child(button("search-earlier", this.loadingSearch ? "Searching…" : "Search earlier messages", cx => {
         if (this.loadingSearch) return;
@@ -722,7 +730,7 @@ export default class Timeline extends View {
       this.readers.close();
       this.reactionPicker.close();
       this.hoveredRow = this.focusedRow = null;
-      return this.searchResults(room, colors, fontDelta);
+      return this.searchResults(room, colors, fontDelta, t);
     }
     if (!navigation.historical && this.viewport?.atEnd) this.receivedAtEnd = navigation.received;
     const navigated = navigation.revision !== this.navRevision;

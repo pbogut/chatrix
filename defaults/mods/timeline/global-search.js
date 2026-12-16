@@ -24,7 +24,7 @@ export class GlobalSearch {
       after:visible(hit.after) ? hit.after : null,
     }));
   }
-  async load(active) {
+  async load(active, t) {
     const limit = this.items.length + 20;
     for (const source of this.sources) source.error = "";
     while (this.items.length < limit && active()) {
@@ -35,7 +35,7 @@ export class GlobalSearch {
           source.pending = page.items;
           source.next = page.next === source.next ? null : page.next;
         } catch (error) {
-          source.error = (source.name === "server" ? "Homeserver: " : "On this device: ") + String(error);
+          source.error = t(source.name === "server" ? "Homeserver" : "On this device") + ": " + String(error);
         }
       }));
       if (!active()) return;
