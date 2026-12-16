@@ -528,9 +528,19 @@ impl Account {
                 password,
             );
             auth.session.clone_from(&info.session);
-            self.client
+            if let Err(error) = self
+                .client
                 .delete_devices(&ids, Some(uiaa::AuthData::Password(auth)))
-                .await?;
+                .await
+            {
+                if error
+                    .as_uiaa_response()
+                    .is_some_and(|info| info.auth_error.is_some())
+                {
+                    anyhow::bail!("the homeserver rejected the current password");
+                }
+                return Err(error.into());
+            }
         }
         Ok(())
     }

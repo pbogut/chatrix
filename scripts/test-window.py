@@ -7556,6 +7556,15 @@ with ExitStack() as cleanup:
             assert json.load(response)["device_id"] == fern["device_id"]
         laptop.press_button("Sign out session Fern")
         laptop.click("password", 30)
+        laptop.xdo("type", "wrong-password")
+        laptop.press_button("Confirm sign out")
+        rejected = "The homeserver rejected your password. Try again."
+        until("password rejected", lambda: rejected in json.loads(laptop.accessible_controls("--status")))
+        assert session_ids(laptop, "Sign out: ") == {fern["device_id"]}
+        with urlopen(who(fern)) as response:
+            assert json.load(response)["device_id"] == fern["device_id"]
+        laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/password-rejected.png")
+        # Type without clicking or clearing the old value.
         laptop.xdo("type", "chatrix-test-password")
         laptop.press_button("Confirm sign out")
         until("only Fern removed from the list", lambda:
@@ -7568,7 +7577,7 @@ with ExitStack() as cleanup:
         for survivor in [alice, laptop]:
             with urlopen(who(survivor.session()["session"])) as response:
                 assert json.load(response)["device_id"] == survivor.session()["session"]["device_id"]
-        print("PASS: cancelling Fern's sign-out kept it signed in and preserved the Desk selection. Confirming from Fern's details revoked only Fern.", flush=True)
+        print("PASS: Cancel kept Desk selected. A wrong password kept Fern signed in and cleared the field. Retrying without clicking revoked only Fern.", flush=True)
         from session_record_journey import account_data
         account_data(SERVER, laptop.session()["session"], "io.element.matrix_client_information." + archived["device_id"],
                      {"name":"Hawthorn", "version":"7.2.1", "url":"garden.example"})

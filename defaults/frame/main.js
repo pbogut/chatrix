@@ -690,6 +690,10 @@ export default class Account extends View {
           this.error = "";
           if (!this.sessionHelp) this.sessionName.focus();
         }
+        if (action === "endSessions" && this.endDevices && this.error.endsWith(": the homeserver rejected the current password")) {
+          this.error = translator(details().scopedSettings.language.effective)("The homeserver rejected your password. Try again.");
+          this.password.focus();
+        }
         if (action === "finishPasswordReset") {
           this.confirmReset = false;
           if (this.resetEmail.needsCode) {
@@ -1815,16 +1819,19 @@ export default class Account extends View {
       }
     } else if (this.sessionPage && this.endDevices) {
       const ids = this.endDevices;
+      inlineError = !this.busy && !!this.error;
       content.child(div().font_semibold().child(t(ids.length === 1 ? "Sign out this session?" : "Sign out these sessions?")))
         .children(ids.map(id => {
           const text = `${this.sessions.find(d => d.id === id)?.name || t("Session")} · ${id}`;
           return label(text).role("status").accessibility_label(t("Sign out: {target}", {target:text}));
         }))
-        .child(field(t("Account password if required"), this.password))
-        .child(button("end-sessions", t("Confirm sign out"), cx => this.run(cx, "endSessions", this.password.value(), ...ids)))
+        .child(field(t("Account password if required"), this.password, !!this.busy))
+        .when(inlineError, el => el.child(label(this.error).role("status").accessibility_label(this.error).text_color(c.criticalText)))
+        .child(button("end-sessions", t("Confirm sign out"), cx => this.run(cx, "endSessions", this.password.value(), ...ids))
+          .disabled(!!this.busy))
         .child(button("cancel-end-sessions", t("Cancel sign out"), cx => {
           if (!this.busy) { this.endDevices = null; this.password.set_value(""); this.error = ""; cx.notify(); }
-        }));
+        }).disabled(!!this.busy));
     } else if (this.sessionPage && this.sessionHelp) {
       const explanation = {
         Inactive:"These sessions last connected more than 90 days ago. They can still receive room keys until you sign them out.",
@@ -1858,7 +1865,7 @@ export default class Account extends View {
       const selectable = others.filter(d => !d.manageSession);
       const clearSelection = () => { selected.clear(); this.password.set_value(""); };
       const confirmSignOut = (ids, cx) => {
-        if (!this.busy) { this.password.set_value(""); this.endDevices = ids; cx.notify(); }
+        if (!this.busy) { this.password.set_value(""); this.error = ""; this.endDevices = ids; cx.notify(); }
       };
       const showFilter = (name, cx) => {
         if (this.busy) return;

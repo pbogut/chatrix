@@ -227,6 +227,7 @@ const polish = {
   "Sign out these sessions?":"Wylogować te sesje?",
   "Sign out: {target}":"Wyloguj: {target}",
   "Account password if required":"Hasło do konta, jeśli jest wymagane",
+  "The homeserver rejected your password. Try again.":"Serwer odrzucił hasło. Spróbuj ponownie.",
   "Confirm sign out":"Potwierdź wylogowanie",
   "Cancel sign out":"Anuluj wylogowanie",
   "Last activity":"Ostatnia aktywność",
