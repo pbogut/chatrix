@@ -4019,8 +4019,11 @@ with ExitStack() as cleanup:
         bell = "Notification options: Workshop DM"
         assert bell not in json.loads(bob.accessible_controls())
         def hover_dm():
-            x, y, w, h = bob.button_bounds("Workshop DM")
-            bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2)
+            def hover():
+                x, y, w, h = bob.button_bounds("Workshop DM", 68, 440)
+                bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2)
+                return more in json.loads(bob.accessible_controls())
+            until("DM hover shortcuts", hover)
             mx, my, mw, mh = bob.button_bounds(more)
             bx, by, bw, bh = bob.button_bounds(bell)
             assert (mw, mh, bw, bh, bx - mx, by - my) == (24, 24, 24, 24, 28, 0)
