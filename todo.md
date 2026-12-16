@@ -744,6 +744,8 @@ With Synapse paused, `--search` measured one 30 px picture for Bob's five messag
 
 `--membership-events` found a removal beside Welcome and a profile picture change beside Parsley. Enter highlighted the picture change and kept the draft. Revealing a banned name in the timeline left it concealed in the search preview and its accessibility label.
 
+`--search-index` found Myrtle between a topic change and a history visibility change in the open room, after an offline restart and on the homeserver with local indexing off. All three searches counted just the message.
+
 The paired captures also show the 84 px search header, 40 px icon tile, red Close icon and a separate mention background. The last line ends 18 px above the bottom. Chatrix keeps the query editable and moves the scope button below it when the search panel is narrower than 520 px. `--previews` highlighted both matches in `A+b <br> & a+B` on one line and kept spoilers hidden.
 
 `--previews` found the edited reply `Dogwood [Spoiler]` in room and all-room search without its quotation. The combined search returned one match and opened the edited reply in the timeline. After revealing Magnolia in the timeline, device search still showed `Petals [Spoiler]`. The neighbouring message also kept its spoiler hidden in the window and in the accessibility tree.

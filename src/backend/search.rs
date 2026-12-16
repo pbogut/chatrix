@@ -5,13 +5,13 @@ use matrix_sdk::{
     deserialized_responses::TimelineEvent,
     room::PushContext,
     ruma::{
-        OwnedEventId, OwnedUserId,
+        EventId, OwnedEventId, OwnedUserId,
         api::client::search::search_events::v3::{
             Categories, Criteria, OrderBy, Request, SearchKeys,
         },
         events::{
-            AnyMessageLikeEvent, AnySyncMessageLikeEvent, AnySyncTimelineEvent, AnyTimelineEvent,
-            MessageLikeEvent, SyncMessageLikeEvent, room::message::{Relation, RoomMessageEventContent},
+            AnySyncMessageLikeEvent, AnySyncTimelineEvent, AnyTimelineEvent,
+            SyncMessageLikeEvent, room::message::{Relation, RoomMessageEventContent},
         },
         push::Action,
         serde::Raw,
@@ -57,7 +57,9 @@ impl super::State {
             };
             let neighbour = |i: usize| events.get(i).filter(|row| {
                 visible(row) && (message(row) || matches!(row.notice, super::timeline_filter::Notice::Profile { .. })
-                    || row.membership.as_ref().is_some_and(|change| change.kind != "other"))
+                    || row.membership.as_ref().is_some_and(|change| change.kind != "other")
+                    || matches!(row.notice, super::timeline_filter::Notice::Always)
+                        && row.state_event_type.as_deref().and_then(super::room_change).is_some())
             }).map(|row| summary(row));
             for (i, row) in events.iter().enumerate().rev() {
                 if message(row) && visible(row) && row.body.to_lowercase().contains(&query) {
@@ -128,36 +130,53 @@ async fn highlighted<T>(raw: &Raw<T>, context: Option<&PushContext>) -> bool {
     context.for_event(raw).await.iter().any(Action::is_highlight)
 }
 
+// State can provide context, never a match. Keep the two global sources on
+// the same allowlist and route edits to their original timeline message.
+fn global_preview(event: &AnySyncTimelineEvent, neighbour: bool) -> Option<(&EventId, String, Option<String>)> {
+    match event {
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(msg))) => {
+            let id = match &msg.content.relates_to {
+                Some(Relation::Replacement(edit)) => &edit.event_id,
+                _ => &msg.event_id,
+            };
+            Some((id, search_body(&msg.content), None))
+        }
+        AnySyncTimelineEvent::State(state) if neighbour && !event.is_redacted() && state.state_key().is_empty() => {
+            let kind = state.event_type().to_string();
+            Some((event.event_id(), super::room_change(&kind)?.into(), Some(kind)))
+        }
+        _ => None,
+    }
+}
+
 async fn device_message(
     hit: &TimelineEvent,
     room: &matrix_sdk::Room,
     backend: &super::Backend,
     profiles: &mut BTreeMap<OwnedUserId, (String, Option<String>)>,
     context: Option<&PushContext>,
+    neighbour: bool,
 ) -> Option<(OwnedEventId, Value)> {
-    let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(event))) =
-        hit.raw().deserialize().ok()? else { return None };
-    let id = match &event.content.relates_to {
-        Some(Relation::Replacement(edit)) => &edit.event_id,
-        _ => &event.event_id,
-    };
-    // Read each sender once per room, without asking the server for missing members.
-    if !profiles.contains_key(&event.sender) {
-        let member = room.get_member_no_sync(&event.sender).await.ok().flatten();
-        let name = member.as_ref().map(|m| m.name()).unwrap_or(event.sender.as_str()).to_owned();
-        let avatar = backend.media.avatar(member.and_then(|m| m.avatar_url().map(ToOwned::to_owned)));
-        profiles.insert(event.sender.clone(), (name, avatar));
-    }
-    let (name, avatar) = &profiles[&event.sender];
-    if !backend.state.read().unwrap().can_show_search_message(room.room_id().as_str(), event.sender.as_str(), id.as_str()) {
+    let event = hit.raw().deserialize().ok()?;
+    let (id, body, state) = global_preview(&event, neighbour)?;
+    let sender = event.sender();
+    if !backend.state.read().unwrap().can_show_search_message(room.room_id().as_str(), sender.as_str(), id.as_str()) {
         return None;
     }
-    let highlight = event.sender != room.own_user_id() && match hit.push_actions() {
+    // Read each sender once per room, without asking the server for missing members.
+    if !profiles.contains_key(sender) {
+        let member = room.get_member_no_sync(sender).await.ok().flatten();
+        let name = member.as_ref().map(|m| m.name()).unwrap_or(sender.as_str()).to_owned();
+        let avatar = backend.media.avatar(member.and_then(|m| m.avatar_url().map(ToOwned::to_owned)));
+        profiles.insert(sender.to_owned(), (name, avatar));
+    }
+    let (name, avatar) = &profiles[sender];
+    let highlight = state.is_none() && sender != room.own_user_id() && match hit.push_actions() {
         Some(actions) => actions.iter().any(Action::is_highlight),
         None => highlighted(hit.raw(), context).await,
     };
-    Some((id.clone(), json!({"id":id, "room":room.room_id(), "body":search_body(&event.content), "highlighted":highlight,
-        "timestamp":event.origin_server_ts, "sender":event.sender, "name":name, "avatar":avatar})))
+    Some((id.to_owned(), json!({"id":id, "room":room.room_id(), "body":body, "stateEventType":state,
+        "highlighted":highlight, "timestamp":event.origin_server_ts(), "sender":sender, "name":name, "avatar":avatar})))
 }
 
 pub(super) async fn search_device(client: &Client, backend: &super::Backend, query: String, next: String) -> Result<Value> {
@@ -187,7 +206,7 @@ pub(super) async fn search_device(client: &Client, backend: &super::Backend, que
         let mut matches = Vec::new();
         for (index, id) in hits {
             if let Some(hit) = history.find_event(&id).await?
-                && let Some((id, message)) = device_message(&hit, &joined, backend, &mut profiles, push.as_ref()).await
+                && let Some((id, message)) = device_message(&hit, &joined, backend, &mut profiles, push.as_ref(), false).await
             {
                 matches.push((index, id, message));
             }
@@ -198,7 +217,7 @@ pub(super) async fn search_device(client: &Client, backend: &super::Backend, que
             for (key, event) in ["before", "after"].into_iter().zip(pair) {
                 message[key] = Value::Null;
                 if let Some(event) = event
-                    && let Some((neighbour, value)) = device_message(&event, &joined, backend, &mut profiles, push.as_ref()).await
+                    && let Some((neighbour, value)) = device_message(&event, &joined, backend, &mut profiles, push.as_ref(), true).await
                     // Edits match at their original event, not at the edit's later position.
                     && event.event_id() == Some(neighbour.as_ref())
                 {
@@ -238,35 +257,30 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
         if !contexts.contains_key(&room) {
             contexts.insert(room.clone(), joined.cached_push_context().await.ok().flatten());
         }
-        let summary = async |raw: &Raw<AnyTimelineEvent>| {
-            let AnyTimelineEvent::MessageLike(AnyMessageLikeEvent::RoomMessage(MessageLikeEvent::Original(event))) =
-                raw.deserialize().ok()? else { return None };
-            // A replacement may match on both sources. Point both at the
-            // timeline message, and don't show the edit as its own neighbour.
-            let id = match &event.content.relates_to {
-                Some(Relation::Replacement(edit)) => &edit.event_id,
-                _ => &event.event_id,
-            };
-            if event.room_id != room || !backend.state.read().unwrap()
-                .can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str())
-            {
+        let summary = async |raw: &Raw<AnyTimelineEvent>, neighbour: bool| {
+            let event = raw.deserialize().ok()?;
+            if event.room_id() != room { return None; }
+            let event = AnySyncTimelineEvent::from(event);
+            let (id, body, state) = global_preview(&event, neighbour)?;
+            let sender = event.sender();
+            if !backend.state.read().unwrap().can_show_search_message(room.as_str(), sender.as_str(), id.as_str()) {
                 return None;
             }
-            let profile = hit.context.profile_info.get(&event.sender);
+            let profile = hit.context.profile_info.get(sender);
             let name = profile.and_then(|p| p.displayname.as_deref());
             let avatar = backend.media.avatar(profile.and_then(|p| p.avatar_url.clone()));
-            let highlight = event.sender != joined.own_user_id() && highlighted(raw, contexts[&room].as_ref()).await;
+            let highlight = state.is_none() && sender != joined.own_user_id() && highlighted(raw, contexts[&room].as_ref()).await;
             Some(json!({
-                "id":id, "room":room, "sender":event.sender, "name":name.unwrap_or(event.sender.as_str()),
-                "body":search_body(&event.content), "timestamp":event.origin_server_ts, "avatar":avatar,
+                "id":id, "room":room, "sender":sender, "name":name.unwrap_or(sender.as_str()),
+                "body":body, "stateEventType":state, "timestamp":event.origin_server_ts(), "avatar":avatar,
                 "highlighted":highlight,
             }))
         };
-        if let Some(mut item) = summary(&raw).await {
+        if let Some(mut item) = summary(&raw, false).await {
             for (key, events) in [("before", &hit.context.events_before), ("after", &hit.context.events_after)] {
                 item[key] = Value::Null;
                 if let Some(event) = events.first()
-                    && let Some(neighbour) = summary(event).await
+                    && let Some(neighbour) = summary(event, true).await
                     && neighbour["id"] != item["id"]
                 {
                     item[key] = neighbour;

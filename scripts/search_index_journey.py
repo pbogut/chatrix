@@ -64,6 +64,33 @@ def check_index(alice, bob, until):
         with urlopen(request) as response:
             return json.load(response)
 
+    outside = "rooms/" + quote(alice.selected(), safe="")
+    api(alice, outside + "/state/m.room.topic/", "PUT", {"topic":"Old garden"})
+    api(alice, outside + "/send/m.room.message/myrtle", "PUT", {"msgtype":"m.text", "body":"Myrtle"})
+    api(alice, outside + "/state/m.room.history_visibility/", "PUT", {"history_visibility":"invited"})
+    alice.see("Myrtle", left=440)
+
+    def room_changes(source):
+        alice.xdo("key", "ctrl+a", "type", "Myrtle")
+        if source != "room":
+            alice.xdo("key", "Return")
+        prefix = "Show context:" if source == "room" else "Show context in Outside space:"
+        def result_y(start, end):
+            label = until(source + " " + end, lambda: next((s for s in json.loads(alice.accessible_controls())
+                          if s.startswith(start) and s.endswith(end)), None))
+            return alice.button_bounds(label)[1]
+        topic = result_y(prefix, " · Changed the room topic")
+        hit = result_y("Show message from ", ": Myrtle")
+        history = result_y(prefix, " · Changed who can read room history")
+        assert 0 < topic < hit < history < 740, (topic, hit, history)
+        assert "1 match" in json.loads(alice.accessible_controls("--status"))
+        print(f"PASS: {source} search showed the topic and history changes on either side of one Myrtle match.", flush=True)
+
+    alice.press_button("Search this room")
+    room_changes("room")
+    alice.press_button("Close")
+    alice.see("LavenderDraft", left=440)
+
     # Join after the history exists, so the indexer must request several pages.
     archive = api(bob, "createRoom", "POST", {"name":"Botanical archive", "preset":"public_chat"})["room_id"]
     path = "rooms/" + quote(archive, safe="")
@@ -144,6 +171,7 @@ def check_index(alice, bob, until):
         alice.xdo("key", "Return")
         alice.see("Foxglove", left=440)
         welcome_mention("offline")
+        room_changes("offline")
         alice.press_button("Close")
         open_privacy()
         alice.press_button("Manage message search")
@@ -229,6 +257,7 @@ def check_index(alice, bob, until):
     alice.see("indexing", left=440)
     assert "On this device" not in json.loads(alice.accessible_controls())
     welcome_mention("homeserver")
+    room_changes("homeserver")
     alice.press_button("Close")
     print("PASS: cancelling kept the encrypted index. Disabling enableEventIndexing removed its key and files, hid device search and still received Coriander in the encrypted room.", flush=True)
     open_privacy()

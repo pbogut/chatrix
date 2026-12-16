@@ -641,7 +641,7 @@ export default class Timeline extends View {
           const notice = r.stateEventType && (r.membership
             ? stateNoticeContent(r, sender, currentName, t, colors, this.revealedBans)
             : sender + " · " + t(r.body));
-          const label = notice ? "Show context: {body}" : global
+          const label = notice ? global ? "Show context in {room}: {body}" : "Show context: {body}" : global
             ? r.match ? "Show message from {sender} in {room}: {body}" : "Show context from {sender} in {room}: {body}"
             : r.match ? "Show message from {sender}: {body}" : "Show context from {sender}: {body}";
           const size = compact ? 22 : 30;

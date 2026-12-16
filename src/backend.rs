@@ -4743,6 +4743,22 @@ impl Row {
     }
 }
 
+// Plain summaries shared by the timeline and search context. Do not copy
+// arbitrary state content (such as a formatted topic) into a search preview.
+fn room_change(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "m.room.power_levels" => "Changed room permissions",
+        "m.room.name" => "Changed the room name",
+        "m.room.canonical_alias" => "Changed the room address",
+        "m.room.join_rules" => "Changed who can join",
+        "m.room.history_visibility" => "Changed who can read room history",
+        "m.room.guest_access" => "Changed guest access",
+        "m.room.avatar" => "Changed the room image",
+        "m.room.topic" => "Changed the room topic",
+        _ => return None,
+    })
+}
+
 pub(crate) fn row(
     item: &TimelineItem,
     media: &crate::media::Media,
@@ -5007,14 +5023,7 @@ pub(crate) fn row(
                 }
                 _ => match e.content().event_type_str().as_deref() {
                     Some("m.room.create") => "Created the room".into(),
-                    Some("m.room.power_levels") => "Changed room permissions".into(),
-                    Some("m.room.name") => "Changed the room name".into(),
-                    Some("m.room.join_rules") => "Changed who can join".into(),
-                    Some("m.room.history_visibility") => "Changed who can read room history".into(),
-                    Some("m.room.guest_access") => "Changed guest access".into(),
-                    Some("m.room.avatar") => "Changed the room image".into(),
-                    Some("m.room.topic") => "Changed the room topic".into(),
-                    Some(kind) => format!("Room event: {kind}"),
+                    Some(kind) => room_change(kind).map_or_else(|| format!("Room event: {kind}"), String::from),
                     None => "Room event".into(),
                 },
             }

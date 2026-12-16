@@ -649,6 +649,8 @@ With **On this device** selected and the homeserver paused, the same test finds 
 
 The notification background follows Matrix push rules independently of the green search term. `--search-index` checks both colors on Welcome after a cold start with Synapse stopped, then again with local indexing off.
 
+`--search-index` also checks the position of two room notices. The topic change appears above Myrtle and the history visibility change below it. The count stays at one in room search, offline device search and homeserver search with local indexing off.
+
 Search highlights literal text in the masked preview, ignoring case. Context rows stay unmarked. Hovering a row shows its clock. Clicking the highlighted text opens the same message as pressing Enter on the row. `--visual` compares the Welcome highlight in both themes and widths. At 640 px Element clips the result beside Room info, so the comparison uses Element with that card closed. Chatrix hides the card during narrow search and restores it afterwards.
 
 The newest conversation appears at the bottom. **More results** and **Search earlier messages** sit above the list. A completed search with matches shows **No more results** above the first group. Chatrix waits for the user to request earlier room history or another page from the selected sources.
