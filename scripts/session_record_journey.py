@@ -53,7 +53,10 @@ def element(page, server, session):
         const box = selector => row.querySelector(selector).getBoundingClientRect();
         const tile = row.getBoundingClientRect(), name = box("h3");
         const toggle = box(".mx_DeviceExpandDetailsButton");
+        const header = row.closest(".mx_FilteredDeviceList").querySelector(".mx_FilteredDeviceListHeader").getBoundingClientRect();
+        const first = row.parentElement.firstElementChild.getBoundingClientRect();
         return {width:tile.width, height:tile.height, inset:name.left - tile.left,
+                header:[header.width, header.height, first.x - header.x, first.top - header.bottom],
                 title:name.height, toggle:[toggle.width, toggle.height]};
     }""")
     base = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile")
@@ -169,6 +172,11 @@ def chatrix(alice, until, open_element, server):
     assert abs(actual["height"] - reference["height"]) <= 1, (actual, reference)
     assert sx == tx and all(actual[k] == reference[k] for k in ("width", "inset", "title", "toggle")), (actual, reference)
     print("PASS: Element and Chatrix session tiles:", actual, flush=True)
+    hx, hy, hw, hh = json.loads(alice.accessible_controls("--toolbar-bounds", "Other sessions"))
+    ax, ay, aw, ah = alice.checkbox_bounds("Select all shown")
+    assert ax == x and ay * 2 + ah == hy * 2 + hh, (ax, ay, ah, hx, hy, hh)
+    assert [hw, hh, x - hx, ty - hy - hh] == reference["header"], (hx, hy, hw, hh, x, ty, reference)
+    print("PASS: Element and Chatrix other-session toolbar width, height, inset and gap:", reference["header"], flush=True)
     alice.press_button("Device details for " + name)
     alice.button_bounds("Hide details for " + name)
     details = reference["details"]

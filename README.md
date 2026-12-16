@@ -364,7 +364,9 @@ From a verified device, open **Sessions > Unverified**. Choose **Verify** beside
 
 On a new device, choose **Sessions > Verify this session**. Pick a device that has already signed in and completed verification. If you don't have that device to hand, choose **Open Encryption** and enter your recovery key.
 
-In **Sessions**, use **Select all shown** to sign out just the devices in your filter. **Sign out all other sessions** includes devices outside the filter. Review the names and IDs before confirming. Devices that sign in after you open the review stay signed in. If your account provider manages sessions, choose **Device details > Manage session** instead.
+In **Sessions**, filter the device list and tick individual devices or **Select all shown**. The toolbar shows the count. Choose **Remove** to review those names and IDs before confirming, or **Cancel** to return to the filters.
+
+**Sign out all other sessions** includes devices outside the filter. Devices that sign in after you open the review stay signed in. If your account provider manages sessions, choose **Device details > Manage session** instead.
 
 You can also choose **Pair by QR** for another signed-in session. Accept the request there. Choose **Show verification QR code** on one device and **Scan verification image** on the other, then select an image of the displayed code. Confirm on the displaying device after the scan. This verifies an existing session; it does not sign in a new one.
 
@@ -394,7 +396,7 @@ The settings explorer calls this choice `blacklistUnverifiedDevices`. Set it to 
 
 **Notifications for this device** mutes both banners and sounds for this session. Reset `deviceNotificationsEnabled` to `null` in the settings explorer to allow delivery again using your existing banner and sound choices.
 
-To silence another device, open **Sessions > Device details > Session notifications**. For a device with a registered push gateway, the switch controls that registration if the homeserver supports remote changes. Otherwise, a Chatrix desktop session uses its own banner and sound setting. If a device changes its registration, choose **Refresh sessions** before trying again.
+To silence another device, open **Sessions > Device details > Push notifications**. For a device with a registered push gateway, the switch controls that registration if the homeserver supports remote changes. Otherwise, a Chatrix desktop session uses its own banner and sound setting. If a device changes its registration, choose **Refresh sessions** before trying again.
 
 **Labs > New notification settings** groups the individual rules into three levels: all messages, direct messages plus mentions and keywords, or mentions and keywords only. If existing rules disagree, Chatrix asks before combining them. Enabling the beta on one device leaves other devices' settings screens alone. Changes to push rules apply to the account.
 

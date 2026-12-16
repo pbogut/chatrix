@@ -131,7 +131,7 @@ http {{
         assert not any(s.startswith(("Session ID:", "Last activity:", "IP address:", "Application:", "Version:", "URL:"))
                        for s in json.loads(alice.accessible_controls("--status")))
         assert not any(s in ("Select all shown", "Deselect all", "Cancel selection") or
-                       s.startswith(("Select session ", "Deselect session ", "Sign out session ", "Sign out selected sessions",
+                       s.startswith(("Select session ", "Deselect session ", "Sign out session ", "Remove ",
                                      "Sign out all other sessions"))
                        for s in controls), controls
         alice.press_button("Manage session: " + name)

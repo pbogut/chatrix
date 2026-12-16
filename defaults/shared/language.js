@@ -124,7 +124,7 @@ const polish = {
   "Sessions":"Sesje",
   "Refresh sessions":"Odśwież sesje",
   "Security recommendations":"Zalecenia dotyczące bezpieczeństwa",
-  "Show other sessions":"Pokaż pozostałe sesje",
+  "Other sessions":"Inne sesje",
   "Verified sessions":"Zweryfikowane sesje",
   "Unverified sessions":"Niezweryfikowane sesje",
   "Inactive sessions":"Nieaktywne sesje",
@@ -222,7 +222,6 @@ const polish = {
   "Cancel selection":"Anuluj zaznaczenie",
   "Sign out session":"Wyloguj sesję",
   "Sign out session {target}":"Wyloguj sesję {target}",
-  "Sign out selected sessions ({count})":"Wyloguj zaznaczone sesje ({count})",
   "Sign out all other sessions ({count})":"Wyloguj pozostałe sesje ({count})",
   "Sign out this session?":"Wylogować tę sesję?",
   "Sign out these sessions?":"Wylogować te sesje?",
@@ -856,6 +855,16 @@ const polishSessionFilters = {
 
 export function sessionFilterLabel(name, language) {
   return language === "pl" ? polishSessionFilters[name] : name;
+}
+
+export function sessionSelection(count, language) {
+  if (language === "pl") {
+    const few = count % 10 >= 2 && count % 10 <= 4 && !(count % 100 >= 12 && count % 100 <= 14);
+    const total = `${count} ${count === 1 ? "sesję" : few ? "sesje" : "sesji"}`;
+    return {title:`Zaznaczono ${total}`, remove:`Usuń ${total}`};
+  }
+  const total = `${count} ${count === 1 ? "session" : "sessions"}`;
+  return {title:`${total} selected`, remove:`Remove ${total}`};
 }
 
 export function translator(language) {

@@ -7,7 +7,7 @@ import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
-import { sessionTile } from "./session-tile.js";
+import { sessionHeader, sessionTile } from "./session-tile.js";
 import { sessionDetails } from "./session-details.js";
 import { sessionFilterLabel, translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
@@ -1973,9 +1973,21 @@ export default class Account extends View {
       };
       content.children(devices.filter(d => d.current).map(sessionCard));
       if (otherDevices.length) {
-        content.child(label(t("Show other sessions")))
-          .child(h_flex().flex_wrap().gap(5).children(["All", ...Object.keys(sessionFilters)].map(name =>
-            button("filter-" + name, (filter === name ? "✓ " : "") + sessionFilterLabel(name, language.effective), cx => showFilter(name, cx)))));
+        const select = (checked, cx) => {
+          if (this.busy) return;
+          if (checked) for (const d of selectable) selected.add(d.id);
+          else clearSelection();
+          cx.notify();
+        };
+        const filters = h_flex().flex_wrap().gap(5).text_size(13 + p.fontDelta)
+          .children(["All", ...Object.keys(sessionFilters)].map(name =>
+            button("filter-" + name, (filter === name ? "✓ " : "") + sessionFilterLabel(name, language.effective),
+              cx => showFilter(name, cx))));
+        content.child(sessionHeader({
+          count:selected.size, language:language.effective, filters,
+          all:selectable.every(d => selected.has(d.id)), select:selectable.length ? select : null,
+          cancel:cx => select(false, cx), remove:cx => confirmSignOut([...selected], cx),
+        }, p, t));
         if (filter !== "All") {
           const {advice, empty, prerequisite} = sessionFilters[filter];
           if (others.length) {
@@ -1987,21 +1999,6 @@ export default class Account extends View {
           }
         }
         content.children(others.map(sessionCard));
-      }
-      if (selectable.length) {
-        const allSelected = selectable.every(d => selected.has(d.id));
-        content.child(button("select-all", t(allSelected ? "Deselect all" : "Select all shown"), cx => {
-          if (this.busy) return;
-          if (allSelected) clearSelection();
-          else for (const d of selectable) selected.add(d.id);
-          cx.notify();
-        }));
-      }
-      if (this.sessions && selected.size) {
-        content.child(button("clear-selection", t("Cancel selection"), cx => {
-          if (!this.busy) { clearSelection(); cx.notify(); }
-        }));
-        content.child(button("review-sessions", t("Sign out selected sessions ({count})", {count:selected.size}), cx => confirmSignOut([...selected], cx)));
       }
       if (otherDevices.length && otherDevices.every(d => !d.manageSession)) {
         content.child(button("sign-out-others", t("Sign out all other sessions ({count})", {count:otherDevices.length}),
