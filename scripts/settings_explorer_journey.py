@@ -411,6 +411,7 @@ def chatrix(app, server, until, open_element, root):
     app.press_button("Close")
     app.composer_menu()
     app.button_bounds("Create poll")
+    assert "Stickers" not in json.loads(app.accessible_controls())
     app.close_composer_menu()
     app.see("ExplorerDraft", left=440)
     print("PASS: disabling widgets locked the explorer's sticker setting and hid Stickers after restart. Poll remained editable and the draft survived.", flush=True)
