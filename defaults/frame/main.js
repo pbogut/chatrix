@@ -1237,19 +1237,20 @@ export default class Account extends View {
         .child(button("end-guest", this.guestAuthentication ? "Continue to " + next : "End guest session", cx => this.run(cx, "logout")));
     }
     else if (this.logoutReview) {
-      content.child(div().font_semibold().child("Sign out of this device?"))
-        .child(label("This removes the local session and its room keys."))
+      const warning = t("You may lose encrypted messages. Chatrix could not confirm a recoverable backup or another verified session.");
+      content.child(div().font_semibold().child(t("Sign out of this device?")))
+        .child(label(t("This removes the local session and its room keys.")))
         .when(!this.logoutReview.recoverable, el => el
-          .child(label("You may lose encrypted messages. Chatrix could not confirm a recoverable backup or another verified session."))
-          .child(button("setup-recovery", "Review recovery", cx => {
+          .child(label(warning).role("status").accessibility_label(warning))
+          .child(button("setup-recovery", t("Review recovery"), cx => {
             if (this.busy) return;
             this.logoutReview = null; this.sessionPage = false; this.editor = null;
             this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus");
-          })))
-        .child(button("confirm-logout", "Confirm sign out of this device", cx => this.run(cx, "logout")))
-        .child(button("cancel-logout", "Cancel", cx => {
+          }).disabled(!!this.busy)))
+        .child(button("confirm-logout", t("Confirm sign out of this device"), cx => this.run(cx, "logout")).disabled(!!this.busy))
+        .child(button("cancel-logout", t("Cancel"), cx => {
           if (!this.busy) { this.logoutReview = null; this.error = ""; cx.notify(); }
-        }));
+        }).disabled(!!this.busy));
     } else if (this.appearance) {
       const set = (cx, key, value) => this.run(cx, "appearance", key, String(value));
       const synced = (cx, key, value) => this.run(cx, "accountPreference", key, String(value));
@@ -3138,7 +3139,7 @@ export default class Account extends View {
         .child(pairing());
       content.child(signOut());
     }
-    const message = this.busy ? "Working…" : (this.error || this.info || s.notice || "");
+    const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
     if (!inlineError) content.child(label(message).when((this.sessionPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);

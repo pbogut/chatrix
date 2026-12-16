@@ -122,6 +122,18 @@ def run(alice, other_device, server, until, tied_sessions):
     alice.press_button("Anuluj zaznaczenie")
     alice.press_button("Ukryj szczegóły: Łan")
     print("PASS: Polish device details explained the missing keys. Cancelling rename and sign-out preserved Łan and its selection.", flush=True)
+    device = alice.session()["session"]["device_id"]
+    alice.press_button("Szczegóły urządzenia: Chatrix · " + device)
+    alice.press_button("Wyloguj się")
+    alice.button_bounds("Potwierdź wylogowanie z tego urządzenia")
+    alice.button_bounds("Sprawdź opcje odzyskiwania")
+    assert any(s.startswith("Możesz utracić dostęp do zaszyfrowanych wiadomości.") for s in json.loads(alice.accessible_controls("--status")))
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/sign-out-pl.png")
+    alice.focus_button("Anuluj")
+    alice.xdo("key", "Return")
+    alice.press_button("Ukryj szczegóły: Chatrix · " + device)
+    assert alice.session()["session"]["device_id"] == device
+    print("PASS: the current session warned about losing encrypted messages in Polish. Cancelling with Enter restored its card.", flush=True)
     alice.press_button("Nieaktywne")
     alice.button_bounds("Pokaż wszystko")
     assert "Nie znaleziono nieaktywnych sesji." in json.loads(alice.accessible_controls("--status"))
