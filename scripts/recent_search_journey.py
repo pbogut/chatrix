@@ -33,6 +33,12 @@ def element(page, readback):
         print("PASS: Element showed the DM first after Chatrix reopened it, then cleared both recent searches.", flush=True)
     else:
         page.keyboard.press("Control+k")
+        dialog.get_by_role("textbox").fill("Lab")
+        expect(dialog.get_by_text("Spaces you're in", exact=True)).to_be_visible()
+        lab = dialog.locator(".mx_SpotlightDialog_option").filter(has_text="Lab")
+        expect(lab).to_have_count(1)
+        assert lab.bounding_box()["y"] == 244 and lab.bounding_box()["height"] == 36
+        page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + "/element-picker-lab.png")
         dialog.get_by_role("textbox").fill("bob")
         dialog.locator("#mx_SpotlightDialog_button_startChat").click()
         dm = dialog.locator(".mx_SpotlightDialog_option").filter(has_text="Workshop DM")
@@ -260,3 +266,35 @@ def chatrix(alice, until, open_element):
     until("legacy history restored", lambda: viewed() == ["Recently viewed: Workshop DM"])
     assert "Clear recent searches" not in json.loads(alice.accessible_controls())
     print("PASS: the explorer replaced only visits, then cleared the list through restart. Reset restored the legacy DM and preserved unrelated account data without recreating searches.", flush=True)
+
+    selection = alice.data / alice.session()["store"] / "selection.json"
+    def selected_space():
+        return json.loads(selection.read_text())["space"]
+    before = history()
+    alice.xdo("type", "Lab")
+    _, y, _, h = alice.button_bounds("Open space Lab")
+    assert (y, h) == (244, 36)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-picker-lab.png")
+    alice.xdo("key", "Return")
+    alice.button_bounds("Open space menu")
+    lab = selected_space()
+    assert lab.startswith("!") and alice.selected() == workshop
+    until("recent space in account data", lambda:
+          account_data(server, session, settings).get("SpotlightSearch.recentSearches") == [lab])
+    open_picker()
+    alice.xdo("type", "Home")
+    alice.press_button("Open space Home")
+    until("Home room list", lambda: selected_space() == "home-space")
+    alice.see("RecentDraft", left=440)
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    alice.start()
+    alice.see("RecentDraft", left=440)
+    alice.xdo("windowsize", "--sync", alice.window, 640, 740)
+    open_picker()
+    alice.press_button("Open recent result Lab")
+    alice.button_bounds("Open space menu")
+    assert selected_space() == lab and alice.selected() == workshop and history() == before
+    alice.press_button("Encrypted workshop")
+    alice.see("RecentDraft", left=82)
+    print("PASS: Ctrl+K found Lab in both clients. Chatrix selected Lab, Home and the recent Lab after restart at 640 px while keeping the open chat, draft and visits.", flush=True)

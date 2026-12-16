@@ -31,6 +31,17 @@ def run(app, second_device, server, until):
     app.xdo("type", "Grafting")
     branch(app, "Expand Orchard", "Expand Nursery")
     assert not {"Sapling", "Alder"}.intersection(controls(app))
+    selection = app.data / app.session()["store"] / "selection.json"
+    app.xdo("key", "ctrl+k")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", spaces["Sapling"])
+    app.button_bounds("Open space Sapling")
+    app.xdo("key", "Return")
+    until("picked nested space by ID", lambda: json.loads(selection.read_text())["space"] == spaces["Sapling"])
+    assert app.selected() == chat
+    app.see("Grafting")
+    branch(app, "Expand Orchard", "Expand Nursery")
+    print("PASS: Ctrl+K found Sapling by ID under two collapsed roots and kept both collapsed.", flush=True)
     x, y, w, h = app.button_bounds("Expand Orchard")
     print("Collapsed branch arrow bounds:", (x, y, w, h), flush=True)
     app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
@@ -46,7 +57,6 @@ def run(app, second_device, server, until):
     app.press_button("Expand Nursery")
     branch(app, "Collapse Nursery / Alder", "Sapling", "Expand Orchard / Alder")
     app.press_button("Sapling")
-    selection = app.data / app.session()["store"] / "selection.json"
     until("selected nested space", lambda: json.loads(selection.read_text())["space"] == spaces["Sapling"])
     app.see("Grafting")
     assert app.selected() == chat

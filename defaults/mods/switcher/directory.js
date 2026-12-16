@@ -1,7 +1,7 @@
 import { div, list, svg } from "gpui-kit";
 import { Button, h_flex, v_flex } from "gpui-base";
 import { directoryNetworks, directoryServers, selectDirectoryServer, searchRooms, rooms, otherRooms,
-  isGuest, joinRoom, knockRoom, openMatrixLink, openSettings, selectRoomSearchResult, selectSpace, showRoomSwitcher, presentation } from "chatrix";
+  isGuest, joinRoom, knockRoom, openMatrixLink, openSettings, selectRoomSearchResult, showRoomSwitcher, presentation } from "chatrix";
 import { avatar } from "./avatar.js";
 import { visibleDirectoryRooms } from "./spaces.js";
 
@@ -117,14 +117,10 @@ export class PublicDirectory {
         } else {
           if (row.action === "Join") await joinRoom(row.id, server);
           if (rooms().some(room => room.id === row.id)) {
-            if (row.room.roomType !== "m.space") {
-              this.busy = false;
-              return selectRoomSearchResult(row.id);
-            }
-            selectSpace(row.id);
-          } else {
-            await openMatrixLink("https://matrix.to/#/" + encodeURIComponent(row.id) + "?via=" + encodeURIComponent(server));
+            this.busy = false;
+            return selectRoomSearchResult(row.id);
           }
+          await openMatrixLink("https://matrix.to/#/" + encodeURIComponent(row.id) + "?via=" + encodeURIComponent(server));
           showRoomSwitcher(false);
           return;
         }

@@ -4,7 +4,7 @@ import { avatar, roomAvatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
 import { DirectChatForm } from "./direct-chat.js";
-import { descendantsOf, matchesChat, visibleDirectoryRooms } from "./spaces.js";
+import { descendantsOf, matchesChat, roomGroupName, visibleDirectoryRooms } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, refreshInvitationTags, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
@@ -1358,8 +1358,7 @@ export default class Rooms extends View {
           .on_click(directory).child(svg("shipped/icons/explore.svg").w(20).h(20)))))
       .child(h_flex().items_center().gap(8).mr(4).min_h(60).pt(8).flex_none()
       .child(space ? this.spaceTitle(space, prefs, t)
-        : div().flex_1().min_w(0).truncate().font_semibold().text_size(20 + fontDelta).child(t(group === "home-space" ? (allRoomsInHome ? "All chats" : "Home")
-          : group === "orphans-space" ? "Rooms outside of a space" : group === "video-rooms-space" ? "Video rooms and conferences" : "All rooms")))
+        : div().flex_1().min_w(0).truncate().font_semibold().text_size(20 + fontDelta).child(t(roomGroupName(group, allRoomsInHome) || "All rooms")))
       .child(this.roomOptions(prefs, sections, t, directory))
       .when(sections.length > 0, el => el.child(this.sectionToggle(sections, colors, t)))
       .child(this.composeMenu(space, prefs, t, !isGuest() && !sectionsAnnouncementSeen && status === "online"

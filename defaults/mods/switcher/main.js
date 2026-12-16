@@ -2,7 +2,8 @@ import { View, div, list, svg } from "gpui-kit";
 import { Button, Input, InputState, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { rooms, selectedRoom, selectRoom, recentRoomSearches, recentlyViewedRooms, selectRoomSearchResult, clearRecentRoomSearches, showRoomSwitcher, presentation } from "chatrix";
 import { avatar, roomAvatar } from "./avatar.js";
-import { matchesChat } from "./spaces.js";
+import { matchesChat, matchesRoomAddress, roomGroupName } from "./spaces.js";
+import { selectSpace, spaceOrder, sidebar } from "chatrix";
 import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, roomCreationPolicy, failedSendRooms } from "chatrix";
 import { translator } from "./language.js";
 import { PublicDirectory } from "./directory.js";
@@ -85,9 +86,19 @@ export default class Switcher extends View {
     if (this.canSearchMessages()) actions.push("Messages");
     const available = joined.filter(r => matchesChat(r, query))
       .sort((a, b) => Number(a.id === current) - Number(b.id === current) || b.timestamp - a.timestamp);
-    if (query) return {rows:available, recentCount:0, viewed:[], actions};
-    const recent = recentRoomSearches();
-    const matches = recent.map(id => available.find(r => r.id === id)).filter(Boolean);
+    const spaces = joined.filter(r => r.space && !r.access.tombstone?.replaced);
+    if (query) {
+      const t = translator(presentation().language), {allRoomsInHome} = sidebar();
+      const groups = spaceOrder().filter(id => !id.startsWith("!")).map(id => ({
+        id:id || "all-rooms", group:id, space:true, name:t(roomGroupName(id, allRoomsInHome) || "All rooms"),
+        icon:{"home-space":"home", "orphans-space":"room", "video-rooms-space":"video", "":"room"}[id],
+      }));
+      const rows = available.concat(spaces.filter(r => matchesRoomAddress(r, query)),
+        groups.filter(r => r.name.toLowerCase().includes(query)));
+      return {rows, recentCount:0, viewed:[], actions};
+    }
+    const recent = isGuest() ? [] : recentRoomSearches();
+    const matches = recent.map(id => available.find(r => r.id === id) || spaces.find(r => r.id === id)).filter(Boolean);
     const viewed = recentlyViewedRooms().filter(id => id !== current).map(id => available.find(r => r.id === id)).filter(Boolean);
     return {rows:matches.concat(available.filter(r => !recent.includes(r.id))), recentCount:matches.length, viewed, actions};
   }
@@ -96,7 +107,8 @@ export default class Switcher extends View {
       this.person = row;
       this.message.set_value("");
       this.message.focus(); cx.notify();
-    } else if (recent || this.input.value().trim()) selectRoomSearchResult(row.id);
+    } else if (row.group !== undefined) selectSpace(row.group);
+    else if (recent || this.input.value().trim()) selectRoomSearchResult(row.id);
     else selectRoom(row.id);
   }
   canSearchMessages() {
@@ -202,8 +214,11 @@ export default class Switcher extends View {
     const copyLabel = t(this.copied ? "Link copied" : "Copy invite link");
     const count = rows.length + actions.length, index = this.selection(rows, actions);
     const suggestions = rows.findIndex(row => row.person);
-    const section = this.people ? (suggestions === 0 ? "Suggestions" : "Recent Conversations") : "Rooms";
-    const split = this.people ? suggestions : recentCount;
+    const spaces = rows.findIndex(row => row.space);
+    const section = this.people ? (suggestions === 0 ? "Suggestions" : "Recent Conversations")
+      : spaces === 0 ? "Spaces you're in" : "Rooms";
+    const split = this.people ? suggestions : recentCount || spaces;
+    const nextSection = this.people ? "Suggestions" : recentCount ? "Rooms" : "Spaces you're in";
     const sectionHeight = split > 0 && split < rows.length ? 47 + fontDelta : 0;
     const status = this.lookup?.busy ? t("Searching…") : rows.length ? ""
       : t(this.people ? "No matching people" : "No matching rooms");
@@ -233,16 +248,18 @@ export default class Switcher extends View {
       .when(!!status, el => el.child(div().role("status").accessibility_label(status).child(status)))
       .when(!!rows.length, el => el.child(list("switch-results", rows.length, i => rows[i].id, i => {
         const r = rows[i];
-        const badge = !r.person && roomBadge(r, failures.has(r.id), prefs, t);
+        const badge = !r.person && !r.icon && roomBadge(r, failures.has(r.id), prefs, t);
+        const title = i < recentCount ? "Open recent result {name}" : r.space ? "Open space {name}" : "Open {name}";
         const row = Button.new(r.id).item_action(r.id).w_full().justify_start().items_center().gap(8).px(4).h(36 + fontDelta).rounded(8).cursor_pointer()
           .bg(i === index ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected))
-          .accessibility_label(r.person ? t("Message {id}", {id:r.id}) : t(i < recentCount ? "Open recent result {name}" : "Open {name}", {name:r.name}))
-          .child(roomAvatar(lowBandwidth ? {...r, avatar:null} : r, 24, colors, t))
+          .accessibility_label(r.person ? t("Message {id}", {id:r.id}) : t(title, {name:r.name}))
+          .child(r.icon ? svg(`shipped/icons/${r.icon}.svg`).w(24).h(24).text_color(colors.muted)
+            : roomAvatar(lowBandwidth ? {...r, avatar:null} : r, 24, colors, t))
           .child(div().min_w(0).truncate().child(r.name)).when(!!badge, el => el.child(badge))
           .when(r.person || !!r.dmPartner && r.activeMemberCount <= 2 && (this.people || !!this.input.value().trim()), el =>
             el.child(div().flex_1().min_w(0).truncate().text_size(12 + fontDelta).text_color(colors.muted).child(r.dmPartner || r.id)));
         return sectionHeight && i === split
-          ? v_flex().child(heading(this.people ? "Suggestions" : "Rooms").mt(24).mb(8)).child(row) : row;
+          ? v_flex().child(heading(nextSection).mt(24).mb(8)).child(row) : row;
       }, {scrollTo:index < rows.length ? index : null}).w_full().min_h(0)
         .h(rows.length * (36 + fontDelta) + sectionHeight)
         .on_item_click((id, cx) => {

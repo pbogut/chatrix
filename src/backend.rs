@@ -3069,6 +3069,12 @@ impl Actor {
                 self.save_selection()?;
             }
             Command::NavigateHistory { forward } => self.navigate_history(forward, client).await?,
+            Command::SelectSearchResult(id) if self.handle.state.read().unwrap().rooms.iter().any(|r| r.space && r.id == id) => {
+                self.select_space(id.clone(), client)?;
+                if !account.guest {
+                    self.set_preferences(crate::preferences::AccountPreferences::update_recent_rooms(client, Some(&id)).await?);
+                }
+            }
             Command::SelectRoom(id) | Command::SelectSearchResult(id) | Command::OpenNotification(id) => {
                 let entering = self.timeline(&id).is_err();
                 self.select(&id).await?;
@@ -3207,13 +3213,7 @@ impl Actor {
                         "unknown space"
                     );
                 }
-                self.handle.edit(|s| {
-                    s.selection.space = id;
-                    s.room_list_page = RoomListPage::Rooms;
-                    s.narrow_navigation = true;
-                });
-                self.save_selection()?;
-                self.load_space_members(client);
+                self.select_space(id, client)?;
             }
             Command::SaveDraft {
                 device,
@@ -4066,6 +4066,18 @@ impl Actor {
             .join("selection.json");
         write_file(&path, &serde_json::to_vec(saved)?)
     }
+    fn select_space(&mut self, id: String, client: &matrix_sdk::Client) -> Result<()> {
+        self.handle.edit(|s| {
+            s.selection.space = id;
+            s.room_list_page = RoomListPage::Rooms;
+            s.narrow_navigation = true;
+            s.room_switcher_open = false;
+        });
+        self.save_selection()?;
+        self.load_space_members(client);
+        Ok(())
+    }
+
     async fn select(&mut self, id: &str) -> Result<()> {
         if self.timeline(id).is_err() {
             self.open_timeline(id, None).await?;

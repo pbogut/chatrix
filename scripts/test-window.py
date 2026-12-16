@@ -7086,6 +7086,17 @@ with ExitStack() as cleanup:
                 names = {"Outside space":"outside", "Workshop DM":"dm", "Encrypted workshop":"encrypted", "Studio":"studio"}
                 return {short for name, short in names.items()
                         if any(label == name or label.startswith(name + ",") for label in controls)}
+            def pick_group(name, hidden):
+                alice.xdo("key", "ctrl+k")
+                alice.button_bounds("Close room switcher")
+                alice.xdo("type", hidden)
+                until("no results for disabled group", lambda: "No matching rooms" in json.loads(alice.accessible_controls("--status")))
+                assert "Open space " + hidden not in json.loads(alice.accessible_controls())
+                alice.xdo("key", "ctrl+a", "type", name)
+                alice.press_button("Open space " + name)
+                until("selected " + name, lambda: "Close room switcher" not in json.loads(alice.accessible_controls()))
+            pick_group("All rooms", "Home")
+            until("All rooms includes DMs and space children", lambda: {"outside", "dm", "encrypted"} <= sidebar_names())
             alice.open_settings()
             alice.click("Sidebar")
             assert "Video" not in {r["text"] for r in alice.words()}
@@ -7493,7 +7504,7 @@ with ExitStack() as cleanup:
                 alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "home-sync-failure.png"))
                 raise
             group_icon("Video")
-            alice.click("Video", right=68)
+            pick_group("Video rooms and conferences", "All rooms")
             until("only call rooms in Video", lambda: "studio" in sidebar_names() and
                   {"outside", "encrypted", "dm"}.isdisjoint(sidebar_names()))
             alice.xdo("key", "alt+F4")
@@ -7526,9 +7537,10 @@ with ExitStack() as cleanup:
             alice.click("conferences")
             alice.click("chat")
             group_icon("Other")
-            alice.click("Other", right=68)
+            pick_group("Rooms outside of a space", "Video rooms and conferences")
             until("outside rooms exclude DMs and space children", lambda: "outside" in sidebar_names()
                   and {"dm", "encrypted"}.isdisjoint(sidebar_names()))
+            print("PASS: Ctrl+K followed the enabled All rooms, Video and Other groups and hid disabled groups.", flush=True)
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
             alice.start()

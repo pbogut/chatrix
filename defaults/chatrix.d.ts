@@ -433,7 +433,8 @@ declare module "chatrix" {
   export function recentRoomSearches(): string[];
   /** Rooms visited on this account, newest first. Includes the current room if visited. */
   export function recentlyViewedRooms(): string[];
-  /** Open a room, focus its composer and add it to the account's recent searches. */
+  /** Open a chat and focus its composer, or select a joined space's room list.
+   * Signed-in users also record the ID in account recent searches. */
   export function selectRoomSearchResult(id: string): void;
   export function clearRecentRoomSearches(): Promise<void>;
   export function accountMenuOpen(): boolean;
