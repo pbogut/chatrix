@@ -67,6 +67,21 @@ def new_session(name, device_id=None):
         return json.load(response)
 
 
+def tied_sessions():
+    # Reverse the names and IDs so ID-only sorting cannot pass by chance.
+    devices = {"Walnut":"A_DESK", "":"LARCH", "birch":"Z_DESK", "Łan":"FIELD", "Érable":"MAPLE"}
+    for name, device_id in devices.items():
+        session = new_session(name, device_id)
+        assert session["device_id"] == device_id
+    subprocess.run(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
+        "import sqlite3,sys; db=sqlite3.connect('/data/homeserver.db'); "
+        "ids=','.join('?' for _ in sys.argv[3:]); "
+        "assert db.execute(f'UPDATE devices SET last_seen=? WHERE user_id=? AND device_id IN ({ids})',"
+        "sys.argv[1:]).rowcount==len(sys.argv[3:]); db.commit()",
+        str(int(time.time() - 86400) * 1000), session["user_id"], *devices.values()], check=True)
+    return {name or device_id:device_id for name, device_id in devices.items()}
+
+
 def session_ids(app, prefix="Session: "):
     return {s.rsplit(" · ", 1)[-1] for s in json.loads(app.accessible_controls("--status")) if s.startswith(prefix)}
 
@@ -1074,7 +1089,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--language"]:
         from language_journey import run
-        run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until)
+        run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until, tied_sessions)
         sys.exit(0)
     if sys.argv[1:] == ["--spellcheck"]:
         from spelling_journey import run
@@ -7349,18 +7364,12 @@ with ExitStack() as cleanup:
         laptop.press_button("Show all")
         laptop.button_bounds("Select session Violet")
         print("PASS: Sign out all other sessions included Desk even under Inactive. Cancel preserved Archive's selection. Confirm revoked all reviewed IDs and kept the current session and the later Violet login.", flush=True)
-        # Reverse the names and IDs so ID-only sorting cannot pass by chance.
-        for name, device_id in [("Walnut", "A_DESK"), ("", "LARCH"), ("birch", "Z_DESK")]:
-            assert new_session(name, device_id)["device_id"] == device_id
-        subprocess.run(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
-            "import sqlite3,sys; db=sqlite3.connect('/data/homeserver.db'); "
-            "assert db.execute(\"UPDATE devices SET last_seen=? WHERE user_id=? AND device_id IN ('A_DESK','LARCH','Z_DESK')\","
-            "sys.argv[1:]).rowcount==3; db.commit()",
-            str(int(time.time() - 86400) * 1000), archived["user_id"]], check=True)
+        tied_sessions()
         laptop.press_button("Refresh sessions")
-        positions = [laptop.button_bounds("Device details for " + name)[1] for name in ("birch", "LARCH", "Walnut")]
-        assert positions[0] < positions[1] < positions[2], positions
-        print("PASS: three sessions tied on last activity appeared in name order: birch, ID-only LARCH, Walnut.", flush=True)
+        positions = [laptop.button_bounds("Device details for " + name)[1]
+                     for name in ("birch", "Érable", "Łan", "LARCH", "Walnut")]
+        assert positions == sorted(set(positions)), positions
+        print("PASS: tied sessions appeared in English name order: birch, Érable, Łan, ID-only LARCH, Walnut.", flush=True)
         session = laptop.session()
         whoami = Request(SERVER + "/_matrix/client/v3/account/whoami",
                          headers={"Authorization": "Bearer " + session["session"]["access_token"]})

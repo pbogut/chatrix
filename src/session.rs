@@ -436,7 +436,7 @@ impl Account {
         }
     }
 
-    pub async fn devices(&self) -> Result<serde_json::Value> {
+    pub async fn devices(&self, language: crate::desktop::Language) -> Result<serde_json::Value> {
         use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AccountManagementActionData;
         let user = self.client.user_id().context("signed out")?;
         // A completed comparison can precede the sync carrying the new
@@ -449,14 +449,19 @@ impl Account {
         // A failed push lookup must not prevent verification or sign-out.
         // Don't guess which notification setting a device uses on failure.
         let switches = pushers::Switches::load(&self.client).await;
-        let session_name = |d: &matrix_sdk::ruma::api::client::device::Device| {
+        fn session_name(d: &matrix_sdk::ruma::api::client::device::Device) -> &str {
             d.display_name.as_deref().filter(|name| !name.is_empty())
-                .unwrap_or(d.device_id.as_str()).to_lowercase()
+                .unwrap_or(d.device_id.as_str())
+        }
+        let locale = match language {
+            crate::desktop::Language::En => icu_locale_core::locale!("en"),
+            crate::desktop::Language::Pl => icu_locale_core::locale!("pl"),
         };
+        let collator = icu_collator::Collator::try_new(locale.into(), Default::default())?;
         devices.sort_by(|a, b| {
             b.last_seen_ts
                 .cmp(&a.last_seen_ts)
-                .then_with(|| session_name(a).cmp(&session_name(b)))
+                .then_with(|| collator.compare(session_name(a), session_name(b)))
                 .then(a.device_id.cmp(&b.device_id))
         });
         let mut rows = Vec::with_capacity(devices.len());

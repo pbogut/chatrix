@@ -2,7 +2,7 @@
 import json
 
 
-def run(alice, other_device, server, until):
+def run(alice, other_device, server, until, tied_sessions):
     english = "Application language: English"
     polish = "Język aplikacji: Polski"
     alice.press_button(english)
@@ -74,8 +74,19 @@ def run(alice, other_device, server, until):
     laptop.press_button("Preferences")
     laptop.button_bounds(english)
     print("PASS: choosing Polski reloaded sign-in in Polish. The signed-in Preferences page kept Polski while another device on the same account used English.", flush=True)
+    devices = tied_sessions()
     alice.press_button("Wróć do ustawień")
     alice.press_button("Sesje")
+    laptop.press_button("Back to settings")
+    laptop.press_button("Sessions")
+    for app, prefix, order in [(alice, "Sesja", ("LARCH", "Łan")), (laptop, "Session", ("Łan", "LARCH"))]:
+        positions = []
+        for name in ("birch", "Érable", *order, "Walnut"):
+            label = f"{prefix}: {name} · {devices[name]}"
+            bounds = until(label, lambda: app.accessible_controls("--status-bounds", label).strip())
+            positions.append(json.loads(bounds)[1])
+        assert positions == sorted(set(positions)), (prefix, positions)
+    print("PASS: for the same tied sessions, Łan preceded LARCH in English and followed it in Polish.", flush=True)
     alice.press_button("Nieaktywne")
     alice.button_bounds("Pokaż wszystko")
     assert "Nie znaleziono nieaktywnych sesji." in json.loads(alice.accessible_controls("--status"))

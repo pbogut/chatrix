@@ -3379,7 +3379,11 @@ impl Actor {
             Command::ListSessions => {
                 let supported = login_qr::available(client).await;
                 self.handle.edit(|s| s.can_grant_login = supported);
-                return account.devices().await;
+                let language = {
+                    let state = self.handle.state.read().unwrap();
+                    state.window_settings.language(state.configured_language())
+                };
+                return account.devices(language).await;
             }
             Command::GrantLoginQr => self.grant_login_qr(client)?,
             Command::AuthorizeLoginQr => return Ok(json!(self.login_provider_url().await?)),
