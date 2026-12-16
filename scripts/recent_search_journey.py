@@ -9,6 +9,11 @@ def element(page, readback):
 
     dialog = page.locator(".mx_SpotlightDialog")
     if readback:
+        # Element takes a snapshot of recent rooms when Spotlight mounts.
+        page.wait_for_function("""() => {
+            const ids = window.mxSettingsStore.getValue("SpotlightSearch.recentSearches", null);
+            return ids.length === 2 && ids.every(id => window.mxMatrixClientPeg.get().getRoom(id));
+        }""")
         page.keyboard.press("Control+k")
         recent = dialog.locator(".mx_SpotlightDialog_recentSearches")
         options = recent.locator(".mx_SpotlightDialog_option")
@@ -116,6 +121,7 @@ def chatrix(alice, until, open_element):
     alice.xdo("type", "Kept")
     alice.see("SearchDraftKept", left=440)
     assert alice.selected() == outside and history()["recent_rooms"][:2] == [outside, dm]
+    assert account_data(server, session, "im.vector.web.settings")["SpotlightSearch.recentSearches"] == [dm, outside]
     print("PASS: Enter and Messages moved picker text into room search, including over an all-room search. Escape restored typing to the draft and kept the visit order.", flush=True)
     assert open_element("--recent-search-readback").wait(timeout=100) == 0
     open_picker()
