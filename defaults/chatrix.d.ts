@@ -156,6 +156,8 @@ declare module "chatrix" {
   export function openImage(roomId: string, eventId: string, threadRoot?: string): void;
   /** Show the open group room's current picture in the app-owned image viewer. */
   export function openRoomAvatar(roomId: string): void;
+  /** Show the current profile's picture in the app-owned image viewer. */
+  export function openProfileAvatar(userId: string): void;
   /** Consume a viewer's request to open this timeline's message menu. Returns its current row ID, or null. */
   export function takeMessageMenuRequest(roomId: string, threadRoot?: string): string | null;
   export interface AudioPlayback { event:string; status:"loading"|"playing"|"paused"|"failed"; decoding:boolean; error:string|null; positionMs:number; durationMs:number|null }

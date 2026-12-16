@@ -509,6 +509,8 @@ The room and thread now show a hollow circle during a send, a red exclamation on
 
 `--avatar-commands` cancelled the Home camera, chose a photo and checked that Bob saw no change before Save picture. The saved picture survived restart and opened Alice's profile. `--visual` compares the camera on the 52 px placeholder in both themes and widths.
 
+`--avatar-commands` opened the picture with Enter, rotated the preview and saved the original PNG byte for byte. Escape returned focus to the picture. Changing Alice's room picture closed Bob's viewer and updated her open profile.
+
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.
 
 Clicking an existing group picture opens the image viewer. `--visual` zooms the 64 px original in both themes at 640 px, checks that message actions are absent and closes with Escape. `--avatar-commands` compares the download with the original Matrix bytes and replaces the picture while the viewer is open. The viewer closes on replacement.

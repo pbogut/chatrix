@@ -4111,7 +4111,7 @@ impl Actor {
                 s.room_visibility = visibility;
                 s.pinned_rows.clear();
                 s.gallery = None;
-                (s.members, s.invited_members, s.third_party_invites) = people;
+                s.set_room_people(people);
             }
             s.navigation.replace(target.is_some());
             s.timeline_rows_mut().clear();
@@ -4485,7 +4485,7 @@ impl Actor {
                         s.room_widgets = widgets;
                         panel_changed = was_maximised != s.has_maximised_widget() && s.sync_widget_chat();
                         s.update_managed_widgets(&self.deployment.integration_manager);
-                        (s.members, s.invited_members, s.third_party_invites) = people;
+                        s.set_room_people(people);
                         if s.room_visibility != visibility {
                             s.room_visibility = visibility;
                             s.filtered_rows.take();
@@ -4549,11 +4549,25 @@ impl Actor {
     }
 }
 
+type RoomPeople = (Vec<RoomMember>, Vec<Member>, Vec<third_party_invites::Invitation>);
+
+impl State {
+    fn set_room_people(&mut self, people: RoomPeople) {
+        (self.members, self.invited_members, self.third_party_invites) = people;
+        if let Some(profile) = &mut self.profile
+            && let Some(person) = self.members.iter().map(|m| &m.person)
+                .chain(&self.invited_members).find(|p| p.id == profile.person.id)
+        {
+            profile.person.clone_from(person);
+        }
+    }
+}
+
 async fn members(
     room: &matrix_sdk::Room,
     media: &crate::media::Media,
     show_presence: bool,
-) -> Result<(Vec<RoomMember>, Vec<Member>, Vec<third_party_invites::Invitation>)> {
+) -> Result<RoomPeople> {
     use matrix_sdk::ruma::events::room::{member::MembershipState, power_levels::UserPowerLevel};
 
     // A cold member list makes an SDK HTTP request. Poll it on its own stack:

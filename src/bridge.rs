@@ -146,6 +146,8 @@ pub fn chat(
     let image_frame = frame.clone();
     let room_pictures = backend.clone();
     let room_picture_frame = frame.clone();
+    let profile_pictures = backend.clone();
+    let profile_picture_frame = frame.clone();
     let preview_images = backend.clone();
     let preview_image_frame = frame.clone();
     let preview_downloads = backend.clone();
@@ -537,6 +539,12 @@ pub fn chat(
         .function("openRoomAvatar", move |args| {
             let picture = ImageTarget::room_avatar(&room_pictures, args.string(0)?)?;
             room_picture_frame.try_send(FramePage::Image(picture))
+                .map_err(|_| HostError::new("image viewer unavailable"))?;
+            Ok(HostValue::Null)
+        })
+        .function("openProfileAvatar", move |args| {
+            let picture = ImageTarget::profile_avatar(&profile_pictures, args.string(0)?)?;
+            profile_picture_frame.try_send(FramePage::Image(picture))
                 .map_err(|_| HostError::new("image viewer unavailable"))?;
             Ok(HostValue::Null)
         })

@@ -12,6 +12,10 @@ def run(alice, bob, server, root, until):
                       data=None if value is None else json.dumps(value).encode(), method="GET" if value is None else "PUT")
         with urlopen(req, timeout=10) as response:
             return json.load(response)
+    def original_image(uri):
+        media = server + "/_matrix/client/v1/media/download/" + uri.removeprefix("mxc://")
+        with urlopen(Request(media, headers={"Authorization":"Bearer " + bob.session()["session"]["access_token"]})) as result:
+            return result.read()
     room = alice.selected()
     state = "rooms/" + quote(room, safe="") + "/state/"
     alice_id = quote(alice.session()["session"]["user_id"], safe="")
@@ -47,7 +51,22 @@ def run(alice, bob, server, root, until):
     alice.start()
     until("saved picture on Home after restart", saved_picture)
     alice.press_button("My profile")
+    picture = "View profile picture: alice"
+    alice.focus_button(picture)
+    alice.xdo("key", "Return")
+    alice.button_bounds("Download image")
+    assert not {"Image options", "View image in room"} & set(json.loads(alice.accessible_controls()))
+    until("Alice's original picture", lambda: alice.color_area((219, 107, 41), "100x100+510+360") >= 6300)
+    alice.press_button("Rotate right")
+    alice.press_button("Download image")
+    saved = root / "saved-profile.png"
+    alice.pick_file(saved, save=True)
+    uploaded = original_image(api(bob, profile)["avatar_url"])
+    until("original profile picture saved", lambda: saved.exists() and saved.read_bytes() == uploaded)
+    alice.xdo("key", "Escape")
+    until("picture regained focus", lambda: picture in json.loads(alice.accessible_controls("--focused")))
     alice.press_button("Close profile")
+    print("PASS: Enter opened the original profile picture. Download saved the original PNG after rotation and Escape restored focus to the picture.", flush=True)
     print("PASS: cancelling the Home camera and previewing a file left Alice's profile unchanged. Save published the picture to Bob. The picture reopened Alice's profile after restart.", flush=True)
     alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
@@ -71,8 +90,19 @@ def run(alice, bob, server, root, until):
     current = api(alice, member)
     api(alice, member, {**current, "displayname":"Clementine", "org.example.garden":{"bed":3}})
     bob.see("Clementine", left=800)
+    bob.open_member("Clementine")
+    picture = "View profile picture: Clementine"
+    x, y, w, h = bob.button_bounds(picture)
+    bob.xdo("mousemove", "--window", bob.window, x+w//2, y+h//2, "click", 1)
+    bob.button_bounds("Close image")
+    until("Bob sees the original blue picture", lambda: bob.color_area((42, 191, 206), "100x100+510+360") >= 4000)
     alice.send("/myroomavatar " + room_picture)
     until("room profile updated", lambda: api(bob, member).get("avatar_url") == room_picture)
+    until("replacement closed the old picture", lambda: "Close image" not in json.loads(bob.accessible_controls()))
+    bob.button_bounds(picture)
+    until("replacement reached the open profile", lambda: bob.color_area((219, 107, 41), f"{w}x{h}+{x}+{y}") > 2500)
+    bob.press_button("Close profile")
+    print("PASS: changing Clementine's room picture closed Bob's viewer and updated her open profile.", flush=True)
     saved = api(bob, member)
     assert saved["displayname"] == "Clementine" and saved["org.example.garden"] == {"bed":3}
     assert api(bob, profile)["avatar_url"] == bob_picture
@@ -115,9 +145,7 @@ def run(alice, bob, server, root, until):
     saved_photo = root / "room-photo.png"
     alice.pick_file(saved_photo, save=True)
     uri = api(bob, state + "m.room.avatar")["url"]
-    media = server + "/_matrix/client/v1/media/download/" + uri.removeprefix("mxc://")
-    with urlopen(Request(media, headers={"Authorization":"Bearer " + bob.session()["session"]["access_token"]})) as result:
-        original_bytes = result.read()
+    original_bytes = original_image(uri)
     until("original room photo on disk", lambda: saved_photo.exists() and saved_photo.read_bytes() == original_bytes)
     api(alice, state + "m.room.avatar/", original)
     alice.button_bounds("Send message")

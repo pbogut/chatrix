@@ -1,11 +1,12 @@
 use super::{Backend, Command, HostError, HostModule, HostValue, NativeFilePicker, Sender, host, json, save_attachment};
-use crate::backend::{Room, RoomListPage, Row, State};
+use crate::backend::{Member, Room, RoomListPage, Row, State};
 
 #[derive(Clone)]
 enum Source {
     Message { event: String, thread: Option<String> },
     Preview { event: String, generation: u64 },
     RoomAvatar,
+    ProfileAvatar { user: String },
 }
 
 #[derive(Clone)]
@@ -47,6 +48,23 @@ impl ImageTarget {
             && backend.media.session_id().as_ref() == Some(&self.session))
     }
 
+    pub(super) fn profile_avatar(backend: &Backend, user: &str) -> Result<Self, HostError> {
+        let state = backend.state.read().unwrap();
+        let image = state.profile.as_ref().filter(|p| p.person.id == user)
+            .and_then(|p| p.person.avatar.clone())
+            .ok_or_else(|| HostError::new("profile picture is no longer available"))?;
+        let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+        let source = Source::ProfileAvatar { user: user.into() };
+        Ok(Self { room: state.selection.room.clone(), session, image, source })
+    }
+
+    fn avatar_person<'a>(&self, state: &'a State, backend: &Backend) -> Option<&'a Member> {
+        let Source::ProfileAvatar { user } = &self.source else { return None; };
+        state.profile.as_ref().map(|p| &p.person).filter(|p| &p.id == user
+            && p.avatar.as_ref() == Some(&self.image) && state.selection.room == self.room
+            && backend.media.session_id().as_ref() == Some(&self.session))
+    }
+
     pub(super) fn preview(backend: &Backend, room: &str, event: &str) -> Result<Self, HostError> {
         let state = backend.state.read().unwrap();
         let image = state.preview_images.get(event).and_then(|message| message["image"]["id"].as_str())
@@ -79,7 +97,7 @@ impl ImageTarget {
     pub fn is_visible(&self, backend: &Backend) -> bool {
         let state = backend.state.read().unwrap();
         self.row(&state, backend).is_some() || self.preview_message(&state, backend).is_some()
-            || self.avatar_room(&state, backend).is_some()
+            || self.avatar_room(&state, backend).is_some() || self.avatar_person(&state, backend).is_some()
     }
 
     pub(super) async fn save_preview(&self, backend: &Backend, picker: Sender<NativeFilePicker>) -> Result<HostValue, HostError> {
@@ -87,6 +105,8 @@ impl ImageTarget {
             let state = backend.state.read().unwrap();
             let label = if let Some(room) = self.avatar_room(&state, backend) {
                 &room.name
+            } else if let Some(person) = self.avatar_person(&state, backend) {
+                &person.name
             } else {
                 let message = self.preview_message(&state, backend)
                     .ok_or_else(|| HostError::new("image preview is no longer visible"))?;
@@ -126,6 +146,11 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
             let state = display_backend.state.read().unwrap();
             let timestamp = |ts| state.format_timestamp(ts, state.appearance.timezone());
             let turns = args.integer(1)?.rem_euclid(4) as u8;
+            if let Some(person) = target.avatar_person(&state, &display_backend) {
+                return Ok(host(json!({"title":"Profile picture", "name":person.name, "sender":person.id,
+                    "avatar":person.avatar, "canShowActions":false, "canViewInRoom":false,
+                    "picture":display_backend.media.viewer_image(&target.image, None, turns)})));
+            }
             if let Some(room) = target.avatar_room(&state, &display_backend) {
                 return Ok(host(json!({"title":"Room picture", "name":room.name, "sender":room.id,
                     "avatar":room.avatar, "canShowActions":false, "canViewInRoom":false,

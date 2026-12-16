@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, Button, InputState, Input } from "gpui-base";
-import { profile, openProfile, openProfileShare, jumpToReadReceipt, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
+import { profile, openProfile, openProfileAvatar, openProfileShare, jumpToReadReceipt, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
   startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson, isGuest } from "chatrix";
 import { avatar } from "./avatar.js";
 import { translator } from "./language.js";
@@ -9,6 +9,7 @@ import { roomPanel, closeRoomPanel, mentionProfile, roomListPage, selectedRoomCa
 export default class Profile extends View {
   init(_, cx) {
     this.card = cx.focus_handle();
+    this.pictureFocus = cx.focus_handle();
     cx.bind_keys([{keystroke:"escape", action:"close-profile", context:"ChatrixProfile"}]);
     this.label = InputState.new({placeholder: "Private contact name"});
     this.label.on("submit", (_, cx) => this.save(cx));
@@ -51,6 +52,8 @@ export default class Profile extends View {
     const t = translator(language);
     const copied = this.copied?.id === p.id;
     const copyLabel = t(copied ? "Matrix ID copied" : "Copy Matrix ID");
+    const pictureLabel = t("View profile picture: {name}", {name:p.name});
+    const picture = avatar(p.avatar, p.name, p.id, 64);
     const now = Date.now();
     const localClock = p.timezone ? formatTimestamp(now, p.timezone)?.clock : null;
     if (localClock && !this.minuteTimer) {
@@ -80,7 +83,9 @@ export default class Profile extends View {
       .on_action("close-profile", (_, cx) => this.run(cx, () => openProfile("")))
       .bg(colors.panel).text_color(colors.text).text_size(16 + fontDelta)
       .child(button("close", "Close profile", cx => this.run(cx, () => openProfile(""))))
-      .child(avatar(p.avatar, p.name, p.id, 64))
+      .child(p.avatar ? Button.new("profile-picture").track_focus(this.pictureFocus).accessibility_label(pictureLabel).tooltip(pictureLabel)
+        .w(64).h(64).flex_none().rounded(32).cursor_pointer().focus(el => el.border(2).border_color(colors.accent))
+        .on_click(() => openProfileAvatar(p.id)).child(picture) : picture)
       .child(div().text_size(18).font_semibold().child(label || p.name))
       .when(!!label, el => el.child(div().child(p.name)))
       .child(Button.new("copy-matrix-id").accessibility_label(copyLabel).tooltip(copyLabel)

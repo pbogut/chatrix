@@ -447,6 +447,7 @@ const polish = {
   "{names} and {last} are typing …":"{names} i {last} piszą …",
   "{names} and {count} others are typing …":"{names} i inni piszą … (+{count})",
   "View room picture: {name}":"Zobacz zdjęcie pokoju: {name}",
+  "View profile picture: {name}":"Zobacz zdjęcie profilowe: {name}",
   "Add a photo so people know it's you.":"Dodaj zdjęcie, żeby inni mogli Cię rozpoznać.",
   "Add a photo, so people can easily spot your room.":"Dodaj zdjęcie, żeby inni mogli łatwo rozpoznać ten pokój.",
   "Edit topic":"Edytuj temat",
