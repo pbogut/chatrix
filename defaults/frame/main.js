@@ -104,9 +104,12 @@ export default class Account extends View {
     this.repeatPassword = InputState.new();
     this.newPassword.set_masked(true);
     this.repeatPassword.set_masked(true);
+    this.newPassword.on("submit", (_, cx) => this.changePassword(cx));
+    this.repeatPassword.on("submit", (_, cx) => this.changePassword(cx));
     this.key.set_masked(true);
     this.password.on("submit", (_, cx) => {
       if (this.identifierPage) this.confirmIdentifier(cx);
+      else if (this.passwordPage) this.changePassword(cx);
       else if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
     });
     const initial = details(), room = initial.settingsRoom;
@@ -268,6 +271,20 @@ export default class Account extends View {
       try { this.draft = (await chooseAvatar()) || this.draft; } catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
     });
+  }
+  changePassword(cx) {
+    if (!this.passwordPage || this.busy) return;
+    const current = this.password.value(), next = this.newPassword.value();
+    const t = translator(details().scopedSettings.language.effective);
+    const invalid = (field, message) => {
+      this.info = ""; this.error = t(message);
+      field.focus(); cx.notify();
+    };
+    if (!current) return invalid(this.password, "Enter your current password");
+    if (!next) return invalid(this.newPassword, "Enter a new password");
+    if (!this.repeatPassword.value()) return invalid(this.repeatPassword, "Repeat your new password");
+    if (next !== this.repeatPassword.value()) return invalid(this.repeatPassword, "Enter the same new password twice");
+    this.run(cx, "changePassword", current, next);
   }
   requestIdentifier(cx, page) {
     if (this.busy || this.identifierPage !== page || !this.identifiers?.editable || this.identifiers.pending) return;
@@ -534,7 +551,7 @@ export default class Account extends View {
           this.newPassword.set_value(""); this.repeatPassword.set_value(""); this.emailCode.set_value("");
           if (action === "finishPasswordReset") this.info = "Password reset. Sign in with your new password.";
         }
-        if (action === "changePassword") this.info = "Password changed";
+        if (action === "changePassword") this.info = translator(details().scopedSettings.language.effective)("Password changed");
         if (action === "deactivate") {
           this.deactivation = result;
           if (!result) { this.editor = null; this.info = "Account deactivated"; }
@@ -2174,20 +2191,15 @@ export default class Account extends View {
           if (!this.busy) { this.deactivation = null; this.password.set_value(""); this.error = ""; cx.notify(); }
         }));
     } else if (this.passwordPage) {
-      content.child(button("back-profile", "Back to profile", cx => {
+      content.child(button("back-profile", t("Back to profile"), cx => {
         if (this.busy) return;
         this.passwordPage = false; this.error = ""; this.info = "";
         this.password.set_value(""); this.newPassword.set_value(""); this.repeatPassword.set_value(""); cx.notify();
-      })).child(div().font_semibold().child("Change password"))
-        .child(field("Current password", this.password))
-        .child(field("New password", this.newPassword))
-        .child(field("Repeat new password", this.repeatPassword))
-        .child(button("save-password", "Save password", cx => {
-          if (!this.newPassword.value() || this.newPassword.value() !== this.repeatPassword.value()) {
-            this.info = ""; this.error = "Enter the same new password twice"; cx.notify(); return;
-          }
-          this.run(cx, "changePassword", this.password.value(), this.newPassword.value());
-        }));
+      }).disabled(!!this.busy)).child(div().font_semibold().child(t("Change password")))
+        .child(field(t("Current password"), this.password, !!this.busy))
+        .child(field(t("New password"), this.newPassword, !!this.busy))
+        .child(field(t("Repeat new password"), this.repeatPassword, !!this.busy))
+        .child(button("save-password", t("Save password"), cx => this.changePassword(cx)).disabled(!!this.busy));
     } else if (this.leave) {
       const entry = this.leave, checked = this.leaveChildren;
       const toggle = (cx, id) => { if (!this.busy) { if (!checked.delete(id)) checked.add(id); cx.notify(); } };
@@ -2840,9 +2852,11 @@ export default class Account extends View {
             button(page, title, cx => {
               if (!this.busy) { this.identifierPage = page; this.identifiers = null; this.run(cx, page, "list"); }
             })))))
-        .when(f.canChangePassword, el => el.child(button("change-password", "Change password", cx => {
-          this.passwordPage = true; this.error = ""; this.info = ""; cx.notify();
-        })))
+        .when(f.canChangePassword, el => el.child(button("change-password", t("Change password"), cx => {
+          if (this.busy) return;
+          this.passwordPage = true; this.error = ""; this.info = "";
+          this.password.focus(); cx.notify();
+        }).disabled(!!this.busy)))
         .when(this.editor.target === "account" && s.allowDeactivation && !f.manageAccount && !f.capabilitiesUnavailable, el =>
           el.child(button("deactivate-account", "Deactivate account", cx => {
             if (!this.busy) { this.deactivation = {}; this.erase = false; this.error = ""; this.info = ""; cx.notify(); }
