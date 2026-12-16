@@ -36,7 +36,7 @@ import { pinnedPreviews, roomPanel, closeRoomPanel } from "chatrix";
 
 const ircGap = 5, ircAvatar = 14, rowPadding = 16;
 
-// Show the newest group first, but read each conversation from top to bottom.
+// The API returns newest first. Read down to the newest group at the bottom.
 function searchRows(hits) {
   const matches = new Map(hits.map(hit => [hit.id, hit]));
   const groups = [];
@@ -57,7 +57,7 @@ function searchRows(hits) {
       group.rows.push({...(match || row), room:hit.room, match:!!match, message:true, start:!group.rows.length});
     }
   }
-  return groups.sort((a, b) => a.newest - b.newest).flatMap(group => group.rows);
+  return groups.sort((a, b) => b.newest - a.newest).flatMap(group => group.rows);
 }
 
 function typingIndicator(ids, member, {colors, fontDelta, compact}, t, chatCard) {
@@ -558,6 +558,7 @@ export default class Timeline extends View {
     const global = this.allRooms, page = this.globalResults, local = global && deviceSearchEnabled();
     const names = global ? new Map(rooms().map(r => [r.id, r.name])) : null;
     const {items, atStart} = global ? {items:page?.visibleItems(names) ?? [], atStart:true} : searchRoomHistory(query);
+    const complete = !this.searchError && (global ? page && !page.loading && !page.hasMore() : atStart && !this.loadingSearch);
     const rows = searchRows(items);
     const pattern = query && new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
     const first = rows.findIndex(r => r.match);
@@ -573,7 +574,7 @@ export default class Timeline extends View {
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
       .on_click((_, cx) => action(cx)).child(t(text));
     const status = text => div().role("status").accessibility_label(text).text_color(colors.muted).child(text);
-    return v_flex().size_full().px(12).py(8).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
+    return v_flex().size_full().px(12).pt(8).pb(18).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
       .on_action("focus-chat", () => this.query.focus())
       .child(h_flex().items_center().gap(4).key_context("ChatrixSearchQuery")
          .on_action("query-down", (_, cx) => move(first, cx))
@@ -596,6 +597,17 @@ export default class Timeline extends View {
       .when(!!query && (!global || (page && !page.loading && (!this.searchError || items.length))), el => el.child(status(items.length
         ? t(items.length === 1 ? "1 match" : "{count} matches", {count:items.length})
         : t(atStart ? "No matching messages" : "No matches in loaded messages"))))
+      .when(global && page?.loading, el => el.child(status(t("Searching…"))))
+      .when(global && page?.hasMore() && !page.loading, el => el.child(button("more-global", "More results", cx => this.searchAll(cx, true))))
+      .when(!!query && !atStart, el => el.child(button("search-earlier", this.loadingSearch ? "Searching…" : "Search earlier messages", cx => {
+        if (this.loadingSearch) return;
+        this.loadingSearch = true; this.searchError = ""; cx.notify();
+        cx.spawn(async cx => {
+          try { await loadEarlierHistory(room); }
+          catch (error) { if (selectedRoom() === room) this.searchError = String(error); }
+          finally { this.loadingSearch = false; cx.notify(); }
+        });
+      })))
       .child(div().flex_1().min_h(0).key_context("ChatrixSearchResults")
         .on_action("result-up", (_, cx) => cursor === 0 ? this.query.focus() : move(cursor - 1, cx))
         .on_action("result-down", (_, cx) => move(cursor + 1, cx))
@@ -631,10 +643,13 @@ export default class Timeline extends View {
                 .child(div().min_w(0).text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
                   .text_color(r.match ? colors.text : colors.muted).child(searchBody(r, pattern, colors, 15 + fontDelta)))));
           return v_flex()
-            .when(global && rows[i - 1]?.room !== r.room, el => el.child(div().pt(12).px(6).font_bold().child(roomName)))
+            .when(i === 0 && complete, el => el.child(div().px(6).pb(18).font_bold().text_size(23 + fontDelta)
+              .child(t("No more results"))))
+            .when(global && rows[i - 1]?.room !== r.room, el => el.child(div().px(6).pb(12).font_bold()
+              .text_size(18 + fontDelta).child(t("Room: {room}", {room:roomName}))))
             .when(newDay, el => el.child(dateDivider("search-day-" + r.id, time.dayLabel, colors, fontDelta).px(compact ? 8 : 46)))
             .child(row);
-        }, {scrollTo:cursor >= 0 && this.searchFocus.is_focused() ? cursor : null}).size_full()
+        }, {alignBottom:true, scrollTo:cursor >= 0 && this.searchFocus.is_focused() ? cursor : null}).size_full()
         .on_item_hover((id, hovered, cx) => {
           if (!hovered && id !== this.hoveredResult) return;
           this.hoveredResult = hovered ? id : null;
@@ -650,17 +665,6 @@ export default class Timeline extends View {
           }
           this.reveal = id; this.highlight = id; this.target = null; showRoomSearch(false);
         })))
-      .when(global && page?.loading, el => el.child(status(t("Searching…"))))
-      .when(global && page?.hasMore() && !page.loading, el => el.child(button("more-global", "More results", cx => this.searchAll(cx, true))))
-      .when(!!query && !atStart, el => el.child(button("search-earlier", this.loadingSearch ? "Searching…" : "Search earlier messages", cx => {
-        if (this.loadingSearch) return;
-        this.loadingSearch = true; this.searchError = ""; cx.notify();
-        cx.spawn(async cx => {
-          try { await loadEarlierHistory(room); }
-          catch (error) { if (selectedRoom() === room) this.searchError = String(error); }
-          finally { this.loadingSearch = false; cx.notify(); }
-        });
-      })))
       .when(!!this.searchError, el => el.child(this.searchError));
   }
   senderDivider(room, left, width, maxWidth, colors) {

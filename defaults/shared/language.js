@@ -190,6 +190,8 @@ const polish = {
   "{count} matches":"Wyniki: {count}",
   "No matching messages":"Brak pasujących wiadomości",
   "No matches in loaded messages":"Brak wyników we wczytanych wiadomościach",
+  "No more results":"Nie ma więcej wyników",
+  "Room: {room}":"Pokój: {room}",
   "Show message from {sender}: {body}":"Pokaż wiadomość od {sender}: {body}",
   "Show context from {sender}: {body}":"Pokaż kontekst od {sender}: {body}",
   "Show message from {sender} in {room}: {body}":"Pokaż wiadomość od {sender} w pokoju {room}: {body}",
