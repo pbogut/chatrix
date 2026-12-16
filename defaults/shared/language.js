@@ -81,6 +81,8 @@ const polish = {
   "Send a direct message":"Wyślij wiadomość prywatną",
   "Find or message":"Znajdź lub napisz",
   "No matching people":"Nie znaleziono pasujących osób",
+  "Search user directory":"Przeszukaj katalog użytkowników",
+  "Sending your first message invites this person.":"Wysłanie pierwszej wiadomości zaprosi tę osobę do rozmowy.",
   "Message {id}":"Napisz do {id}",
   "Back to Home":"Wróć do strony głównej",
   "Back to rooms":"Wróć do pokoi",

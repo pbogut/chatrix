@@ -483,10 +483,13 @@ declare module "chatrix" {
   export function setProfilePowerLevel(userId: string, roomId: string, previous: NonNullable<Profile["power"]>, level: number): Promise<void>;
   export function contacts(): Record<string, string>;
   export function contactLabel(userId: string): string | null;
+  /** Search the homeserver directory. A full Matrix ID also checks the public profile if missing. */
   export function searchPeople(query: string): Promise<Member[]>;
   /** Device-private; pass an empty label to remove without changing any room. */
   export function setContactLabel(userId: string, label: string): Promise<void>;
-  export function startDM(userId: string): Promise<void>;
+  /** Signed-in accounts only. With firstMessage, create a new chat and queue plain text.
+   * Reject if a DM already exists. Omit firstMessage to open or create a chat. */
+  export function startDM(userId: string, firstMessage?: string): Promise<void>;
   /** Send a Matrix verification request; SAS comparison and confirmation stay in the account screen. */
   export function verifyContact(userId: string): Promise<void>;
   /** Resolves after sending. If the profile is unknown the app asks before inviting, unless warnings are disabled. */

@@ -899,7 +899,7 @@ pub fn chat(
                 "searchPeople" => People::Search(id),
                 "revokeThirdPartyInvite" => People::RevokeThirdPartyInvite(id, args.string(1)?.into()),
                 "setContactLabel" => People::Label(id, args.string(1)?.into()),
-                "startDM" => People::Message(id),
+                "startDM" => People::Message(id, if args.len() > 1 { Some(args.string(1)?.into()) } else { None }),
                 "moderationActions" | "moderatePerson" => People::Moderate {
                     room: args.string(1)?.into(),
                     user: id,

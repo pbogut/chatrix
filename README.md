@@ -18,6 +18,8 @@ Click **Search** above the room list or press Ctrl+K to see recent searches and 
 
 Ctrl+K, Filter rooms and Forward search joined chats by room name, ID or alias. For a one-to-one chat, you can also type the other person's Matrix ID, their display name in that chat or your private contact label. These lookups work offline.
 
+Choose **People** in Ctrl+K to see direct chats, contacts and members of the open room. **Search user directory** sends the query to your homeserver. Try a full Matrix ID if a name doesn't appear. Selecting someone who has no DM with you opens a message field. Sending the first message creates the chat and invites them. Escape goes back without sending an invitation.
+
 With a room open, choose **Messages** in Ctrl+K to search that room for the text you typed. If no room name matches, Enter selects **Messages**. The query stays on this device unless you choose **Search all rooms** and submit it to your homeserver.
 
 Use **+** beside the room list title to start a chat, create a room or add a section. **Start chat** accepts a name or Matrix ID. In a space, **New room** appears if you can add rooms there. **New section** appears when sections are enabled.

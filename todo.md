@@ -255,6 +255,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 `--message-sharing` found Workshop DM by the private label Juniper in Filter rooms, Ctrl+K and Forward. At both 1120 and 640 px the picker showed Bob's picture and Matrix ID. Enter at 640 px restored `MapleDraft`. Removing the label cleared the match. `--historical-profiles` found the DM by Fern and then Sorrel after Bob renamed himself.
 
+`--recent-searches` found Bob's existing DM once in Ctrl+K > People in both clients. Chatrix sent a directory query only on submission. Cancelling Fern's first message created no room. At 640 px, sending `Snowdrop` created one DM and focused its composer. `--creation-policy` found one encrypted event and `--account` found one plaintext event with encryption disabled. Returning to the workshop restored `PickerDraft`.
+
 `--visual` compares the filter order, 8 px gaps and 28 px expand button. In Element, selecting Invites and collapsing the list puts Invites first. In Chatrix, `--invites` checks the same action after restart. Dragging the divider with Mentions selected moves it first, then widening restores the usual order. `--sections` checks keyboard expansion and the Low priority filter when sections are off.
 
 `--visual` clears empty Unreads, Mentions and Invites in both clients. `--language` checks the Polish Mentions notice and action. Empty spaces offer Start chat. `--spaces` opens New room with Iris's public default. In `--space-people`, the same account has no permission to add rooms to Cove, so its personal room list omits New room.

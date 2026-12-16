@@ -17,7 +17,7 @@ pub enum People {
     ChangePower { user: String, room: String, previous: super::roles::ProfilePower, level: i64 },
     Search(String),
     Label(String, String),
-    Message(String),
+    Message(String, Option<String>),
     Invite(String, String),
     RevokeThirdPartyInvite(String, String),
     ConfirmInvite { user: String, room: String, session: String, never_warn: bool },
@@ -354,7 +354,7 @@ impl Actor {
                 if query.is_empty() {
                     return Ok(json!([]));
                 }
-                let people: Vec<_> = client
+                let mut people: Vec<_> = client
                     .search_users(query, 30)
                     .await?
                     .results
@@ -367,6 +367,17 @@ impl Actor {
                         avatar: self.handle.media.avatar(u.avatar_url),
                     })
                     .collect();
+                // The user directory can omit people who don't share a room.
+                if let Ok(user) = UserId::parse(query)
+                    && !people.iter().any(|p| p.id == user.as_str())
+                    && let Ok(profile) = client.account().fetch_user_profile_of(&user).await
+                {
+                    people.insert(0, Member {
+                        id: user.to_string(),
+                        name: profile.get_static::<DisplayName>()?.unwrap_or_else(|| user.localpart().into()),
+                        avatar: self.handle.media.avatar(profile.get_static::<AvatarUrl>()?),
+                    });
+                }
                 return Ok(json!(people));
             }
             People::ChangePower { user, room, previous, level } => {
@@ -442,9 +453,32 @@ impl Actor {
                 )?;
                 self.handle.edit(|s| s.contacts = contacts);
             }
-            People::Message(id) => {
-                let room = direct_chat(client, &UserId::parse(id)?).await?;
+            People::Message(id, first) => {
+                ensure!(!account.guest, "sign in to start a chat");
+                let user = UserId::parse(id)?;
+                let message = first.as_deref().map(|text| super::messages::text_content(text, false)).transpose()?;
+                let room = if message.is_some() {
+                    ensure!(client.user_id() != Some(&user), "choose another person");
+                    // Never send a new conversation's text to an existing room
+                    // that appeared while the user was composing.
+                    ensure!(client.get_dm_room(&user).is_none(), "open the existing chat to send this message");
+                    create_direct_chat(client, &user).await?
+                } else {
+                    direct_chat(client, &user).await?
+                };
                 self.select_direct_chat(&room).await?;
+                if let Some(message) = message {
+                    ensure!(room.state() == matrix_sdk::RoomState::Joined
+                        && super::room_access::can_send_messages(&room, &room.power_levels().await?),
+                        "cannot send messages in this chat");
+                    room.send_queue().send(super::RoomMessageEventContent::from(message).into()).await?;
+                    self.handle.edit(|s| {
+                        s.room_switcher_open = false;
+                        s.narrow_navigation = false;
+                        s.room_list_page = super::RoomListPage::Rooms;
+                        s.focus_draft = Some(crate::media::AttachmentTarget::room(room.room_id().to_string()));
+                    });
+                }
             }
             People::Invite(user, room) => return self.invite_person(client, &user, &room, None, None).await,
             People::ConfirmInvite { user, room, session, never_warn } => {
@@ -522,6 +556,10 @@ pub(super) async fn direct_chat(client: &matrix_sdk::Client, user: &UserId) -> R
     if let Some(room) = client.get_dm_room(user) {
         return Ok(room);
     }
+    create_direct_chat(client, user).await
+}
+
+async fn create_direct_chat(client: &matrix_sdk::Client, user: &UserId) -> Result<matrix_sdk::Room> {
     let policy = super::room_creation::RoomCreationPolicy::read(client).await?;
     if policy.direct.enabled {
         return Ok(client.create_dm(user).await?);

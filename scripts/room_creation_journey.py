@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -16,6 +18,71 @@ def run(app, server, workshop, forced_private, until):
         algorithms = [e["content"].get("algorithm") for e in events if e["type"] == "m.room.encryption"]
         assert algorithms == (["m.megolm.v1.aes-sha2"] if encrypted else []), algorithms
         return events
+
+    def controls():
+        return json.loads(app.accessible_controls())
+
+    def directory_requests():
+        lines = subprocess.check_output(["docker", "logs", os.environ["CHATRIX_TEST_CONTAINER"]],
+                                         stderr=subprocess.STDOUT, text=True)
+        return sum("Processed request:" in line and "/user_directory/search" in line for line in lines.splitlines())
+
+    app.type_message("PickerDraft")
+    app.xdo("key", "ctrl+k")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", "bob")
+    app.button_bounds("Open Workshop DM")
+    app.xdo("key", "Down", "Return")
+    app.button_bounds("Search user directory")
+    assert "Open Workshop DM" in controls() and "Message @bob:chatrix.test" not in controls()
+    before = directory_requests()
+    app.press_button("Search user directory")
+    until("submitted Bob's directory query", lambda: directory_requests() == before + 1)
+    assert "Message @bob:chatrix.test" not in controls()
+    app.xdo("key", "ctrl+a", "type", "@fern:chatrix.test")
+    until("cleared previous suggestions", lambda: "Open Workshop DM" not in controls())
+    assert directory_requests() == before + 1
+    app.xdo("key", "Return")
+    app.button_bounds("Message @fern:chatrix.test")
+    assert directory_requests() == before + 2
+    rooms = set(api("joined_rooms")["joined_rooms"])
+    app.xdo("key", "Return")
+    send = "Send message to @fern:chatrix.test"
+    app.button_bounds(send)
+    app.xdo("type", "NotSent")
+    app.xdo("key", "Escape")
+    app.button_bounds("Message @fern:chatrix.test")
+    assert set(api("joined_rooms")["joined_rooms"]) == rooms
+    app.xdo("windowsize", "--sync", app.window, 640, 740)
+    app.press_button("Message @fern:chatrix.test")
+    app.button_bounds(send)
+    app.xdo("type", "Snowdrop")
+    app.see("Snowdrop")
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/picker-first-message.png")
+    assert set(api("joined_rooms")["joined_rooms"]) == rooms
+    app.xdo("key", "Return")
+    until("new DM closed the picker", lambda: "Back to People" not in controls() and app.selected() not in rooms)
+    app.see("Snowdrop", left=82)
+    fern = app.selected()
+    assert set(api("joined_rooms")["joined_rooms"]) == rooms | {fern}
+    check(fern, forced_private)
+    def messages():
+        return [e for e in api("rooms/" + quote(fern, safe="") + "/messages?dir=b&limit=20")["chunk"]
+                if e["type"] in ("m.room.message", "m.room.encrypted")]
+    sent = until("one first message", messages)
+    assert len(sent) == 1 and sent[0]["type"] == ("m.room.encrypted" if forced_private else "m.room.message"), sent
+    if not forced_private:
+        assert sent[0]["content"]["body"] == "Snowdrop"
+    app.xdo("type", "FernDraft")
+    app.see("FernDraft", left=82)
+    app.xdo("windowsize", "--sync", app.window, 1120, 740)
+    app.xdo("key", "ctrl+k")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", "Encrypted workshop")
+    app.xdo("key", "Return")
+    app.see("PickerDraft", left=440)
+    app.xdo("key", "ctrl+a", "BackSpace")
+    print("PASS: Ctrl+K > People kept Bob's existing DM, queried the directory only on request and cancelled Fern's first message without an invitation. Sending Snowdrop at 640 px created one DM and one event under the server's encryption policy. Both drafts stayed separate.", flush=True)
 
     app.xdo("key", "ctrl+alt+h")
     app.press_button("Create a Group Chat")

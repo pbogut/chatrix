@@ -145,6 +145,13 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ))).await.expect_err("guest membership request accepted");
     ensure!(error.to_string().contains("sign in to request room membership"), "{error}");
     println!("PASS: guest membership requests were rejected by the backend before publishing a knock.");
+    for first in [None, Some("Hello".to_owned())] {
+        let target = owner.client.user_id().unwrap().to_string();
+        let error = backend.request(Command::People(crate::backend::People::Message(target, first)))
+            .await.expect_err("guest DM accepted");
+        ensure!(error.to_string().contains("sign in to start a chat"), "{error}");
+    }
+    println!("PASS: the backend rejected guest DM creation with and without a first message.");
     let error = backend.request(Command::Room(crate::backend::RoomAction::JoinLinkedRoom(
         room.room_id().to_string(),
     ))).await.expect_err("guest linked-room join accepted");
