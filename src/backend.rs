@@ -180,6 +180,8 @@ pub struct Room {
     pub muted: bool,
     #[serde(rename = "dmPartner")]
     pub dm_partner: Option<String>,
+    #[serde(rename = "dmPartnerName")]
+    pub dm_partner_name: Option<String>,
     #[serde(rename = "dmPresence")]
     pub dm_presence: Option<presence::Presence>,
     #[serde(rename = "callRoom")]
@@ -4374,6 +4376,7 @@ impl Actor {
                 let direct = room.is_direct().await?;
                 let mut avatar = room.avatar_url();
                 let mut dm_partner = None;
+                let mut dm_partner_name = None;
                 let mut dm_presence = None;
                 if direct {
                     let targets = room.direct_targets();
@@ -4385,11 +4388,13 @@ impl Actor {
                             presence_users.push(peer.to_owned());
                             dm_presence = Some(presence::Presence::Offline);
                         }
-                        if avatar.is_none()
-                            && room.active_members_count() <= 2
+                        if room.active_members_count() <= 2
                             && let Some(member) = room.get_member_no_sync(peer).await?
                         {
-                            avatar = member.avatar_url().map(ToOwned::to_owned);
+                            dm_partner_name = member.display_name().map(str::to_owned);
+                            if avatar.is_none() {
+                                avatar = member.avatar_url().map(ToOwned::to_owned);
+                            }
                         }
                     }
                     if avatar.is_none()
@@ -4435,6 +4440,7 @@ impl Actor {
                     can_redact_others: power.user_can_redact_event_of_other(room.own_user_id()),
                     direct,
                     dm_partner,
+                    dm_partner_name,
                     dm_presence,
                     call_room: room
                         .room_type()

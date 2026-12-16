@@ -14,7 +14,9 @@ On Linux the build needs a C/C++ toolchain, CMake, pkg-config, ALSA, fontconfig,
 
 Enter your Matrix ID and password. Chatrix looks up the homeserver for the domain in your ID. You can also enter a server name or URL; a username without a domain defaults to matrix.org. Select a room, type a message, and press Enter to send it. **Load earlier messages** pages back through history.
 
-Click **Search** above the room list or press Ctrl+K to see recent searches and recently viewed rooms. On Home, the compass beside Search opens the public room directory. To narrow the current list by name or room ID, choose **Room Options > Filter rooms**. Closing the filter clears the text.
+Click **Search** above the room list or press Ctrl+K to see recent searches and recently viewed rooms. On Home, the compass beside Search opens the public room directory. To narrow the current list, choose **Room Options > Filter rooms**. Closing the filter clears the text.
+
+Ctrl+K, Filter rooms and Forward search joined chats by room name, ID or alias. For a one-to-one chat, you can also type the other person's Matrix ID, their display name in that chat or your private contact label. These lookups work offline.
 
 With a room open, choose **Messages** in Ctrl+K to search that room for the text you typed. If no room name matches, Enter selects **Messages**. The query stays on this device unless you choose **Search all rooms** and submit it to your homeserver.
 

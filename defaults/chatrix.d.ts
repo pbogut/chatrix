@@ -98,6 +98,8 @@ declare module "chatrix" {
     altAliases: string[];
     formattedTopic: string | null;
     activeMemberCount: number;
+    /** Cached room display name of the single DM partner in a chat with at most two active members. */
+    dmPartnerName: string | null;
     /** Presence of the other joined person in a DM, when enabled for the homeserver. */
     dmPresence: "online" | "unavailable" | "offline" | "busy" | null;
     /** Joined space where this user can change its avatar, name, topic or join rule. */

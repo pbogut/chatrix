@@ -58,6 +58,16 @@ def run(app, server, until, open_element):
             r["text"].strip(".,:") == name and y - 32 < int(r["top"]) < y
             for r in app.words(region=(440, 798)))
     until("initial room name and picture", lambda: room_profile("Fern", blue))
+    def find_dm(name):
+        app.xdo("key", "ctrl+k")
+        app.button_bounds("Close room switcher")
+        app.xdo("type", name)
+        until("only the DM matches " + name, lambda:
+              "Open Workshop DM" in (labels := json.loads(app.accessible_controls()))
+              and "Open Encrypted workshop" not in labels)
+        app.xdo("key", "Escape")
+        until("picker closed", lambda: "Close room switcher" not in json.loads(app.accessible_controls()))
+    find_dm("fErN")
     app.enable_device_tools()
     app.press_button("Room info")
     app.press_button("Threads")
@@ -81,8 +91,11 @@ def run(app, server, until, open_element):
     settings = "im.vector.web.settings"
     until("Element account setting", lambda: account_data(server, session, settings).get(KEY) is False, timeout=120)
     until("profile when the event was sent", lambda: room_profile("Fern", blue))
+    find_dm("sOrReL")
+    print("PASS: Ctrl+K found Workshop DM by Fern, then by Sorrel after the rename while historical messages still showed Fern.", flush=True)
     app.see("Sorrel", left=800)
-    assert app.color_area(pink, "34x440+800+100") > 100
+    x, y, w, h = app.button_bounds("View sender profile: Sorrel", 800, 1120)
+    until("current thread picture", lambda: app.color_area(pink, f"{w}x{h}+{x}+{y}") > 600)
     def change(label):
         app.xdo("key", "ctrl+comma")
         app.press_button("Preferences")

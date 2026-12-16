@@ -1,7 +1,10 @@
+import { contactLabel } from "chatrix";
+
 export function matchesChat(room, query) {
   if (room.space || room.access.tombstone?.replaced) return false;
-  return !query || [room.name, room.id, room.canonicalAlias, room.dmPartner, ...room.altAliases]
-    .some(value => value?.toLowerCase().includes(query));
+  return !query || [room.name, room.id, room.canonicalAlias, room.dmPartner, room.dmPartnerName, ...room.altAliases]
+    .some(value => value?.toLowerCase().includes(query))
+    || !!(room.dmPartner && room.activeMemberCount <= 2 && contactLabel(room.dmPartner)?.toLowerCase().includes(query));
 }
 
 export function descendantsOf(space, spaces) {

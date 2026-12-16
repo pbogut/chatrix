@@ -253,6 +253,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 `--visual` checks the 64 px search row above the room-list title. Search opens the same switcher as Ctrl+K. Only Home shows the compass beside Search. It opens the public room directory. Room Options > Filter rooms focuses the local filter, and closing it restores the full list.
 
+`--message-sharing` found Workshop DM by the private label Juniper in Filter rooms, Ctrl+K and Forward. At both 1120 and 640 px the picker showed Bob's picture and Matrix ID. Enter at 640 px restored `MapleDraft`. Removing the label cleared the match. `--historical-profiles` found the DM by Fern and then Sorrel after Bob renamed himself.
+
 `--visual` compares the filter order, 8 px gaps and 28 px expand button. In Element, selecting Invites and collapsing the list puts Invites first. In Chatrix, `--invites` checks the same action after restart. Dragging the divider with Mentions selected moves it first, then widening restores the usual order. `--sections` checks keyboard expansion and the Low priority filter when sections are off.
 
 `--visual` clears empty Unreads, Mentions and Invites in both clients. `--language` checks the Polish Mentions notice and action. Empty spaces offer Start chat. `--spaces` opens New room with Iris's public default. In `--space-people`, the same account has no permission to add rooms to Cove, so its personal room list omits New room.

@@ -4,7 +4,7 @@ import { avatar, roomAvatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
 import { DirectChatForm } from "./direct-chat.js";
-import { descendantsOf } from "./spaces.js";
+import { descendantsOf, matchesChat } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, refreshInvitationTags, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
@@ -861,15 +861,15 @@ export default class Rooms extends View {
         default: return true;
       }
     };
-    const nameMatches = r => !text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text);
+    const inviteMatches = r => !text || r.name.toLowerCase().includes(text) || r.id.toLowerCase().includes(text);
     const invitations = otherRooms().filter(r => r.membership === "invited" && inSpace(r));
     const invitedIds = new Set(invitations.map(r => r.id));
     const hasBadge = r => failures.has(r.id) || invitedIds.has(r.id) ||
       (!r.muted && (r.mentions > 0 || r.notificationCount > 0));
     const viewingInvites = this.filter === "Invites";
-    const sorted = viewingInvites ? invitations.filter(nameMatches) :
-      joined.filter(r => !r.space && !r.access.tombstone?.replaced && inSpace(r) && matches(r) && nameMatches(r));
-    if (!viewingInvites) sorted.push(...invitations.filter(r => nameMatches(r) &&
+    const sorted = viewingInvites ? invitations.filter(inviteMatches) :
+      joined.filter(r => inSpace(r) && matches(r) && matchesChat(r, text));
+    if (!viewingInvites) sorted.push(...invitations.filter(r => inviteMatches(r) &&
       (!this.filter || this.filter === "Unreads" || matches(r))));
     sorted.sort((a, b) => {
       if (roomListSort !== "Alphabetic") {

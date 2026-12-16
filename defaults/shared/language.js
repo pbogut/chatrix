@@ -99,7 +99,7 @@ const polish = {
   "Ok":"OK",
   "Jump":"Przejdź",
   "Jump to room":"Przejdź do pokoju",
-  "Room name, alias or Matrix ID":"Nazwa pokoju, alias lub identyfikator Matrix",
+  "Room, person, alias or Matrix ID":"Pokój, osoba, alias lub identyfikator Matrix",
   "Find a room":"Znajdź pokój",
   "Close room switcher":"Zamknij przełącznik pokoi",
   "Recently viewed":"Ostatnio oglądane",
