@@ -7393,11 +7393,19 @@ with ExitStack() as cleanup:
         rename()
         alice.xdo("key", "ctrl+a", "type", "Desk")
         alice.press_button("Save name")
+        alice.button_bounds("Hide details for Desk")
         alice.see("Desk")
         assert session_name() == "Desk"
         print("PASS: help preserved Garden and Cancel kept Chatrix. Refresh picked up Orchard while editing. Enter cleared the name. A paste at the 100-unit limit kept a whole emoji and the suffix. Save set Desk.", flush=True)
+        from room_loading_journey import matrix_proxy
+        renames = []
+        def refuse_first_rename(path, body):
+            if "/devices/" in path and body and "display_name" in json.loads(body):
+                renames.append((path.rsplit("/", 1)[-1], json.loads(body)["display_name"]))
+                if len(renames) == 1:
+                    return 403, {"errcode":"M_FORBIDDEN", "error":"Change rejected"}
         laptop = Desktop("laptop", root, cleanup)
-        laptop.login("alice")
+        laptop.login("alice", matrix_proxy(SERVER, cleanup, refuse_first_rename))
         laptop.open_settings()
         laptop.click("Encryption", buttons=True)
         second_id, second_key = check_session_details(laptop)
@@ -7493,7 +7501,19 @@ with ExitStack() as cleanup:
         laptop.press_button("Device details for Desk")
         laptop.button_bounds("Cancel rename")
         laptop.press_button("Save name")
+        failed = "Failed to set session name"
+        until("inline rename error", lambda: failed in json.loads(laptop.accessible_controls("--status")))
+        assert renames == [(second_id, "Lilac")], renames
+        laptop.button_bounds("Hide details for Chatrix")
+        laptop.check_focused_text("Lilac")
+        ex, ey, ew, eh = json.loads(laptop.accessible_controls("--status-bounds", failed))
+        sx, sy, sw, sh = laptop.button_bounds("Save name")
+        assert ex == sx and 0 < ey < ey + eh <= sy < 740, (ex, ey, eh, sx, sy)
+        laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/rename-refused.png")
+        laptop.xdo("key", "Return")
         laptop.button_bounds("Hide details for Lilac")
+        assert renames == [(second_id, "Lilac")] * 2 and failed not in laptop.accessible_controls("--status")
+        print("PASS: a refused rename left Lilac focused with an inline error above Save. Enter retried only the same device.", flush=True)
         laptop.button_bounds("Hide details for Desk")
         laptop.press_checkbox("Deselect session Desk")
         until("offscreen Desk unchecked", lambda: laptop.accessible_controls("--checked", "Select session Desk").strip() == "false")

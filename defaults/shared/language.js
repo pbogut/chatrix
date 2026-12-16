@@ -206,6 +206,8 @@ const polish = {
   "Session notifications: on":"Powiadomienia sesji: włączone",
   "Session notifications: off":"Powiadomienia sesji: wyłączone",
   "Session name":"Nazwa sesji",
+  "Rename session":"Zmień nazwę sesji",
+  "Failed to set session name":"Nie udało się ustawić nazwy sesji",
   "Rename":"Zmień nazwę",
   "About session names":"O nazwach sesji",
   "People you chat with can see this name.":"Twoi rozmówcy mogą zobaczyć tę nazwę.",

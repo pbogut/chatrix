@@ -76,8 +76,12 @@ export default class Account extends View {
       ["readMarkerOutOfViewThresholdMs", "Read marker lifetime offscreen"],
     ].map(([key, title]) => ({key, title, input:InputState.new({placeholder:"Milliseconds"})}));
     this.sessionName = InputState.new({placeholder: t("Session name")});
-    this.sessionName.on("change", () => {
+    this.sessionName.on("change", (_, cx) => {
       const input = this.sessionName, text = input.value();
+      if (this.sessionEdit?.failed) {
+        this.sessionEdit.failed = false;
+        cx.notify();
+      }
       if (text.length <= 100 || !this.sessionEdit || text === this.sessionEdit.name) return;
       // Match the HTML field's UTF-16 limit. Trim the insertion, not the
       // existing suffix, and never leave half a surrogate pair.
@@ -462,7 +466,10 @@ export default class Account extends View {
     if (name === this.sessionEdit.name) {
       this.sessionEdit = null;
       cx.notify();
-    } else this.run(cx, "renameSession", this.sessionEdit.id, name);
+    } else {
+      this.sessionEdit.failed = false;
+      this.run(cx, "renameSession", this.sessionEdit.id, name);
+    }
   }
   applySessions(devices) {
     this.sessions = devices;
@@ -676,6 +683,13 @@ export default class Account extends View {
         }
       } catch (err) {
         this.error = String(err.message ?? err);
+        // A successful rename closes the editor before reloading the list.
+        // A failed reload belongs to the page, not the name field.
+        if (action === "renameSession" && this.sessionEdit?.id === args[0]) {
+          this.sessionEdit.failed = true;
+          this.error = "";
+          if (!this.sessionHelp) this.sessionName.focus();
+        }
         if (action === "finishPasswordReset") {
           this.confirmReset = false;
           if (this.resetEmail.needsCode) {
@@ -1928,12 +1942,13 @@ export default class Account extends View {
         }
         if (!expanded) return verify ? card.child(verify) : card;
         const heading = editing
-          ? v_flex().gap(16).child(t("Session name"))
+          ? v_flex().gap(16).child(t("Rename session"))
             .child(Input.new(this.sessionName).accessibility_label(t("Session name")).w_full().h(36).p(7)
               .rounded(5).bg(c.panel).text_color(c.text).disabled(!!this.busy))
             .child(label(t("People you chat with can see this name.")))
             .child(detailButton("rename-help-", "About session names", cx => { this.sessionHelp = "Renaming"; cx.notify(); })
               .accessibility_label(t("About session names")))
+            .when(this.sessionEdit.failed, el => el.child(status(t("Failed to set session name")).text_color(c.criticalText)))
             .child(h_flex().flex_wrap().gap(8)
               .child(button("save-" + d.id, t("Save name"), cx => this.saveSessionName(cx)).disabled(!!this.busy))
               .child(button("cancel-name", t("Cancel rename"), cx => { this.sessionEdit = null; this.error = ""; cx.notify(); }).disabled(!!this.busy)))
