@@ -1951,7 +1951,23 @@ pub fn account(
         _ => None,
     };
     let session_state = backend.state.clone();
+    let scoring = backend.clone();
     image_viewer::controls(viewer, &backend, account_picker.clone())
+        .async_function("passwordStrength", move |args| {
+            let session = scoring.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let user = matrix_sdk::ruma::UserId::parse(&scoring.state.read().unwrap().user)
+                .map_err(|_| HostError::new("sign in first"))?;
+            let password = zeroize::Zeroizing::new(args.string(0)?.to_owned());
+            let backend = scoring.clone();
+            Ok(async move {
+                let result = backend.password_policy.check(user, password).await
+                    .map_err(|_| HostError::new("could not check password strength"))?;
+                if backend.media.session_id().as_ref() != Some(&session) {
+                    return Err(HostError::new("session changed"));
+                }
+                Ok(host(json!(result)))
+            })
+        })
         .function("widgetPermission", move |_| Ok(host(json!(widget_prompt))))
         .function("answerWidget", move |args| {
             let id = permission_id.as_deref().ok_or_else(|| HostError::new("open a widget permission request first"))?;

@@ -7027,9 +7027,19 @@ with ExitStack() as cleanup:
         alice.xdo("type", "incorrect")
         alice.xdo("key", "Return")
         validation("Enter a new password")
+        alice.xdo("type", "p a s s w o r d")
+        until("weak password feedback", lambda: "Avoid common passwords" in alice.accessible_controls("--status"))
+        alice.xdo("key", "Return")
+        validation("Choose a stronger password")
+        alice.see("stronger")
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/password-strength.png")
+        alice.xdo("key", "ctrl+a", "BackSpace")
+        until("weak warning cleared", lambda: all(word not in alice.accessible_controls("--status")
+                                                  for word in ("Password strength", "Choose a stronger password")))
         alice.xdo("type", new)
         alice.xdo("key", "Return")
         validation("Repeat your new password")
+        assert "Strong" in alice.accessible_controls("--status")
         alice.xdo("type", new + "x")
         alice.press_button("Save password")
         validation("Enter the same new password twice")
@@ -7047,6 +7057,7 @@ with ExitStack() as cleanup:
         alice.xdo("type", new)
         alice.xdo("key", "Return")
         alice.see("changed")
+        assert "Password strength" not in alice.accessible_controls("--status")
         assert login_with(new)["user_id"] == other_device["user_id"]
         try:
             login_with(old)
@@ -7059,6 +7070,24 @@ with ExitStack() as cleanup:
                                  headers={"Authorization": "Bearer " + device["access_token"]})) as response:
                 assert json.load(response)["device_id"] == device["device_id"]
         print("PASS: password mismatch and wrong current password rejected; new password works and both devices remain signed in", flush=True)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        (alice.config / "config.json").write_text(json.dumps({"dangerously_allow_unsafe_and_insecure_passwords": True}))
+        alice.start()
+        alice.see("Encrypted")
+        alice.open_settings()
+        alice.press_button("My profile")
+        alice.press_button("Change password")
+        alice.button_bounds("Save password")
+        alice.xdo("type", new)
+        alice.xdo("key", "Return")
+        validation("Enter a new password")
+        alice.xdo("type", "p a s s w o r d")
+        alice.xdo("key", "Return")
+        validation("Repeat your new password")
+        assert "Weak, but allowed" in alice.accessible_controls("--status")
+        alice.press_button("Back to profile")
+        print("PASS: a spaced common password was blocked before confirmation. An explicit deployment override allowed confirmation and kept the weak rating.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--sessions"]:
         def check_session_details(app):

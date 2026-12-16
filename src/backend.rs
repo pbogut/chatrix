@@ -1069,6 +1069,7 @@ pub enum Command {
 
 #[derive(Clone)]
 pub struct Backend {
+    pub password_policy: crate::session::PasswordPolicy,
     pub guests_enabled: bool,
     pub login_language_selector: bool,
     pub media: crate::media::Media,
@@ -1091,6 +1092,7 @@ impl Backend {
         let (wake, changed) = async_channel::bounded(1);
         let collector = crate::diagnostics::Collector::configured(deployment.bug_report_endpoint_url.as_deref(), rt);
         let handle = Self {
+            password_policy: crate::session::PasswordPolicy::new(rt, &deployment),
             guests_enabled: !deployment.disable_guests,
             login_language_selector: !deployment.disable_login_language_selector,
             media: crate::media::Media::new(rt.clone(), wake.clone()),
@@ -2670,7 +2672,7 @@ impl Actor {
             })?,
             Command::SetPin(room, event, pin) => self.set_pin(&room, &event, pin).await?,
             Command::UnpinAll(room, expected) => self.unpin_all(&room, &expected).await?,
-            Command::ChangePassword(current, new) => account.change_password(current, new).await?,
+            Command::ChangePassword(current, new) => account.change_password(current, new, &self.handle.password_policy).await?,
             Command::RoomKeys {
                 session,
                 path,

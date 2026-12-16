@@ -14,6 +14,7 @@ pub const API: &str = include_str!("../defaults/chatrix.d.ts");
 #[serde(default)]
 pub struct Deployment {
     pub disable_guests: bool,
+    pub dangerously_allow_unsafe_and_insecure_passwords: bool,
     pub disable_login_language_selector: bool,
     pub enable_presence_by_hs_url: BTreeMap<String, bool>,
     pub room_directory: RoomDirectory,

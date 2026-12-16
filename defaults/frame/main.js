@@ -7,7 +7,7 @@ import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { sessionFilterLabel, translator } from "./language.js";
-import { sessionActivity, timezones } from "account";
+import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
 import { ImageViewer } from "./image-viewer.js";
@@ -104,6 +104,16 @@ export default class Account extends View {
     this.repeatPassword = InputState.new();
     this.newPassword.set_masked(true);
     this.repeatPassword.set_masked(true);
+    this.newPassword.on("change", (_, cx) => {
+      if (!this.passwordPage) return;
+      if (this.strength && !this.strength.allowed) this.error = "";
+      this.clearStrength();
+      if (this.newPassword.value()) {
+        this.error = ""; this.info = "";
+        this.strengthTimer = cx.timer.after(200, cx => this.checkStrength(cx, false));
+      }
+      cx.notify();
+    });
     this.newPassword.on("submit", (_, cx) => this.changePassword(cx));
     this.repeatPassword.on("submit", (_, cx) => this.changePassword(cx));
     this.key.set_masked(true);
@@ -272,6 +282,30 @@ export default class Account extends View {
       this.busy = false; cx.notify();
     });
   }
+  clearStrength() {
+    this.strengthTimer?.cancel();
+    this.strengthTimer = null;
+    this.strength = null;
+    this.strengthRequest = null;
+  }
+  checkStrength(cx, submit) {
+    if (!this.passwordPage || this.busy || !this.newPassword.value()) return;
+    this.clearStrength();
+    const request = this.strengthRequest = {};
+    if (submit) { this.busy = true; cx.notify(); }
+    cx.spawn(async cx => {
+      try {
+        const result = await passwordStrength(this.newPassword.value());
+        if (this.strengthRequest === request) this.strength = result;
+      } catch (error) {
+        if (this.strengthRequest === request) this.error = String(error.message ?? error);
+      } finally {
+        if (submit) this.busy = false;
+        if (this.strengthRequest === request && submit && this.strength) this.changePassword(cx);
+        cx.notify();
+      }
+    });
+  }
   changePassword(cx) {
     if (!this.passwordPage || this.busy) return;
     const current = this.password.value(), next = this.newPassword.value();
@@ -282,6 +316,8 @@ export default class Account extends View {
     };
     if (!current) return invalid(this.password, "Enter your current password");
     if (!next) return invalid(this.newPassword, "Enter a new password");
+    if (!this.strength) return this.checkStrength(cx, true);
+    if (!this.strength.allowed) return invalid(this.newPassword, "Choose a stronger password");
     if (!this.repeatPassword.value()) return invalid(this.repeatPassword, "Repeat your new password");
     if (next !== this.repeatPassword.value()) return invalid(this.repeatPassword, "Enter the same new password twice");
     this.run(cx, "changePassword", current, next);
@@ -599,7 +635,7 @@ export default class Account extends View {
         if (action === "recover") this.recoveryFailed = true;
       }
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
-      if (action === "changePassword") { this.newPassword.set_value(""); this.repeatPassword.set_value(""); }
+      if (action === "changePassword") { this.clearStrength(); this.newPassword.set_value(""); this.repeatPassword.set_value(""); }
       cx.notify();
     });
   }
@@ -2193,11 +2229,17 @@ export default class Account extends View {
     } else if (this.passwordPage) {
       content.child(button("back-profile", t("Back to profile"), cx => {
         if (this.busy) return;
-        this.passwordPage = false; this.error = ""; this.info = "";
+        this.passwordPage = false; this.error = ""; this.info = ""; this.clearStrength();
         this.password.set_value(""); this.newPassword.set_value(""); this.repeatPassword.set_value(""); cx.notify();
       }).disabled(!!this.busy)).child(div().font_semibold().child(t("Change password")))
         .child(field(t("Current password"), this.password, !!this.busy))
         .child(field(t("New password"), this.newPassword, !!this.busy))
+        .when(!!this.strength, el => {
+          const {score, strong, allowed, hint} = this.strength;
+          const text = t("Password strength: {score}/4", {score}) + " · " +
+            t(strong ? "Strong" : allowed ? "Weak, but allowed" : hint);
+          return el.child(label(text).role("status").accessibility_label(text));
+        })
         .child(field(t("Repeat new password"), this.repeatPassword, !!this.busy))
         .child(button("save-password", t("Save password"), cx => this.changePassword(cx)).disabled(!!this.busy));
     } else if (this.leave) {

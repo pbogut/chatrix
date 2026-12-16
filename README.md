@@ -354,7 +354,7 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 
 Under **My profile**, edit **Display name** and press Enter or choose **Save name**. **Cancel name change** restores the saved name. To use a different name in one room, send `/roomnick` followed by the name in that room.
 
-**My profile > Change password** is available when the homeserver allows it. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.
+**My profile > Change password** is available when the homeserver allows it. Chatrix checks strength locally as you type. By default, the new password needs a score of at least 3 out of 4. Press Enter to submit or move to the first field that needs attention. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.
 
 From a verified device, open **Sessions > Unverified**. Choose **Verify** beside the device you recognise. Accept the request there and compare the emoji or numbers on both screens. **Back to sessions** refreshes the same filter. Devices without encryption keys appear under Unverified but cannot accept a request.
 

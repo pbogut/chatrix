@@ -21,6 +21,8 @@ use serde::{Deserialize, Serialize};
 use crate::config::write_file;
 
 pub(crate) mod client_information;
+mod password;
+pub(crate) use password::PasswordPolicy;
 pub(crate) mod pushers;
 mod search;
 mod tokens;
@@ -368,18 +370,20 @@ impl Account {
         Ok(self.client.send(Request::new()).await?.capabilities)
     }
 
-    pub async fn change_password(&self, current: String, new: String) -> Result<()> {
+    pub async fn change_password(&self, current: String, new: String, policy: &PasswordPolicy) -> Result<()> {
         use matrix_sdk::ruma::api::client::account::change_password::v3::Request;
         ensure!(!self.guest, "sign in to change your password");
         ensure!(
             !current.is_empty() && !new.is_empty(),
             "enter both passwords"
         );
+        let user = self.client.user_id().context("signed out")?;
+        ensure!(policy.check(user.to_owned(), zeroize::Zeroizing::new(new.clone())).await?.allowed,
+            "choose a stronger password");
         ensure!(
             self.capabilities().await?.change_password.enabled,
             "this homeserver does not allow password changes"
         );
-        let user = self.client.user_id().context("signed out")?;
         let mut auth = uiaa::Password::new(
             uiaa::UserIdentifier::Matrix(uiaa::MatrixUserIdentifier::new(user.to_string())),
             current,
