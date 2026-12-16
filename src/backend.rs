@@ -424,6 +424,7 @@ pub struct State {
     pub poll_history: Option<polls::History>,
     pub room_search_request: Option<RoomSearchRequest>,
     pub draft: Option<drafts::TextDraft>,
+    unsaved_first_messages: std::collections::HashMap<String, String>,
     send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<String>>,
     pub user: String,
     pub identity: Option<Member>,
@@ -4156,7 +4157,7 @@ impl Actor {
                 summary.can_send_messages = can_send_messages;
                 summary.can_vote = can_vote;
             }
-            if let Some((people, draft, visibility, widgets)) = new_room {
+            if let Some((people, mut draft, visibility, widgets)) = new_room {
                 s.room_widgets = widgets;
                 s.update_managed_widgets(&self.deployment.integration_manager);
                 self.handle.media.stop_playback();
@@ -4171,6 +4172,10 @@ impl Actor {
                 s.selection.home = false;
                 if let Some(sender) = &s.typing_sender {
                     sender.send_replace(None);
+                }
+                if let Some(text) = s.unsaved_first_messages.get(id) {
+                    draft.text.clone_from(text);
+                    draft.error = "First message not sent. Draft is only in memory.".into();
                 }
                 s.draft = Some(draft);
                 s.room_visibility = visibility;

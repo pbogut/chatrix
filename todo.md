@@ -257,6 +257,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 `--recent-searches` found Bob's existing DM once in Ctrl+K > People in both clients. Chatrix sent a directory query only on submission. Cancelling Fern's first message created no room. At 640 px, sending `Snowdrop` created one DM and focused its composer. `--creation-policy` found one encrypted event and `--account` found one plaintext event with encryption disabled. Returning to the workshop restored `PickerDraft`.
 
+Ctrl+Alt+Up recalled `Snowdrop` in the new chat. Ctrl+Alt+Down restored `FernDraft` without sending again. `--creation-policy` also blocked the selection write after Mint's invitation. The unsent text survived restart. Enter sent it to Mint as one message in the same room, even though it started with `/msg @bob:chatrix.test`.
+
 With Synapse paused, `--recent-searches` found Charlie from Encrypted workshop while Alice was in Outside space. Starting a directory search and closing the picker let her return to the workshop draft while the request was still pending.
 
 `--recent-searches` measured the same Workshop DM row in both People pickers. At 1120 × 740 it started at (240, 244) and measured 630 × 36 px. At 640 × 740 it started at (144, 244) and measured 342 × 36 px. `--message-sharing` checked the picture at both widths and selected the DM by keyboard.

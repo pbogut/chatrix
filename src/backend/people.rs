@@ -471,29 +471,54 @@ impl Actor {
             People::Message(id, first) => {
                 ensure!(!account.guest, "sign in to start a chat");
                 let user = UserId::parse(id)?;
-                let message = first.as_deref().map(|text| super::messages::text_content(text, false)).transpose()?;
-                let room = if message.is_some() {
-                    ensure!(client.user_id() != Some(&user), "choose another person");
-                    // Never send a new conversation's text to an existing room
-                    // that appeared while the user was composing.
-                    ensure!(client.get_dm_room(&user).is_none(), "open the existing chat to send this message");
-                    create_direct_chat(client, &user).await?
-                } else {
-                    direct_chat(client, &user).await?
+                let Some(text) = first else {
+                    let room = direct_chat(client, &user).await?;
+                    self.select_direct_chat(&room).await?;
+                    return Ok(Value::Null);
                 };
-                self.select_direct_chat(&room).await?;
-                if let Some(message) = message {
+                let message = super::messages::text_content(&text, false)?;
+                ensure!(client.user_id() != Some(&user), "choose another person");
+                // Never send a new conversation's text to an existing room
+                // that appeared while the user was composing.
+                ensure!(client.get_dm_room(&user).is_none(), "open the existing chat to send this message");
+                let room = create_direct_chat(client, &user).await?;
+                let id = room.room_id().as_str();
+                let target = crate::media::AttachmentTarget::room(id.to_owned());
+                let result: Result<()> = async {
+                    super::rooms::wait_for_creation(&room).await?;
+                    self.select_direct_chat(&room).await?;
                     ensure!(room.state() == matrix_sdk::RoomState::Joined
                         && super::room_access::can_send_messages(&room, &room.power_levels().await?),
                         "cannot send messages in this chat");
                     room.send_queue().send(super::RoomMessageEventContent::from(message).into()).await?;
-                    self.handle.edit(|s| {
-                        s.room_switcher_open = false;
+                    Ok(())
+                }.await;
+                // The picker sends literal text. A recalled or recovered
+                // "/msg" must not become a command in the room composer.
+                let text = if text.trim_start().starts_with('/') { format!("/plain {text}") } else { text };
+                let result = if let Err(error) = result {
+                    // The invitation already exists. Retry in that chat, never
+                    // by resubmitting the room creation form.
+                    match self.recover_first_message(target.clone(), text).await {
+                        Ok(()) => Err(error.context("First message saved as a draft")),
+                        Err(save) => Err(save.context(format!("Could not save the unsent draft after: {error}"))),
+                    }
+                } else {
+                    self.record_sent_text(id, text, None);
+                    Ok(())
+                };
+                self.handle.edit(|s| {
+                    s.room_switcher_open = false;
+                    if s.selection.room == id {
                         s.narrow_navigation = false;
                         s.room_list_page = super::RoomListPage::Rooms;
-                        s.focus_draft = Some(crate::media::AttachmentTarget::room(room.room_id().to_string()));
-                    });
-                }
+                        s.focus_draft = Some(target);
+                    }
+                    if let Err(error) = &result {
+                        s.notice = format!("Chat with {user} created. {error:#}");
+                    }
+                });
+                result.context("Chat created, but the first message was not sent")?;
             }
             People::Invite(user, room) => return self.invite_person(client, &user, &room, None, None).await,
             People::ConfirmInvite { user, room, session, never_warn } => {

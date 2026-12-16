@@ -385,6 +385,18 @@ impl Backend {
 }
 
 impl Actor {
+    pub(super) async fn recover_first_message(&self, target: AttachmentTarget, text: String) -> Result<()> {
+        let device = self.handle.state.read().unwrap().device.clone();
+        let (device, target, body) = self.handle.restore_submission(Submission { device, target, text });
+        if let Err(error) = self.save_draft(&device, &target.room, None, body.clone()).await {
+            // Opening the timeline can fail before there's an editor. Keep
+            // the text across room switches until the next successful save.
+            self.handle.edit(|s| { s.unsaved_first_messages.insert(target.room, body); });
+            return Err(error);
+        }
+        Ok(())
+    }
+
     pub(super) async fn store_message_edit(&self, device: &str, room: &str, root: Option<&EventId>, edit: Option<EditDraft>) -> Result<()> {
         if !self.matches(device) {
             return Ok(());
@@ -460,6 +472,14 @@ impl Actor {
                 )
                 .await
         };
+        if thread.is_none() {
+            let mut s = self.handle.state.write().unwrap();
+            if result.is_ok() || body.is_empty() {
+                s.unsaved_first_messages.remove(room);
+            } else if let Some(text) = s.unsaved_first_messages.get_mut(room) {
+                text.clone_from(&body);
+            }
+        }
         if let Err(e) = &result {
             self.handle.edit(|s| {
                 if let Some(draft) = s.open_draft(room, thread).filter(|d| d.text == body) {
@@ -491,6 +511,9 @@ impl Actor {
                 return;
             };
             *draft = TextDraft { edit: draft.edit.take(), ..TextDraft::default() };
+            if thread.is_none() {
+                s.unsaved_first_messages.remove(room);
+            }
             if thread.is_none()
                 && let Some(sender) = &s.typing_sender
             {

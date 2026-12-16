@@ -63,18 +63,29 @@ def run(app, server, workshop, forced_private, until):
     app.xdo("key", "Return")
     until("new DM closed the picker", lambda: "Back to People" not in controls() and app.selected() not in rooms)
     app.see("Snowdrop", left=82)
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/picker-first-chat.png")
     fern = app.selected()
     assert set(api("joined_rooms")["joined_rooms"]) == rooms | {fern}
     check(fern, forced_private)
-    def messages():
-        return [e for e in api("rooms/" + quote(fern, safe="") + "/messages?dir=b&limit=20")["chunk"]
+    def messages(room):
+        return [e for e in api("rooms/" + quote(room, safe="") + "/messages?dir=b&limit=20")["chunk"]
                 if e["type"] in ("m.room.message", "m.room.encrypted")]
-    sent = until("one first message", messages)
+    sent = until("one first message", lambda: messages(fern))
     assert len(sent) == 1 and sent[0]["type"] == ("m.room.encrypted" if forced_private else "m.room.message"), sent
     if not forced_private:
         assert sent[0]["content"]["body"] == "Snowdrop"
     app.xdo("type", "FernDraft")
     app.see("FernDraft", left=82)
+    def copied_draft():
+        app.xdo("key", "ctrl+a", "ctrl+c")
+        return app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout
+    for key, expected in (("Up", "Snowdrop"), ("Down", "FernDraft")):
+        app.xdo("key", "ctrl+alt+" + key)
+        try:
+            until("first message history: " + expected, lambda: copied_draft() == expected)
+        finally:
+            app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/history-" + key + ".png")
+    assert len(messages(fern)) == 1
     app.xdo("windowsize", "--sync", app.window, 1120, 740)
     app.xdo("key", "ctrl+k")
     app.button_bounds("Close room switcher")
@@ -169,3 +180,45 @@ def run(app, server, workshop, forced_private, until):
     app.click("Encrypted", left=70, right=438)
     until("returned to workshop", lambda: app.selected() == workshop)
     print(f"PASS: Home created a private group and a direct invitation with encryption {'required' if forced_private else 'disabled'}. The directory created an unencrypted public room under the same discovery policy.", flush=True)
+
+    if forced_private:
+        app.xdo("key", "ctrl+k")
+        app.button_bounds("Close room switcher")
+        app.xdo("type", "@mint:chatrix.test")
+        app.press_button("People")
+        app.press_button("Search user directory")
+        app.press_button("Message @mint:chatrix.test")
+        app.button_bounds("Send message to @mint:chatrix.test")
+        app.xdo("type", "/msg @bob:chatrix.test LaurelDraft")
+        before = set(api("joined_rooms")["joined_rooms"])
+        # Reject the selection write after Synapse creates the DM, before
+        # Chatrix can queue the first message. The SDK draft store still works.
+        selection = app.data / app.session()["store"] / "selection.json"
+        backup = selection.with_suffix(".backup")
+        selection.rename(backup)
+        selection.mkdir()
+        try:
+            app.xdo("key", "Return")
+            until("first message moved out of the picker", lambda: "Back to People" not in controls())
+            app.see("LaurelDraft", left=440)
+        finally:
+            selection.rmdir()
+            backup.rename(selection)
+        mint, = set(api("joined_rooms")["joined_rooms"]) - before
+        app.xdo("key", "alt+F4")
+        assert app.app.wait(timeout=15) == 0
+        app.start()
+        app.button_bounds("Choose room emoji")
+        app.xdo("key", "ctrl+k")
+        app.button_bounds("Close room switcher")
+        app.xdo("type", "@mint:chatrix.test")
+        until("Mint DM result", lambda: any(s.startswith("Open ") and "mint" in s.lower() for s in controls()))
+        app.xdo("key", "Return")
+        until("Mint composer ready", lambda: "Close room switcher" not in controls() and "Choose room emoji" in controls())
+        app.see("LaurelDraft", left=440)
+        assert app.selected() == mint
+        assert not messages(mint)
+        app.xdo("key", "Return")
+        assert len(until("sent the restored draft", lambda: messages(mint))) == 1
+        assert set(api("joined_rooms")["joined_rooms"]) == before | {mint}
+        print("PASS: after a failed selection write, the unsent first message survived restart in Mint's new DM. Enter sent one event without another invitation.", flush=True)

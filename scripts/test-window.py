@@ -216,7 +216,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             daemon = subprocess.Popen(["dunst", "-config", str(dunst_config)], env=self.env, stderr=subprocess.DEVNULL)
             cleanup.callback(stop, daemon)
         wm_args = ["openbox", "--sm-disable"]
-        if sys.argv[1:] in (["--drafts"], ["--threads"], ["--keyboard"]):
+        if sys.argv[1:] in (["--drafts"], ["--threads"], ["--keyboard"], ["--creation-policy"], ["--account"]):
             # Openbox normally takes Ctrl+Alt+Up/Down for workspace switching.
             config = root / "composer-openbox.xml"
             config.write_text('<openbox_config><keyboard><keybind key="A-F4"><action name="Close"/>'

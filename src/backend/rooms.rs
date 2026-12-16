@@ -1213,16 +1213,7 @@ impl Actor {
     }
 
     pub(super) async fn open_joined(&mut self, room: &matrix_sdk::Room) -> Result<()> {
-        let mut updates = room.subscribe_info();
-        if room.create_content().is_none() {
-            // createRoom and join can return before sync delivers m.room.create.
-            // Without it a new space looks like an ordinary chat room.
-            tokio::time::timeout(std::time::Duration::from_secs(30), async {
-                while room.create_content().is_none() && updates.next().await.is_some() {}
-            })
-            .await
-            .context("joined successfully; still waiting for the room state")?;
-        }
+        wait_for_creation(room).await?;
         self.synced(true).await?;
         if room.is_space() {
             self.handle
@@ -1233,4 +1224,18 @@ impl Actor {
         }
         self.save_selection()
     }
+}
+
+// createRoom and join can return before sync delivers m.room.create.
+// Wait before checking the room type or the creator's posting permissions.
+pub(super) async fn wait_for_creation(room: &matrix_sdk::Room) -> Result<()> {
+    let mut updates = room.subscribe_info();
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while room.create_content().is_none() {
+            updates.next().await.context("room state subscription closed")?;
+        }
+        Ok(())
+    })
+    .await
+    .context("joined successfully; still waiting for the room state")?
 }
