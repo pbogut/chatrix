@@ -7201,6 +7201,9 @@ with ExitStack() as cleanup:
         laptop.focus_button("Device details for Desk")
         laptop.xdo("key", "Return")
         laptop.button_bounds("Hide details for Desk")
+        details = set(json.loads(laptop.accessible_controls("--status")))
+        assert "Verify your current session before verifying this one." in details, details
+        assert "Verify your current session to confirm your identity." not in details, details
         from identity_journey import scroll_settings
         scroll_settings(laptop, False)
         current = "Current session: Chatrix · " + second_id
@@ -7210,7 +7213,9 @@ with ExitStack() as cleanup:
         laptop.button_bounds("Hide details for Chatrix")
         laptop.button_bounds("Hide details for Desk")
         ids = {"Session ID: " + device for device in (first_id, second_id)}
-        assert ids <= set(json.loads(laptop.accessible_controls("--status")))
+        details = set(json.loads(laptop.accessible_controls("--status")))
+        assert ids <= details
+        assert "Verify your current session to confirm your identity." in details, details
         laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/expanded-sessions.png")
         laptop.press_button("Inactive")
         laptop.button_bounds("Show all")
@@ -7253,6 +7258,8 @@ with ExitStack() as cleanup:
         laptop.press_button("Refresh sessions")
         laptop.press_button("Select session Desk")
         laptop.press_button("Device details for Fern")
+        laptop.button_bounds("Hide details for Fern")
+        assert "This session has no available encryption keys for verification." in json.loads(laptop.accessible_controls("--status"))
         laptop.press_button("About verification")
         laptop.see("encryption")
         laptop.press_button("Back to sessions")
@@ -7339,6 +7346,8 @@ with ExitStack() as cleanup:
         assert "Cancel selection" not in json.loads(laptop.accessible_controls())
         laptop.press_button("About unverified sessions")
         laptop.see("identity")
+        assert any("their identity. Verify your current session before verifying others." in s
+                   for s in json.loads(laptop.accessible_controls("--status")))
         laptop.press_button("Back to sessions")
         print("PASS: recommendations counted the other unverified devices and one inactive device. Each opened its matching list. Reading an explanation preserved selection; switching filters cleared it.", flush=True)
         assert session_ids(laptop) == other_ids
