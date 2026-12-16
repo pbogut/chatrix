@@ -4,6 +4,10 @@ import os
 import subprocess
 
 
+def dm_bounds(width):
+    return [width // 5 + 16, 244, width * 3 // 5 - 42, 36]
+
+
 def element(page, readback):
     from playwright.sync_api import expect
 
@@ -34,7 +38,13 @@ def element(page, readback):
         dm = dialog.locator(".mx_SpotlightDialog_option").filter(has_text="Workshop DM")
         expect(dm).to_have_count(1)
         expect(dialog.locator('[id="mx_SpotlightDialog_button_result_@bob:chatrix.test"]')).to_have_count(0)
-        page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + "/element-picker-people.png")
+        for width in (640, 1120):
+            page.set_viewport_size({"width":width, "height":740})
+            expect(dm).to_be_visible()
+            page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/element-picker-people-{width}.png")
+            box = dm.bounding_box()
+            assert [box[k] for k in ("x", "y", "width", "height")] == dm_bounds(width), box
+            print(f"Element {width} picker: {dialog.bounding_box()}, DM: {box}", flush=True)
         dm.click()
         expect(page.locator(".mx_RoomHeader")).to_contain_text("Workshop DM")
         page.keyboard.press("Control+k")
@@ -84,7 +94,11 @@ def chatrix(alice, until, open_element):
     alice.button_bounds("Search user directory")
     assert "Open Workshop DM" in json.loads(alice.accessible_controls())
     assert "Message @bob:chatrix.test" not in json.loads(alice.accessible_controls())
-    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-picker-people.png")
+    for width in (640, 1120):
+        alice.xdo("windowsize", "--sync", alice.window, width, 740)
+        until("picker at new size", lambda: alice.button_bounds("Open Workshop DM") == dm_bounds(width))
+        print(f"Chatrix {width} DM: {alice.button_bounds('Open Workshop DM')}", flush=True)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-picker-people-{width}.png")
     alice.xdo("key", "Escape")
     alice.button_bounds("Messages")
     assert "Open Workshop DM" in json.loads(alice.accessible_controls())

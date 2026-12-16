@@ -123,8 +123,11 @@ export default class Switcher extends View {
   }
   render() {
     const {colors, fontDelta, language, lowBandwidth} = presentation(), t = translator(language);
-    const root = v_flex().w_full().key_context("RoomSwitcher").gap(8).p(12).rounded(10)
-      .bg(colors.panel).border(1).border_color(colors.border).text_color(colors.text).text_size(16 + fontDelta)
+    const {height, width} = window.viewport_size();
+    const overlay = v_flex().size_full().items_center().justify_center().px(16);
+    const root = v_flex().w(Math.max(360, width * 0.6)).max_w_full().key_context("RoomSwitcher").rounded(8).overflow_hidden()
+      .bg(colors.background).text_color(colors.text).text_size(15 + fontDelta)
+      .on_mouse_down_out(() => { if (!this.sending) showRoomSwitcher(false); })
       .on_action("switcher-escape", (_, cx) => this.back(cx));
     const back = label => Button.new("back").accessibility_label(t(label)).cursor_pointer().disabled(!!this.sending)
       .on_click((_, cx) => this.back(cx)).child(t(label));
@@ -132,7 +135,7 @@ export default class Switcher extends View {
       const p = this.person, encrypted = roomCreationPolicy().direct.enabled;
       const placeholder = t(encrypted ? "Send a message…" : "Send an unencrypted message…");
       this.message.set_placeholder(placeholder);
-      return root.child(back("Back to People"))
+      return overlay.child(root.gap(12).p(16).child(back("Back to People"))
         .child(h_flex().items_center().gap(8).child(avatar(lowBandwidth ? null : p.avatar, p.name, p.id, 32))
           .child(v_flex().min_w(0).child(div().truncate().font_semibold().child(p.name)).child(div().child(p.id))))
         .child(div().text_size(14 + fontDelta).text_color(colors.muted).child(t("Sending your first message invites this person.")))
@@ -140,7 +143,7 @@ export default class Switcher extends View {
         .when(!!this.error, el => el.child(this.error))
         .child(Button.new("send").accessibility_label(t("Send message to {name}", {name:p.id}))
           .disabled(!!this.sending || !this.message.value().trim()).bg(colors.button).text_color(colors.buttonText)
-          .p(8).rounded(6).cursor_pointer().on_click((_, cx) => this.send(cx)).child(t("Send")));
+          .p(8).rounded(6).cursor_pointer().on_click((_, cx) => this.send(cx)).child(t("Send"))));
     }
     const {rows, recentCount, viewed, actions} = this.results();
     const count = rows.length + actions.length, index = this.selection(rows, actions);
@@ -150,22 +153,38 @@ export default class Switcher extends View {
       if (count) this.index = (index + offset + count) % count;
       cx.notify();
     };
-    return root
+    const heading = label => div().text_size(12 + fontDelta).line_height(`${15 + fontDelta}px`)
+      .font_semibold().text_color(colors.muted).child(t(label));
+    const suggestions = rows.findIndex(row => row.person);
+    const section = this.people ? (suggestions === 0 ? "Suggestions" : "Recent Conversations") : "Rooms";
+    const split = this.people ? suggestions : recentCount;
+    const sectionHeight = split > 0 && split < rows.length ? 47 + fontDelta : 0;
+    const header = h_flex().items_center().flex_none().px(16).py(12).gap(8).border_b(1).border_color(colors.border)
+      .when(!!this.people, el => el.child(Button.new("remove-filter").accessibility_label(t("Back to rooms"))
+        .h(30).px(8).items_center().gap(8).rounded(8).cursor_pointer().bg(colors.selected)
+        .on_click((_, cx) => this.back(cx))
+        .child(svg("shipped/icons/profile.svg").w(18).h(18).text_color(colors.muted)).child(t("People"))
+        .child(svg("shipped/icons/close.svg").w(14).h(14).text_color(colors.muted))))
+      .child(Input.new(this.input).accessibility_label(t(this.people ? "Name or Matrix ID" : "Find a room")).flex_1().min_w(0).h(32))
+      .child(Button.new("close").accessibility_label(t("Close room switcher")).tooltip(t("Close"))
+        .w(28).h(28).items_center().justify_center().rounded(14).cursor_pointer()
+        .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
+        .on_click(() => showRoomSwitcher(false)).child(svg("shipped/icons/close.svg").w(18).h(18).text_color(colors.muted)));
+    root.h(Math.min(height - 16, Math.max(360, height * 0.6)))
       .on_action("switcher-up", (_, cx) => move(-1, cx)).on_action("switcher-down", (_, cx) => move(1, cx))
-      .child(h_flex().items_center().gap(8).when(this.people, el => el.child(back("Back to rooms")))
-        .child(div().flex_1().font_semibold().child(t(this.people ? "People" : "Jump to room")))
-        .child(Button.new("close").accessibility_label(t("Close room switcher")).child(t("Close")).on_click(() => showRoomSwitcher(false))))
-      .child(Input.new(this.input).accessibility_label(t(this.people ? "Name or Matrix ID" : "Find a room")).w_full().h(36).px(6).rounded(5).bg(colors.field))
-      .when(viewed.length > 0, el => el.child(div().font_semibold().child(t("Recently viewed")))
-        .child(h_flex().id("recently-viewed").w_full().h(64 + fontDelta).gap(16).overflow_x_scrollbar()
+      .child(header);
+    // Reserve the same trailing scrollbar gutter even for a single result.
+    const body = v_flex().flex_1().min_h(0).p(16).pr(26)
+      .when(viewed.length > 0, el => el.child(heading("Recently viewed").mb(8))
+        .child(h_flex().id("recently-viewed").w_full().h(58 + fontDelta).mb(24).gap(16).overflow_x_scrollbar()
           .children(viewed.map(r => Button.new("viewed-" + r.id).w(58).min_w(58).rounded(6).p(4)
             .accessibility_label(t("Recently viewed: {name}", {name:r.name})).tooltip(r.name).cursor_pointer()
             .hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected))
             .on_click(() => selectRoom(r.id)).child(v_flex().w_full().items_center().gap(4)
-              .child(avatar(r.avatar, r.name, r.dmPartner || r.id, 32))
+              .child(avatar(lowBandwidth ? null : r.avatar, r.name, r.dmPartner || r.id, 32))
               .child(div().max_w_full().truncate().text_size(12 + fontDelta).child(r.name)))))))
-      .when(!!recentCount, el => el.child(h_flex().items_center()
-        .child(div().flex_1().font_semibold().child(t("Recent searches")))
+      .when(!!recentCount, el => el.child(h_flex().items_center().mb(8)
+        .child(heading("Recent searches").flex_1())
         .child(Button.new("clear-recent").accessibility_label(t("Clear recent searches")).disabled(!!this.clearing)
           .on_click((_, cx) => {
             this.clearing = true; this.error = ""; cx.notify();
@@ -175,29 +194,34 @@ export default class Switcher extends View {
               this.clearing = false; cx.notify();
             });
           }).child(t("Clear")))))
+      .when(!recentCount && !!rows.length, el => el.child(heading(section).mb(8)))
       .when(!!this.error, el => el.child(this.error))
       .when(this.lookup?.busy || !rows.length, el => el.child(div().role("status")
         .child(t(this.lookup?.busy ? "Searching…" : this.people ? "No matching people" : "No matching rooms"))))
       .when(!!rows.length, el => el.child(list("switch-results", rows.length, i => rows[i].id, i => {
         const r = rows[i];
-        const row = Button.new(r.id).item_action(r.id).w_full().justify_start().items_center().gap(8).p(5).rounded(5).cursor_pointer()
-          .bg(i === index ? colors.selected : colors.panel).hover(el => el.bg(colors.field))
+        const row = Button.new(r.id).item_action(r.id).w_full().justify_start().items_center().gap(8).px(4).h(36 + fontDelta).rounded(8).cursor_pointer()
+          .bg(i === index ? colors.field : colors.background).hover(el => el.bg(colors.selected))
           .accessibility_label(r.person ? t("Message {id}", {id:r.id}) : t(i < recentCount ? "Open recent result {name}" : "Open {name}", {name:r.name}))
-          .child(avatar(lowBandwidth ? null : r.avatar, r.name, r.dmPartner || r.id, 28)).child(div().truncate().child(r.name))
+          .child(avatar(lowBandwidth ? null : r.avatar, r.name, r.dmPartner || r.id, 24)).child(div().min_w(0).truncate().child(r.name))
           .when(r.person || !!r.dmPartner && r.activeMemberCount <= 2 && (this.people || !!this.input.value().trim()), el =>
             el.child(div().flex_1().min_w(0).truncate().text_size(12 + fontDelta).text_color(colors.muted).child(r.dmPartner || r.id)));
-        return recentCount && i === recentCount ? v_flex().child(div().font_semibold().child(t("Rooms"))).child(row) : row;
-      }, {scrollTo:index < rows.length ? index : null}).w_full().h(Math.min(rows.length * 46, 260))
+        return sectionHeight && i === split
+          ? v_flex().child(heading(this.people ? "Suggestions" : "Rooms").mt(24).mb(8)).child(row) : row;
+      }, {scrollTo:index < rows.length ? index : null}).w_full().min_h(0)
+        .h(rows.length * (36 + fontDelta) + sectionHeight)
         .on_item_click((id, cx) => {
           const i = rows.findIndex(row => row.id === id);
           if (i >= 0) this.choose(rows[i], i < recentCount, cx);
         })))
+      .when(!!actions.length, el => el.child(heading(this.people ? "Some results may be hidden for privacy" : "Search for").mt(24).mb(8)))
       .children(actions.map((action, i) => Button.new(action).accessibility_label(t(action))
-        .w_full().h(40).px(8).gap(12).justify_start().items_center().rounded(6).cursor_pointer()
+        .w_full().flex_none().h(36 + fontDelta).px(4).gap(8).justify_start().items_center().rounded(8).cursor_pointer()
         .when(index === rows.length + i, row => row.bg(colors.selected))
         .hover(row => row.bg(colors.field)).focus(row => row.bg(colors.selected))
         .on_click((_, cx) => this.action(action, cx))
         .child(svg("shipped/icons/" + (action === "People" ? "profile" : action === "Messages" ? "chat" : "search") + ".svg")
-          .w(20).h(20).text_color(colors.muted)).child(t(action))));
+          .w(24).h(24).text_color(colors.muted)).child(t(action))));
+    return overlay.child(root.child(body));
   }
 }

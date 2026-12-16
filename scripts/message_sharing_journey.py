@@ -162,11 +162,12 @@ def run(alice, bob, until):
                   and "Open Encrypted workshop" not in labels)
             for width in (1120, 640):
                 alice.xdo("windowsize", "--sync", alice.window, width, 740)
-                until("picker centered", lambda: alice.button_bounds("Open Workshop DM")[0] == (width - 480)//2 + 13)
+                card_width = width * 3 // 5
+                until("picker centered", lambda: alice.button_bounds("Open Workshop DM")[0] == (width - card_width)//2 + 16)
                 x, y, w, h = alice.button_bounds("Open Workshop DM")
-                assert w == 454, (x, y, w, h)
+                assert (w, h) == (card_width - 42, 36), (x, y, w, h)
                 until("DM picture painted in the picker", lambda:
-                      alice.color_area((42, 191, 206), f"28x{h}+{x+5}+{y}") > 500)
+                      alice.color_area((42, 191, 206), f"24x{h}+{x+4}+{y}") > 390)
                 alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/picker-contact-{width}.png")
             alice.xdo("key", "Return")
             alice.see("MapleDraft", left=82)

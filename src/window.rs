@@ -1702,13 +1702,7 @@ impl Render for ChatWindow {
                     })
                     .when_some(self.dialog.as_ref(), |root, dialog| {
                         let overlay = div().absolute().inset_0().occlude().bg(black().opacity(0.45));
-                        let panel = dialog.panel.root.clone();
-                        root.child(if dialog.name == "switcher" {
-                            overlay.flex().justify_center().items_start().pt(px(52.))
-                                .child(div().w(px(480.)).max_w_full().child(panel))
-                        } else {
-                            overlay.child(panel)
-                        })
+                        root.child(overlay.child(dialog.panel.root.clone()))
                     }),
             });
         // Keep the measured lists mounted while sharing a permalink. Removing

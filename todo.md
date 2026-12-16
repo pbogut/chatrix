@@ -259,6 +259,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 With Synapse paused, `--recent-searches` found Charlie from Encrypted workshop while Alice was in Outside space. Starting a directory search and closing the picker let her return to the workshop draft while the request was still pending.
 
+`--recent-searches` measured the same Workshop DM row in both People pickers. At 1120 × 740 it started at (240, 244) and measured 630 × 36 px. At 640 × 740 it started at (144, 244) and measured 342 × 36 px. `--message-sharing` checked the picture at both widths and selected the DM by keyboard.
+
 `--visual` compares the filter order, 8 px gaps and 28 px expand button. In Element, selecting Invites and collapsing the list puts Invites first. In Chatrix, `--invites` checks the same action after restart. Dragging the divider with Mentions selected moves it first, then widening restores the usual order. `--sections` checks keyboard expansion and the Low priority filter when sections are off.
 
 `--visual` clears empty Unreads, Mentions and Invites in both clients. `--language` checks the Polish Mentions notice and action. Empty spaces offer Start chat. `--spaces` opens New room with Iris's public default. In `--space-people`, the same account has no permission to add rooms to Cove, so its personal room list omits New room.
