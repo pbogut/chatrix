@@ -83,7 +83,9 @@ http {{
     for number, (name, device_id) in enumerate([("Chatrix", device), ("Fern", other)], start=3):
         alice.press_button("Device details for " + name)
         controls = json.loads(alice.accessible_controls())
-        assert not any(s == "Select all shown" or s.startswith(("Select session ", "Sign out session ")) for s in controls), controls
+        assert not any(s in ("Select all shown", "Deselect all", "Cancel selection") or
+                       s.startswith(("Select session ", "Deselect session ", "Sign out session ", "Sign out selected sessions"))
+                       for s in controls), controls
         alice.press_button("Manage session")
         url = urlsplit(until("device management URL", lambda: len(lines := opened.read_text().splitlines()) == number and lines[-1]))
         assert url.netloc == "accounts.chatrix.test" and url.path == "/account"

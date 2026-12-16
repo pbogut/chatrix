@@ -1505,7 +1505,10 @@ export default class Account extends View {
     } else if (this.sessionPage && this.endDevices) {
       const ids = this.endDevices;
       content.child(div().font_semibold().child(ids.length === 1 ? "Sign out this session?" : "Sign out these sessions?"))
-        .children(ids.map(id => label(`${this.sessions?.find(d => d.id === id)?.name || "Session"} · ${id}`)))
+        .children(ids.map(id => {
+          const text = `${this.sessions.find(d => d.id === id)?.name || "Session"} · ${id}`;
+          return label(text).role("status").accessibility_label("Sign out: " + text);
+        }))
         .child(field("Account password if required", this.password))
         .child(button("end-sessions", "Confirm sign out", cx => this.run(cx, "endSessions", this.password.value(), ...ids)))
         .child(button("cancel-end-sessions", "Cancel sign out", cx => {
@@ -1560,8 +1563,10 @@ export default class Account extends View {
         .child(h_flex().flex_wrap().gap(5).children(["All", "Verified", "Unverified", "Inactive"].map(name =>
           button("filter-" + name, (filter === name ? "✓ " : "") + name, cx => showFilter(name, cx)))));
       for (const d of [...devices.filter(d => d.current), ...others]) {
+        const title = d.name || d.id;
+        const description = `${d.current ? "Current session" : "Session"}: ${title} · ${d.id}`;
         content.child(v_flex().p(8).rounded(6).bg(c.field).gap(4)
-          .child(div().font_semibold().child(d.name || d.id))
+          .child(div().font_semibold().role("status").accessibility_label(description).child(title))
           .child(label(`${d.current ? "Current session · " : ""}${d.verified ? "Verified" : "Unverified"}`))
            .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
              this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
@@ -1593,12 +1598,19 @@ export default class Account extends View {
               .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, "Pair by QR", cx => { leaveSessions(); this.run(cx, "pairQr", d.id); })
                 .accessibility_label("Pair by QR with " + d.id)))))));
       }
-      if (!others.length && this.sessions) content.child(label("No matching sessions"));
-      if (selected.size < selectable.length) content.child(button("select-all", "Select all shown", cx => {
-        if (this.busy) return;
-        for (const d of selectable) selected.add(d.id);
-        cx.notify();
-      }));
+      if (!others.length && this.sessions) {
+        content.child(label("No matching sessions"));
+        if (filter !== "All") content.child(button("clear-session-filter", "Show all", cx => showFilter("All", cx)));
+      }
+      if (selectable.length) {
+        const allSelected = selectable.every(d => selected.has(d.id));
+        content.child(button("select-all", allSelected ? "Deselect all" : "Select all shown", cx => {
+          if (this.busy) return;
+          if (allSelected) clearSelection();
+          else for (const d of selectable) selected.add(d.id);
+          cx.notify();
+        }));
+      }
       if (selected.size) {
         content.child(button("clear-selection", "Cancel selection", cx => {
           if (!this.busy) { clearSelection(); cx.notify(); }

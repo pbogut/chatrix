@@ -57,6 +57,25 @@ def stop(process):
         process.wait(timeout=10)
 
 
+def new_session(name):
+    login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
+             "initial_device_display_name":name, "password":"chatrix-test-password"}
+    with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(login).encode(),
+                         {"Content-Type":"application/json"})) as response:
+        return json.load(response)
+
+
+def session_ids(app, prefix="Session: "):
+    return {s.rsplit(" · ", 1)[-1] for s in json.loads(app.accessible_controls("--status")) if s.startswith(prefix)}
+
+
+def other_sessions(app):
+    session = app.session()["session"]
+    with urlopen(Request(SERVER + "/_matrix/client/v3/devices",
+                         headers={"Authorization":"Bearer " + session["access_token"]})) as response:
+        return {d["device_id"] for d in json.load(response)["devices"]} - {session["device_id"]}
+
+
 def irc_clocks(device):
     # At 12 px Tesseract merges the IRC clock with the adjacent avatar.
     # Read the chat at 3x and the isolated clock column at the same scale.
@@ -859,6 +878,25 @@ with ExitStack() as cleanup:
             alice.see("already")
             alice.press_button("Cancel")
             print("PASS: /verify cancellation and a wrong fingerprint left the second device unsigned. Confirming the fingerprint copied from Encryption published its cross-signature. A repeat showed it was already verified.", flush=True)
+            fern = new_session("Fern")["device_id"]
+            others = other_sessions(alice)
+            assert {new_device, fern} <= others
+            alice.open_settings()
+            alice.press_button("Sessions")
+            alice.button_bounds("Device details for Fern")
+            assert session_ids(alice) == others, (others, session_ids(alice))
+            assert session_ids(alice, "Current session: ") == {alice.session()["session"]["device_id"]}
+            for name, ids in (("Verified", {new_device}), ("Unverified", others - {new_device}), ("All", others)):
+                alice.press_button(name)
+                until(name + " filter", lambda: session_ids(alice) == ids)
+                alice.press_button("Select all shown")
+                alice.press_button(f"Sign out selected sessions ({len(ids)})")
+                until(name + " review", lambda: session_ids(alice, "Sign out: ") == ids)
+                alice.press_button("Cancel sign out")
+                alice.press_button("Deselect all")
+                alice.button_bounds("Select all shown")
+                assert "Cancel selection" not in json.loads(alice.accessible_controls())
+            print("PASS: Verified showed only the signed laptop. Unverified included Fern and excluded the laptop. Each sign-out review listed exactly the filtered IDs and Deselect all cleared them.", flush=True)
             sys.exit(0)
         alice.xdo("key", "ctrl+comma")
         laptop.xdo("key", "ctrl+comma")
@@ -6958,18 +6996,14 @@ with ExitStack() as cleanup:
         laptop.click("Inactive")
         laptop.see("matching")
         assert not any(w["text"] == "Desk" for w in laptop.words())
+        laptop.press_button("Show all")
+        laptop.button_bounds("Select session Desk")
+        assert session_ids(laptop) == other_sessions(laptop), laptop.accessible_controls("--status")
+        assert "Show all" not in json.loads(laptop.accessible_controls())
         # Seed an old last-seen time without waiting 90 days. This device
         # never starts sync, so it stays inactive until the bulk sign-out.
-        login = {"type":"m.login.password", "identifier":{"type":"m.id.user","user":"alice"},
-                 "initial_device_display_name":"Archive", "password":"chatrix-test-password"}
-        with urlopen(Request(SERVER + "/_matrix/client/v3/login", json.dumps(login).encode(),
-                             {"Content-Type":"application/json"})) as response:
-            archived = json.load(response)
-        with urlopen(Request(SERVER + "/_matrix/client/v3/login",
-                             json.dumps(dict(login, initial_device_display_name="Fern")).encode(),
-                             {"Content-Type":"application/json"})) as response:
-            fern = json.load(response)
-        laptop.press_button("All")
+        archived = new_session("Archive")
+        fern = new_session("Fern")
         laptop.press_button("Refresh sessions")
         laptop.press_button("Select session Desk")
         laptop.press_button("Device details for Fern")
@@ -7007,6 +7041,7 @@ with ExitStack() as cleanup:
         laptop.press_button("Refresh sessions")
         laptop.press_button("View all inactive sessions (1)")
         laptop.see("Archive")
+        assert session_ids(laptop) == {archived["device_id"]}
         assert "Device details for Desk" not in json.loads(laptop.accessible_controls())
         laptop.press_button("Device details for Archive")
         from identity_journey import scroll_settings
@@ -7016,15 +7051,16 @@ with ExitStack() as cleanup:
         laptop.press_button("Hide details for Archive")
         scroll_settings(laptop, False)
         laptop.press_button("Select all shown")
+        laptop.press_button("Sign out selected sessions (1)")
+        until("only the inactive device in review", lambda: session_ids(laptop, "Sign out: ") == {archived["device_id"]})
+        laptop.press_button("Cancel sign out")
         laptop.press_button("About inactive sessions")
         laptop.see("days")
         laptop.press_button("Back to sessions")
         assert "Sign out selected sessions (1)" in json.loads(laptop.accessible_controls())
         from identity_journey import scroll_settings
         scroll_settings(laptop, False)
-        token = laptop.session()["session"]["access_token"]
-        with urlopen(Request(SERVER + "/_matrix/client/v3/devices", headers={"Authorization":"Bearer " + token})) as response:
-            other_ids = {d["device_id"] for d in json.load(response)["devices"]} - {second_id}
+        other_ids = other_sessions(laptop)
         assert {first_id, archived["device_id"]} <= other_ids
         laptop.press_button(f"View all unverified sessions ({len(other_ids)})")
         laptop.see("Desk")
@@ -7033,14 +7069,14 @@ with ExitStack() as cleanup:
         laptop.see("identity")
         laptop.press_button("Back to sessions")
         print("PASS: recommendations counted the other unverified devices and one inactive device. Each opened its matching list. Reading an explanation preserved selection; switching filters cleared it.", flush=True)
-        laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 10, 5)
-        laptop.click("shown")
-        laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 10, 5)
-        laptop.click("selection")
-        until("selection cancelled", lambda: not any(w["text"] == "selected" for w in laptop.words(True, enlarged=True)))
-        laptop.click("shown")
-        laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 8, 5)
-        laptop.click("selected")
+        assert session_ids(laptop) == other_ids
+        laptop.press_button("Select all shown")
+        laptop.press_button("Cancel selection")
+        laptop.button_bounds("Select all shown")
+        assert "Cancel selection" not in json.loads(laptop.accessible_controls())
+        laptop.press_button("Select all shown")
+        laptop.press_button(f"Sign out selected sessions ({len(other_ids)})")
+        until("review lists all other IDs", lambda: session_ids(laptop, "Sign out: ") == other_ids)
         laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 8, 5)
         laptop.click("password", 30)
         laptop.xdo("type", "chatrix-test-password")
