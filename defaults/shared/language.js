@@ -222,7 +222,6 @@ const polish = {
   "Room info":"Informacje o pokoju",
   "View room members":"Pokaż uczestników pokoju",
   "Members":"Uczestnicy",
-  "1 member":"1 uczestnik",
   "1 Member":"1 uczestnik",
   "{count} Members":"Uczestnicy: {count}",
   "Results: {count}":"Wyniki: {count}",

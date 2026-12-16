@@ -263,6 +263,8 @@ With Synapse paused, `--recent-searches` found Charlie from Encrypted workshop w
 
 `--element-directory` counted one request per submitted Ctrl+K public search and none for typing or changing filters. View opened GalleryDahlia without joining. At 640 px Join selected Botanical commons and kept PetalDraft. The picker followed a remote reset of Show NSFW content. `--directory-servers` loaded 32 entries in two pages, requested membership in Seed bank and joined Botanical exchange through the selected server.
 
+In both clients Garden Fern measured 352 × 56 px at (144, 253) in the 640 px window and 640 × 56 px at (240, 253) in the 1120 px window. `--element-directory` checks the 24 px picture and visible room ID, member count and topic. Chatrix keeps an explicit Search button beside the directory selector.
+
 `--visual` compares the filter order, 8 px gaps and 28 px expand button. In Element, selecting Invites and collapsing the list puts Invites first. In Chatrix, `--invites` checks the same action after restart. Dragging the divider with Mentions selected moves it first, then widening restores the usual order. `--sections` checks keyboard expansion and the Low priority filter when sections are off.
 
 `--visual` clears empty Unreads, Mentions and Invites in both clients. `--language` checks the Polish Mentions notice and action. Empty spaces offer Start chat. `--spaces` opens New room with Iris's public default. In `--space-people`, the same account has no permission to add rooms to Cove, so its personal room list omits New room.

@@ -142,16 +142,18 @@ export class PublicDirectory {
       : rows.length ? t("Results: {count}", {count:rows.length - Number(!!this.page.next)})
       : t(this.kind === "space" ? "No matching spaces" : "No matching rooms"));
     const button = (id, label) => Button.new(id).accessibility_label(label).cursor_pointer().disabled(!!this.busy)
-      .h(34).px(8).rounded(8).gap(4).items_center().hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected));
+      .h(24 + fontDelta).px(8).rounded(8).gap(4).items_center().hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected));
+    const summary = status || t("Suggestions");
     return v_flex().flex_1().min_h(0).p(16).gap(8)
-      .child(h_flex().items_center().gap(4)
-        .child(button("source", t("Directory: {name}", {name:source})).flex_1().min_w(0).bg(colors.field)
+      .child(h_flex().flex_none().items_center().gap(4).text_size(12 + fontDelta).text_color(colors.muted)
+        .child(div().role("status").accessibility_label(summary).font_semibold().child(this.error ? t("Search") : summary))
+        .child(button("source", t("Directory: {name}", {name:source})).flex_1().min_w(0).justify_end()
+          .tooltip(source)
           .on_click((_, cx) => this.sourcesMenu(cx)).child(div().truncate().child(source))
-          .child(svg("shipped/icons/chevron-down.svg").w(16).h(16)))
-        .child(button("search", search).bg(colors.button).text_color(colors.buttonText)
+          .child(svg("shipped/icons/chevron-down.svg").flex_none().w(14).h(14)))
+        .child(button("search", search).flex_none().bg(colors.button).text_color(colors.buttonText)
           .on_click((_, cx) => this.search(cx)).child(t("Search"))))
-      .when(!!status, el => el.child(div().role("status").accessibility_label(status).text_size(12 + fontDelta)
-        .text_color(this.error ? colors.critical : colors.muted).child(status)))
+      .when(!!this.error, el => el.child(div().text_size(12 + fontDelta).text_color(colors.critical).child(this.error)))
       .when(!!rows.length, el => el.child(list("public-directory", rows.length, i => rows[i].id, i => {
         const {id, name, room, action} = rows[i];
         const label = room ? `${t(action)}: ${name}` : name ?? t("More results");
@@ -160,13 +162,22 @@ export class PublicDirectory {
           .bg(i === this.index ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected));
         if (!room) return row.h(36 + fontDelta).disabled(!!rows[i].more && this.page.pending)
           .child(div().truncate().child(label));
-        return row.h(60 + fontDelta * 2)
-          .child(avatar(lowBandwidth ? null : room.avatar, name, id, 32, room.roomType === "m.space"))
-          .child(v_flex().flex_1().min_w(0).child(div().truncate().child(name))
+        const primary = action === "Join" || action === "Ask to join";
+        const address = room.alias || id;
+        return row.h(56 + fontDelta * 2).pr(8).pt(6).items_start()
+          .child(avatar(lowBandwidth ? null : room.avatar, name, id, 24, room.roomType === "m.space"))
+          .child(v_flex().flex_1().min_w(0)
+            .child(h_flex().h(24 + fontDelta).items_center().gap(8)
+              .child(div().min_w(0).when(address !== name, el => el.max_w("60%")).truncate().child(name))
+              .when(address !== name, line => line.child(div().flex_1().min_w(0).truncate()
+                .text_size(12 + fontDelta).text_color(colors.muted).child(address))))
             .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted)
-              .child((room.members === 1 ? t("1 member") : t("{count} Members", {count:room.members}))
-                + " · " + (room.alias || room.topic || id))))
-          .child(div().flex_none().px(8).py(4).rounded(16).border(1).border_color(colors.buttonBorder).child(t(action)));
+              .child((room.members === 1 ? t("1 Member") : t("{count} Members", {count:room.members}))
+                + (room.topic ? " · " + room.topic : ""))))
+          .child(h_flex().flex_none().mt(2).min_w(72).h(33 + fontDelta).px(12).rounded(18).font_semibold()
+            .items_center().justify_center()
+            .when(primary, el => el.bg(colors.text).text_color(colors.background))
+            .when(!primary, el => el.border(1).border_color(colors.buttonBorder)).child(t(action)));
       }, {scrollTo:this.index}).flex_1().min_h(0).w_full().on_item_click((id, cx) => this.submit(cx, id))));
   }
 }

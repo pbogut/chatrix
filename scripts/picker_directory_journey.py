@@ -5,6 +5,18 @@ import subprocess
 from urllib.request import Request, urlopen
 
 
+def check_public_row(width, box, image):
+    assert box == [width // 5 + 16, 253, width * 3 // 5 - 32, 56], box
+    rgb = subprocess.check_output(["magick", image, "-crop", f"210x56+{int(box[0])}+253", "-depth", "8", "rgb:-"])
+    def ink(x, y, w, h):
+        return sum(rgb[i:i+3] != b"\x1d\x1f\x24" for row in range(y, y+h)
+                   for col in range(x, x+w) for i in [3*(row*210+col)])
+    assert 440 < ink(4, 6, 24, 24) < 510, "24px circular avatar"
+    assert ink(138, 6, 43, 22) > 80, "room ID"
+    assert ink(36, 30, 51, 21) > 120, "member count"
+    assert ink(104, 30, 46, 21) > 90, "Botany topic"
+
+
 def check_filters(app, server, until):
     session = app.session()["session"]
 
@@ -66,8 +78,10 @@ def check_filters(app, server, until):
         app.xdo("windowsize", "--sync", app.window, width, 740)
         box = until("public room row after resize", lambda: bounds
                     if (bounds := app.button_bounds("Join: Garden Fern"))[0] == width // 5 + 16 else None)
-        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-public-{width}.png")
+        image = os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-public-{width}.png"
+        app.run("import", "-window", app.window, image)
         print(f"Chatrix {width} public room: {box}", flush=True)
+        check_public_row(width, box, image)
     app.press_button("Directory: chatrix.test")
     app.press_button("Orchard bridge")
     app.button_bounds("Directory: Orchard bridge")
