@@ -75,6 +75,7 @@ const COLLAPSED_WIDTH: f32 = 14.;
 #[derive(Clone, Copy)]
 struct RoomLayout<'a> {
     room: bool,
+    searching: bool,
     details: bool,
     profile_slot: Option<&'a str>,
     maximised: bool,
@@ -1140,12 +1141,15 @@ impl ChatWindow {
         {
             return;
         }
-        let home = self.backend.state.read().unwrap().selection.room.is_empty();
+        let focus_timeline = {
+            let state = self.backend.state.read().unwrap();
+            state.selection.room.is_empty() || state.room_search_request.is_some()
+        };
         let stops = [
             ("spaces", "focus-active-space"),
             ("rooms", "focus-room-search"),
             ("rooms", "focus-room-row"),
-            (if home { "timeline" } else { "composer" }, "focus-chat"),
+            (if focus_timeline { "timeline" } else { "composer" }, "focus-chat"),
         ];
         let in_search = window.context_stack().iter().any(|key| key.contains("ChatrixRoomListSearch"));
         let current = stops.iter().position(|(id, name)| {
@@ -1175,10 +1179,11 @@ impl ChatWindow {
         cx: &Context<Self>,
     ) -> Div {
         use crate::config::VisibleWhen;
-        let RoomLayout { room, details, profile_slot, maximised, timeline } = layout;
+        let RoomLayout { room, searching, details, profile_slot, maximised, timeline } = layout;
         let visible = |child: &&Node| match child.when {
             Some(VisibleWhen::RoomDetails) => room && (details || profile_slot == Some(child.id.as_str())),
             Some(VisibleWhen::Room) => room,
+            Some(VisibleWhen::RoomConversation) => room && !searching,
             Some(VisibleWhen::MainRoom) => room && !maximised,
             Some(VisibleWhen::MaximisedWidget) => room && maximised,
             Some(VisibleWhen::ChatTimeline) => timeline,
@@ -1221,25 +1226,15 @@ impl ChatWindow {
         .when_some(profile, |el, panel| {
             el.relative().child(div().absolute().inset_0().occlude().child(panel.root.clone()))
         })
-        .when((node.id == "chat" && timeline) || thread, |el| {
+        .when((node.id == "chat" && timeline && !searching) || thread, |el| {
             el.on_drop(cx.listener(move |this, paths, _, cx| this.drop_attachment(paths, thread, cx)))
         })
-        .when(
-            node.id == "timeline"
-                && self
-                    .backend
-                    .state
-                    .read()
-                    .unwrap()
-                    .room_search_request
-                    .is_some(),
-            |el| {
-                el.capture_action(cx.listener(|this, _: &gpui_base::input::Escape, _, cx| {
-                    cx.stop_propagation();
-                    this.backend.show_room_search(false, None);
-                }))
-            },
-        )
+        .when(node.id == "timeline" && searching, |el| {
+            el.capture_action(cx.listener(|this, _: &gpui_base::input::Escape, _, cx| {
+                cx.stop_propagation();
+                this.backend.show_room_search(false, None);
+            }))
+        })
         .when(node.id == "composer" || thread, |el| {
             el.capture_action(cx.listener(move |this, _: &gpui_base::input::Paste, window, cx| {
                 this.paste_attachment(thread, window, cx)
@@ -1527,9 +1522,9 @@ impl Render for ChatWindow {
         let preview = matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_));
         // Narrow details float over the search field and its Close button.
         // Keep the selected card mounted in state for when search ends.
-        let details = !preview && state.room_panel.is_some()
-            && !(narrow && state.room_search_request.is_some());
-        let maximised = !preview && state.room_search_request.is_none() && state.has_maximised_widget();
+        let searching = state.room_search_request.is_some();
+        let details = !preview && state.room_panel.is_some() && !(narrow && searching);
+        let maximised = !preview && !searching && state.has_maximised_widget();
         let room = !state.selection.room.is_empty();
         let timeline = !maximised || !state.widget_hides_chat();
         let profile_slot = if self.profile_panel.is_some() && room && !preview && (!maximised || details) {
@@ -1537,7 +1532,7 @@ impl Render for ChatWindow {
         } else {
             None
         };
-        let layout = RoomLayout { room, details, profile_slot, maximised, timeline };
+        let layout = RoomLayout { room, searching, details, profile_slot, maximised, timeline };
         let requested = state.verification["phase"] == "requested";
         let focus_draft = state.focus_draft.is_some();
         drop(state);
@@ -1564,7 +1559,7 @@ impl Render for ChatWindow {
         // Wait for that frame, but respect any newer focus change.
         if focus_draft
             && let Some(target) = self.backend.state.write().unwrap().focus_draft.take()
-            && !preview && (timeline || target.thread.is_some())
+            && !preview && (timeline && !searching || target.thread.is_some())
             && let Some(session) = self.backend.media.session_id()
         {
             let tx = self.frame_tx.clone();

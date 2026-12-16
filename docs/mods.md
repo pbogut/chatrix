@@ -23,7 +23,7 @@ Save the layout. With **All** selected, the panel now says **My rooms**. Click a
 
 The window sends `previous-room` and `next-room` actions to the root element of the `rooms` block for Alt+Up and Alt+Down. Adding Shift sends `previous-unread-room` or `next-unread-room`. Handle them with `.on_action(name, handler)` and select from the rows in your mod's current order. The shortcut works while the composer has focus.
 
-F6 moves focus through the active space, the room-search button, a room row and the message field. Shift+F6 reverses the order. The window sends `focus-active-space` to the `spaces` block, `focus-room-search` and `focus-room-row` to `rooms`, and `focus-chat` to `composer` or to `timeline` on Home. Add each handler to the rendered root only when its target exists. In the room list, wrap the search control in a `div().key_context("ChatrixRoomListSearch")` so F6 continues from search. Focus the selected room if it is in the list, otherwise the first room shown. Moving focus leaves the open chat unchanged.
+F6 moves focus through the active space, the room-search button, a room row and the message field. Shift+F6 reverses the order. The window sends `focus-active-space` to the `spaces` block, `focus-room-search` and `focus-room-row` to `rooms`, and `focus-chat` to `composer` or to `timeline` on Home and during message search. Add each handler to the rendered root only when its target exists. In the room list, wrap the search control in a `div().key_context("ChatrixRoomListSearch")` so F6 continues from search. Focus the selected room if it is in the list, otherwise the first room shown. Moving focus leaves the open chat unchanged.
 
 The window sends `page-up` and `page-down` to the `timeline` block, or to `members` when its open thread has focus. A measured `list` can take a `page` counter: decrement it for Page Up or increment it for Page Down. Each step scrolls 90% of the visible height. `first-message` and `latest-message` target the same panels outside text fields. In a composer, Mod+Home and Mod+End move the text caret.
 
@@ -69,7 +69,9 @@ To fit a block to its mod's content, use `{"content":{"minPx":84,"maxPx":320}}`.
 
 Personal mods live under `mods/<name>/`. The host looks there before `shipped/mods/<name>/`. Startup refreshes the shipped files and API declarations. Personal mods and `layout.json` survive updates. To restore the default layout, copy `shipped/layout.json` over `layout.json`.
 
-Use `"when":"room"` to hide a block on the welcome screen. The default layout uses this on the composer. Its timeline mod renders Home when `selectedRoom()` is empty.
+Use `"when":"room"` to hide a block on the welcome screen. The shipped timeline renders Home when `selectedRoom()` is empty.
+
+The default composer uses `"when":"roomConversation"` to hide it on Home and during message search. Search keeps the room draft and caret. F6 targets the timeline's `focus-chat` handler during search, so a replacement timeline should focus its query field there.
 
 `"when":"mainRoom"` shows a block in an open room while the timeline occupies the centre. The default layout places the room header there. With a maximised widget, the same header mod appears above the widget, and `chat-header` appears above the conversation. To replace the room header in both positions, change the mod on `header` and `widget-header`.
 

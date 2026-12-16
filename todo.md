@@ -333,6 +333,8 @@ On Linux, Alt+Left and Alt+Right retrace the workshop, a DM and a space without 
 
 In Element and Chatrix, Ctrl+K → Messages found `Newest` in Outside space. `--recent-searches` also opened Messages over an all-room search in Chatrix. Typing `2` narrowed `Archive entry 6` to `Archive entry 62`. Escape restored the draft caret and the visit order stayed the same. `--language` followed the same route through **Wiadomości**.
 
+The shipped layout gives search the composer's space. `--recent-searches` checked that Send disappeared, F6 reached Home and Shift+F6 returned to the query. Typing after Escape continued `SearchDraft` as `SearchDraftKept`.
+
 The same journey edits `SpotlightSearch.recentSearches` and `breadcrumb_rooms` independently in the explorer. An empty visit list survives restart. Reset restores the older list without changing searches or unrelated account data.
 
 `--space-people` checks a DM with someone in a nested space. Changing People in Lab's preferences hides the DM in Lab while leaving it on Home. A subspace member can change their own preference without admin rights. Resetting Lab in Chatrix restores the DM in Element.

@@ -574,6 +574,7 @@ export default class Timeline extends View {
       .on_click((_, cx) => action(cx)).child(t(text));
     const status = text => div().role("status").accessibility_label(text).text_color(colors.muted).child(text);
     return v_flex().size_full().px(12).py(8).gap(6).bg(colors.background).text_color(colors.text).text_size(14 + fontDelta)
+      .on_action("focus-chat", () => this.query.focus())
       .child(h_flex().items_center().gap(4).key_context("ChatrixSearchQuery")
          .on_action("query-down", (_, cx) => move(first, cx))
          .on_action("query-up", (_, cx) => move(rows.findLastIndex(r => r.match), cx))

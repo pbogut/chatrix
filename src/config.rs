@@ -770,6 +770,7 @@ impl SavedPanelWidth {
 pub enum VisibleWhen {
     RoomDetails,
     Room,
+    RoomConversation,
     MainRoom,
     MaximisedWidget,
     ChatTimeline,
