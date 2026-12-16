@@ -208,7 +208,7 @@ function stateNoticeContent(row, sender, currentName, t, colors, revealedBans) {
   const template = membershipText[change?.kind];
   if (!template) return row.body.startsWith(row.sender + " ") ? sender + row.body.slice(row.sender.length) : sender + " · " + row.body;
   const target = change.target === row.sender ? sender :
-    contactLabel(change.target) || currentName(change.target) || change.name || change.target;
+    contactLabel(change.target) || currentName?.(change.target) || change.name || change.target;
   const reason = change.reason && ["kick", "ban", "leave", "reject", "revoke"].includes(change.kind) ? ": " + change.reason : "";
   if (change.kind !== "ban") return t(template, {sender, target}) + reason;
   const visible = revealedBans.has(row.id);
@@ -639,7 +639,7 @@ export default class Timeline extends View {
           const sender = contactLabel(r.sender) || r.name || r.sender;
           const roomName = global ? names.get(r.room) || r.room : "";
           const notice = r.stateEventType && (r.membership
-            ? stateNoticeContent(r, sender, currentName, t, colors, this.revealedBans)
+            ? stateNoticeContent(r, sender, global && r.room !== room ? null : currentName, t, colors, this.revealedBans)
             : sender + " · " + t(r.body));
           const label = notice ? global ? "Show context in {room}: {body}" : "Show context: {body}" : global
             ? r.match ? "Show message from {sender} in {room}: {body}" : "Show context from {sender} in {room}: {body}"

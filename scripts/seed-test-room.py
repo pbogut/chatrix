@@ -74,6 +74,12 @@ room = api("POST", "createRoom", {**version, "name": "Encrypted workshop", "invi
                               "content": {"algorithm": "m.megolm.v1.aes-sha2"}},
                              {"type": "m.room.avatar", "state_key": "", "content": {"url": room_image}}]}, tokens[0])["room_id"]
 api("POST", "join/" + quote(room, safe=""), {}, tokens[1])
+if sys.argv[5:] == ["--search-index"]:
+    # The workshop is selected during homeserver search. Its profile must
+    # not supply the target's name for an invitation in Outside space.
+    member = "rooms/" + quote(room, safe="") + "/state/m.room.member/" + quote(b["user_id"], safe="")
+    original = api("GET", member, token=tokens[1])
+    api("PUT", member, {**original, "displayname":"Juniper"}, tokens[1])
 space = api("POST", "createRoom", {**version, "name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
 if sys.argv[5:] in (["--roles"], ["--recent-searches"]):
     charlie = login("charlie")

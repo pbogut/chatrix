@@ -39,6 +39,7 @@ def check_index(alice, bob, until):
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/{source}-mention.png")
         print(f"PASS: {source} search kept the mention background around Welcome in Workshop DM.", flush=True)
 
+    alice.button_bounds("View member profile: Juniper", 800, 1120)
     bob.login()
     bob.send("Ultramarine Foxglove")
     alice.see("Foxglove", left=440)
@@ -69,6 +70,10 @@ def check_index(alice, bob, until):
     api(alice, outside + "/send/m.room.message/myrtle", "PUT", {"msgtype":"m.text", "body":"Myrtle"})
     api(alice, outside + "/state/m.room.history_visibility/", "PUT", {"history_visibility":"invited"})
     alice.see("Myrtle", left=440)
+    api(alice, outside + "/invite", "POST", {"user_id":bob.session()["session"]["user_id"]})
+    api(alice, outside + "/send/m.room.message/mallow", "PUT", {"msgtype":"m.text", "body":"Mallow"})
+    api(alice, outside + "/ban", "POST", {"user_id":"@briar:chatrix.test", "reason":"Thorny"})
+    alice.button_bounds("Reveal banned user")
 
     def room_changes(source):
         alice.xdo("key", "ctrl+a", "type", "Myrtle")
@@ -85,6 +90,17 @@ def check_index(alice, bob, until):
         assert 0 < topic < hit < history < 740, (topic, hit, history)
         assert "1 match" in json.loads(alice.accessible_controls("--status"))
         print(f"PASS: {source} search showed the topic and history changes on either side of one Myrtle match.", flush=True)
+        alice.xdo("key", "ctrl+a", "type", "Mallow")
+        if source != "room":
+            alice.xdo("key", "Return")
+        hit = result_y("Show message from ", ": Mallow")
+        ban = result_y(prefix, " · Banned a user")
+        labels = [s for s in json.loads(alice.accessible_controls()) if s.startswith(prefix)]
+        invite, = [s for s in labels if s.endswith((" invited bob", " invited @bob:chatrix.test"))]
+        assert 0 < alice.button_bounds(invite)[1] < hit < ban < 740, labels
+        assert all("briar" not in s.lower() and "Thorny" not in s for s in labels), labels
+        assert "1 match" in json.loads(alice.accessible_controls("--status"))
+        print(f"PASS: {source} search showed the invitation for bob and a concealed ban beside Mallow.", flush=True)
 
     alice.press_button("Search this room")
     room_changes("room")
