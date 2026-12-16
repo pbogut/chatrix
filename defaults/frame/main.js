@@ -39,6 +39,9 @@ export default class Account extends View {
     this.displayName = InputState.new({placeholder: "Display name"});
     this.topic = InputState.new({placeholder: "Room topic"});
     this.displayName.on("change", (_, cx) => cx.notify());
+    this.displayName.on("submit", (_, cx) => {
+      if (this.editor?.target === "account" && this.fields.canName) this.saveDisplayName(cx);
+    });
     this.topic.on("change", (_, cx) => cx.notify());
     this.address = InputState.new({placeholder: "#name:server"});
     this.alternativeAddress = InputState.new({placeholder: "#name:server"});
@@ -212,6 +215,14 @@ export default class Account extends View {
         await perform("roomAccess", id, "read", "");
     }
   }
+  changedDisplayName() {
+    const saved = this.fields.name || "", input = this.displayName.value();
+    return input !== saved && input.trim() !== saved ? input.trim() : null;
+  }
+  saveDisplayName(cx) {
+    const name = this.changedDisplayName();
+    if (name !== null) this.update(cx, ["name", name]);
+  }
   update(cx, ...changes) {
     if (this.busy) return;
     this.busy = true; this.error = ""; this.info = ""; cx.notify();
@@ -221,6 +232,7 @@ export default class Account extends View {
           const result = await perform("editProfile", this.editor.target, this.editor.id, field, value);
           if (field === "avatar") { this.fields.avatar = result; this.draft = null; }
           else this.fields[field] = field === "name" ? value.trim() : value;
+          if (field === "name" && this.editor.target === "account") this.displayName.set_value(this.fields.name);
         }
         this.info = "Saved";
       } catch (e) { this.error = String(e); }
@@ -529,8 +541,8 @@ export default class Account extends View {
     const language = s.scopedSettings.language;
     const t = translator(language.effective);
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
-    const field = (title, input) => v_flex().gap(3).child(label(title)).child(
-       Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text));
+    const field = (title, input, disabled = false) => v_flex().gap(3).child(label(title)).child(
+       Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text).disabled(disabled));
     const button = (id, title, action) => Button.new(id).justify_start().rounded(6).p(7)
       .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
       .accessibility_label(title).cursor_pointer()
@@ -2704,8 +2716,14 @@ export default class Account extends View {
              if (roomProfile) { this.draft = f.avatar ? "" : null; cx.notify(); }
              else this.update(cx, ["avatar", ""]);
            }))))
-         .when(f.canName, el => el.child(field("Display name", this.displayName))
-           .when(!roomProfile, d => d.child(button("save-name", "Save name", cx => this.update(cx, ["name", this.displayName.value()])))))
+         .when(f.canName, el => el.child(field("Display name", this.displayName, !!this.busy))
+           .when(this.editor.target === "account" && this.displayName.value() !== (f.name || ""), d => d.child(h_flex().gap(6)
+             .child(button("save-name", "Save name", cx => this.saveDisplayName(cx))
+               .disabled(!!this.busy || this.changedDisplayName() === null))
+             .child(button("cancel-name", "Cancel name change", cx => {
+               this.displayName.set_value(f.name || ""); this.info = ""; this.error = ""; cx.notify();
+             }).disabled(!!this.busy))))
+           .when(this.editor.target === "member", d => d.child(button("save-name", "Save name", cx => this.update(cx, ["name", this.displayName.value()])))))
          .when(!f.canName, el => el.child(label(f.name)))
          .when(!this.editor.topicFirst, topicAndSave)
         .when(this.editor.target === "room", el => el.child(button("leave", f.space ? "Leave space" : "Leave room",
@@ -2890,7 +2908,8 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? "Working…" : (this.error || this.info || s.notice || "");
-    content.child(label(message).when(this.sessionPage && !!message, el => el.role("status").accessibility_label(message)));
+    content.child(label(message).when((this.sessionPage || this.editor?.target === "account") && !!message,
+      el => el.role("status").accessibility_label(message)));
     return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);
   }
 }

@@ -109,14 +109,22 @@ impl Actor {
                             "avatar":self.handle.media.avatar(p.get_static::<AvatarUrl>()?),
                             "manageAccount":management,
                             "showIdentifiers":management.is_none() || caps.can_change_thirdparty_ids().await?,
-                            "canName":caps.can_change_displayname().await?, "canAvatar":!session.guest && caps.can_change_avatar().await?,
+                            "canName":!session.guest && caps.can_change_displayname().await?, "canAvatar":!session.guest && caps.can_change_avatar().await?,
                             "canChangePassword":caps.can_change_password().await?}),
                         );
                     }
                     ProfileEdit::Name(name) => {
-                        account
-                            .set_display_name(Some(name.trim()).filter(|s| !s.is_empty()))
-                            .await?;
+                        ensure!(!session.guest, "sign in to change your display name");
+                        ensure!(client.homeserver_capabilities().can_change_displayname().await?,
+                            "this homeserver does not allow changing the display name");
+                        let name = name.trim();
+                        account.set_display_name((!name.is_empty()).then_some(name)).await?;
+                        let user = client.user_id().context("sign in first")?;
+                        self.handle.edit(|s| {
+                            if let Some(identity) = &mut s.identity {
+                                identity.name = if name.is_empty() { user.localpart() } else { name }.to_owned();
+                            }
+                        });
                         return Ok(Value::Null);
                     }
                     ProfileEdit::Topic(_) => bail!("only rooms have topics"),

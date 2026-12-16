@@ -352,6 +352,8 @@ To show a notice above the chat, set `user_notice` in `config.json` with a `titl
 
 Click your avatar at the top of the spaces rail and choose **All settings** to open the built-in account screen. The shortcut is Ctrl+, on Linux and Windows or Cmd+, on macOS. To pair a signed-in device, choose **Find my other devices**, select the device, and accept the request there. If a new device is missing, let it finish its first sync and choose **Find my other devices** again. Compare the emoji or numbers on both screens before confirming. **Enable recovery** creates a recovery key; keep a private copy. A fresh device can use **Recover keys** without a second device online. Sign-out revokes this device's session and removes its local store.
 
+Under **My profile**, edit **Display name** and press Enter or choose **Save name**. **Cancel name change** restores the saved name. To use a different name in one room, send `/roomnick` followed by the name in that room.
+
 **My profile > Change password** is available when the homeserver allows it. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.
 
 From a verified device, open **Sessions > Unverified**. Choose **Verify** beside the device you recognise. Accept the request there and compare the emoji or numbers on both screens. **Back to sessions** refreshes the same filter. Devices without encryption keys appear under Unverified but cannot accept a request.

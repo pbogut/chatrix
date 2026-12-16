@@ -6952,6 +6952,61 @@ with ExitStack() as cleanup:
         alice.click("profile")
         alice.click("username", buttons=True)
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == other_device["user_id"]
+        def display_name():
+            path = "/_matrix/client/v3/profile/" + quote(other_device["user_id"], safe="")
+            with urlopen(Request(SERVER + path, headers=headers)) as response:
+                return json.load(response)["displayname"]
+        def edit_display_name(value):
+            alice.click("Display", 28)
+            alice.xdo("key", "ctrl+a", "type", value)
+            alice.button_bounds("Cancel name change")
+        previous = display_name()
+        edit_display_name("Magnolia")
+        alice.press_button("Cancel name change")
+        alice.click("Display", 28)
+        alice.xdo("key", "ctrl+a", "ctrl+c")
+        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == previous
+        assert display_name() == previous and "Save name" not in json.loads(alice.accessible_controls())
+        rejected = "X" * 257
+        edit_display_name(rejected)
+        alice.press_button("Save name")
+        until("Synapse rejected the long name", lambda: any("too long" in text.lower()
+              for text in json.loads(alice.accessible_controls("--status"))))
+        alice.click("Display", 28)
+        alice.xdo("key", "ctrl+a", "ctrl+c")
+        assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == rejected
+        assert display_name() == previous
+        edit_display_name("  Maple  ")
+        alice.xdo("key", "Return")
+        until("second session sees Maple", lambda: display_name() == "Maple")
+        until("name saved", lambda: "Cancel name change" not in json.loads(alice.accessible_controls()))
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        alice.see("Encrypted")
+        alice.open_settings()
+        alice.press_button("My profile")
+        alice.see("Maple")
+        alice.press_button("Back to settings")
+        alice.press_button("My room profile")
+        alice.click("Display", 28)
+        alice.xdo("key", "ctrl+a", "type", "Sycamore")
+        assert "Cancel name change" not in json.loads(alice.accessible_controls())
+        alice.press_button("Save name")
+        member = "/_matrix/client/v3/rooms/" + quote(alice.selected(), safe="") + "/state/m.room.member/" + quote(other_device["user_id"], safe="")
+        def room_name():
+            with urlopen(Request(SERVER + member, headers=headers)) as response:
+                return json.load(response)["displayname"]
+        until("room-specific Sycamore", lambda: room_name() == "Sycamore")
+        assert display_name() == "Maple"
+        alice.press_button("Back to settings")
+        alice.press_button("My profile")
+        alice.see("Maple")
+        edit_display_name(previous)
+        alice.press_button("Save name")
+        until("original display name restored", lambda: display_name() == previous)
+        until("finished editing", lambda: "Cancel name change" not in json.loads(alice.accessible_controls()))
+        print("PASS: Cancel restored the saved name. A rejected name stayed editable. Enter saved Maple across restart and a second login. Sycamore changed only the room profile. Save name restored the account name.", flush=True)
         alice.click("Change")
         def fill(label, value):
             alice.click(label, 28)
