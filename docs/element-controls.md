@@ -169,6 +169,8 @@ Sources: [device panels][devices], including `FilteredDeviceList`, `CurrentDevic
 
 `--session-records` checks both directions against Element. Element renames Chatrix to Linden and mutes it. Chatrix reads both changes after restart, renames the session to Willow and restores notifications. Element sees both updates and its own switch stays on. Willow and the restored switch survive a second Chatrix restart.
 
+At 1120 × 740, `--session-records` measured 606 px for an other-session row in both apps. The title starts 92 px from the left and uses a 25 px line. The row measures 48.5 px in Element and 48 px through AT-SPI in Chatrix. At both 1120 and 640 px, `--sessions` checks that the 32 px checkbox and disclosure controls line up. Clicking the checkbox selects Desk. Space clears it without opening details.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Expand / collapse session | Click a session summary or activate Device details. Each card starts closed. | Expansion follows the device ID across filters and refreshes. Managed accounts show detailed metadata at the provider. | `--sessions` opens Desk with Return and clicks the current session title. It checks both IDs, hides one card and restores the other after filtering. Archive shows its application name, version and web address. `--managed-account` checks the metadata stays hidden. `--session-records` checks that Element shows no URL for Chatrix. |

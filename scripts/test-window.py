@@ -298,6 +298,12 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def press_button(self, name):
         until(f"{self.name}: accessible button {name}", lambda: self.accessible_controls("--press-if-present", name).strip() == "pressed")
 
+    def press_checkbox(self, name):
+        until(f"{self.name}: checkbox {name}", lambda: self.accessible_controls("--press-checkbox", name).strip() == "pressed")
+
+    def checkbox_bounds(self, label):
+        return json.loads(until(label, lambda: self.accessible_controls("--checkbox-bounds", label).strip()))
+
     def edit_marker(self, left, right):
         def find():
             for label in json.loads(self.accessible_controls()):
@@ -4509,11 +4515,10 @@ with ExitStack() as cleanup:
         laptop.login("bob")
         laptop.xdo("key", "ctrl+comma")
         laptop.click("Sessions")
-        top = int(laptop.see("Receiver")["top"])
-        details = until("details for Receiver", lambda: next((w for w in laptop.words(True, enlarged=True)
-                      if w["text"] == "details" and int(w["top"]) > top), None))
-        laptop.xdo("mousemove", "--window", laptop.window, int(details["left"]) + 4, int(details["top"]) + 4, "click", 1)
-        laptop.click("notifications", buttons=True)
+        laptop.see("Receiver")
+        x, y, w, h = laptop.button_bounds("Device details for Receiver")
+        laptop.xdo("mousemove", "--window", laptop.window, x + w//2, y + h//2, "click", 1)
+        laptop.press_button("Session notifications: on")
         def device_settings(id):
             return api(bob, "user/%40bob%3Achatrix.test/account_data/org.matrix.msc3890.local_notification_settings." + id)
         until("receiver silenced remotely", lambda: device_settings(device)["is_silenced"])
@@ -4521,7 +4526,7 @@ with ExitStack() as cleanup:
         silenced = send("RemoteMute", True)
         until("account still received the muted device's message", lambda: silenced in notices())
         assert count() == 0 and not device_settings(laptop.session()["session"]["device_id"])["is_silenced"]
-        laptop.click("notifications", buttons=True)
+        laptop.press_button("Session notifications: off")
         bob.see("Desktop", buttons=True)
         send("RemoteRestore", True)
         until("receiver resumed native delivery", lambda: count() > 0)
@@ -4628,12 +4633,12 @@ with ExitStack() as cleanup:
         until("silent test banner", lambda: count() == 1)
         assert "Test notification" in archive() and not bob.audio_capture.exists()
         toggle("Audible")
-        laptop.click("notifications", buttons=True)
+        laptop.press_button("Session notifications: on")
         until("receiver silenced for the test", lambda: device_settings(device)["is_silenced"])
         test_notification()
         bob.see("session")
         assert count() == 0 and not bob.audio_capture.exists()
-        laptop.click("notifications", buttons=True)
+        laptop.press_button("Session notifications: off")
         top()
         bob.see("Desktop", buttons=True)
         print("PASS: the test button followed each channel separately and stayed silent with both channels off or the session silenced.", flush=True)
@@ -7413,7 +7418,24 @@ with ExitStack() as cleanup:
         assert "Learn more" not in json.loads(laptop.accessible_controls())
         assert not any(w["text"] == "Desk" for w in laptop.words())
         laptop.press_button("Show all")
-        laptop.button_bounds("Select session Desk")
+        for width in (1120, 640, 1120):
+            laptop.xdo("windowsize", "--sync", laptop.window, width, 740)
+            def desk_tile():
+                x, y, w, h = laptop.checkbox_bounds("Select session Desk")
+                dx, dy, dw, dh = laptop.button_bounds("Device details for Desk")
+                if x < 0 or dx + dw > width or abs((x + dx + dw) - width) > 2:
+                    return
+                assert w == h == dw == dh == 32 and y == dy, (x, y, w, h, dx, dy, dw, dh)
+                return x, y
+            x, y = until("Desk controls aligned at " + str(width), desk_tile)
+            assert 0 < y < 708, (x, y)
+            laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/session-list-{width}.png")
+        laptop.xdo("mousemove", "--window", laptop.window, x + 10, y + 16, "click", 1)
+        until("Desk checked", lambda: laptop.accessible_controls("--checked", "Deselect session Desk").strip() == "true")
+        laptop.button_bounds("Device details for Desk")
+        laptop.xdo("key", "space")
+        until("Desk unchecked", lambda: laptop.accessible_controls("--checked", "Select session Desk").strip() == "false")
+        print("PASS: Desk's 32 px controls stayed aligned at 1120 and 640 px. Clicking the checkbox selected Desk and Space deselected it without opening details.", flush=True)
         assert session_ids(laptop) == other_sessions(laptop), laptop.accessible_controls("--status")
         summaries = json.loads(laptop.accessible_controls("--status"))
         assert any(re.match(r"Unverified · Last activity \d\d:\d\d · ", s)
@@ -7447,7 +7469,7 @@ with ExitStack() as cleanup:
         laptop.press_button("Hide details for Desk")
         assert not ids.intersection(json.loads(laptop.accessible_controls("--status")))
         print("PASS: Return expanded Desk and clicking the current session title opened both devices. Filtering and collapsing Chatrix kept Desk expanded.", flush=True)
-        laptop.press_button("Select session Desk")
+        laptop.press_checkbox("Select session Desk")
         laptop.press_button("Device details for Chatrix")
         laptop.press_button("Rename")
         laptop.button_bounds("Cancel rename")
@@ -7457,7 +7479,8 @@ with ExitStack() as cleanup:
         laptop.press_button("Save name")
         laptop.button_bounds("Hide details for Lilac")
         laptop.button_bounds("Hide details for Desk")
-        laptop.press_button("Deselect session Desk")
+        laptop.press_checkbox("Deselect session Desk")
+        until("offscreen Desk unchecked", lambda: laptop.accessible_controls("--checked", "Select session Desk").strip() == "false")
         laptop.press_button("Rename: Lilac")
         laptop.button_bounds("Cancel rename")
         laptop.xdo("key", "ctrl+a", "type", "Desk")
@@ -7477,7 +7500,7 @@ with ExitStack() as cleanup:
         archived = new_session("Archive")
         fern = new_session("Fern")
         laptop.press_button("Refresh sessions")
-        laptop.press_button("Select session Desk")
+        laptop.press_checkbox("Select session Desk")
         laptop.press_button("Device details for Fern")
         laptop.button_bounds("Hide details for Fern")
         assert "This session has no available encryption keys for verification." in json.loads(laptop.accessible_controls("--status"))
@@ -7486,7 +7509,7 @@ with ExitStack() as cleanup:
         laptop.press_button("Back to sessions")
         laptop.press_button("Sign out session Fern")
         laptop.press_button("Cancel sign out")
-        assert "Deselect session Desk" in json.loads(laptop.accessible_controls())
+        assert laptop.accessible_controls("--checked", "Deselect session Desk").strip() == "true"
         def who(device):
             return Request(SERVER + "/_matrix/client/v3/account/whoami",
                            headers={"Authorization":"Bearer " + device["access_token"]})
@@ -7497,7 +7520,7 @@ with ExitStack() as cleanup:
         laptop.xdo("type", "chatrix-test-password")
         laptop.press_button("Confirm sign out")
         until("only Fern removed from the list", lambda:
-              "Select session Fern" not in (names := json.loads(laptop.accessible_controls())) and "Select session Desk" in names)
+              "Select session Fern" not in (names := json.loads(laptop.accessible_controls("--text"))) and "Select session Desk" in names)
         try:
             with urlopen(who(fern)):
                 raise AssertionError("Fern's revoked token still worked")
@@ -7554,7 +7577,7 @@ with ExitStack() as cleanup:
         laptop.press_button(all_others)
         until("all sessions despite inactive filter", lambda: session_ids(laptop, "Sign out: ") == other_ids)
         laptop.press_button("Cancel sign out")
-        laptop.button_bounds("Deselect session Archive")
+        laptop.checkbox_bounds("Deselect session Archive")
         assert session_ids(laptop) == {archived["device_id"]} and other_sessions(laptop) == other_ids
         laptop.press_button("About inactive sessions")
         laptop.see("days")
@@ -7592,7 +7615,7 @@ with ExitStack() as cleanup:
         assert not (alice.data / "session.json").exists() and (laptop.data / "session.json").is_file()
         until("only newer login survived", lambda: other_sessions(laptop) == {late})
         laptop.press_button("Show all")
-        laptop.button_bounds("Select session Violet")
+        laptop.checkbox_bounds("Select session Violet")
         print("PASS: Sign out all other sessions included Desk even under Inactive. Cancel preserved Archive's selection. Confirm revoked all reviewed IDs and kept the current session and the later Violet login.", flush=True)
         tied_sessions()
         laptop.press_button("Refresh sessions")
@@ -7605,7 +7628,9 @@ with ExitStack() as cleanup:
                          headers={"Authorization": "Bearer " + session["session"]["access_token"]})
         from identity_journey import scroll_settings
         scroll_settings(laptop, False)
-        laptop.click("details", buttons=True)
+        x, y, w, h = laptop.button_bounds("Device details for Lilac")
+        laptop.xdo("mousemove", "--window", laptop.window, x + w//2, y + h//2, "click", 1)
+        laptop.button_bounds("Hide details for Lilac")
         laptop.click("out", buttons=True)
         laptop.see("lose")
         laptop.click("Cancel", buttons=True)

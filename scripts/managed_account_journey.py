@@ -127,7 +127,7 @@ http {{
         alice.press_button("Device details for " + name)
         alice.button_bounds("Hide details for " + name)
     for number, (name, device_id) in enumerate([("Chatrix", device), ("Fern", other)], start=3):
-        controls = json.loads(alice.accessible_controls())
+        controls = json.loads(alice.accessible_controls("--text"))
         assert not any(s.startswith(("Session ID:", "Last activity:", "IP address:", "Application:", "Version:", "URL:"))
                        for s in json.loads(alice.accessible_controls("--status")))
         assert not any(s in ("Select all shown", "Deselect all", "Cancel selection") or

@@ -15,6 +15,7 @@ buttons = {}
 focused = []
 text = []
 role = {"--checked": Atspi.Role.CHECK_BOX, "--checkbox-bounds": Atspi.Role.CHECK_BOX,
+        "--press-checkbox": Atspi.Role.CHECK_BOX,
         "--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
          "--status-bounds": Atspi.Role.STATUS_BAR, "--timers": Atspi.Role.TIMER, "--timer-bounds": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER,
          "--image-bounds": Atspi.Role.IMAGE, "--splitter-bounds": Atspi.Role.SEPARATOR,
@@ -70,7 +71,7 @@ elif sys.argv[2:3] in (["--focus-if-present"], ["--focus-splitter"]):
     with while_present():
         if node and node.grab_focus():
             print("focused")
-elif sys.argv[2:3] in (["--press-if-present"], ["--menu-item"], ["--link"]):
+elif sys.argv[2:3] in (["--press-if-present"], ["--press-checkbox"], ["--menu-item"], ["--link"]):
     node = buttons.get(sys.argv[3])
     # A rerender can retire the node after the walk. The caller waits for
     # "pressed" and retries the lookup against the next tree if needed.

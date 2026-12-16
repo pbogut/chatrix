@@ -2343,10 +2343,10 @@ impl Interactivity {
     ) -> R {
         self.content_size = content_size;
 
-        // A screen reader can activate a button below the scroll viewport.
+        // A screen reader can activate a control below the scroll viewport.
         // A pointer click at its bounds would hit a different control or miss.
         if window.is_a11y_active()
-            && self.override_role == Some(accesskit::Role::Button)
+            && matches!(self.override_role, Some(accesskit::Role::Button | accesskit::Role::CheckBox))
             && !self.click_listeners.is_empty()
             && !self
                 .a11y_action_listeners

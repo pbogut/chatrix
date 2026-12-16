@@ -7,6 +7,7 @@ import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
+import { sessionTile } from "./session-tile.js";
 import { sessionFilterLabel, translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
@@ -1073,7 +1074,7 @@ export default class Account extends View {
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     let inlineError = false;
-    const content = v_flex().w(this.keyboard ? 620 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
+    const content = v_flex().w(this.keyboard ? 620 : this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
          : this.editor?.target === "room" ? this.editor.title : t(s.user ? "Account settings" : "Sign in to Chatrix")));
     if (!s.ready) content.child(label(t("Restoring session…")));
@@ -1890,7 +1891,6 @@ export default class Account extends View {
           if (editing) this.sessionEdit = null;
           cx.notify();
         };
-        const description = `${t(d.current ? "Current session" : "Session")}: ${title} · ${d.id}`;
         const trust = t(d.verified ? "Verified" : "Unverified");
         const verification = d.verified ? "Verified" : d.current || d.canVerify ? "Unverified" : "Unverifiable";
         const explanation = d.verified
@@ -1904,18 +1904,18 @@ export default class Account extends View {
         const summary = inactive
           ? [t("Inactive for 90+ days ({date})", {date:activity.summary}), d.ip]
           : [!d.current && trust, activity && t("Last activity") + " " + activity.summary, d.ip, d.id];
-        return v_flex().p(8).rounded(6).bg(c.field).gap(4)
-          .child(v_flex().id("session-" + d.id).gap(4).cursor_pointer().rounded(4)
-            .hover(el => el.bg(c.selected)).on_click((_, cx) => toggle(cx))
-            .child(div().font_semibold().role("status").accessibility_label(description).child(title))
-            .when(d.current, el => el.child(status(t("Current session") + " · " + trust)))
-            .child(status(summary.filter(Boolean).join(" · "))))
+        const select = (checked, cx) => {
+          if (checked) selected.add(d.id); else selected.delete(d.id);
+          cx.notify();
+        };
+        return v_flex().id("session-card-" + d.id).gap(4).py(4).when(!d.current, el => el.px(16))
+          .when(d.current, el => el.child(status(t("Current session") + " · " + trust).text_size(16 + p.fontDelta).font_semibold().text_color(c.text)))
+          .child(sessionTile(d, {target, title, summary:summary.filter(Boolean).join(" · "),
+            expanded, selected:selected.has(d.id), toggle, select}, p, t))
           .when(d.current && !d.verified && !this.sessionEdit, el =>
             el.child(button("verify-current", t("Verify this session"), cx => {
               if (!this.busy) { this.sessionVerification = {current:true}; cx.notify(); }
             })))
-          .child(button("details-" + d.id, t(expanded ? "Hide details" : "Device details"), toggle)
-            .accessibility_label(t(expanded ? "Hide details for {target}" : "Device details for {target}", {target})))
           .when(expanded && !editing, el => el
             .child(v_flex().gap(4).p(8).rounded(5).bg(c.panel)
               .child(div().font_semibold().child(t(d.verified ? "Verified session" : "Unverified session")))
@@ -1950,15 +1950,11 @@ export default class Account extends View {
             this.editSessionName(d);
             cx.notify();
           }).disabled(!!this.busy)))
-          .when(!d.current, el => el.child(h_flex().gap(8)
-             .when(!d.manageSession, row => row.child(button("select-" + d.id, t(selected.has(d.id) ? "Deselect" : "Select"), cx => {
-               if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
-               cx.notify();
-              }).accessibility_label(t(selected.has(d.id) ? "Deselect session {target}" : "Select session {target}", {target}))))
-            .when(trusted && d.canVerify, row => row.child(button("verify-" + d.id, t("Verify"), cx => this.run(cx, "verifySession", d.id, false))
+          .when(!d.current && trusted && d.canVerify, el => el.child(h_flex().gap(8).flex_wrap()
+            .child(button("verify-" + d.id, t("Verify"), cx => this.run(cx, "verifySession", d.id, false))
               .accessibility_label(t("Verify session {id}", {id:d.id})))
               .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, t("Pair by QR"), cx => this.run(cx, "verifySession", d.id, true))
-                .accessibility_label(t("Pair by QR with {id}", {id:d.id})))))));
+                .accessibility_label(t("Pair by QR with {id}", {id:d.id}))))));
       };
       content.children(devices.filter(d => d.current).map(sessionCard));
       if (otherDevices.length) {

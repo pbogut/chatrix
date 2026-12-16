@@ -180,7 +180,7 @@ def run(alice, new_device, until, server, cleanup):
     until("laptop retried the failed read", lambda: len(refreshes) >= 2)
     assert not verified_peers(laptop)
     assert not any(b.startswith(("Device details", "Sign out", "Select session"))
-                   for b in json.loads(laptop.accessible_controls()))
+                   for b in json.loads(laptop.accessible_controls("--text")))
     resume.set()
     until("tablet appeared in the laptop's open filter", lambda: verified_peers(laptop) == {trusted, fresh})
     laptop.button_bounds("✓ Verified")

@@ -47,6 +47,18 @@ def element(page, server, session):
     sessions = dialog.get_by_text("Sessions", exact=True).first
     sessions.click()
     device = dialog.locator(".mx_FilteredDeviceList_list > li").filter(has_text=chatrix_id)
+    device.scroll_into_view_if_needed()
+    geometry = device.evaluate("""row => {
+        const box = selector => row.querySelector(selector).getBoundingClientRect();
+        const tile = row.getBoundingClientRect(), name = box("h3");
+        const toggle = box(".mx_DeviceExpandDetailsButton");
+        return {width:tile.width, height:tile.height, inset:name.left - tile.left,
+                title:name.height, toggle:[toggle.width, toggle.height]};
+    }""")
+    base = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile")
+    with open(base + ".json", "w") as out:
+        json.dump(geometry, out)
+    page.screenshot(path=base + ".png")
     device.get_by_role("button", name=re.compile("details", re.I)).click()
     app = device.get_by_role("table").filter(has_text="Application")
     expect(app).to_contain_text("Chatrix")
@@ -123,6 +135,23 @@ def chatrix(alice, until, open_element, server):
     restart()
     alice.open_settings()
     alice.press_button("Sessions")
+    alice.button_bounds("Device details for Linden")
+    with open(os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile.json")) as f:
+        reference = json.load(f)
+    labels = json.loads(alice.accessible_controls("--status"))
+    title = next(s for s in labels if s.startswith("Session: Element reference · "))
+    name, peer_id = title[len("Session: "):].rsplit(" · ", 1)
+    summary = next(s for s in labels if s.startswith("Unverified · ") and s.endswith(" · " + peer_id))
+    x, y, w, h = alice.checkbox_bounds("Select session " + name)
+    dx, dy, dw, dh = alice.button_bounds("Device details for " + name)
+    tx, ty, tw, th = json.loads(alice.accessible_controls("--status-bounds", title))
+    sx, sy, sw, sh = json.loads(alice.accessible_controls("--status-bounds", summary))
+    actual = dict(width=dx + dw - x, height=sy + sh - ty, inset=tx - x, title=th, toggle=[dw, dh])
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-session-tile.png")
+    # AT-SPI rounds edges to screen pixels. Element's metadata line is 19.5 px.
+    assert abs(actual["height"] - reference["height"]) <= 1, (actual, reference)
+    assert sx == tx and all(actual[k] == reference[k] for k in ("width", "inset", "title", "toggle")), (actual, reference)
+    print("PASS: Element and Chatrix session tiles:", actual, flush=True)
     alice.press_button("Device details for Linden")
     alice.button_bounds("Session notifications: off")
     alice.press_button("Rename")
