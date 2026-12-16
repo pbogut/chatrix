@@ -234,11 +234,17 @@ impl InvitationTags {
     }
 }
 
+pub enum TagChange {
+    Move(String),
+    Favourite(bool),
+    LowPriority(bool),
+}
+
 /// Read server tags before a move: a previous request can have succeeded
 /// before its sync echo, or only some of the old tags may have been removed.
-pub async fn move_room(
+pub async fn change_tag(
     room: &Room,
-    tag: &str,
+    change: TagChange,
     device: &Settings,
     defaults: &Settings,
 ) -> Result<()> {
@@ -247,6 +253,18 @@ pub async fn move_room(
         events::tag::{TagInfo, TagName},
     };
     let client = room.client();
+    // Priority temporarily takes precedence over a custom section. Only
+    // an explicit move (including a drag) replaces section membership.
+    let moving = matches!(change, TagChange::Move(_));
+    let (tag, enabled) = match &change {
+        TagChange::Move(tag) => (tag.as_str(), true),
+        TagChange::Favourite(enabled) => ("m.favourite", *enabled),
+        TagChange::LowPriority(enabled) => ("m.lowpriority", *enabled),
+    };
+    if !enabled {
+        room.remove_tag(TagName::from(tag)).await?;
+        return Ok(());
+    }
     if tag.starts_with(PREFIX) {
         ensure!(
             device
@@ -272,7 +290,7 @@ pub async fn move_room(
     }
     for existing in tags.into_keys() {
         if existing != destination
-            && (existing.as_ref().starts_with(PREFIX)
+            && ((moving && existing.as_ref().starts_with(PREFIX))
                 || matches!(existing, TagName::Favorite | TagName::LowPriority))
         {
             room.remove_tag(existing).await?;

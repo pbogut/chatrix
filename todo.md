@@ -259,6 +259,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 In Ctrl+K > People > Start a group chat, `--creation-policy` and `--account` selected Bob and Fern and cancelled the first message without creating a room. Send created one private room with history visible from invitation. Both tests checked the two invitations, the event type on Synapse and the separate workshop draft.
 
+`--recent-searches` measured the Ctrl+K menu and bell buttons at 20 × 20 px in both clients at 640 and 1120 px. `--room-notifications` changed the DM's favourite tag and push rule without navigating away from the workshop. Renaming the target from another session dismissed its menu and restored typing in the query.
+
 Ctrl+Alt+Up recalled `Snowdrop` in the new chat. Ctrl+Alt+Down restored `FernDraft` without sending again. `--creation-policy` also blocked the selection write after Mint's invitation. The unsent text survived restart. Enter sent it to Mint as one message in the same room, even though it started with `/msg @bob:chatrix.test`.
 
 With Synapse paused, `--recent-searches` found Charlie from Encrypted workshop while Alice was in Outside space. Starting a directory search and closing the picker let her return to the workshop draft while the request was still pending.

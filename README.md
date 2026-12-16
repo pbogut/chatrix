@@ -20,6 +20,8 @@ With the Ctrl+K field empty, Left and Right move along **Recently viewed**. Down
 
 Ctrl+K, Filter rooms and Forward search joined chats by room name, ID or alias. For a one-to-one chat, you can also type the other person's Matrix ID, their display name in that chat or your private contact label. These lookups work offline.
 
+In Ctrl+K, hover over a chat or highlight it with the arrow keys. Use **More Options** to change its priority or mark it read. The bell changes notifications for that chat. Escape closes the menu and returns to your query.
+
 Ctrl+K also finds joined spaces, including nested spaces under collapsed branches, and enabled sidebar groups such as Home. Picking one changes the room list and keeps the open chat and draft. Joined spaces appear in recent searches alongside rooms.
 
 Enter a full address such as `#garden:example.org` in Ctrl+K to open a joined room or choose **Join**. The address stays on this device until you activate an action. Guests can sign in or register to join.

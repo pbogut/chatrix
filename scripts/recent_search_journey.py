@@ -69,10 +69,24 @@ def element(page, readback):
             expect(prompt.locator("kbd")).to_have_count(2)
             assert prompt.bounding_box()["y"] == 88
             expect(dm.locator(".mx_SpotlightDialog_enterPrompt")).to_be_visible()
+            for kind, offset in (("menu", 44), ("notifications", 24)):
+                button = dm.locator(".mx_SpotlightDialog_option--" + kind).bounding_box()
+                x, y, w, _ = dm_bounds(width)
+                assert [button[k] for k in ("x", "y", "width", "height")] == [x+w-offset, y+8, 20, 20], button
             page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/element-picker-people-{width}.png")
             box = dm.bounding_box()
             assert [box[k] for k in ("x", "y", "width", "height")] == dm_bounds(width), box
             print(f"Element {width} picker: {dialog.bounding_box()}, DM: {box}", flush=True)
+        for kind, labels in (("menu", ["Favourite", "Low Priority", "Settings", "Leave"]),
+                             ("notifications", ["Match default setting", "All messages", "Mentions and keywords", "Mute room"])):
+            dm.locator(".mx_SpotlightDialog_option--" + kind).click()
+            items = page.locator(".mx_IconizedContextMenu_item")
+            expect(items.last).to_be_visible()
+            assert items.all_text_contents()[-4:] == labels, items.all_text_contents()
+            print(f"Element picker {kind}: {items.first.bounding_box()}", flush=True)
+            page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/element-picker-{kind}.png")
+            page.keyboard.press("Escape")
+            expect(items).to_have_count(0)
         dialog.locator("#mx_SpotlightDialog_button_startGroupChat").click()
         group_input = page.locator(".mx_InviteDialog_addressBar input")
         expect(group_input).to_have_value("bob")
@@ -160,9 +174,19 @@ def chatrix(alice, until, open_element):
         until("only vertical keys while filtering", lambda: prompt(width, "↓ ↑"))
         x, y, w, h = dm_bounds(width)
         until("mention badge in the DM result", lambda: alice.color_area((213, 25, 40), f"{w}x{h}+{x}+{y}") > 110)
-        until("Enter hint on the selected row", lambda: alice.color_area((38, 40, 45), f"18x19+{x+w-22}+{y+9}") > 250)
+        until("Enter hint on the selected row", lambda: alice.color_area((38, 40, 45), f"18x19+{x+w-66}+{y+9}") > 250)
+        for action, offset in (("More Options", 44), ("Notification options", 24)):
+            assert alice.button_bounds(action + ": Workshop DM") == [x+w-offset, y+8, 20, 20]
         print(f"Chatrix {width} DM: {alice.button_bounds('Open Workshop DM')}", flush=True)
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-picker-people-{width}.png")
+    for kind, action, label in (("menu", "More Options", "Favourite Workshop DM"),
+                                ("notifications", "Notification options", "Match default setting")):
+        x, y, w, h = alice.button_bounds(action + ": Workshop DM")
+        alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2, "click", 1)
+        print(f"Chatrix picker {kind}: {alice.button_bounds(label)}", flush=True)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-picker-{kind}.png")
+        alice.xdo("key", "Escape")
+        until("returned to the People filter", lambda: label not in json.loads(alice.accessible_controls()))
     alice.press_button("Copy invite link")
     alice.button_bounds("Link copied")
     assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == "https://matrix.to/#/" + session["user_id"]

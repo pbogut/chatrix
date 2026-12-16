@@ -6,6 +6,7 @@ import { matchesChat, matchesRoomAddress, roomGroupName } from "./spaces.js";
 import { joinRoom, openSettings, selectSpace, spaceOrder, sidebar } from "chatrix";
 import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, startGroupChat, roomCreationPolicy, failedSendRooms } from "chatrix";
 import { translator } from "./language.js";
+import { ResultMenu, roomButtons } from "./options.js";
 import { PublicDirectory, advertisesAlias, filterButton, icons, joinableAlias, keycap, otherFilters, searchHeading } from "./directory.js";
 
 function oneToOne(room) {
@@ -29,6 +30,7 @@ function roomBadge(room, failed, {colors, showRoomActivity}, t) {
 export default class Switcher extends View {
   init(_, cx) {
     this.input = InputState.new({});
+    this.menu = new ResultMenu(this.input, cx);
     this.input.on("focus", (_, cx) => { this.blurred = false; cx.notify(); });
     this.input.on("blur", (_, cx) => { this.blurred = true; cx.notify(); });
     this.visits = ScrollHandle.new();
@@ -60,6 +62,7 @@ export default class Switcher extends View {
     cx.bind_keys([{keystroke:"backspace", action:"clear-filter", context:"ChatrixEmptyFilter > Input"}]);
   }
   reset() {
+    this.hovered = this.menu.target = null;
     this.index = this.lookup = this.visit = null;
     this.visits.scroll_to_item(0);
     this.error = "";
@@ -77,7 +80,11 @@ export default class Switcher extends View {
     }
     // Unknown full aliases offer Join first. Other unmatched text searches messages.
     const initial = text && !rows.length && actions.includes("Messages") && !actions.includes("Join {alias}") ? actions.indexOf("Messages") : 0;
-    if (typeof this.index === "string" && actions.includes(this.index)) return rows.length + actions.indexOf(this.index);
+    if (typeof this.index === "string") {
+      if (actions.includes(this.index)) return rows.length + actions.indexOf(this.index);
+      const row = rows.findIndex(row => row.id === this.index);
+      if (row >= 0) return row;
+    }
     return Math.max(0, Math.min(typeof this.index === "number" ? this.index : initial, rows.length + actions.length - 1));
   }
   results() {
@@ -250,7 +257,7 @@ export default class Switcher extends View {
     const overlay = v_flex().relative().size_full().items_center().justify_center().px(16);
     const root = v_flex().w(Math.max(360, width * 0.6)).max_w_full().key_context("RoomSwitcher").rounded(8).overflow_hidden()
       .bg(colors.background).text_color(colors.text).text_size(15 + fontDelta)
-      .on_mouse_down_out(() => { if (!this.sending && !this.joining && !this.directory?.busy) showRoomSwitcher(false); })
+      .on_mouse_down_out(() => { if (!this.menu.target && !this.sending && !this.joining && !this.directory?.busy) showRoomSwitcher(false); })
       .on_action("switcher-escape", (_, cx) => this.back(cx));
     const back = label => Button.new("back").accessibility_label(t(label)).cursor_pointer().disabled(!!this.sending)
       .on_click((_, cx) => this.back(cx)).child(t(label));
@@ -329,6 +336,8 @@ export default class Switcher extends View {
       });
     if (this.directory) return overlay.child(root.child(this.directory.render(prefs, t, this.blurred)));
     const {rows, recentCount, viewed, actions} = this.results();
+    const target = rows.find(row => row.id === this.menu.target?.id && !row.person && !row.space);
+    if (!target && this.menu.target) this.menu.close();
     const failures = new Set(failedSendRooms());
     const me = this.people && !this.group && myProfile()?.id;
     const copyLabel = t(this.copied ? "Link copied" : "Copy invite link");
@@ -415,7 +424,8 @@ export default class Switcher extends View {
             .child(searchHeading(text, prefs, t).mt(24)).child(button);
         }
         const r = rows[i];
-        const showId = r.person || !!r.dmPartner && r.activeMemberCount <= 2 && (this.people || !!text);
+        const showId = r.person || oneToOne(r);
+        const options = !r.person && !r.space && (i === index || this.hovered === r.id || target === r);
         const badge = !r.person && !r.icon && roomBadge(r, failures.has(r.id), prefs, t);
         const title = i < recentCount ? "Open recent result {name}" : r.space ? "Open space {name}" : "Open {name}";
         const row = Button.new(r.id).item_action(r.id).w_full().justify_start().items_center().gap(8).px(4).h(36 + fontDelta).rounded(8).cursor_pointer()
@@ -426,11 +436,27 @@ export default class Switcher extends View {
           .child(div().min_w(0).truncate().child(r.name)).when(!!badge, el => el.child(badge))
           .when(!!showId, el =>
             el.child(div().flex_1().min_w(0).truncate().text_size(12 + fontDelta).text_color(colors.muted).child(r.dmPartner || r.id)))
-          .when(i === index && !this.blurred, el => el.when(!showId, row => row.child(div().flex_1())).child(keycap("↵", prefs)));
+          .when(!showId, el => el.child(div().flex_1()))
+          .child(h_flex().flex_none().gap(4).items_center()
+            .when(i === index && !this.blurred, el => el.child(keycap("↵", prefs)))
+            .when(options, el => el.child(roomButtons(r, colors, t))));
         return i > 0 && i === split
           ? v_flex().child(heading(nextSection).mt(24).mb(8)).child(row) : row;
-      }, {scrollTo:active ? null : index}).w_full().min_h(0).flex_1()
-        .on_item_click((id, cx) => {
+      // Selecting a popup trigger pins the row by ID. Leave the scroll
+      // position alone until keyboard navigation selects another row.
+      }, {scrollTo:active || rows[index]?.id === this.index ? null : index}).w_full().min_h(0).flex_1()
+        .on_item_hover((key, over, cx) => {
+          const id = key.slice(4);
+          if (!over && id !== this.hovered) return;
+          this.hovered = over ? id : null; cx.notify();
+        })
+        .on_item_click((id, cx, bounds) => {
+          if (id.startsWith("more:") || id.startsWith("notify:")) {
+            const room = rows.find(r => r.id === id.slice(id.indexOf(":") + 1));
+            if (!room || room.person || room.space) return;
+            this.index = room.id;
+            return this.menu.open(room, id.startsWith("notify:"), bounds, cx);
+          }
           if (id.startsWith("row/")) return this.input.focus();
           if (actions.includes(id)) return this.action(id, cx);
           if (id === "copy-invite" && me) {
@@ -443,6 +469,6 @@ export default class Switcher extends View {
           const i = rows.findIndex(row => row.id === id);
           if (i >= 0) this.choose(rows[i], i < recentCount, cx);
         }));
-    return overlay.child(root.child(body));
+    return overlay.child(root.child(body)).when(!!target, el => el.child(this.menu.render(target, prefs, t, failures.has(target.id))));
   }
 }

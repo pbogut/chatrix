@@ -1,4 +1,5 @@
 use super::Actor;
+use crate::sections::TagChange;
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     RoomState,
@@ -473,18 +474,14 @@ impl Actor {
         Ok(rooms)
     }
 
-    async fn set_section_tag(&self, id: String, tag: &str, enabled: bool) -> Result<()> {
+    async fn set_section_tag(&self, id: String, change: TagChange) -> Result<()> {
         let account = self.account.as_ref().context("sign in first")?;
         ensure!(!account.guest, "sign in to change room tags");
         let room = account.client.get_room(&RoomId::parse(id)?)
             .filter(|r| matches!(r.state(), RoomState::Joined | RoomState::Invited))
             .context("room or invitation no longer available")?;
-        if enabled {
-            let device = self.handle.state.read().unwrap().appearance.room_sections.clone();
-            crate::sections::move_room(&room, tag, &device, &self.deployment.setting_defaults.room_sections).await?;
-        } else {
-            room.remove_tag(tag.into()).await?;
-        }
+        let device = self.handle.state.read().unwrap().appearance.room_sections.clone();
+        crate::sections::change_tag(&room, change, &device, &self.deployment.setting_defaults.room_sections).await?;
         if room.state() == RoomState::Invited {
             crate::sections::InvitationTags::refresh(&room).await?;
         }
@@ -862,9 +859,9 @@ impl Actor {
                 });
                 return Ok(Value::Null);
             }
-            RoomAction::MoveToSection { room, tag } => self.set_section_tag(room, &tag, true).await?,
-            RoomAction::Favourite(id, value) => self.set_section_tag(id, "m.favourite", value).await?,
-            RoomAction::LowPriority(id, value) => self.set_section_tag(id, "m.lowpriority", value).await?,
+            RoomAction::MoveToSection { room, tag } => self.set_section_tag(room, TagChange::Move(tag)).await?,
+            RoomAction::Favourite(id, value) => self.set_section_tag(id, TagChange::Favourite(value)).await?,
+            RoomAction::LowPriority(id, value) => self.set_section_tag(id, TagChange::LowPriority(value)).await?,
             RoomAction::ReadThrough(room, event, position) => {
                 if account.guest { return Ok(Value::Null); }
                 let event = matrix_sdk::ruma::EventId::parse(event)?;

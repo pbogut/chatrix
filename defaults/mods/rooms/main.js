@@ -5,12 +5,13 @@ import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
 import { DirectChatForm } from "./direct-chat.js";
 import { descendantsOf, matchesChat, roomGroupName, visibleDirectoryRooms } from "./spaces.js";
-import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
+import { notificationChoices, roomControl, roomFlags } from "./room-actions.js";
+import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, refreshInvitationTags, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
 import { dismissSectionsAnnouncement, failedSendRooms, roomCreationPolicy, isGuest, openSettings, openRoomShare } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, spaceRailExpanded, otherRooms,
-  createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setFavourite, setLowPriority, markUnread, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
+  createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
 function roomRank(room, sort, showActivity, failures) {
   if (sort === "Unread") {
@@ -186,25 +187,14 @@ export default class Rooms extends View {
   }
   moreOptions(room, prefs, t, unread, currentSection, group) {
     const {colors, showSections, developerMode} = prefs;
-    const {id, name, favourite, lowPriority, direct, canInvite} = room;
+    const {id, name, direct, canInvite} = room;
     const invited = room.membership === "invited", guest = isGuest();
     const anchor = this.rowAnchor, items = [];
     let count = 0;
     const separator = () => items.push(div().mx(8).h(1).bg(colors.border));
     const add = (title, label, icon, choose, checked) => {
-      const control = checked === undefined ? Button.new(icon || title).when(!!choose, el => el.on_click((_, cx) => choose(cx)))
-        : Toggle.new(icon).pressed(checked).on_change((_, cx) => choose(cx));
       const focus = this.rowItems[count++];
-      control.accessibility_label(label).track_focus(focus)
-        .min_h(40).px(8).gap(12).items_center().rounded(6).cursor_pointer()
-        .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-        .when(icon === "leave", el => el.text_color(colors.critical))
-        .child(icon ? svg(`shipped/icons/${icon}.svg`).w(24).h(24) : div().w(24))
-        .child(div().flex_1().min_w(0).child(t(title)))
-        .when(checked !== undefined, el => el.child(h_flex().w(36).h(20).rounded(10).border(1).p(1)
-          .border_color(checked ? colors.brand : colors.listMuted)
-          .when(checked, el => el.bg(colors.brand).justify_end())
-          .child(div().w(16).h(16).rounded(8).bg(checked ? colors.panel : colors.listMuted))))
+      const control = roomControl(t(title), label, icon, choose, checked, focus, colors)
         .when(icon === "move", el => el.child(svg("shipped/icons/chevron-right.svg").w(20).h(20)));
       if (icon === "move") items.push(this.moveMenu(control, focus, room, currentSection, prefs, t, run));
       else if (anchor.move) items.push(div().id("entry-" + title).on_hover((over, cx) => {
@@ -218,13 +208,7 @@ export default class Rooms extends View {
       if (this.contextRoom === id) this.closeRowMenu(task, anchor, false);
     });
     if (!guest) {
-      add(unread ? "Mark as read" : "Mark as unread",
-        "Mark " + name + (unread ? " as read" : " as unread"), unread ? "mark-read" : "invitation",
-        run(() => markUnread(id, !unread)));
-      add("Favourited", (favourite ? "Unfavourite " : "Favourite ") + name,
-        "favourite", run(() => setFavourite(id, !favourite), true), favourite);
-      add("Low priority", (lowPriority ? "Restore priority for " : "Set low priority for ") + name,
-        "low-priority", run(() => setLowPriority(id, !lowPriority), true), lowPriority);
+      roomFlags(room, unread, add, run, t);
       if (!direct || showSections) separator();
     }
     if (!guest && !direct && canInvite) add("Invite", "Invite to " + name, "invite-person", cx => {
@@ -254,19 +238,12 @@ export default class Rooms extends View {
   }
   notifications(room, prefs, t) {
     const {colors} = prefs;
-    const modes = {default:"Match default settings", all:"All messages", mentions:"Mentions and keywords", mute:"Mute room"};
-    const current = roomNotificationMode(room.id);
     const anchor = this.rowAnchor;
     const choices = this.rowChoices(anchor.context ? 5 : 4, prefs)
-      .children(Object.entries(modes).map(([mode, label], i) => Toggle.new("mode-" + mode)
-        .accessibility_label(t(label)).pressed(mode === current).track_focus(this.rowItems[i])
-        .min_h(40).px(8).gap(8).items_center().rounded(6).cursor_pointer()
-        .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
-        .on_change((_, cx) => this.run(cx, async task => {
-          await setRoomNotificationMode(room.id, mode);
-          if (this.contextRoom === room.id) this.closeRowMenu(task, anchor, this.rowItems.some(handle => handle.is_focused()));
-        })).child(div().flex_1().min_w(0).child(t(label)))
-        .when(mode === current, el => el.child(div().w(24).text_size(20).child("✓")))));
+      .children(notificationChoices(room.id, this.rowItems, colors, t, (cx, apply) => this.run(cx, async task => {
+        await apply();
+        if (this.contextRoom === room.id) this.closeRowMenu(task, anchor, this.rowItems.some(handle => handle.is_focused()));
+      })));
     if (anchor.context) choices.child(Button.new("back").accessibility_label("Back to room menu")
       .track_focus(this.rowItems[4]).min_h(40).px(8).rounded(6).cursor_pointer()
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))

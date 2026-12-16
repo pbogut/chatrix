@@ -463,10 +463,20 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/spaces.js"),
             )?;
         }
+        if matches!(*name, "rooms" | "switcher") {
+            install_shipped(
+                &home.join("shipped/mods").join(name).join("room-actions.js"),
+                include_str!("../defaults/shared/room-actions.js"),
+            )?;
+        }
         if *name == "switcher" {
             install_shipped(
                 &home.join("shipped/mods/switcher/directory.js"),
                 include_str!("../defaults/mods/switcher/directory.js"),
+            )?;
+            install_shipped(
+                &home.join("shipped/mods/switcher/options.js"),
+                include_str!("../defaults/mods/switcher/options.js"),
             )?;
         }
         if *name == "timeline" {
