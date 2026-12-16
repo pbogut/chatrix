@@ -3811,6 +3811,12 @@ impl Room {
         self.push_context_internal(self.client.enabled_thread_subscriptions().await?).await
     }
 
+    /// Evaluate highlights from local room state and push rules. Unlike
+    /// [`Self::push_context`], this never fetches a thread subscription.
+    pub async fn cached_push_context(&self) -> Result<Option<PushContext>> {
+        self.push_context_internal(false).await
+    }
+
     /// Retrieves a [`PushContext`] that can be used to compute the push actions
     /// for events, with a choice to include thread subscriptions or not, based
     /// on the extra `with_threads_subscriptions` parameter.

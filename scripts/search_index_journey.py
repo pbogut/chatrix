@@ -27,6 +27,18 @@ def check_index(alice, bob, until):
         alice.xdo("type", name)
         alice.xdo("key", "Return")
 
+    def welcome_mention(source):
+        alice.xdo("key", "ctrl+a", "type", "Welcome")
+        alice.xdo("key", "Return")
+        label = until(source + " Welcome result", lambda: next((s for s in json.loads(alice.accessible_controls())
+                      if s.startswith("Show message from ") and s.endswith(" in Workshop DM: Welcome @alice:chatrix.test")), None))
+        _, y, _, h = alice.button_bounds(label)
+        until(source + " mention background and literal mark", lambda:
+              alice.color_area((37, 39, 31), f"48x26+510+{y+h-26}") > 1200 and
+              alice.color_area((18, 154, 120), f"74x26+562+{y+h-26}") > 400)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/{source}-mention.png")
+        print(f"PASS: {source} search kept the mention background around Welcome in Workshop DM.", flush=True)
+
     bob.login()
     bob.send("Ultramarine Foxglove")
     alice.see("Foxglove", left=440)
@@ -131,6 +143,7 @@ def check_index(alice, bob, until):
         alice.xdo("type", "Ultramarine")
         alice.xdo("key", "Return")
         alice.see("Foxglove", left=440)
+        welcome_mention("offline")
         alice.press_button("Close")
         open_privacy()
         alice.press_button("Manage message search")
@@ -215,6 +228,7 @@ def check_index(alice, bob, until):
     alice.press_button("Search all rooms")
     alice.see("indexing", left=440)
     assert "On this device" not in json.loads(alice.accessible_controls())
+    welcome_mention("homeserver")
     alice.press_button("Close")
     print("PASS: cancelling kept the encrypted index. Disabling enableEventIndexing removed its key and files, hid device search and still received Coriander in the encrypted room.", flush=True)
     open_privacy()

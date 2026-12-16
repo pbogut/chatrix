@@ -12,6 +12,8 @@ The desktop history crawler pauses between pages and reports its current room.
 The search settings read the live document count from each room's Tantivy reader.
 `RoomEventCache::cached_event_neighbours` reads a search result's context
 from stored timeline chunks. It does not fetch events across a gap.
+`Room::cached_push_context` lets search evaluate highlights using local push
+rules without looking up thread subscriptions on the homeserver.
 
 The room API also stores a device-local recipient override for each room.
 Outgoing Megolm sessions and history shared on invitation both use the room's

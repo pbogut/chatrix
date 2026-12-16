@@ -1950,10 +1950,16 @@ with ExitStack() as cleanup:
         alice.press_button("Close")
         print("PASS: a pin outside loaded history opened with neighbouring messages. Returning to live restored the newest message.", flush=True)
         search("beginn")
-        alice.button_bounds("Search earlier messages")
+        alice.press_button("Search earlier messages")
+        def earlier_page():
+            controls = json.loads(alice.accessible_controls())
+            if any(b.startswith("Show message from ") and b.endswith(": Beginning") for b in controls):
+                return "found"
+            if "Search earlier messages" in controls:
+                return "more"
         for _ in range(4):
-            if any(b.startswith("Show message from ") and "Beginning" in b for b in json.loads(alice.accessible_controls())): break
-            alice.click("earlier", left=440)
+            if until("older search page", earlier_page) == "found": break
+            alice.accessible_controls("--press-if-present", "Search earlier messages")
         result("Beginning")
         alice.see("Beginning", left=440)
         alice.see("Archive", left=440)
@@ -2042,6 +2048,16 @@ with ExitStack() as cleanup:
         until("combined encrypted and plaintext hits", lambda: sorted(name.split(": Amber ")[-1] for name in amber_matches()) ==
               ["Persimmon", "Sequoia", "Sycamore"])
         alice.see("3", left=440)
+        welcome = next(s for s in json.loads(alice.accessible_controls()) if s.startswith("Show context from ")
+                       and s.endswith(" in Workshop DM: Welcome @alice:chatrix.test"))
+        _, y, _, h = alice.button_bounds(welcome)
+        alice.xdo("mousemove", "--window", alice.window, 577, y + h - 12)
+        until("mention background on hovered context", lambda:
+              alice.color_area((37, 39, 31), f"32x26+526+{y+h-26}") > 720)
+        _, y, _, h = alice.button_bounds(next(s for s in amber_matches() if s.endswith(": Amber Sycamore")))
+        assert alice.color_area((37, 39, 31), f"48x26+510+{y+h-26}") == 0
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/combined-mention.png")
+        print("PASS: combined search showed the mention background on Welcome beside Amber Sequoia, and none on Alice's own Amber Sycamore.", flush=True)
         from session_record_journey import account_data
         remote = laptop.session()["session"]
         account_data(SERVER, remote, "m.ignored_user_list", {"ignored_users": {"@bob:chatrix.test": {}}})

@@ -3,6 +3,7 @@ use futures_util::{StreamExt, TryStreamExt};
 use matrix_sdk::{
     Client, RoomState,
     deserialized_responses::TimelineEvent,
+    room::PushContext,
     ruma::{
         OwnedEventId, OwnedUserId,
         api::client::search::search_events::v3::{
@@ -12,6 +13,8 @@ use matrix_sdk::{
             AnyMessageLikeEvent, AnySyncMessageLikeEvent, AnySyncTimelineEvent, AnyTimelineEvent,
             MessageLikeEvent, SyncMessageLikeEvent, room::message::{Relation, RoomMessageEventContent},
         },
+        push::Action,
+        serde::Raw,
     },
 };
 use serde_json::{Value, json};
@@ -116,11 +119,17 @@ fn search_body(content: &RoomMessageEventContent) -> String {
     crate::spoilers::room_list_preview(&json!(message), reply)
 }
 
+async fn highlighted<T>(raw: &Raw<T>, context: Option<&PushContext>) -> bool {
+    let Some(context) = context else { return false };
+    context.for_event(raw).await.iter().any(Action::is_highlight)
+}
+
 async fn device_message(
     hit: &TimelineEvent,
     room: &matrix_sdk::Room,
     backend: &super::Backend,
     profiles: &mut BTreeMap<OwnedUserId, (String, Option<String>)>,
+    context: Option<&PushContext>,
 ) -> Option<(OwnedEventId, Value)> {
     let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(event))) =
         hit.raw().deserialize().ok()? else { return None };
@@ -136,11 +145,14 @@ async fn device_message(
         profiles.insert(event.sender.clone(), (name, avatar));
     }
     let (name, avatar) = &profiles[&event.sender];
-    let room = room.room_id();
-    if !backend.state.read().unwrap().can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str()) {
+    if !backend.state.read().unwrap().can_show_search_message(room.room_id().as_str(), event.sender.as_str(), id.as_str()) {
         return None;
     }
-    Some((id.clone(), json!({"id":id, "room":room, "body":search_body(&event.content),
+    let highlight = event.sender != room.own_user_id() && match hit.push_actions() {
+        Some(actions) => actions.iter().any(Action::is_highlight),
+        None => highlighted(hit.raw(), context).await,
+    };
+    Some((id.clone(), json!({"id":id, "room":room.room_id(), "body":search_body(&event.content), "highlighted":highlight,
         "timestamp":event.origin_server_ts, "sender":event.sender, "name":name, "avatar":avatar})))
 }
 
@@ -166,11 +178,12 @@ pub(super) async fn search_device(client: &Client, backend: &super::Backend, que
     for (room, hits) in rooms {
         let Some(joined) = client.get_room(&room).filter(|r| r.state() == RoomState::Joined) else { continue };
         let (history, _handle) = cache.room(&room).await?;
+        let push = joined.cached_push_context().await.ok().flatten();
         let mut profiles = BTreeMap::new();
         let mut matches = Vec::new();
         for (index, id) in hits {
             if let Some(hit) = history.find_event(&id).await?
-                && let Some((id, message)) = device_message(&hit, &joined, backend, &mut profiles).await
+                && let Some((id, message)) = device_message(&hit, &joined, backend, &mut profiles, push.as_ref()).await
             {
                 matches.push((index, id, message));
             }
@@ -181,7 +194,7 @@ pub(super) async fn search_device(client: &Client, backend: &super::Backend, que
             for (key, event) in ["before", "after"].into_iter().zip(pair) {
                 message[key] = Value::Null;
                 if let Some(event) = event
-                    && let Some((neighbour, value)) = device_message(&event, &joined, backend, &mut profiles).await
+                    && let Some((neighbour, value)) = device_message(&event, &joined, backend, &mut profiles, push.as_ref()).await
                     // Edits match at their original event, not at the edit's later position.
                     && event.event_id() == Some(neighbour.as_ref())
                 {
@@ -210,17 +223,18 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
     let mut request = Request::new(categories);
     request.next_batch = (!next.is_empty()).then_some(next);
     let results = client.send(request).await?.search_categories.room_events;
-    let state = backend.state.read().unwrap();
+    let mut contexts = BTreeMap::new();
     let mut items = Vec::new();
     for hit in results.results {
         let Some(raw) = hit.result else { continue };
         let Some(room) = raw.get_field::<matrix_sdk::ruma::OwnedRoomId>("room_id").ok().flatten() else {
             continue;
         };
-        if !client.get_room(&room).is_some_and(|r| r.state() == RoomState::Joined) {
-            continue;
+        let Some(joined) = client.get_room(&room).filter(|r| r.state() == RoomState::Joined) else { continue };
+        if !contexts.contains_key(&room) {
+            contexts.insert(room.clone(), joined.cached_push_context().await.ok().flatten());
         }
-        let summary = |raw: &matrix_sdk::ruma::serde::Raw<AnyTimelineEvent>| {
+        let summary = async |raw: &Raw<AnyTimelineEvent>| {
             let AnyTimelineEvent::MessageLike(AnyMessageLikeEvent::RoomMessage(MessageLikeEvent::Original(event))) =
                 raw.deserialize().ok()? else { return None };
             // A replacement may match on both sources. Point both at the
@@ -229,22 +243,30 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
                 Some(Relation::Replacement(edit)) => &edit.event_id,
                 _ => &event.event_id,
             };
-            if event.room_id != room || !state.can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str())
+            if event.room_id != room || !backend.state.read().unwrap()
+                .can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str())
             {
                 return None;
             }
             let profile = hit.context.profile_info.get(&event.sender);
             let name = profile.and_then(|p| p.displayname.as_deref());
             let avatar = backend.media.avatar(profile.and_then(|p| p.avatar_url.clone()));
+            let highlight = event.sender != joined.own_user_id() && highlighted(raw, contexts[&room].as_ref()).await;
             Some(json!({
                 "id":id, "room":room, "sender":event.sender, "name":name.unwrap_or(event.sender.as_str()),
-                "body":search_body(&event.content), "timestamp":event.origin_server_ts, "avatar":avatar
+                "body":search_body(&event.content), "timestamp":event.origin_server_ts, "avatar":avatar,
+                "highlighted":highlight,
             }))
         };
-        if let Some(mut item) = summary(&raw) {
+        if let Some(mut item) = summary(&raw).await {
             for (key, events) in [("before", &hit.context.events_before), ("after", &hit.context.events_after)] {
-                item[key] = events.first().and_then(summary)
-                    .filter(|neighbour| neighbour["id"] != item["id"]).unwrap_or(Value::Null);
+                item[key] = Value::Null;
+                if let Some(event) = events.first()
+                    && let Some(neighbour) = summary(event).await
+                    && neighbour["id"] != item["id"]
+                {
+                    item[key] = neighbour;
+                }
             }
             items.push(item);
         }

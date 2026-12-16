@@ -513,9 +513,9 @@ declare module "chatrix" {
   export function linkPreviews(roomId: string, eventId: string, expanded: boolean, threadRoot?: string): { hidden: boolean; total: number; cards: { url: string; title: string; description: string; image: MediaRef | null }[] } | null;
   export function composerLinkPreview(roomId: string, threadRoot?: string): { url: string; title: string; description: string; image: MediaRef | null } | null;
   export function setLinkPreviewsHidden(roomId: string, eventId: string, hidden: boolean, threadRoot?: string): Promise<void>;
-  export type SearchMessage = Pick<Row, "id" | "sender" | "name" | "avatar" | "body" | "timestamp">;
+  export type SearchMessage = Pick<Row, "id" | "sender" | "name" | "avatar" | "body" | "timestamp" | "highlighted">;
   /** Neighbours can include visible joins and departures. Highlighting follows the timeline's push rules. */
-  export type RoomSearchMessage = SearchMessage & Pick<Row, "highlighted" | "membership">;
+  export type RoomSearchMessage = SearchMessage & Pick<Row, "membership">;
   /** Matches in the selected room's loaded history, newest first, with one visible message on either side when available. */
   export function searchRoomHistory(query: string): { items: (RoomSearchMessage & { before: RoomSearchMessage | null; after: RoomSearchMessage | null })[]; atStart: boolean };
   /** Recheck cached matches and context against current ignore and moderation rules. */
