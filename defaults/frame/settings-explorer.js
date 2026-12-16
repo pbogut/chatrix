@@ -174,15 +174,14 @@ export class SettingsExplorer {
     const revision = details(this.room).roomStateRevision;
     cx.spawn(async cx => {
       try {
-        const [roomSettings, recipients, placements, permissions, approvals] = await Promise.all([
+        const [roomSettings, recipients, permissions, approvals] = await Promise.all([
           this.readRoomSettings(),
           perform("recipientSettings", this.room),
-          perform("widgetPlacementSettings", this.room, "read", "", ""),
           perform(openId).catch(error => ({type:"widgetOpenId", locked:true, scopes:["device"], default:{allow:[], deny:[]},
             lockReason:"Could not read widget permissions: " + error})),
           perform("allowedWidgets", this.room, "read", ""),
         ]);
-        Object.assign(this, {recipients, placements, openId:permissions, approvals});
+        Object.assign(this, {recipients, openId:permissions, approvals});
         this.applyRoomSettings(revision, roomSettings);
       }
       catch (e) { this.error = String(e.message || e); }
@@ -192,25 +191,25 @@ export class SettingsExplorer {
   readRoomSettings() {
     return Promise.allSettled([
       perform("roomTimelineSettings", this.room, "read", "", ""),
-      perform("notificationSettings", this.room, "read", "", ""),
+      perform("explorerOverrides", this.room, "read", "", ""),
     ]);
   }
-  applyRoomSettings(revision, [timeline, alerts]) {
+  applyRoomSettings(revision, [timeline, overrides]) {
     this.roomRevision = revision;
-    this.timelineError = this.notificationError = "";
+    this.timelineError = this.overrideError = "";
     if (timeline.status === "fulfilled") this.data = timeline.value;
     else this.timelineError = "Could not read timeline settings: " + timeline.reason;
-    if (alerts.status === "fulfilled") this.notifications = alerts.value;
+    if (overrides.status === "fulfilled") this.overrides = overrides.value;
     else {
-      this.notificationError = "Could not read notification settings: " + alerts.reason;
-      for (const setting of Object.values(this.notifications ?? {})) {
+      this.overrideError = "Could not read notification and widget settings: " + overrides.reason;
+      for (const setting of Object.values(this.overrides ?? {})) {
         setting.locked = true;
-        setting.lockReason = this.notificationError;
+        setting.lockReason = this.overrideError;
       }
     }
   }
   refreshRoomSettings(revision, cx) {
-    const previous = this.data, notifications = this.notifications;
+    const previous = this.data, overrides = this.overrides;
     if (this.roomRevision == null || this.busy || this.refreshing || this.roomRevision === revision) return;
     // The toolbox can inspect a different room from the open conversation.
     // Refresh its cached state without remounting the input or replacing unsaved JSON.
@@ -218,7 +217,7 @@ export class SettingsExplorer {
     cx.spawn(async cx => {
       try {
         const results = await this.readRoomSettings();
-        if (this.busy || this.data !== previous || this.notifications !== notifications) return;
+        if (this.busy || this.data !== previous || this.overrides !== overrides) return;
         this.applyRoomSettings(revision, results);
       } finally {
         this.refreshing = false;
@@ -311,10 +310,8 @@ export class SettingsExplorer {
           await perform(name, JSON.stringify(value));
         } else if (name === "RightPanel.phases") {
           await perform(name, this.room, JSON.stringify(value));
-        } else if (this.notifications?.[name]) {
-          this.notifications = await perform("notificationSettings", this.room, scope, key, JSON.stringify(value));
-        } else if (this.placements[name]) {
-          this.placements = await perform("widgetPlacementSettings", this.room, scope, key, JSON.stringify(value));
+        } else if (this.overrides?.[name]) {
+          this.overrides = await perform("explorerOverrides", this.room, scope, key, JSON.stringify(value));
         } else if (name === "Electron.autoLaunch") {
           await perform("startup", value ?? definition.default);
         } else if (scope === "platform" || name.startsWith("debug_")) {
@@ -376,13 +373,13 @@ export class SettingsExplorer {
     });
   }
   render(page, button, label, field, state, close) {
-    this.definitions = {...state.scopedSettings, ...this.placements, ...this.notifications, [recipients]:this.recipients,
+    this.definitions = {...state.scopedSettings, ...this.overrides, [recipients]:this.recipients,
       [openId]:this.openId, allowedWidgets:this.approvals};
     page.child(div().font_semibold().child("Settings explorer"))
       .child(button("back-tools", "Back to developer tools", close).disabled(!!this.busy));
     if (this.error) page.child(label(this.error));
     if (this.timelineError) page.child(label(this.timelineError));
-    if (this.notificationError) page.child(label(this.notificationError));
+    if (this.overrideError) page.child(label(this.overrideError));
     if (this.busy) return page.child(label("Loading settings…"));
     if (this.roomRevision == null) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
     if (this.data) for (const setting of timeline) this.definitions[setting[0]] = timelineDefinition(setting, this.data, state);

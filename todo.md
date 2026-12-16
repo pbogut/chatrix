@@ -826,7 +826,7 @@ The first two Extensions rows started at y=173 and 213 in both clients. Options 
 
 The timeline names the widget and the person who added, changed or removed it. A Synapse run added Fern, renamed it Iris, published the room layout and removed Iris. Reusing the widget ID for Mint and restarting preserved all four notices and ForestDraft.
 
-The explorer edits `Widgets.layout` and `Widgets.pinned` at account and personal room scope. `--widgets` checks that a room map replaces the account map, personal placements survive restart and resetting each value restores its fallback without changing the draft.
+The explorer edits `Widgets.layout` and `Widgets.pinned` at account and personal room scope. Both follow synced changes without replacing an open JSON editor. `--widgets` changes pins remotely during an edit, checks that a room map replaces the account map and restarts with a personal placement. Resetting each value restores its fallback without changing the draft.
 
 ### 5. Implement Element settings for this release
 

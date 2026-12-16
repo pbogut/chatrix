@@ -1,3 +1,4 @@
+use super::widgets::{self, LAYOUT, PINNED};
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Client, RoomState,
@@ -15,7 +16,7 @@ use std::time::Instant;
 
 pub enum Tool {
     Servers,
-    NotificationSettings {
+    ExplorerOverrides {
         scope: String,
         key: String,
         input: String,
@@ -34,11 +35,11 @@ const BADGES: &str = "Notifications.alwaysShowBadgeCounts";
 const SOUND: &str = "notificationSound";
 
 // Until the first sync started after a PUT, the SDK may still return the
-// previous im.vector.web.settings. Keep only the two fields we display.
+// previous im.vector.web.settings. Keep only the fields we display.
 #[derive(Default)]
-pub(super) struct PendingNotifications(BTreeMap<Option<matrix_sdk::ruma::OwnedRoomId>, (Instant, Value)>);
+pub(super) struct PendingOverrides(BTreeMap<Option<matrix_sdk::ruma::OwnedRoomId>, (Instant, Value)>);
 
-impl PendingNotifications {
+impl PendingOverrides {
     pub(super) fn acknowledge(&mut self, requested: Instant) -> bool {
         let before = self.0.len();
         self.0.retain(|_, (saved, _)| *saved >= requested);
@@ -67,32 +68,34 @@ pub(super) async fn run(client: &Client, id: &str, tool: Tool, guest: bool, back
         .context("join the room first")?;
     let id = room.room_id().to_owned();
     match tool {
-        Tool::NotificationSettings { scope, key, input } => {
-            use crate::preferences::{EVENT, save_settings, server_settings};
+        Tool::ExplorerOverrides { scope, key, input } => {
+            use crate::preferences::{EVENT, cached_settings, save_settings, server_settings};
             use matrix_sdk::ruma::serde::Raw;
             ensure!(
                 matches!(scope.as_str(), "read" | "account" | "personal"),
-                "unsupported notification setting scope"
+                "unsupported account setting scope"
             );
+            let widgets_enabled = !guest && backend.state.read().unwrap().setting_defaults.widgets != Some(false);
             // Opening the explorer must work offline. Fetch fresh content only
             // when merging an edit, so we keep other clients' fields.
             let (account, personal) = if scope == "read" {
-                let account = client.account().account_data_raw(EVENT.into()).await?
-                    .map(|event| event.deserialize_as_unchecked::<Value>()).transpose()?.unwrap_or_default();
-                let personal = room.account_data(EVENT.into()).await?
-                    .map(|event| event.get_field::<Value>("content")).transpose()?.flatten().unwrap_or_default();
+                let (account, personal) = cached_settings(&room).await?;
                 let state = backend.state.read().unwrap();
-                let pending = &state.pending_notification_settings.0;
+                let pending = &state.pending_explorer_overrides.0;
                 (pending.get(&None).map_or(account, |(_, value)| value.clone()),
                  pending.get(&Some(id)).map_or(personal, |(_, value)| value.clone()))
             } else {
-                ensure!(!guest, "sign in to edit notification settings");
+                ensure!(!guest, "sign in to edit account settings");
                 let value: Value = serde_json::from_str(&input)?;
                 match key.as_str() {
                     BADGES => ensure!(value.is_null() || value.is_boolean(), "expected a boolean or null"),
                     SOUND if !value.is_null() => validate_sound(&value)?,
                     SOUND => (),
-                    _ => anyhow::bail!("unknown notification setting"),
+                    PINNED | LAYOUT => {
+                        ensure!(widgets_enabled, "widget settings are unavailable");
+                        if !value.is_null() { widgets::validate_placements(&key, &value)?; }
+                    }
+                    _ => anyhow::bail!("unknown account setting"),
                 }
                 let mut account = server_settings(client).await?;
                 let mut personal = super::media_policy::room_account_content(&room, EVENT).await?;
@@ -114,14 +117,15 @@ pub(super) async fn run(client: &Client, id: &str, tool: Tool, guest: bool, back
                 }
                 let local = scope == "personal";
                 let saved = if local { &personal } else { &account };
-                let values = json!({BADGES:saved.get(BADGES), SOUND:saved.get(SOUND)});
-                backend.state.write().unwrap().pending_notification_settings.0
+                let values = json!({BADGES:saved.get(BADGES), SOUND:saved.get(SOUND),
+                    PINNED:saved.get(PINNED), LAYOUT:saved.get(LAYOUT)});
+                backend.state.write().unwrap().pending_explorer_overrides.0
                     .insert(local.then_some(id), (Instant::now(), values));
                 (Value::Object(account), Value::Object(personal))
             };
             // Element's pinned renderer does not use this flag. Keep the stored
             // setting interoperable without changing notification badge rules.
-            let mut settings = json!({});
+            let mut settings = widgets::placement_settings(&account, &personal, widgets_enabled);
             for (key, kind) in [(BADGES, "boolean"), (SOUND, "sound")] {
                 let global = account.get(key).filter(|v| !v.is_null()).unwrap_or(&Value::Bool(false));
                 settings[key] = json!({

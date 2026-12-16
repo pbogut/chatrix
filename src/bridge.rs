@@ -2418,10 +2418,7 @@ pub fn account(
                 "serversInRoom" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::Servers),
                 "allowedWidgets" => Command::WidgetApprovals { room:arg(1)?, scope:arg(2)?, input:arg(3)? },
                 "widgetOpenIDPermissions" => Command::WidgetOpenIdPermissions(if args.len() > 1 { Some(arg(1)?) } else { None }),
-                "widgetPlacementSettings" => Command::WidgetPlacementSettings {
-                    room:arg(1)?, scope:arg(2)?, key:arg(3)?, value:arg(4)?,
-                },
-                "notificationSettings" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::NotificationSettings {
+                "explorerOverrides" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::ExplorerOverrides {
                     scope:arg(2)?, key:arg(3)?, input:arg(4)?,
                 }),
                 "exploreRoomState" => Command::DeveloperTool(arg(1)?, crate::backend::DeveloperTool::State),

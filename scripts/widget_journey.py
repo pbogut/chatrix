@@ -209,8 +209,34 @@ def run(app, server, until, open_element, other_device):
     pins = {selected:True}
     place(legacy, "Account", pins, pins, pins, {selected:1}, "boolean")
     pinned(True)
-    place(legacy, personal, {}, pins, {})
+    session = app.session()["session"]
+    event = "im.vector.web.settings"
+    original_room = account_data(server, session, event, room=room)
+    app.press_button("Quick settings")
+    app.press_button("Developer tools")
+    app.press_button("Settings explorer")
+    app.press_button(legacy)
+    def displayed(prefix, value):
+        return any(json.loads(line.removeprefix(prefix)) == value
+                   for line in json.loads(app.accessible_controls("--status")) if line.startswith(prefix))
+    until("pin inherited from account", lambda: displayed("Value in this room: ", pins))
+    account_data(server, session, event, {**original_room, legacy:{selected:False}}, room=room)
+    until("room turned off the pin", lambda: displayed("Value in this room: ", {selected:False}))
+    app.press_button("Edit " + personal)
+    app.button_bounds("Save setting value")
+    app.xdo("key", "ctrl+a", "type", "{}")
+    account_data(server, session, event, {**original, legacy:{other:True}})
+    until("account pin changed while editing the room", lambda: any(line.startswith("Account: ") and other in line
+          for line in json.loads(app.accessible_controls("--status"))))
+    app.press_button("Save setting value")
+    until("saved empty room pin map", lambda: displayed("Value in this room: ", {}))
+    assert account_data(server, session, event, room=room) == {**original_room, legacy:{}}
+    account_data(server, session, event, {**original, legacy:pins})
+    until("original account pin restored", lambda: displayed("Value: ", pins))
+    assert displayed("Value in this room: ", {})
+    app.press_button("Close")
     pinned(False)
+    print("PASS: the explorer followed remote room and account pins while preserving the typed empty map. Saving it kept the widget unpinned when the account pin returned.", flush=True)
     place(legacy, personal, None, pins, pins)
     pinned(True)
     right = {"widgets":{selected:{"container":"right", "extra":"Iris"}}}

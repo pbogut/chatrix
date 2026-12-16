@@ -421,7 +421,7 @@ pub struct State {
     filtered_rows: std::sync::OnceLock<Rows>,
     room_visibility: timeline_filter::RoomVisibility,
     pending_visibility: std::collections::HashMap<String, timeline_filter::PendingVisibility>,
-    pending_notification_settings: developer_tools::PendingNotifications,
+    pending_explorer_overrides: developer_tools::PendingOverrides,
     context_profiles: sender_profiles::ContextProfiles,
     pub navigation: navigation::TimelineNavigation,
     read_marker: Option<navigation::ReadMarker>,
@@ -947,7 +947,6 @@ pub enum Command {
     LoadWidget { room: String, event: String, session: String, origin: String, grant: bool },
     ChangeWidgetLayout { room: String, id: String, change: WidgetLayoutChange },
     PublishWidgetLayout(String),
-    WidgetPlacementSettings { room: String, scope: String, key: String, value: String },
     WidgetOpenIdPermissions(Option<String>),
     WidgetApprovals { room: String, scope: String, input: String },
     HideLinkPreviews { room: String, event: String, thread: Option<String>, hidden: bool },
@@ -1505,7 +1504,7 @@ impl Actor {
                         }
                         presence::apply(&mut s.rooms, &mut s.members, presence);
                         changed |= s.acknowledge_visibility(requested);
-                        if s.pending_notification_settings.acknowledge(requested) {
+                        if s.pending_explorer_overrides.acknowledge(requested) {
                             s.room_state_revision += 1;
                         }
                     });
@@ -3219,13 +3218,6 @@ impl Actor {
                 let writable = !account.guest && self.deployment.setting_defaults.widgets != Some(false);
                 return widget_permissions::open_id_setting(&account.directory,
                     client.user_id().context("signed out")?.as_str(), input, writable);
-            }
-            Command::WidgetPlacementSettings { room, scope, key, value } => {
-                let target = client.get_room(&RoomId::parse(&room)?)
-                    .filter(|r| r.state() == matrix_sdk::RoomState::Joined)
-                    .context("join the room first")?;
-                let writable = !account.guest && self.deployment.setting_defaults.widgets != Some(false);
-                return widgets::placement_settings(&target, &scope, &key, &value, writable).await;
             }
             Command::ChangeWidgetLayout { room, id, change } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");

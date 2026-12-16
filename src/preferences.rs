@@ -54,6 +54,14 @@ fn recent_rooms(settings: &Map<String, Value>) -> Vec<String> {
     rooms
 }
 
+pub(crate) async fn cached_settings(room: &matrix_sdk::Room) -> Result<(Value, Value)> {
+    let account = room.client().account().account_data_raw(EVENT.into()).await?
+        .map(|r| r.deserialize_as_unchecked()).transpose()?.unwrap_or_default();
+    let personal = room.account_data(EVENT.into()).await?
+        .map(|r| r.get_field::<Value>("content")).transpose()?.flatten().unwrap_or_default();
+    Ok((account, personal))
+}
+
 // Start from the current server copy. Sync may not have delivered the last save.
 pub(crate) async fn server_settings(client: &Client) -> Result<Map<String, Value>> {
     Ok(client
