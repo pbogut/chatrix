@@ -8,15 +8,16 @@ from threading import Event, Thread
 from urllib.parse import urlsplit
 
 
-def matrix_proxy(server, cleanup, intercept):
-    """Run a hook before forwarding each request to the disposable homeserver."""
+def matrix_proxy(server, cleanup, intercept, *, edit_sync=None):
+    """Intercept requests to the disposable homeserver and optionally edit sync replies."""
     class Proxy(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
 
         def forward(self):
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            error = intercept(urlsplit(self.path).path, body)
+            path = urlsplit(self.path).path
+            error = intercept(path, body)
             if error:
                 self.send_response(401 if error.get("errcode") == "M_UNKNOWN_TOKEN" else 400)
                 self.send_header("Content-Type", "application/json")
@@ -25,14 +26,23 @@ def matrix_proxy(server, cleanup, intercept):
                 return
             upstream = HTTPConnection(urlsplit(server).netloc, timeout=40)
             try:
+                rewrite = edit_sync and path.endswith("/sync")
+                if rewrite:
+                    del self.headers["Accept-Encoding"]
+                    self.headers["Accept-Encoding"] = "identity"
                 upstream.request(self.command, self.path, body, dict(self.headers))
                 response = upstream.getresponse()
+                data = response.read()
+                if rewrite and response.status == 200:
+                    sync = json.loads(data)
+                    edit_sync(sync)
+                    data = json.dumps(sync).encode()
                 self.send_response(response.status)
                 for key in ("Content-Type", "Content-Encoding"):
                     if value := response.getheader(key):
                         self.send_header(key, value)
                 self.end_headers()
-                self.wfile.write(response.read())
+                self.wfile.write(data)
             except (BrokenPipeError, ConnectionResetError):
                 pass  # The app can close with a long poll outstanding.
             finally:

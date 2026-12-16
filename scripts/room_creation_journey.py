@@ -1,11 +1,41 @@
 import json
 import os
 import subprocess
+from threading import Event
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
-def run(app, server, workshop, forced_private, until):
+def partial_creation_sync(server, cleanup):
+    """Deliver only m.room.create until each new chat echoes the first message."""
+    from room_loading_journey import matrix_proxy
+    creating = Event()
+    delayed = {}
+    withheld = set()
+    def intercept(path, body):
+        if path.endswith("/createRoom") and "@fern:chatrix.test" in json.loads(body).get("invite", []):
+            creating.set()
+    def edit_sync(sync):
+        for room, data in sync.get("rooms", {}).get("join", {}).items():
+            state = data.get("state", {}).get("events", [])
+            timeline = data.get("timeline", {}).get("events", [])
+            if creating.is_set() and any(e["type"] == "m.room.create" and e["sender"] == "@alice:chatrix.test"
+                                         for e in state + timeline):
+                creating.clear()
+                delayed[room] = []
+                withheld.add(room)
+            if room not in delayed:
+                continue
+            if any(e["type"] in ("m.room.encrypted", "m.room.message") for e in timeline):
+                data.setdefault("state", {})["events"] = delayed.pop(room) + state
+                continue
+            for events in (state, timeline):
+                delayed[room].extend(e for e in events if "state_key" in e and e["type"] != "m.room.create")
+                events[:] = [e for e in events if e["type"] == "m.room.create"]
+    return matrix_proxy(server, cleanup, intercept, edit_sync=edit_sync), withheld
+
+
+def run(app, server, workshop, forced_private, until, withheld=None):
     session = app.session()["session"]
 
     def api(path, token=session["access_token"]):
@@ -148,6 +178,9 @@ def run(app, server, workshop, forced_private, until):
     assert any(e["type"] == "m.room.join_rules" and e["content"]["join_rule"] == "invite" for e in state)
     sent = until("one group message", lambda: messages(group))
     assert len(sent) == 1 and sent[0]["type"] == ("m.room.encrypted" if forced_private else "m.room.message")
+    if withheld is not None:
+        assert withheld == {fern, group}, withheld
+        print("PASS: sync delivered only creation state for the new DM and group. Both first messages arrived encrypted exactly once.", flush=True)
     if not forced_private:
         assert sent[0]["content"]["body"] == "Bluebell"
     app.xdo("type", "GroupDraft")
@@ -300,6 +333,7 @@ def run(app, server, workshop, forced_private, until):
         assert app.selected() == mint
         assert not messages(mint)
         try:
+            until("restored draft focused", lambda: copied_draft() == "/plain /msg @bob:chatrix.test LaurelDraft")
             app.xdo("key", "Return")
             assert len(until("sent the restored draft", lambda: messages(mint))) == 1
         finally:

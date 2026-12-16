@@ -500,8 +500,11 @@ impl Actor {
                 let result: Result<()> = async {
                     super::rooms::wait_for_creation(&room).await?;
                     self.select_direct_chat(&room).await?;
+                    // The first sync can contain m.room.create before the power
+                    // levels. Check the server before queueing this first send.
+                    let (_, levels) = super::roles::read_levels(&room).await?;
                     ensure!(room.state() == matrix_sdk::RoomState::Joined
-                        && super::room_access::can_send_messages(&room, &room.power_levels().await?),
+                        && super::room_access::can_send_messages(&room, &levels),
                         "cannot send messages in this chat");
                     room.send_queue().send(super::RoomMessageEventContent::from(message).into()).await?;
                     Ok(())

@@ -1539,7 +1539,12 @@ impl Render for ChatWindow {
         };
         let layout = RoomLayout { room, searching, details, profile_slot, maximised, timeline };
         let requested = state.verification["phase"] == "requested";
-        let focus_draft = state.focus_draft.is_some();
+        // A redraw can see the backend selection before update_frame removes
+        // the picker and restores its previous focus. Let that update mount
+        // the chat before consuming the new composer's focus request.
+        let closing_picker = !state.room_switcher_open
+            && self.dialog.as_ref().is_some_and(|dialog| dialog.name == "switcher");
+        let focus_draft = state.focus_draft.is_some() && !closing_picker;
         drop(state);
         // The layout change can remove the focused title button or composer.
         // Keep window shortcuts reachable without stealing focus from a new target.

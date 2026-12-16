@@ -1334,6 +1334,10 @@ with ExitStack() as cleanup:
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from threading import Thread
         requests = []
+        homeserver = SERVER
+        if sys.argv[1:] == ["--creation-policy"]:
+            from room_creation_journey import partial_creation_sync
+            homeserver, withheld = partial_creation_sync(SERVER, cleanup)
         policy = {"im.vector.riot.e2ee": {"force_disable": True}} if sys.argv[1:] == ["--creation-policy"] else {
             "io.element.e2ee": {"force_disable": True}, "im.vector.riot.e2ee": {"force_disable": False}}
         class Discovery(BaseHTTPRequestHandler):
@@ -1345,7 +1349,7 @@ with ExitStack() as cleanup:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(json.dumps({"m.homeserver": {"base_url": SERVER},
+                self.wfile.write(json.dumps({"m.homeserver": {"base_url": homeserver},
                                              "m.identity_server": {"base_url": "https://directory.example.org"}, **policy}).encode())
         def discovery_login(app):
             with ThreadingHTTPServer(("127.0.0.1", 0), Discovery) as discovery:
@@ -1358,9 +1362,9 @@ with ExitStack() as cleanup:
                     worker.join()
         discovery_login(alice)
         saved = alice.session()
-        assert requests == ["/.well-known/matrix/client"] and saved["server"].rstrip("/") == SERVER
+        assert requests == ["/.well-known/matrix/client"] and saved["server"].rstrip("/") == homeserver
         if sys.argv[1:] == ["--creation-policy"]:
-            check_creation(alice, SERVER, ROOM, True, until)
+            check_creation(alice, SERVER, ROOM, True, until, withheld)
             sys.exit(0)
         def discovered_identity():
             alice.open_settings()
