@@ -130,7 +130,7 @@ def links(alice, bob, api, until):
     picker()
     alice.xdo("type", "Workshop DM")
     alice.button_bounds("Open Workshop DM")
-    alice.xdo("key", "Down", "Down", "Return")
+    alice.xdo("key", "Down", "Down", "Down", "Down", "Return")
     until("picked Messages below the DM", lambda: "Close room switcher" not in json.loads(alice.accessible_controls()))
     alice.button_bounds("Search all rooms")
     assert alice.selected() == source

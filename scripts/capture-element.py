@@ -850,6 +850,13 @@ def capture(root, output, mode):
                             expect(dialog.get_by_text("Garden Fern", exact=True)).to_be_visible()
                             for name in ("Garden Moss", "Garden NSfW"):
                                 expect(dialog.get_by_text(name, exact=True)).to_have_count(int(show_labelled))
+                            if not show_labelled:
+                                fern = dialog.locator(".mx_SpotlightDialog_option").filter(has_text="Garden Fern")
+                                for width in (640, 1120):
+                                    page.set_viewport_size({"width":width, "height":740})
+                                    expect(fern).to_be_visible()
+                                    page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/element-public-{width}.png")
+                                    print(f"Element {width} public room: {fern.bounding_box()}", flush=True)
                             dialog.locator(".mx_GenericDropdownMenu_button").click()
                             page.get_by_role("menuitemradio", name="Orchard bridge").click()
                             expect(dialog.get_by_text("Garden Apple", exact=True)).to_be_visible()

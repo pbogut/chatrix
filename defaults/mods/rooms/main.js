@@ -4,7 +4,7 @@ import { avatar, roomAvatar } from "./avatar.js";
 import { translator } from "./language.js";
 import { InviteForm } from "./invite.js";
 import { DirectChatForm } from "./direct-chat.js";
-import { descendantsOf, matchesChat } from "./spaces.js";
+import { descendantsOf, matchesChat, visibleDirectoryRooms } from "./spaces.js";
 import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, refreshInvitationTags, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
@@ -691,9 +691,10 @@ export default class Rooms extends View {
         button("bridge-" + network.id, "Search " + network.name, select(servers.home, network))));
     for (const server of [...servers.configured, ...servers.personal]) {
       const line = h_flex().gap(4).child(button("server-" + server, "Search " + server, select(server)));
-      if (servers.personal.includes(server)) line.child(button("remove-" + server, "Remove " + server, remove(server)));
+      if (!isGuest() && servers.personal.includes(server)) line.child(button("remove-" + server, "Remove " + server, remove(server)));
       picker.child(line);
     }
+    if (isGuest()) return picker;
     return picker.child(Input.new(this.serverAddress).w_full().h(36).p(5).bg(colors.field))
       .child(button("add-server", "Add directory server", cx => this.chooseDirectory(cx, this.serverAddress.value().trim(), null, true)));
   }
@@ -725,8 +726,7 @@ export default class Rooms extends View {
     const encrypted = policy.locked ? policy.enabled : this.encrypted ?? policy.enabled;
     const servers = directoryServers();
     if (this.page && this.page.server !== servers.selected) this.page = null;
-    const results = (this.page?.rooms ?? []).filter(room => showNsfwPublicRooms ||
-      ![room.name, room.topic].some(value => value?.toLowerCase().includes("nsfw")));
+    const results = visibleDirectoryRooms(this.page?.rooms ?? [], showNsfwPublicRooms);
     return root.child(v_flex().id("directory-scroll").size_full().overflow_y_scrollbar().gap(6)
       .child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
       .child(Input.new(this.query).w_full().h(36).p(5).bg(colors.field))

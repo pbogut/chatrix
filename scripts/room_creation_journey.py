@@ -32,7 +32,7 @@ def run(app, server, workshop, forced_private, until):
     app.button_bounds("Close room switcher")
     app.xdo("type", "bob")
     app.button_bounds("Open Workshop DM")
-    app.xdo("key", "Down", "Return")
+    app.xdo("key", "Down", "Down", "Down", "Return")
     app.button_bounds("Search user directory")
     assert "Open Workshop DM" in controls() and "Message @bob:chatrix.test" not in controls()
     before = directory_requests()

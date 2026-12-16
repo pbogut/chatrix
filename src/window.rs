@@ -811,6 +811,11 @@ impl ChatWindow {
             self.frame_page = bridge::FramePage::Chat;
         }
         let version_source = matches!(self.frame_page, bridge::FramePage::MessageSource { history: Some(_), .. });
+        // Cancelling registration from a guest knock returns to the same
+        // directory results without sending the search a second time.
+        let guest_picker = matches!(self.frame_page, bridge::FramePage::Authenticate { .. })
+            && self.dialog.as_ref().is_some_and(|dialog| dialog.name == "switcher")
+            && self.backend.state.read().unwrap().guest;
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title(match self.frame_page {
                 bridge::FramePage::Image(_) => "Chatrix · Image viewer",
@@ -824,7 +829,7 @@ impl ChatWindow {
                 _ => "Chatrix · Account",
             });
             if self.frame.is_none() {
-                if version_source {
+                if version_source || guest_picker {
                     self.focus_before_viewer = window.focused(cx);
                 } else if matches!(self.frame_page, bridge::FramePage::Image(_)) {
                     self.focus_before_viewer = window.take_focus_before_click(cx).or_else(|| window.focused(cx));
@@ -876,7 +881,7 @@ impl ChatWindow {
         let details_open = state.room_panel.is_some();
         let preview = matches!(state.room_list_page, crate::backend::RoomListPage::LinkedRoom(_));
         let searching = state.room_search_request.is_some();
-        let dialog = if (self.frame.is_some() && !version_source) || self.share_view.is_some() {
+        let dialog = if (self.frame.is_some() && !version_source && !guest_picker) || self.share_view.is_some() {
             None
         } else if state.room_switcher_open {
             Some("switcher")

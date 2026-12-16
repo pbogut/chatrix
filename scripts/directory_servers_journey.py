@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
@@ -126,16 +127,68 @@ def run(app, server, until, open_element):
     assert app.app.wait(timeout=15) == 0
     app.start()
     app.see("DirectoryDraft", left=440)
+    app.xdo("key", "ctrl+k")
+    app.press_button("Public rooms")
+    app.button_bounds("Directory: " + REMOTE)
+    app.press_button("Directory: " + REMOTE)
+    app.button_bounds("configured.test")
+    app.button_bounds("other.test")
+    app.press_button("Matrix (chatrix.test)")
+    app.press_button("Directory: chatrix.test")
+    app.press_button(REMOTE)
+    app.button_bounds("Directory: " + REMOTE)
+    app.xdo("key", "Return")
+    def result_count(count):
+        return "Results: " + str(count) in json.loads(app.accessible_controls("--status"))
+    until("first remote picker page", lambda: result_count(30))
+    app.xdo("key", "Up")
+    app.button_bounds("More results")
+    subprocess.run(["docker", "pause", container], check=True)
+    try:
+        app.xdo("key", "Return")
+        until("paused second page", lambda: "Searching…" in json.loads(app.accessible_controls("--status")))
+        app.xdo("key", "Return", "Return")
+        app.button_bounds("More results")
+        assert "Working…" not in json.loads(app.accessible_controls("--status"))
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True)
+    until("second remote picker page", lambda: result_count(32))
+    assert app.selected() == original
+    app.xdo("type", "Seed bank")
+    until("cleared earlier page", lambda: not any(label.startswith("Join: Plot ") for label in controls(app)))
+    app.xdo("key", "Return")
+    app.button_bounds("Ask to join: Seed bank")
+    app.xdo("key", "Return")
+    app.button_bounds("Join requested: Seed bank")
+    app.xdo("key", "Escape", "Escape")
+    app.see("DirectoryDraft", left=440)
+    print("PASS: Ctrl+K restored the remote directory, paged with Up and Enter, and requested to join Seed bank without switching rooms.", flush=True)
     app.open_directory()
     app.press_button("Search public rooms")
     both_pages()
-    app.press_button("Seed bank")
     until("knock appears among pending requests", lambda: "Withdraw request" in controls(app))
     assert app.selected() == original
-    app.press_button("Botanical exchange")
+    app.press_button("Back to rooms")
+    app.xdo("key", "ctrl+k")
+    app.button_bounds("Close room switcher")
+    app.xdo("type", "Botanical")
+    app.press_button("Public rooms")
+    app.button_bounds("Directory: " + REMOTE)
+    app.xdo("key", "Return")
+    app.press_button("Join: Botanical exchange")
     until("joined the remote room via the directory server", lambda: app.selected() == remote_room)
-    app.send("WelcomeFromChatrix")
+    until("picker dismissed on join", lambda: "Close room switcher" not in controls(app))
+    app.button_bounds("Choose room emoji")
+    app.xdo("type", "WelcomeFromChatrix")
+    app.xdo("key", "Return")
     app.see("WelcomeFromChatrix", left=440)
+    def received():
+        request = Request(server + "/_matrix/client/v3/rooms/" + quote(remote_room, safe="") + "/messages?dir=b&limit=10",
+                          headers={"Authorization":"Bearer " + session["access_token"]})
+        with urlopen(request) as response:
+            return any(e["content"].get("body") == "WelcomeFromChatrix" for e in json.load(response)["chunk"])
+    until("typed directly into the joined room", received)
+    print("PASS: Ctrl+K listed configured and personal servers. After joining, typing without clicking sent WelcomeFromChatrix in Botanical exchange.", flush=True)
     assert peer.wait(timeout=90) == 0
     until("removed on the server", lambda: REMOTE not in account_data(server, session, event)["room_directory_servers"])
     app.open_directory()
@@ -184,7 +237,9 @@ def run(app, server, until, open_element):
     app.open_directory()
     app.press_button("Network: Matrix")
     app.press_button("Search " + REMOTE)
-    until("explorer directory works after restart", lambda: "Botanical exchange" in controls(app))
+    # All rooms have one member after Alice leaves. Synapse breaks ties
+    # by room ID, so Botanical exchange can land on either page.
+    both_pages()
     app.press_button("Back to rooms")
     app.edit_setting(key, "Account", None, "[]", ("Account",), invalid=[REMOTE, REMOTE], error_word="distinct")
     after = account_data(server, app.session()["session"], event)

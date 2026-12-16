@@ -463,6 +463,12 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/spaces.js"),
             )?;
         }
+        if *name == "switcher" {
+            install_shipped(
+                &home.join("shipped/mods/switcher/directory.js"),
+                include_str!("../defaults/mods/switcher/directory.js"),
+            )?;
+        }
         if *name == "timeline" {
             install_shipped(
                 &home.join("shipped/mods/timeline/room-preview.js"),
@@ -630,6 +636,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("add.svg", include_str!("../defaults/icons/add.svg")),
         ("home.svg", include_str!("../defaults/icons/home.svg")),
         ("room.svg", include_str!("../defaults/icons/room.svg")),
+        ("space.svg", include_str!("../defaults/icons/space.svg")),
         ("section.svg", include_str!("../defaults/icons/section.svg")),
         ("more.svg", include_str!("../defaults/icons/more.svg")),
         ("microphone.svg", include_str!("../defaults/icons/microphone.svg")),

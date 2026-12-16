@@ -4656,7 +4656,7 @@ with ExitStack() as cleanup:
             desktop.click("chat")
             desktop.all_rooms()
             desktop.xdo("key", "ctrl+k")
-            desktop.see("Jump", left=300)
+            desktop.button_bounds("Close room switcher")
             desktop.xdo("type", "Workshop DM")
             desktop.xdo("key", "Return")
             until("opened the existing DM", lambda: "Room info: Workshop DM" in json.loads(desktop.accessible_controls()))
@@ -5859,9 +5859,9 @@ with ExitStack() as cleanup:
         alice.click("Close", left=800)
         alice.type_message("Ash")
         alice.xdo("key", "ctrl+k")
-        alice.see("Jump", left=300)
+        alice.button_bounds("Close room switcher")
         alice.xdo("type", "nonexistentchat")
-        alice.see("matching", left=300)
+        until("empty room picker", lambda: "No matching rooms" in json.loads(alice.accessible_controls("--status")))
         alice.xdo("key", "Escape")
         until("switcher closed",
               lambda: "Close room switcher" not in json.loads(alice.accessible_controls()))
@@ -7033,6 +7033,8 @@ with ExitStack() as cleanup:
     if element_media or element_messages or element_composer or element_appearance or element_sidebar or element_notifications or element_previews or element_mjolnir or element_emoji or element_directory:
         if element_directory:
             alice.click("Close", left=800)
+            from picker_directory_journey import check_filters
+            check_filters(alice, SERVER, until)
             def directory(device=alice):
                 device.open_directory()
                 device.press_button("Search public rooms")
@@ -7142,12 +7144,24 @@ with ExitStack() as cleanup:
             alice.press_button("Back to chat")
             until("device reset revealed both filtered rooms", lambda: directory_names() == expected)
             print("PASS: the directory filter hid room names and topics on one device across restart. Reset restored the account results in the open list.", flush=True)
+            laptop.press_button("Back to rooms")
+            laptop.xdo("key", "ctrl+k")
+            laptop.button_bounds("Close room switcher")
+            laptop.xdo("type", "Garden")
+            laptop.press_button("Public rooms")
+            laptop.press_button("Search public rooms")
+            laptop.button_bounds("Join: Garden NSfW")
+            laptop.button_bounds("Join: Garden Moss")
             alice.xdo("key", "ctrl+comma")
             alice.press_button("Preferences")
             alice.press_button("Restore default directory filter")
             alice.press_button("Back to chat")
             until("restored public directory filter", lambda: directory_names() == {"Garden Fern"})
-            until("second device followed account reset", lambda: directory_names(laptop) == {"Garden Fern"})
+            until("second device picker followed account reset", lambda:
+                  {n for n in json.loads(laptop.accessible_controls()) if n.startswith("Join: Garden ")} == {"Join: Garden Fern"})
+            laptop.xdo("key", "Escape", "Escape")
+            directory(laptop)
+            assert directory_names(laptop) == {"Garden Fern"}
             assert peer.wait(timeout=50) == 0
             print("PASS: both clients filtered public room names and topics. The change reached the open list, survived restart and reset from Preferences.", flush=True)
             sys.exit(0)

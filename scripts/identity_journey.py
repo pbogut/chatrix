@@ -15,7 +15,7 @@ def open_settings(app):
 
 def open_dm(app):
     app.xdo("key", "ctrl+k")
-    app.see("Jump", left=300)
+    app.button_bounds("Close room switcher")
     app.xdo("type", "Workshop DM")
     app.xdo("key", "Return")
     app.button_bounds("Room info: Workshop DM")

@@ -1,5 +1,10 @@
 import { contactLabel } from "chatrix";
 
+export function visibleDirectoryRooms(rooms, showNsfw) {
+  return showNsfw ? rooms : rooms.filter(room =>
+    ![room.name, room.topic].some(value => value?.toLowerCase().includes("nsfw")));
+}
+
 export function matchesChat(room, query) {
   if (room.space || room.access.tombstone?.replaced) return false;
   return !query || [room.name, room.id, room.canonicalAlias, room.dmPartner, room.dmPartnerName, ...room.altAliases]

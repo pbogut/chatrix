@@ -109,6 +109,13 @@ if sys.argv[5:] == ["--space-people"]:
     api("PUT", "rooms/" + quote(bay, safe="") + "/state/m.space.child/" + quote(outside, safe=""),
         {"via":["chatrix.test"]}, tokens[1])
 if sys.argv[5:] == ["--element-directory"]:
+    api("POST", "createRoom", {"name":"Botanical commons", "creation_content":{"type":"m.space"},
+        "visibility":"public", "preset":"public_chat"}, tokens[1])
+    preview = api("POST", "createRoom", {"name":"Botanical gallery", "visibility":"public", "preset":"public_chat",
+        "initial_state":[{"type":"m.room.history_visibility","state_key":"","content":{"history_visibility":"world_readable"}}]},
+        tokens[1])["room_id"]
+    api("PUT", "rooms/" + quote(preview, safe="") + "/send/m.room.message/preview",
+        {"msgtype":"m.text", "body":"GalleryDahlia"}, tokens[1])
     for name, topic in [("Garden Fern", "Botany"), ("Garden NSfW", "Test room"), ("Garden Moss", "Test: nsFW")]:
         api("POST", "createRoom", {"name":name, "topic":topic, "visibility":"public", "preset":"public_chat"}, tokens[1])
     bridged = api("POST", "createRoom", {"name":"Garden Apple", "preset":"public_chat"}, tokens[1])["room_id"]

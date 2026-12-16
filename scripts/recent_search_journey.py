@@ -90,7 +90,7 @@ def chatrix(alice, until, open_element):
     until("recently viewed rooms from the legacy list, excluding open workshop", lambda: viewed() == ["Recently viewed: Workshop DM"])
     alice.xdo("type", "bob")
     alice.button_bounds("Open Workshop DM")
-    alice.xdo("key", "Down", "Return")
+    alice.xdo("key", "Down", "Down", "Down", "Return")
     alice.button_bounds("Search user directory")
     assert "Open Workshop DM" in json.loads(alice.accessible_controls())
     assert "Message @bob:chatrix.test" not in json.loads(alice.accessible_controls())
