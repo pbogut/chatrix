@@ -419,6 +419,8 @@ def grouped_notifications(alice, bob, api, until, second_device):
 
 
 def grouped_invitations(alice, bob, api, until, rules, feed, notified):
+    import json
+
     def invite(name):
         room = api(alice, "createRoom", "POST", {"name": name, "invite": ["@bob:chatrix.test"]})["room_id"]
         path = "rooms/" + quote(room, safe="") + "/messages?dir=b&limit=20"
@@ -433,6 +435,26 @@ def grouped_invitations(alice, bob, api, until, rules, feed, notified):
     assert int(bob.run("dunstctl", "count", "displayed").stdout) == 0
     bob.click("Invitations", buttons=True)
     until("enabled invitations", lambda: rules()[".m.rule.invite_for_me"]["enabled"])
+    bob.click("chat", buttons=True)
+    bob.all_rooms()
+    bob.button_bounds("Invitation to Alder")
+    ignore = "user/%40bob%3Achatrix.test/account_data/m.ignored_user_list"
+    api(bob, ignore, "PUT", {"ignored_users": {"@alice:chatrix.test": {}}})
+    until("Bob applied Ignore", lambda: "Invitation to Alder" not in json.loads(bob.accessible_controls()))
+    bob.run("dunstctl", "close-all")
+    history = bob.run("dunstctl", "history").stdout
+    bob.audio_capture.unlink(missing_ok=True)
+    invite("Hickory")
+    # Wait for the desktop to sync past the invitation before checking silence.
+    api(bob, "createRoom", "POST", {"name": "Rowan"})
+    bob.button_bounds("Rowan", 68, 440)
+    assert "Invitation to Hickory" not in json.loads(bob.accessible_controls())
+    assert int(bob.run("dunstctl", "count", "displayed").stdout) == 0
+    assert bob.run("dunstctl", "history").stdout == history
+    assert not bob.audio_capture.exists()
+    api(bob, ignore, "PUT", {"ignored_users": {}})
+    bob.button_bounds("Invitation to Alder")
+    print("PASS: with invitations enabled, ignoring Alice hid Alder and kept Hickory out of the list, Dunst and audio output. Unignore restored Alder.", flush=True)
     loud_room, loud_event = invite("Hazel")
     notified(loud_event)
     until("native invitation banner", lambda: int(bob.run("dunstctl", "count", "displayed").stdout) == 1)
