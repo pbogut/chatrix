@@ -64,7 +64,8 @@ export default class Profile extends View {
     const title = level => level === null ? t("Owner") : roles.has(level) ? t(roles.get(level)) : t("Custom ({level})", {level});
     if (!power?.editable) {
       const text = power ? title(power.level) : t("Invitation pending");
-      return field.child(div().text_center().role("status").accessibility_label(text).child(text));
+      field.child(div().text_center().role("status").accessibility_label(text).child(text));
+      return {field};
     }
     const {level, maximum} = power;
     const toggle = (open, cx) => { this.levelMenu = open; cx.notify(); };
@@ -125,7 +126,7 @@ export default class Profile extends View {
       .child(button("confirm-level", t("Confirm change"), cx => apply(edit.value, cx)));
     if (edit?.error) field.child(div().role("status").accessibility_label(edit.error).text_color(colors.critical).child(edit.error));
     if (edit) field.child(button("cancel-level", t("Cancel"), cancel).disabled(!!this.busy));
-    return field;
+    return {field, choose};
   }
   verification(p, {colors, fontDelta}, t, button) {
     const row = h_flex().mt(16).min_h(36).items_center().justify_center();
@@ -229,7 +230,8 @@ export default class Profile extends View {
           .child(svg(`shipped/icons/${copied ? "check" : "copy"}.svg`).w(20).h(20))))
       .when(!p.own || p.verification === "verified", el => el.child(this.verification(p, {colors, fontDelta}, t, button)));
     body.child(identity);
-    if (joined || invited) body.child(this.powerField(p, room, {colors, fontDelta}, t, button));
+    const power = (joined || invited) && this.powerField(p, room, {colors, fontDelta}, t, button);
+    if (power) body.child(power.field);
     else { this.powerKey = null; this.levelEdit = null; this.levelMenu = false; }
     const actions = v_flex().flex_none().pt(8).pb(16)
       .when(!p.own, el => el.child(action("dm", "send-message", t("Send message"), cx => this.accountAction(cx, () => startDM(p.id)),
@@ -244,7 +246,17 @@ export default class Profile extends View {
         cx => this.run(cx, () => this.showConversation(p.id, room, () => mentionProfile(p.id, room))))
         .disabled(!selectedRoomCanSendMessages())));
     body.child(actions);
-    const more = v_flex().flex_none().border_t(1).border_color(colors.panelDivider).pt(8).gap(8)
+    const more = v_flex().flex_none().border_t(1).border_color(colors.panelDivider).pt(8).gap(8);
+    if (power.choose && !p.own && p.power.messageLevel !== null) {
+      const {level, maximum, messageLevel} = p.power;
+      const muted = level < messageLevel;
+      const next = muted ? messageLevel : messageLevel - 1;
+      if (Number.isSafeInteger(next) && (maximum === null || (level < maximum && next <= maximum))) {
+        more.child(action("mute", "hide", t(muted ? "Unmute" : "Mute"), cx => power.choose(next, cx))
+          .text_color(colors.critical).disabled(!!this.busy || !!this.levelEdit));
+      }
+    }
+    more
       .when(!p.own, el => el.child(action("ignore", "hide", t(p.ignored ? "Unignore user" : "Ignore user"),
         cx => this.accountAction(cx, () => setIgnored(p.id, !p.ignored)))))
       .when(!p.own && !!room, el => el.child(action("moderate", "people", t("Room moderation"), cx => this.accountAction(cx, async () => {

@@ -4594,6 +4594,7 @@ async fn members(
     };
     let third_party = third_party_invites::pending(room, &members).await?;
     let levels = room.power_levels_or_default().await;
+    let message_level = roles::ProfilePower::message_level(room, &levels);
     let mut joined = Vec::with_capacity(members.len());
     let mut invited = Vec::new();
     for m in members {
@@ -4608,7 +4609,7 @@ async fn members(
         }
         joined.push(RoomMember {
             person,
-            power: roles::ProfilePower::new(&levels, room.own_user_id(), m.user_id()),
+            power: roles::ProfilePower::new(&levels, room.own_user_id(), m.user_id(), message_level),
             role: match m.power_level() {
                 UserPowerLevel::Infinite => Some("owner"),
                 UserPowerLevel::Int(level) if i64::from(level) >= 100 => Some("admin"),

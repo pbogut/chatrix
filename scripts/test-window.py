@@ -2184,6 +2184,24 @@ with ExitStack() as cleanup:
         until("review closed on demotion", lambda: {"Confirm change", "Power level: Default"}.isdisjoint(
               json.loads(bob.accessible_controls())))
         assert state(bob, ROOM, kind) == {**levels, "users":{**levels.get("users", {}), bob_id:5}}
+        assert {"Mute", "Unmute"}.isdisjoint(json.loads(bob.accessible_controls()))
+        bob.button_bounds("Choose room emoji")
+        alice.click_room_action("Mute")
+        alice.button_bounds("Power level: Custom (-1)")
+        until("muted composer", lambda: "Choose room emoji" not in json.loads(bob.accessible_controls()))
+        muted = state(bob, ROOM, kind)
+        assert muted["users"][bob_id] == -1
+        # A change in the encrypted event threshold must affect Unmute even while the card stays open.
+        updated = {**muted, "events":{**muted["events"], "m.room.message":10, "m.room.encrypted":4},
+                   "users":{**muted["users"], bob_id:-2}}
+        state(alice, ROOM, kind, updated)
+        alice.button_bounds("Power level: Custom (-2)")
+        alice.focus_button("Unmute")
+        alice.xdo("key", "Return")
+        bob.button_bounds("Choose room emoji")
+        assert state(bob, ROOM, kind) == {**updated, "users":{**updated["users"], bob_id:4}}
+        alice.button_bounds("Power level: Custom (4)")
+        print("PASS: Mute set Bob to -1 and disabled his composer. Enter on Unmute used the updated encrypted threshold of 4 and restored posting.", flush=True)
         alice.press_button("Back to People")
         bob.press_button("Back to People")
         state(alice, ROOM, kind, initial)

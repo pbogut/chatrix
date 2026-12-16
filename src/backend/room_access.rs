@@ -17,14 +17,18 @@ use matrix_sdk::{
 };
 use serde::Serialize;
 
-pub(super) fn can_send_messages(room: &Room, power: &RoomPowerLevels) -> bool {
+pub(super) fn message_level(room: &Room, power: &RoomPowerLevels) -> matrix_sdk::ruma::Int {
     use matrix_sdk::ruma::events::MessageLikeEventType;
     let kind = if RoomAccess::encryption(room) == Some(true) {
         MessageLikeEventType::RoomEncrypted
     } else {
         MessageLikeEventType::RoomMessage
     };
-    !room.is_tombstoned() && power.user_can_send_message(room.own_user_id(), kind)
+    power.for_message(kind)
+}
+
+pub(super) fn can_send_messages(room: &Room, power: &RoomPowerLevels) -> bool {
+    !room.is_tombstoned() && power.for_user(room.own_user_id()) >= message_level(room, power)
 }
 
 pub(super) fn can_vote(room: &Room, power: &RoomPowerLevels) -> bool {

@@ -110,19 +110,25 @@ fn check_member_level(levels: &RoomPowerLevels, own: &UserId, target: &UserId, v
 pub struct ProfilePower {
     level: Option<Int>,
     default_level: Int,
+    message_level: Option<Int>,
     maximum: Option<Int>,
     pub editable: bool,
 }
 
 impl ProfilePower {
-    pub fn new(levels: &RoomPowerLevels, own: &UserId, target: &UserId) -> Self {
+    pub fn new(levels: &RoomPowerLevels, own: &UserId, target: &UserId, message_level: Option<Int>) -> Self {
         let level = number(levels.for_user(target));
         Self {
             level,
             default_level: levels.users_default,
+            message_level,
             maximum: number(levels.for_user(own)),
             editable: level.is_some() && levels.user_can_change_user_power_level(own, target),
         }
+    }
+
+    pub fn message_level(room: &Room, levels: &RoomPowerLevels) -> Option<Int> {
+        (!room.is_space() && !room.is_tombstoned()).then(|| super::room_access::message_level(room, levels))
     }
 
     pub async fn change(self, room: &Room, target: &UserId, value: i64) -> Result<()> {
@@ -130,7 +136,7 @@ impl ProfilePower {
         super::membership::check_current(room, target, &matrix_sdk::ruma::events::room::member::MembershipState::Join).await?;
         let (mut content, levels) = read_levels(room).await?;
         let own = room.own_user_id();
-        ensure!(self.editable && self == Self::new(&levels, own, target),
+        ensure!(self.editable && self == Self::new(&levels, own, target, Self::message_level(room, &levels)),
             "power levels changed; review the member's role again");
         check_member_level(&levels, own, target, value)?;
         user_overrides(&mut content)?.insert(target.to_string(), json!(value));

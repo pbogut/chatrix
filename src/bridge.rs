@@ -868,7 +868,7 @@ pub fn chat(
                     let previous = state.members.iter().find(|m| m.person.id == id)
                         .map(|m| m.power).filter(|power| {
                             let current = host(json!(power));
-                            ["level", "maximum", "defaultLevel", "editable"].iter()
+                            ["level", "maximum", "defaultLevel", "messageLevel", "editable"].iter()
                                 .all(|key| current.get(key) == reviewed.get(key))
                         }).ok_or_else(|| HostError::new("review the member's current role"))?;
                     People::ChangePower { user: id, room: args.string(1)?.into(), previous, level: args.integer(3)? }

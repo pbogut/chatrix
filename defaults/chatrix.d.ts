@@ -457,7 +457,9 @@ declare module "chatrix" {
     /** Cross-signing identity status, independent of the room and individual device trust. */
     verification: "checking" | "unavailable" | "available" | "verified";
     /** Joined member's room power. A null level or maximum means infinite creator power. */
-    power: { level: number | null; defaultLevel: number; maximum: number | null; editable: boolean } | null;
+    power: { level: number | null; defaultLevel: number; maximum: number | null; editable: boolean;
+      /** Minimum power to post in this room. Null in spaces and replaced rooms. */
+      messageLevel: number | null } | null;
     /** A public or implicit read receipt for another user in the selected room. */
     hasReadReceipt: boolean;
     /** Live membership in the selected room. Null if neither joined nor invited. */

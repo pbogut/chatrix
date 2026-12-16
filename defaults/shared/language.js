@@ -428,6 +428,8 @@ const polish = {
   "Profile":"Profil",
   "Close profile":"Zamknij profil",
   "Power level":"Poziom uprawnień",
+  "Mute":"Wycisz",
+  "Unmute":"Wyłącz wyciszenie",
   "Restricted":"Ograniczony",
   "Default":"Domyślny",
   "Custom ({level})":"Własny ({level})",
