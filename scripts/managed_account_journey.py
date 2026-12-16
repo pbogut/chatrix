@@ -85,14 +85,18 @@ http {{
     until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management, management])
     alice.click("Back", buttons=True)
     alice.click("Sessions", buttons=True)
-    for number, (name, device_id) in enumerate([("Chatrix", device), ("Fern", other)], start=3):
+    for name in ("Chatrix", "Fern"):
         alice.press_button("Device details for " + name)
+        alice.button_bounds("Hide details for " + name)
+    for number, (name, device_id) in enumerate([("Chatrix", device), ("Fern", other)], start=3):
         controls = json.loads(alice.accessible_controls())
+        assert not any(s.startswith(("Session ID:", "Last activity:", "IP address:", "Application:", "Version:", "URL:"))
+                       for s in json.loads(alice.accessible_controls("--status")))
         assert not any(s in ("Select all shown", "Deselect all", "Cancel selection") or
                        s.startswith(("Select session ", "Deselect session ", "Sign out session ", "Sign out selected sessions",
                                      "Sign out all other sessions"))
                        for s in controls), controls
-        alice.press_button("Manage session")
+        alice.press_button("Manage session: " + name)
         url = urlsplit(until("device management URL", lambda: len(lines := opened.read_text().splitlines()) == number and lines[-1]))
         assert url.netloc == "accounts.chatrix.test" and url.path == "/account"
         assert parse_qs(url.query) == {"lang": ["en"], "action": ["org.matrix.session_view"], "device_id": [device_id]}
@@ -104,7 +108,7 @@ http {{
     alice.start()
     alice.see("Oriole", left=440)
     alice.press_button("Account menu")
-    until("provider link available after restart", lambda: alice.accessible_controls("--focus-if-present", "Manage account").strip() == "focused")
+    alice.focus_button("Manage account")
     alice.xdo("key", "Return")
     until("keyboard opened the provider after restart", lambda: len(lines := opened.read_text().splitlines()) == 5 and lines[-1] == management)
     alice.see("Oriole", left=440)

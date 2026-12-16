@@ -78,6 +78,7 @@ export default class Account extends View {
     this.policyAddress = InputState.new({placeholder: "#list:server"});
     this.policyPattern = InputState.new({placeholder: "@bot:* or example.org"});
     this.selectedDevices = new Set();
+    this.expandedDevices = new Set();
     this.password.set_masked(true);
     this.newPassword = InputState.new();
     this.repeatPassword = InputState.new();
@@ -322,6 +323,20 @@ export default class Account extends View {
       cx.notify();
     } else this.run(cx, "renameSession", this.sessionEdit.id, name);
   }
+  applySessions(devices) {
+    this.sessions = devices;
+    const listed = new Map(devices.map(d => [d.id, d]));
+    for (const id of this.expandedDevices) if (!listed.has(id)) this.expandedDevices.delete(id);
+    for (const id of this.selectedDevices) {
+      const d = listed.get(id);
+      if (!d || d.current || d.manageSession || !matchesSessionFilter(d, this.sessionFilter)) this.selectedDevices.delete(id);
+    }
+    if (this.sessionEdit) {
+      const target = listed.get(this.sessionEdit.id);
+      if (!target || (!target.current && !matchesSessionFilter(target, this.sessionFilter))) this.sessionEdit = null;
+      else if ((target.name || "") !== this.sessionEdit.name) this.editSessionName(target);
+    }
+  }
   scheduleSessionRefresh(cx, delay) {
     // run() notifies the view, which is only allowed after render.
     if (this.sessionRefresh) return;
@@ -493,14 +508,7 @@ export default class Account extends View {
           this.sessionVerification = {device:args[0], flow:result, current:action === "verifyCurrentSession"};
         }
         if (action === "listSessions") {
-          this.sessions = result;
-          if (this.sessionEdit) {
-            const target = result.find(d => d.id === this.sessionEdit.id && (d.current || matchesSessionFilter(d, this.sessionFilter)));
-            if (!target) this.sessionEdit = null;
-            else if ((target.name || "") !== this.sessionEdit.name) this.editSessionName(target);
-          }
-          const others = new Set(result.filter(d => !d.current && !d.manageSession && matchesSessionFilter(d, this.sessionFilter)).map(d => d.id));
-          for (const id of this.selectedDevices) if (!others.has(id)) this.selectedDevices.delete(id);
+          this.applySessions(result);
           if (this.linkDevice && this.sessionPage) {
             this.linkDevice = false;
             if (details().canGrantLogin) await perform("grantLoginQr");
@@ -515,9 +523,10 @@ export default class Account extends View {
         }
         if (action === "revealAccessToken" && this.about) this.about.token = result;
         if (action === "endSessions" || action === "renameSession") {
-          this.sessionEdit = null; this.endDevices = null; this.selectedDevices.clear();
+          if (action === "renameSession") this.sessionEdit = null;
+          else { this.endDevices = null; this.selectedDevices.clear(); }
           this.sessions = null;
-          this.sessions = await perform("listSessions");
+          this.applySessions(await perform("listSessions"));
         }
       } catch (err) {
         this.error = String(err.message ?? err);
@@ -1651,7 +1660,7 @@ export default class Account extends View {
       const leaveSessions = () => {
         this.linkDevice = false;
         this.sessionPage = false; this.sessionEdit = null;
-        this.sessionFilter = "All"; this.expanded = null; clearSelection();
+        this.sessionFilter = "All"; this.expandedDevices.clear(); clearSelection();
       };
       content.child(button("back-settings", "Back to settings", cx => { leaveSessions(); cx.notify(); }))
         .child(div().font_semibold().child("Sessions"))
@@ -1677,8 +1686,22 @@ export default class Account extends View {
           button("filter-" + name, (filter === name ? "✓ " : "") + name, cx => showFilter(name, cx)))));
       const status = text => label(text).role("status").accessibility_label(text);
       const detail = (name, value) => status(t(name) + ": " + value);
+      const titles = new Map();
+      for (const {id, name} of devices) titles.set(name || id, (titles.get(name || id) || 0) + 1);
       for (const d of [...devices.filter(d => d.current), ...others]) {
         const title = d.name || d.id;
+        const target = titles.get(title) > 1 || title.includes(" · ") ? `${title} · ${d.id}` : title;
+        const detailButton = (id, text, action) => button(id + d.id, text, action)
+          .accessibility_label(this.expandedDevices.size > 1 ? `${text}: ${target}` : text);
+        const expanded = this.expandedDevices.has(d.id);
+        const editing = this.sessionEdit?.id === d.id;
+        const toggle = cx => {
+          if (this.busy) return;
+          if (expanded) this.expandedDevices.delete(d.id);
+          else this.expandedDevices.add(d.id);
+          if (editing) this.sessionEdit = null;
+          cx.notify();
+        };
         const description = `${t(d.current ? "Current session" : "Session")}: ${title} · ${d.id}`;
         const trust = t(d.verified ? "Verified" : "Unverified");
         const activity = d.lastSeen ? sessionActivity(d.lastSeen) : null;
@@ -1687,28 +1710,29 @@ export default class Account extends View {
           ? [t("Inactive for 90+ days ({date})", {date:activity.summary}), d.ip]
           : [!d.current && trust, activity && t("Last activity") + " " + activity.summary, d.ip, d.id];
         content.child(v_flex().p(8).rounded(6).bg(c.field).gap(4)
-          .child(div().font_semibold().role("status").accessibility_label(description).child(title))
-          .when(d.current, el => el.child(status(t("Current session") + " · " + trust)))
-          .child(status(summary.filter(Boolean).join(" · ")))
+          .child(v_flex().id("session-" + d.id).gap(4).cursor_pointer().rounded(4)
+            .hover(el => el.bg(c.selected)).on_click((_, cx) => toggle(cx))
+            .child(div().font_semibold().role("status").accessibility_label(description).child(title))
+            .when(d.current, el => el.child(status(t("Current session") + " · " + trust)))
+            .child(status(summary.filter(Boolean).join(" · "))))
           .when(d.current && !d.verified && !this.sessionEdit, el =>
             el.child(button("verify-current", "Verify this session", cx => {
               if (!this.busy) { this.sessionVerification = {current:true}; cx.notify(); }
             })))
-           .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
-             this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
-           }).accessibility_label((this.expanded === d.id ? "Hide details for " : "Device details for ") + (d.name || d.id)))
-            .when(this.expanded === d.id && !this.sessionEdit, el => el
+          .child(button("details-" + d.id, expanded ? "Hide details" : "Device details", toggle)
+            .accessibility_label((expanded ? "Hide details for " : "Device details for ") + target))
+          .when(expanded && !editing, el => el
              .when(inactive, row => row.child(status(trust)))
-             .child(button("learn-trust-" + d.id, "About verification", cx => {
+             .child(detailButton("learn-trust-", "About verification", cx => {
                this.sessionHelp = d.verified ? "Verified" : d.current || d.canVerify ? "Unverified" : "Unverifiable";
                cx.notify();
              }))
-            .when(!!d.manageSession, row => row.child(button("manage-" + d.id, "Manage session",
+            .when(!!d.manageSession, row => row.child(detailButton("manage-", "Manage session",
                cx => cx.open_url(d.manageSession))))
              .when(d.current, row => row.child(signOut()))
              .when(!d.current && !d.manageSession, row => row.child(button("sign-out-" + d.id, "Sign out session",
-                cx => confirmSignOut([d.id], cx)).accessibility_label("Sign out session " + (d.name || d.id))))
-            .when(d.notifications != null, row => row.child(button("notify-" + d.id, `Session notifications: ${d.notifications ? "on" : "off"}`,
+                 cx => confirmSignOut([d.id], cx)).accessibility_label("Sign out session " + target)))
+            .when(d.notifications != null, row => row.child(detailButton("notify-", `Session notifications: ${d.notifications ? "on" : "off"}`,
                cx => this.run(cx, "sessionNotifications", d.id, !d.notifications, d.notificationTarget))
                .disabled(!d.notificationTarget || !!this.busy)))
              .when(!!d.pushError, row => row.child(label(d.pushError).role("status").accessibility_label(d.pushError)))
@@ -1718,14 +1742,14 @@ export default class Account extends View {
                .when(!!d.appVersion, r => r.child(detail("Version", d.appVersion)))
                .when(!!d.appUrl, r => r.child(detail("URL", d.appUrl)))
                .when(!!d.ip, r => r.child(detail("IP address", d.ip)))))
-          .when(this.sessionEdit?.id === d.id, el => el.child(label("Session name"))
+          .when(editing, el => el.child(label("Session name"))
             .child(Input.new(this.sessionName).w_full().h(36).p(7).rounded(5).bg(c.panel).text_color(c.text).disabled(!!this.busy))
             .child(label("People you chat with can see this name."))
             .child(button("rename-help", "About session names", cx => { this.sessionHelp = "Renaming"; cx.notify(); }))
             .child(h_flex().flex_wrap().gap(5)
               .child(button("save-" + d.id, "Save name", cx => this.saveSessionName(cx)).disabled(!!this.busy))
               .child(button("cancel-name", "Cancel rename", cx => { this.sessionEdit = null; this.error = ""; cx.notify(); }).disabled(!!this.busy))))
-          .when(this.expanded === d.id && !this.sessionEdit, el => el.child(button("rename-" + d.id, "Rename", cx => {
+          .when(expanded && !this.sessionEdit, el => el.child(detailButton("rename-", "Rename", cx => {
             if (this.busy) return;
             this.editSessionName(d);
             cx.notify();
@@ -1734,7 +1758,7 @@ export default class Account extends View {
              .when(!d.manageSession, row => row.child(button("select-" + d.id, selected.has(d.id) ? "Deselect" : "Select", cx => {
                if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
                cx.notify();
-             }).accessibility_label((selected.has(d.id) ? "Deselect session " : "Select session ") + (d.name || d.id))))
+              }).accessibility_label((selected.has(d.id) ? "Deselect session " : "Select session ") + target)))
             .when(trusted && d.canVerify, row => row.child(button("verify-" + d.id, "Verify", cx => this.run(cx, "verifySession", d.id, false))
               .accessibility_label("Verify session " + d.id))
               .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, "Pair by QR", cx => this.run(cx, "verifySession", d.id, true))
