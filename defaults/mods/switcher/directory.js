@@ -7,6 +7,11 @@ import { visibleDirectoryRooms } from "./spaces.js";
 
 export const icons = {"Public spaces":"space", "Public rooms":"room", People:"profile", Messages:"chat", "Join {alias}":"room"};
 
+export function keycap(key, {colors, fontDelta}) {
+  return h_flex().flex_none().w(18 + fontDelta).h(19 + fontDelta).items_center().justify_center()
+    .text_size(12 + fontDelta).line_height(`${15 + fontDelta}px`).rounded(6).bg(colors.selected).text_color(colors.muted).child(key);
+}
+
 export function advertisesAlias(room, query) {
   return room.canonicalAlias === query || room.altAliases.includes(query);
 }
@@ -29,14 +34,16 @@ export function searchHeading(query, {colors, fontDelta}, t) {
     .font_semibold().text_color(colors.muted).mb(8).child(label);
 }
 
-export function filterButton(action, selected, {colors, fontDelta}, t, alias) {
+export function filterButton(action, selected, prefs, t, alias) {
+  const {colors, fontDelta} = prefs;
   const label = t(action, {alias});
   return Button.new(action).accessibility_label(label)
     .w_full().flex_none().h(36 + fontDelta).px(4).gap(8).justify_start().items_center().rounded(8).cursor_pointer()
-    .when(selected, row => row.bg(colors.selected))
+    .when(selected, row => row.bg(colors.eventCard))
     .hover(row => row.bg(colors.field)).focus(row => row.bg(colors.selected))
     .child(svg(`shipped/icons/${icons[action] || "search"}.svg`)
-      .w(24).h(24).flex_none().text_color(colors.muted)).child(div().min_w(0).truncate().child(label));
+      .w(24).h(24).flex_none().text_color(colors.muted)).child(div().flex_1().min_w(0).truncate().child(label))
+    .when(selected, row => row.child(keycap("↵", prefs)));
 }
 
 export class PublicDirectory {
@@ -192,7 +199,7 @@ export class PublicDirectory {
       this.busy = false; this.input.focus(); cx.notify();
     });
   }
-  render(prefs, t) {
+  render(prefs, t, blurred) {
     const {colors, fontDelta, lowBandwidth} = prefs;
     const {home, selected} = directoryServers();
     const source = selected === home && this.network ? this.network.name : selected;
@@ -217,9 +224,10 @@ export class PublicDirectory {
       .when(!!this.error, el => el.child(div().text_size(12 + fontDelta).text_color(colors.critical).child(this.error)))
       // Reapply scrollTo when More becomes the first appended room at
       // the same numeric position, after GPUI discards the old heights.
-      .when(!!rows.length, el => el.child(list("public-directory-" + (this.page?.rooms.length ?? 0), rows.length, i => rows[i].id, i => {
+      .when(!!rows.length, el => el.child(list("public-directory-" + (this.page?.rooms.length ?? 0), rows.length, i => "row/" + rows[i].id, i => {
         const {id, name, room, action, filter, create, alias} = rows[i];
-        if (alias) return filterButton("Join {alias}", i === index, prefs, t, alias).item_action(id);
+        const selected = i === index && !this.busy && !blurred;
+        if (alias) return filterButton("Join {alias}", selected, prefs, t, alias).item_action(id);
         if (create) {
           const label = t("Create new room");
           return v_flex().pt(24)
@@ -229,20 +237,21 @@ export class PublicDirectory {
               .child(t("If you can't find the room you're looking for, ask for an invite or create a new room.")))
             .child(h_flex().mt(12).ml(4).child(Button.new(id).item_action(id).accessibility_label(label)
               .h(30 + fontDelta).px(8).gap(4).items_center().rounded(16).border(1).border_color(colors.buttonBorder)
-              .cursor_pointer().font_semibold().when(i === index, el => el.bg(colors.selected))
+              .cursor_pointer().font_semibold().when(selected, el => el.bg(colors.selected))
               .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
               .child(svg("shipped/icons/room.svg").w(16).h(16)).child(label)));
         }
         if (filter) {
-          const option = filterButton(filter, i === index, prefs, t).item_action(id);
+          const option = filterButton(filter, selected, prefs, t).item_action(id);
           return rows[i-1].create ? v_flex().pt(28).child(searchHeading(query, prefs, t)).child(option) : option;
         }
         const label = room ? `${t(action)}: ${name}` : name ?? t("More results");
         const row = Button.new(id).item_action(id).accessibility_label(label).cursor_pointer()
           .justify_start().items_center().w_full().gap(8).px(4).rounded(8)
-          .bg(i === index ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected));
+          .bg(selected ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected));
         if (!room) return row.h(36 + fontDelta).disabled(!!rows[i].more && this.page.pending)
-          .child(div().truncate().child(label));
+          .child(div().flex_1().min_w(0).truncate().child(label))
+          .when(selected && !this.page?.pending, el => el.child(keycap("↵", prefs)));
         const primary = action === "Join" || action === "Ask to join";
         const address = room.alias || id;
         return row.h(56 + fontDelta * 2).pr(8).pt(6).items_start()
@@ -255,10 +264,12 @@ export class PublicDirectory {
             .child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted)
               .child((room.members === 1 ? t("1 Member") : t("{count} Members", {count:room.members}))
                 + (room.topic ? " · " + room.topic : ""))))
+          .when(selected && action !== "Join requested", el => el.child(keycap("↵", prefs).mt(9).mr(4)))
           .child(h_flex().flex_none().mt(2).min_w(72).h(33 + fontDelta).px(12).rounded(18).font_semibold()
             .items_center().justify_center()
             .when(primary, el => el.bg(colors.text).text_color(colors.background))
             .when(!primary, el => el.border(1).border_color(colors.buttonBorder)).child(t(action)));
-      }, {scrollTo:Math.max(index, 0)}).flex_1().min_h(0).w_full().on_item_click((id, cx) => this.submit(cx, id))));
+      }, {scrollTo:Math.max(index, 0)}).flex_1().min_h(0).w_full()
+        .on_item_click((id, cx) => id.startsWith("row/") ? this.input.focus() : this.submit(cx, id))));
   }
 }

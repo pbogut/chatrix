@@ -16,6 +16,8 @@ Enter your Matrix ID and password. Chatrix looks up the homeserver for the domai
 
 Click **Search** above the room list or press Ctrl+K to see recent searches and recently viewed rooms. On Home, the compass beside Search opens the public room directory. To narrow the current list, choose **Room Options > Filter rooms**. Closing the filter clears the text.
 
+With the Ctrl+K field empty, Left and Right move along **Recently viewed**. Down moves into the list and Up returns to the first visit. Enter opens the highlighted chat. Backspace removes a filter when its search field is empty.
+
 Ctrl+K, Filter rooms and Forward search joined chats by room name, ID or alias. For a one-to-one chat, you can also type the other person's Matrix ID, their display name in that chat or your private contact label. These lookups work offline.
 
 Ctrl+K also finds joined spaces, including nested spaces under collapsed branches, and enabled sidebar groups such as Home. Picking one changes the room list and keeps the open chat and draft. Joined spaces appear in recent searches alongside rooms.

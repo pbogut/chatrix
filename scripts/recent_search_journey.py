@@ -14,10 +14,18 @@ def element(page, readback):
     dialog = page.locator(".mx_SpotlightDialog")
     if readback:
         # Element takes a snapshot of recent rooms when Spotlight mounts.
-        page.wait_for_function("""() => {
+        ready = """() => {
             const ids = window.mxSettingsStore.getValue("SpotlightSearch.recentSearches", null);
-            return ids.length === 2 && ids.every(id => window.mxMatrixClientPeg.get().getRoom(id));
-        }""")
+            return ids.map(id => window.mxMatrixClientPeg.get().getRoom(id)?.name || null);
+        }"""
+        try:
+            page.wait_for_function(f"""() => {{
+                const names = ({ready})();
+                return names.length === 2 && names.every(Boolean);
+            }}""", polling=100)
+        except Exception:
+            print("Element's synced recent searches:", page.evaluate(ready), flush=True)
+            raise
         page.keyboard.press("Control+k")
         recent = dialog.locator(".mx_SpotlightDialog_recentSearches")
         options = recent.locator(".mx_SpotlightDialog_option")
@@ -28,6 +36,16 @@ def element(page, readback):
         expect(visits).to_have_count(2)
         expect(visits.nth(0)).to_contain_text("Outside space")
         expect(visits.nth(1)).to_contain_text("Workshop DM")
+        expect(visits.nth(0)).to_have_attribute("aria-selected", "true")
+        expect(page.locator("#mx_SpotlightDialog_keyboardPrompt kbd")).to_have_count(4)
+        for key, i in [("ArrowLeft", 0), ("ArrowRight", 1), ("ArrowRight", 1), ("ArrowLeft", 0), ("ArrowRight", 1)]:
+            page.keyboard.press(key)
+            expect(visits.nth(i)).to_have_attribute("aria-selected", "true")
+        page.keyboard.press("ArrowDown")
+        expect(options.nth(0)).to_have_attribute("aria-selected", "true")
+        page.keyboard.press("ArrowUp")
+        expect(visits.nth(0)).to_have_attribute("aria-selected", "true")
+        page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + "/element-viewed.png")
         recent.get_by_role("button", name="Clear").click()
         expect(recent).to_have_count(0)
         print("PASS: Element showed the DM first after Chatrix reopened it, then cleared both recent searches.", flush=True)
@@ -47,6 +65,10 @@ def element(page, readback):
         for width in (640, 1120):
             page.set_viewport_size({"width":width, "height":740})
             expect(dm).to_be_visible()
+            prompt = page.locator("#mx_SpotlightDialog_keyboardPrompt")
+            expect(prompt.locator("kbd")).to_have_count(2)
+            assert prompt.bounding_box()["y"] == 88
+            expect(dm.locator(".mx_SpotlightDialog_enterPrompt")).to_be_visible()
             page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/element-picker-people-{width}.png")
             box = dm.bounding_box()
             assert [box[k] for k in ("x", "y", "width", "height")] == dm_bounds(width), box
@@ -90,10 +112,32 @@ def chatrix(alice, until, open_element):
         return outside is not None and dm is not None and outside < dm
 
     alice.type_message("RecentDraft", left=440)
+    workshop = alice.selected()
     open_picker()
     def viewed():
         return [s for s in json.loads(alice.accessible_controls()) if s.startswith("Recently viewed: ")]
+    def prompt(width, keys):
+        bounds = alice.accessible_controls("--status-bounds", f"Use {keys} to scroll").strip()
+        if not bounds:
+            return False
+        x, y, w, h = json.loads(bounds)
+        return abs(x + w/2 - width/2) <= 1 and (y, h) == (88, 35)
     until("recently viewed rooms from the legacy list, excluding open workshop", lambda: viewed() == ["Recently viewed: Workshop DM"])
+    until("horizontal and vertical keys above the picker", lambda: prompt(1120, "↓ ↑ ← →"))
+    alice.press_button("People")
+    alice.button_bounds("Copy invite link")
+    alice.xdo("key", "BackSpace")
+    alice.button_bounds("Recently viewed: Workshop DM")
+    alice.press_button("Public rooms")
+    alice.press_button("Directory: chatrix.test")
+    alice.button_bounds("Matrix (chatrix.test)")
+    alice.xdo("key", "BackSpace")
+    alice.button_bounds("Recently viewed: Workshop DM")
+    alice.xdo("type", "bb")
+    alice.xdo("key", "Left")
+    alice.xdo("type", "o")
+    alice.button_bounds("Open Workshop DM")
+    alice.xdo("key", "ctrl+a")
     alice.xdo("type", "bob")
     alice.button_bounds("Open Workshop DM")
     alice.xdo("key", "Down", "Down", "Down", "Return")
@@ -103,8 +147,10 @@ def chatrix(alice, until, open_element):
     for width in (640, 1120):
         alice.xdo("windowsize", "--sync", alice.window, width, 740)
         until("picker at new size", lambda: alice.button_bounds("Open Workshop DM") == dm_bounds(width))
+        until("only vertical keys while filtering", lambda: prompt(width, "↓ ↑"))
         x, y, w, h = dm_bounds(width)
         until("mention badge in the DM result", lambda: alice.color_area((213, 25, 40), f"{w}x{h}+{x}+{y}") > 110)
+        until("Enter hint on the selected row", lambda: alice.color_area((38, 40, 45), f"18x19+{x+w-22}+{y+9}") > 250)
         print(f"Chatrix {width} DM: {alice.button_bounds('Open Workshop DM')}", flush=True)
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-picker-people-{width}.png")
     alice.press_button("Copy invite link")
@@ -125,14 +171,30 @@ def chatrix(alice, until, open_element):
     open_picker()
     until("restored recent search order", outside_first)
     assert viewed() == ["Recently viewed: Outside space", "Recently viewed: Workshop DM"]
+    def selected_visit(name):
+        x, y, w, h = alice.button_bounds("Recently viewed: " + name)
+        return alice.color_area((38, 40, 45), f"{w}x{h}+{x}+{y}") > 1200
+    for key, name in [(None, "Outside space"), ("Left", "Outside space"), ("Right", "Workshop DM"),
+                      ("Right", "Workshop DM"), ("Left", "Outside space"), ("Right", "Workshop DM")]:
+        if key:
+            alice.xdo("key", key)
+        until("highlighted visit " + name, lambda: selected_visit(name))
+    alice.xdo("key", "Down", "Up")
+    until("Up returns to first visit", lambda: selected_visit("Outside space"))
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-viewed.png")
+    first_y = recent_y("Outside space")
+    alice.xdo("mousemove", "--window", alice.window, 560, 440, "click", "--repeat", 4, 5)
+    until("recent result scrolled away", lambda: recent_y("Outside space") != first_y)
+    alice.xdo("key", "Down")
+    until("Down reveals the first result", lambda: recent_y("Outside space") == first_y)
     data = history()
     account_data(server, session, event, {**data, "other":{"keep":True}})
-    alice.press_button("Open recent result Workshop DM")
+    alice.xdo("key", "Down", "Return")
     alice.see("DM", left=440)
     dm = alice.selected()
     until("viewed DM at front", lambda: history()["recent_rooms"][0] == dm)
     open_picker()
-    alice.press_button("Recently viewed: Outside space")
+    alice.xdo("key", "Return")
     alice.see("Newest", left=440)
     outside = alice.selected()
     assert outside != dm
@@ -170,6 +232,9 @@ def chatrix(alice, until, open_element):
     assert open_element("--recent-search-readback").wait(timeout=100) == 0
     open_picker()
     until("Element cleared the history in Chatrix", lambda: "Clear recent searches" not in json.loads(alice.accessible_controls()))
+    # Opening the workshop in Element can move it ahead of the DM.
+    order = [room for room in history()["recent_rooms"] if room != outside]
+    assert set(order) == {workshop, dm}, order
     # A visit during an outage still opens a cached room. Quit before reconnect
     # to check the next run publishes it without changing search history.
     container = os.environ["CHATRIX_TEST_CONTAINER"]
@@ -184,10 +249,16 @@ def chatrix(alice, until, open_element):
         alice.see("Searching")
         alice.xdo("key", "Escape", "Escape")
         open_picker()
-        alice.press_button("Recently viewed: Encrypted workshop")
+        for i, room in enumerate(order):
+            name = "Encrypted workshop" if room == workshop else "Workshop DM"
+            assert alice.button_bounds("Recently viewed: " + name)[0] == 240 + i * 74
+        if order[0] != workshop:
+            alice.xdo("key", "Right")
+        until("workshop selected offline", lambda: selected_visit("Encrypted workshop"))
+        alice.xdo("key", "Return")
         alice.see("RecentDraft", left=440)
         print("PASS: offline People found Charlie from another room. A pending directory request did not block returning to the workshop draft.", flush=True)
-        workshop = alice.selected()
+        assert alice.selected() == workshop
         open_picker()
         alice.press_button("Recently viewed: Workshop DM")
         alice.see("DM", left=440)
@@ -208,7 +279,9 @@ def chatrix(alice, until, open_element):
     open_picker()
     alice.press_button("Clear recent searches")
     until("Chatrix cleared only its search results", lambda: recent_y("Encrypted workshop") is None
-          and "Open Encrypted workshop" in json.loads(alice.accessible_controls()))
+          and "Clear recent searches" not in json.loads(alice.accessible_controls()) and viewed())
+    alice.xdo("type", "Encrypted workshop")
+    alice.button_bounds("Open Encrypted workshop")
     alice.xdo("key", "Escape")
     alice.see("RecentDraft", left=440)
     print("PASS: Chatrix restored Element's search order after restart. Clearing recent results kept the room and its draft.", flush=True)

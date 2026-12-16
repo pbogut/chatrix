@@ -263,6 +263,10 @@ With Synapse paused, `--recent-searches` found Charlie from Encrypted workshop w
 
 `--recent-searches` measured the same Workshop DM row in both People pickers. At 1120 × 740 it started at (240, 244) and measured 630 × 36 px. At 640 × 740 it started at (144, 244) and measured 342 × 36 px. `--message-sharing` checked the picture at both widths and selected the DM by keyboard.
 
+`--recent-searches` compared the arrows above the dialog at y=88 and the Enter cue on the selected DM. Left and Right stopped at the ends of Recently viewed. Down moved to the first recent search and Up returned to the first visit. Backspace cleared an empty filter, including with the directory selector open.
+
+`--links` joined Juniper from its full alias, rejected malformed addresses and opened the exact joined match ahead of a longer alias. In `--guest`, cancelling registration returned to the editable alias without joining.
+
 `--element-directory` counted one request per submitted Ctrl+K public search and none for typing or changing filters. View opened GalleryDahlia without joining. At 640 px Join selected Botanical commons and kept PetalDraft. The picker followed a remote reset of Show NSFW content. `--directory-servers` loaded 32 entries in two pages, requested membership in Seed bank and joined Botanical exchange through the selected server.
 
 In both clients Garden Fern measured 352 × 56 px at (144, 253) in the 640 px window and 640 × 56 px at (240, 253) in the 1120 px window. `--element-directory` checks the 24 px picture and visible room ID, member count and topic. Chatrix keeps an explicit Search button beside the directory selector.
