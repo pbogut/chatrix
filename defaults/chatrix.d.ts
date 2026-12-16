@@ -227,7 +227,7 @@ declare module "chatrix" {
   }
   /** Refresh the account tags omitted from invitation sync. Updates otherRooms(). */
   export function refreshInvitationTags(id: string): Promise<void>;
-  export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string }
+  export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string; roomType: string | null; worldReadable: boolean }
   export function otherRooms(): OtherRoom[];
   /** Rejects public creation when presentation().allowPublicRooms is false. */
   export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
@@ -250,7 +250,8 @@ declare module "chatrix" {
   export function selectDirectoryServer(server: string): Promise<void>;
   /** Adding a personal directory checks it through the homeserver first. */
   export function editDirectoryServer(server: string, add: boolean): Promise<void>;
-  export function searchRooms(query: string, next: string, instanceId?: string, server?: string): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
+  /** Omit kind for all room types. A filtered page can be empty and still have a next token. */
+  export function searchRooms(query: string, next: string, instanceId?: string, server?: string, kind?: "room" | "space"): Promise<{ rooms: DirectoryRoom[]; next: string | null }>;
   export function joinRoom(idOrAlias: string, viaServer?: string): Promise<string>;
   /** Open a matrix: or matrix.to link. Rooms outside your membership prompt before joining. */
   export function openMatrixLink(link: string): Promise<void>;

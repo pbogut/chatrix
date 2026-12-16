@@ -653,12 +653,13 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
         .unwrap()
         .to_owned();
     let found = bob
-        .request(Command::Room(RoomAction::Directory {
+        .lookup(bob.media.session_id().unwrap(), crate::backend::Lookup::Rooms {
             query: "Orchard".into(),
             next: String::new(),
             instance: None,
             server: None,
-        }))
+            kind: Some(matrix_sdk::ruma::directory::RoomTypeFilter::Default),
+        })
         .await?;
     ensure!(
         found["rooms"]

@@ -1,6 +1,6 @@
 use crate::backend::{
     Backend, Command, EditRequest, EditTarget, IdentifierEdit, MessageAction, PasswordReset, People, ProfileEdit,
-    InviteRule, RoomAction,
+    InviteRule, Lookup, RoomAction,
 };
 use crate::media::AttachmentTarget;
 use async_channel::Sender;
@@ -46,6 +46,17 @@ fn emoji_suggestions(query: &str) -> Value {
     Value::Array(matches.into_iter().take(8).map(|(_, emoji)| {
         json!({"emoji":emoji.as_str(), "name":emoji.name(), "shortcode":emoji.shortcode()})
     }).collect())
+}
+
+fn optional_text(args: &HostArguments, i: usize) -> Result<Option<&str>, HostError> {
+    if args.len() <= i { return Ok(None); }
+    let text = args.string(i)?;
+    Ok((!text.is_empty()).then_some(text))
+}
+
+fn server(s: &str) -> Result<matrix_sdk::ruma::OwnedServerName, HostError> {
+    matrix_sdk::ruma::ServerName::parse(s)
+        .map_err(|e| HostError::new(format!("invalid server name: {e}")))
 }
 
 fn attachment_target(
@@ -201,7 +212,6 @@ pub fn chat(
     let previews = backend.clone();
     let sorting = backend.clone();
     let irc_width = backend.clone();
-    let networks = backend.clone();
     let section_announcement = backend.clone();
     let home = backend.clone();
     let themes = backend.clone();
@@ -253,10 +263,6 @@ pub fn chat(
         .async_function("dismissSectionsAnnouncement", move |_| {
             let backend = section_announcement.clone();
             Ok(async move { execute(backend, Command::Room(RoomAction::DismissSectionsAnnouncement)).await })
-        })
-        .async_function("directoryNetworks", move |_| {
-            let backend = networks.clone();
-            Ok(async move { execute(backend, Command::Room(RoomAction::DirectoryNetworks)).await })
         })
         .async_function("setIrcDisplayNameWidth", move |args| {
             let backend = irc_width.clone();
@@ -865,14 +871,32 @@ pub fn chat(
             })
         });
     }
-    for name in ["searchPeople", "cachedPeople"] {
+    for name in ["searchPeople", "cachedPeople", "directoryNetworks", "searchRooms"] {
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-            let directory = if name == "searchPeople" { Some(args.string(0)?.to_owned()) } else { None };
+            use matrix_sdk::ruma::directory::RoomTypeFilter;
+            let request = match name {
+                "searchPeople" => Lookup::People(Some(args.string(0)?.to_owned())),
+                "cachedPeople" => Lookup::People(None),
+                "directoryNetworks" => Lookup::Networks,
+                "searchRooms" => Lookup::Rooms {
+                    query: args.string(0)?.into(),
+                    next: args.string(1)?.into(),
+                    instance: optional_text(args, 2)?.map(str::to_owned),
+                    server: optional_text(args, 3)?.map(server).transpose()?,
+                    kind: match optional_text(args, 4)? {
+                        None => None,
+                        Some("room") => Some(RoomTypeFilter::Default),
+                        Some("space") => Some(RoomTypeFilter::Space),
+                        _ => return Err(HostError::new("unknown directory room type")),
+                    },
+                },
+                _ => unreachable!(),
+            };
             let backend = backend.clone();
             Ok(async move {
-                backend.lookup_people(session, directory).await.map(host).map_err(|e| HostError::new(format!("{e:#}")))
+                backend.lookup(session, request).await.map(host).map_err(|e| HostError::new(format!("{e:#}")))
             })
         });
     }
@@ -943,7 +967,6 @@ pub fn chat(
         "setSpaceChild",
         "setSpacePeople",
         "removeSpaceChild",
-        "searchRooms",
         "selectDirectoryServer",
         "editDirectoryServer",
         "searchMessages",
@@ -974,16 +997,7 @@ pub fn chat(
         let backend = backend.clone();
         module = module.async_function(name, move |args| {
             let id = args.string(0)?.to_owned();
-            let server = |s: &str| matrix_sdk::ruma::ServerName::parse(s)
-                .map_err(|e| HostError::new(format!("invalid server name: {e}")));
-            let optional_text = |i| -> Result<_, HostError> {
-                if args.len() <= i {
-                    return Ok(None);
-                }
-                let text = args.string(i)?;
-                Ok((!text.is_empty()).then_some(text))
-            };
-            let via = |i| optional_text(i)?.map(server).transpose();
+            let via = |i| optional_text(args, i)?.map(server).transpose();
             let action = match name {
                 "createRoom" => RoomAction::Create {
                     name: id,
@@ -1003,14 +1017,8 @@ pub fn chat(
                     public: args.boolean(1)?,
                     alias: args.string(2)?.into(),
                     topic: args.string(3)?.into(),
-                    parent: optional_text(4)?.map(str::to_owned),
+                    parent: optional_text(args, 4)?.map(str::to_owned),
                     members_can_join: if args.len() > 5 { args.boolean(5)? } else { true },
-                },
-                "searchRooms" => RoomAction::Directory {
-                    query: id,
-                    next: args.string(1)?.into(),
-                    instance: optional_text(2)?.map(str::to_owned),
-                    server: via(3)?,
                 },
                 "selectDirectoryServer" => RoomAction::SelectDirectoryServer(id),
                 "editDirectoryServer" => RoomAction::EditDirectoryServer { server: server(id.trim())?, add: args.boolean(1)? },
@@ -1048,7 +1056,7 @@ pub fn chat(
                 "joinLinkedRoom" => RoomAction::JoinLinkedRoom(id),
                 "previewLinkedRoom" => RoomAction::PreviewLinkedRoom(id),
                 "previewLinkedRoomMessages" => RoomAction::PreviewLinkedRoomMessages {
-                    room: id, before: optional_text(1)?.map(str::to_owned),
+                    room: id, before: optional_text(args, 1)?.map(str::to_owned),
                 },
                 "previewLinkedRoomEvent" => RoomAction::PreviewLinkedRoomEvent {
                     room: id, event: args.string(1)?.into(),

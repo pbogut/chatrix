@@ -6,6 +6,7 @@ mod bridges;
 mod bulk_redaction;
 mod dehydration;
 mod directory;
+pub use directory::Lookup;
 mod dm_trust;
 mod drafts;
 mod edit_history;
@@ -832,7 +833,7 @@ enum Event {
     LoginQr(Result<()>),
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>, Option<drafts::Submission>),
-    LookupPeople { session: String, directory: Option<String>, reply: Reply },
+    Lookup { session: String, request: Lookup, reply: Reply },
     MessageEdits { session: String, room: String, row: String, request: EditRequest, reply: Reply },
     RecentMessages { room: String, user: String, confirmation: Option<(String, bool)>, reply: Reply },
     Synced(String, bool, presence::Updates),
@@ -1405,14 +1406,14 @@ impl Actor {
                     self.handle.edit(|s| s.browser_login_url = None);
                     result
                 }
-                Event::LookupPeople { session, directory, reply } => {
+                Event::Lookup { session, request, reply } => {
                     let handle = self.handle.clone();
                     let client = self.account.as_ref().map(|account| account.client.clone());
                     // A directory timeout or a large local member list shouldn't
                     // delay navigation, sends or sync updates.
                     tokio::spawn(async move {
                         let result = match client {
-                            Some(client) => people::lookup(&handle, &client, &session, directory).await,
+                            Some(client) => request.run(&handle, &client, &session).await,
                             None => Err(anyhow::anyhow!("sign in first")),
                         };
                         let _ = reply.send(result);

@@ -4,10 +4,7 @@ use matrix_sdk::{
     RoomState,
     ruma::{
         OwnedEventId, OwnedServerName, OwnedUserId, RoomId, RoomOrAliasId, ServerName, UserId,
-        api::client::{
-            directory::get_public_rooms_filtered,
-            room::{Visibility, create_room},
-        },
+        api::client::room::{Visibility, create_room},
         events::{InitialStateEvent, room::encryption::RoomEncryptionEventContent},
     },
 };
@@ -352,13 +349,6 @@ pub enum RoomAction {
         child: String,
         link: Option<SpaceLink>,
     },
-    Directory {
-        query: String,
-        next: String,
-        instance: Option<String>,
-        server: Option<OwnedServerName>,
-    },
-    DirectoryNetworks,
     DismissSectionsAnnouncement,
     SelectDirectoryServer(String),
     EditDirectoryServer { server: OwnedServerName, add: bool },
@@ -1073,16 +1063,6 @@ impl Actor {
                 self.open_joined(&space).await?;
                 return Ok(json!(space.room_id()));
             }
-            RoomAction::DirectoryNetworks => {
-                use matrix_sdk::ruma::api::client::thirdparty::get_protocols;
-                let response = client.send(get_protocols::v3::Request::new())
-                    .with_request_config(client.request_config().disable_retry()).await?;
-                let networks: Vec<_> = response.protocols.into_values()
-                    .flat_map(|protocol| protocol.instances)
-                    .filter_map(|instance| Some(json!({"id":instance.instance_id?, "name":instance.desc})))
-                    .collect();
-                return Ok(json!(networks));
-            }
             RoomAction::DismissSectionsAnnouncement => {
                 ensure!(!account.guest, "sign in to dismiss announcements");
                 let local = self.handle.state.read().unwrap().appearance.announcements.clone();
@@ -1119,26 +1099,6 @@ impl Actor {
                 let prefs = super::directory::change_server(client, &self.deployment.room_directory.servers, &server, add).await?;
                 self.set_preferences(prefs);
                 return Ok(Value::Null);
-            }
-            RoomAction::Directory { query, next, instance, server } => {
-                let mut request = get_public_rooms_filtered::v3::Request::new();
-                let home = client.user_id().context("sign in first")?.server_name();
-                request.server = server.filter(|s| s.as_str() != home.as_str());
-                if let Some(id) = instance {
-                    ensure!(request.server.is_none(), "choose a network on your homeserver");
-                    request.room_network = matrix_sdk::ruma::directory::RoomNetwork::ThirdParty(id);
-                }
-                request.filter.generic_search_term =
-                    Some(query.trim().to_owned()).filter(|s| !s.is_empty());
-                request.since = Some(next).filter(|s| !s.is_empty());
-                request.limit = Some(30u32.into());
-                let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
-                let rooms: Vec<_> = page.chunk.into_iter().map(|r| json!({
-                    "id":r.room_id,"name":r.name,"alias":r.canonical_alias,"topic":r.topic,
-                    "members":r.num_joined_members,"avatar":self.handle.media.avatar(r.avatar_url),
-                    "joinRule":r.join_rule.as_str(),
-                })).collect();
-                return Ok(json!({"rooms":rooms,"next":page.next_batch}));
             }
             RoomAction::OpenLink(link) => {
                 self.open_link(&link).await?;

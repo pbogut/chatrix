@@ -160,15 +160,6 @@ impl super::State {
     }
 }
 
-impl super::Backend {
-    pub async fn lookup_people(&self, session: String, directory: Option<String>) -> Result<Value> {
-        let (reply, result) = tokio::sync::oneshot::channel();
-        self.tx.send(super::Event::LookupPeople { session, directory, reply })
-            .map_err(|_| anyhow::anyhow!("Matrix worker stopped"))?;
-        result.await?
-    }
-}
-
 pub(super) async fn lookup(
     backend: &super::Backend, client: &matrix_sdk::Client, session: &str, directory: Option<String>,
 ) -> Result<Value> {

@@ -2,12 +2,80 @@ use crate::preferences::{AccountPreferences, save_settings, server_settings};
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Client,
-    ruma::{OwnedServerName, ServerName, api::client::directory::get_public_rooms_filtered},
+    ruma::{OwnedServerName, ServerName, api::client::directory::get_public_rooms_filtered,
+        directory::{RoomNetwork, RoomTypeFilter}},
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
-use super::State;
+use super::{Backend, State};
+
+pub enum Lookup {
+    People(Option<String>),
+    Networks,
+    Rooms {
+        query: String,
+        next: String,
+        instance: Option<String>,
+        server: Option<OwnedServerName>,
+        kind: Option<RoomTypeFilter>,
+    },
+}
+
+impl Backend {
+    pub async fn lookup(&self, session: String, request: Lookup) -> Result<Value> {
+        let (reply, result) = tokio::sync::oneshot::channel();
+        self.tx.send(super::Event::Lookup { session, request, reply })
+            .map_err(|_| anyhow::anyhow!("Matrix worker stopped"))?;
+        result.await?
+    }
+}
+
+impl Lookup {
+    pub(super) async fn run(self, backend: &Backend, client: &Client, session: &str) -> Result<Value> {
+        let active = || backend.media.session_id().as_deref() == Some(session);
+        ensure!(active(), "session changed");
+        match self {
+            Self::People(query) => super::people::lookup(backend, client, session, query).await,
+            Self::Networks => {
+                use matrix_sdk::ruma::api::client::thirdparty::get_protocols;
+                let response = client.send(get_protocols::v3::Request::new())
+                    .with_request_config(client.request_config().disable_retry()).await?;
+                ensure!(active(), "session changed");
+                let networks: Vec<_> = response.protocols.into_values()
+                    .flat_map(|protocol| protocol.instances)
+                    .filter_map(|instance| Some(json!({"id":instance.instance_id?, "name":instance.desc})))
+                    .collect();
+                Ok(json!(networks))
+            }
+            Self::Rooms { query, next, instance, server, kind } => {
+                let mut request = get_public_rooms_filtered::v3::Request::new();
+                let home = client.user_id().context("sign in first")?.server_name();
+                request.server = server.filter(|s| s.as_str() != home.as_str());
+                if let Some(id) = instance {
+                    ensure!(request.server.is_none(), "choose a network on your homeserver");
+                    request.room_network = RoomNetwork::ThirdParty(id);
+                }
+                request.filter.generic_search_term = Some(query.trim().to_owned()).filter(|s| !s.is_empty());
+                request.filter.room_types.extend(kind.clone());
+                request.since = Some(next).filter(|s| !s.is_empty());
+                request.limit = Some(30u32.into());
+                let page = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
+                ensure!(active(), "session changed");
+                // Older servers can ignore room_types. Preserve their pagination token.
+                let rooms: Vec<_> = page.chunk.into_iter().filter(|r| {
+                    kind.as_ref().is_none_or(|k| k.as_str() == r.room_type.as_ref().map(|t| t.as_str()))
+                }).map(|r| json!({
+                    "id":r.room_id,"name":r.name,"alias":r.canonical_alias,"topic":r.topic,
+                    "members":r.num_joined_members,"avatar":backend.media.avatar(r.avatar_url),
+                    "joinRule":r.join_rule.as_str(),"roomType":r.room_type,"worldReadable":r.world_readable,
+                })).collect();
+                ensure!(active(), "session changed");
+                Ok(json!({"rooms":rooms,"next":page.next_batch}))
+            }
+        }
+    }
+}
 
 impl State {
     pub(crate) fn directory_servers(&self) -> Value {
