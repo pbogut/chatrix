@@ -895,6 +895,7 @@ def run(app, server, until, stop):
     assert restored["session"] == original["session"]
     app.press_button("Back to chat")
     app.press_button("Account menu")
+    app.button_bounds("Create account")
     controls = json.loads(app.accessible_controls())
     assert "Sign in" in controls and "Create account" in controls, controls
     assert not any(name in controls for name in ("Link new device", "Security & Privacy", "My profile")), controls
