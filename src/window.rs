@@ -168,8 +168,7 @@ impl ChatWindow {
                 .map(|r| r.name.as_str())
                 .or_else(|| {
                     state
-                        .other_rooms
-                        .iter()
+                        .visible_other_rooms()
                         .find(|r| Some(&r.id) == notice.room.as_ref())
                         .map(|r| r.name.as_str())
                 })
@@ -257,8 +256,7 @@ impl ChatWindow {
                 return;
             }
             let invited = state
-                .other_rooms
-                .iter()
+                .visible_other_rooms()
                 .any(|r| r.id == room && r.membership == "invited");
             if !invited && !state.rooms.iter().any(|r| r.id == room) {
                 return;

@@ -48,6 +48,7 @@ def group(app, server, room, until):
     assert "View profile: mint" not in json.loads(app.accessible_controls())
     app.press_button("View profile: fern")
     app.press_button("Ignore user")
+    app.press_button("Ignore")
     app.button_bounds("Unignore user")
     status("bob, mint and sage are typing …")
     app.press_button("Unignore user")

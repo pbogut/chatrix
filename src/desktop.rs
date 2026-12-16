@@ -432,11 +432,18 @@ pub fn play_sound(bytes: Option<Vec<u8>>) -> Result<()> {
     Ok(())
 }
 
-pub fn collect(sync: &SyncResponse, user: &str, previews: bool) -> Vec<Notice> {
+pub fn collect(sync: &SyncResponse, user: &str, previews: bool, ignored: &[String]) -> Vec<Notice> {
     let mut notices = Vec::new();
     for (room, batch) in &sync.notifications {
         for item in batch {
             if !item.actions.iter().any(|a| a.should_notify()) {
+                continue;
+            }
+            let sender = match &item.event {
+                RawAnySyncOrStrippedTimelineEvent::Sync(raw) => raw.get_field::<String>("sender"),
+                RawAnySyncOrStrippedTimelineEvent::Stripped(raw) => raw.get_field::<String>("sender"),
+            };
+            if sender.ok().flatten().is_some_and(|id| id == user || ignored.contains(&id)) {
                 continue;
             }
             let raw = match &item.event {
@@ -466,9 +473,6 @@ pub fn collect(sync: &SyncResponse, user: &str, previews: bool) -> Vec<Notice> {
                     continue;
                 }
             };
-            if raw.get_field::<String>("sender").ok().flatten().as_deref() == Some(user) {
-                continue;
-            }
             let kind = raw.get_field::<String>("type").ok().flatten();
             let body = match kind.as_deref() {
                 Some("m.room.message") if previews => {

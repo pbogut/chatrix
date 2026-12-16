@@ -57,6 +57,11 @@ struct ReactionPreview {
 }
 
 impl super::State {
+    pub fn visible_other_rooms(&self) -> impl Iterator<Item = &OtherRoom> {
+        self.other_rooms.iter().filter(|room| !room.inviter.as_ref()
+            .is_some_and(|sender| self.ignored_users.contains(sender)))
+    }
+
     pub fn display_rooms(&self) -> Value {
         if self.ignored_users.is_empty() && !self.mjolnir_enabled() {
             return json!(self.rooms);
@@ -256,6 +261,8 @@ pub struct OtherRoom {
     pub direct: bool,
     pub avatar: Option<String>,
     pub membership: &'static str,
+    #[serde(skip)]
+    inviter: Option<String>,
     #[serde(flatten)]
     tags: crate::sections::InvitationTags,
 }
@@ -461,6 +468,10 @@ impl Actor {
                     self.handle.media.avatar(room.avatar_url())
                 },
                 membership,
+                inviter: if membership == "invited" {
+                    room.get_member_no_sync(room.own_user_id()).await?
+                        .map(|member| member.event().sender().to_string())
+                } else { None },
                 tags: if room.state() == RoomState::Invited {
                     crate::sections::InvitationTags::cached(&room).await?
                 } else {
@@ -1183,7 +1194,10 @@ impl Actor {
                     let Some(room) = client.get_room(&id) else {
                         continue;
                     };
-                    if room.state() != RoomState::Invited || room.is_space() {
+                    if room.state() != RoomState::Invited || room.is_space()
+                        || !self.handle.state.read().unwrap().visible_other_rooms()
+                            .any(|r| r.id == id.as_str() && r.membership == "invited")
+                    {
                         continue;
                     }
                     let result = if accept {

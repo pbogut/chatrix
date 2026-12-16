@@ -531,6 +531,8 @@ Both DM windows in `--identity` displayed a verification request with the other 
 
 `--visual` measured Mute, Remove messages, Remove from room, Ban from room and Ignore in both themes. Element and Chatrix placed the 277 × 40 px actions at x=817 and y=676, 716, 756, 796 and 861 before scrolling. The captures also check the red text and icons in each row.
 
+`--privacy` pressed Escape on Ignore and checked that Bob's invitation stayed visible. Confirming hid it in the room list and in the second device's bulk invitation actions. The account event kept Ivy's entry and nested fields. After restart, Unignore on the other device restored the invitation and Bob's next message.
+
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.
 
 Clicking an existing group picture opens the image viewer. `--visual` zooms the 64 px original in both themes at 640 px, checks that message actions are absent and closes with Escape. `--avatar-commands` compares the download with the original Matrix bytes and replaces the picture while the viewer is open. The viewer closes on replacement.

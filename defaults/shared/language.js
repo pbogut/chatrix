@@ -446,6 +446,8 @@ const polish = {
   "User verification unavailable":"Weryfikacja użytkownika jest niedostępna",
   "Ignore user":"Ignoruj użytkownika",
   "Ignore":"Ignoruj",
+  "Ignore {user}?":"Ignorować użytkownika {user}?",
+  "Messages and invitations from this person will be hidden on all your devices.":"Wiadomości i zaproszenia od tej osoby będą ukryte na wszystkich Twoich urządzeniach.",
   "Unignore":"Przestań ignorować",
   "Unignore user":"Przestań ignorować użytkownika",
   "Private contact name":"Prywatna nazwa kontaktu",

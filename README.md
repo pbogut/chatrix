@@ -94,6 +94,8 @@ Moderators can choose **Remove from room** or **Ban from room** on a profile. En
 
 **Remove messages** counts the person's events in the room history currently loaded on this device. Scroll up before opening the review to include older messages. Leave **Preserve system messages** checked to keep membership, profile and other room changes. Confirmation removes the reviewed events for everyone. Messages that arrive after you open the review are excluded.
 
+Choose **Ignore** on a profile to hide the person's messages and invitations across your account. Check the Matrix ID and confirm, or press Escape to cancel. **Unignore** on the profile or in **Security & Privacy** brings back invitations that are still pending.
+
 Under **Account**, edit your global profile, your profile in the selected room, or the room or space itself. Choose a picture to preview it before saving.
 
 The Home badge counts notifications and room invitations in that group. A red counter means a mention or invitation. Other notifications use a grey counter. A solid grey circle means you marked a room unread. Clicking the badge opens the first room with the highest notification priority. Muted rooms do not contribute. If room activity is enabled, quiet unread rooms show a smaller dot unless they are low priority.

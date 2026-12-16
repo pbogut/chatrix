@@ -4867,7 +4867,13 @@ with ExitStack() as cleanup:
         print("PASS: bulk rejection and acceptance changed room memberships, kept the chat open and left space invitations pending", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--privacy"]:
+        from session_record_journey import account_data
+        session = alice.session()["session"]
+        event = "m.ignored_user_list"
+        invite = "Invitation to Workshop invitation"
+        accept = "Accept all room invites (1)"
         alice.all_rooms()
+        alice.button_bounds(invite)
         alice.press_button("Room Options")
         alice.press_button("Show message previews: off")
         def previews():
@@ -4879,6 +4885,7 @@ with ExitStack() as cleanup:
         laptop.open_settings()
         laptop.click("Privacy")
         laptop.see("anyone")
+        laptop.button_bounds(accept)
         bob.send("Campion")
         campion = alice.see("Campion", left=440)
         until("Bob's encrypted room preview", lambda: "Campion" in previews())
@@ -4887,9 +4894,29 @@ with ExitStack() as cleanup:
         alice.press_button("React with thumbs up")
         until("reaction on Bob's encrypted message", lambda: {"You", "reacted", "Campion"} <= previews())
         alice.open_member("bob")
-        alice.press_button("Ignore user")
+        alice.click_room_action("Ignore user")
+        until("Cancel focused", lambda: "Cancel" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "Escape")
+        until("Ignore focus restored", lambda: "Ignore user" in json.loads(alice.accessible_controls("--focused")))
+        assert not account_data(SERVER, session, event).get("ignored_users")
+        alice.button_bounds(invite)
+        alice.xdo("key", "Return")
+        alice.button_bounds("Ignore")
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/ignore-review.png")
+        extra = {"org.example.keep": {"nested": True}, "ignored_users": {"@ivy:chatrix.test": {"extra": 1}}}
+        account_data(SERVER, session, event, extra)
+        alice.click_room_action("Ignore")
+        alice.button_bounds("Unignore user")
+        saved = account_data(SERVER, session, event)
+        assert saved == {**extra, "ignored_users": {**extra["ignored_users"], "@bob:chatrix.test": {}}}, saved
+        until("invitation hidden", lambda: invite not in json.loads(alice.accessible_controls()))
+        until("hidden invitation excluded from bulk actions", lambda: accept not in json.loads(laptop.accessible_controls()))
+        account_data(SERVER, session, event, {**extra, "ignored_users": {"@bob:chatrix.test": {}}})
         laptop.see("Unignore")
+        print("PASS: Escape kept the invitation. Ignore preserved another person's entry and nested account data, hid the invitation and removed it from bulk actions on a second device.", flush=True)
         alice.press_button("Back to People")
+        alice.button_bounds("View member profile: bob")
+        until("profile closed", lambda: "Close profile" not in json.loads(alice.accessible_controls()))
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/ignored-previews.png")
         until("ignore also removed Bob's room previews", lambda: {"Campion", "Welcome", "bob:", "reacted"}.isdisjoint(previews()))
         bob.send("Nightshade")
@@ -4913,6 +4940,16 @@ with ExitStack() as cleanup:
         laptop.see("Unignore")
         print("PASS: Bob reacted to Alice's own message. His heart stayed hidden after Alice synced the next message.", flush=True)
         assert not any(w["text"] == "Nightshade" for w in alice.words())
+        alice.press_button("Search this room")
+        alice.button_bounds("Search all rooms")
+        alice.xdo("type", "Night")
+        def night_results():
+            rows = [name for name in json.loads(alice.accessible_controls()) if name.startswith(("Show message from ", "Show context from "))]
+            if any("Nightbloom" in r for r in rows):
+                return rows
+        results = until("visible Nightbloom result", night_results)
+        assert all("Nightshade" not in r and "Campion" not in r for r in results), results
+        print("PASS: searching Night showed Alice's Nightbloom and excluded Bob's text from results and context.", flush=True)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
@@ -4921,7 +4958,10 @@ with ExitStack() as cleanup:
         alice.see("Unignore")
         laptop.click("Unignore")
         alice.see("anyone")
+        assert account_data(SERVER, session, event) == {**extra, "ignored_users": {}}
+        laptop.button_bounds(accept)
         alice.click("chat")
+        alice.button_bounds(invite)
         bob.send("Cyclamen")
         alice.see("Cyclamen", left=440)
         until("Bob's preview after unignore", lambda: "Cyclamen" in previews())

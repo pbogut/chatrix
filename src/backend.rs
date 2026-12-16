@@ -2026,11 +2026,7 @@ impl Actor {
                     Some(users) = ignored.next() => {
                         activity_handle.edit(|s| {
                             if s.device == device {
-                                s.ignored_users = users.iter().map(ToString::to_string).collect();
-                                s.filtered_rows.take();
-                                if let Some(person) = &mut s.profile {
-                                    person.ignored = s.ignored_users.contains(&person.person.id);
-                                }
+                                s.set_ignored_users(users.iter().map(ToString::to_string).collect());
                             }
                         });
                         continue;
@@ -2058,7 +2054,12 @@ impl Actor {
                         }
                         for event in &r.account_data {
                             let kind = event.get_field::<String>("type").ok().flatten();
-                            if kind.as_deref() == Some("m.identity_server") {
+                            if kind.as_deref() == Some("m.ignored_user_list") {
+                                // Apply before delivering notifications in this same sync batch.
+                                activity_handle.edit(|s| if s.device == device {
+                                    s.set_ignored_users(ignored.get().iter().map(ToString::to_string).collect());
+                                });
+                            } else if kind.as_deref() == Some("m.identity_server") {
                                 let _ = tx.send(Event::IdentityServer(device.clone()));
                             } else if matches!(kind.as_deref(), Some(breadcrumbs::EVENT | breadcrumbs::LEGACY)) {
                                 let rooms = breadcrumbs::cached(&client).await;
@@ -2177,6 +2178,7 @@ impl Actor {
                                         &r,
                                         user.as_str(),
                                         s.desktop_settings.show_body(),
+                                        &s.ignored_users,
                                     ));
                                 }
                             });

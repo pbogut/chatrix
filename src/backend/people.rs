@@ -103,7 +103,6 @@ pub struct Profile {
     #[serde(flatten)]
     pub person: Member,
     pub shared: Vec<String>,
-    pub ignored: bool,
     pub own: bool,
     pub timezone: Option<String>,
     verification: Verification,
@@ -135,6 +134,13 @@ pub(super) fn labels(dir: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 impl super::State {
+    pub(super) fn set_ignored_users(&mut self, users: Vec<String>) {
+        if self.ignored_users != users {
+            self.ignored_users = users;
+            self.filtered_rows.take();
+        }
+    }
+
     pub fn profile_moderation<'a>(&self, card: &'a Profile) -> Option<&'a RoomActions> {
         if self.guest || matches!(self.room_list_page, super::RoomListPage::LinkedRoom(_)) {
             return None;
@@ -281,7 +287,6 @@ impl Actor {
                     person,
                     shared,
                     own: client.user_id() == Some(&user),
-                    ignored: client.is_user_ignored(&user).await,
                     timezone,
                     verification,
                     lookup: lookup.clone(),
@@ -447,20 +452,11 @@ impl Actor {
                 return self.invite_person(client, &user, &room, None, Some(never_warn)).await;
             }
             People::Ignore(id, ignore) => {
+                ensure!(!account.guest, "sign in to change ignored users");
                 let user = UserId::parse(&id)?;
                 ensure!(client.user_id() != Some(&user), "cannot ignore yourself");
-                if ignore {
-                    client.account().ignore_user(&user).await?;
-                } else {
-                    client.account().unignore_user(&user).await?;
-                }
-                self.handle.edit(|s| {
-                    if let Some(p) = &mut s.profile
-                        && p.person.id == id
-                    {
-                        p.ignored = ignore;
-                    }
-                });
+                let users = set_ignored(client, &user, ignore).await?;
+                self.handle.edit(|s| s.set_ignored_users(users));
             }
         }
         Ok(Value::Null)
@@ -495,6 +491,31 @@ impl Actor {
         room.invite_user_by_id_with_reason(&target, reason).await?;
         Ok(Value::Null)
     }
+}
+
+// Another device may have edited the list since the last sync. Preserve
+// extensions on the event and the entries belonging to other people.
+async fn set_ignored(client: &matrix_sdk::Client, user: &UserId, ignore: bool) -> Result<Vec<String>> {
+    use matrix_sdk::ruma::serde::Raw;
+    const EVENT: &str = "m.ignored_user_list";
+    let account = client.account();
+    let mut content: serde_json::Map<String, Value> = account.fetch_account_data(EVENT.into()).await?
+        .map(|raw| raw.deserialize_as_unchecked()).transpose()?.unwrap_or_default();
+    let users = content.entry("ignored_users").or_insert_with(|| json!({}))
+        .as_object_mut().context("invalid ignored user list")?;
+    let changed = users.contains_key(user.as_str()) != ignore;
+    if changed {
+        if ignore {
+            users.insert(user.to_string(), json!({}));
+        } else {
+            users.remove(user.as_str());
+        }
+    }
+    let ids = users.keys().cloned().collect();
+    if changed {
+        account.set_account_data_raw(EVENT.into(), Raw::new(&content)?.cast_unchecked()).await?;
+    }
+    Ok(ids)
 }
 
 pub(super) async fn direct_chat(client: &matrix_sdk::Client, user: &UserId) -> Result<matrix_sdk::Room> {

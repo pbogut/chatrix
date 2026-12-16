@@ -23,6 +23,7 @@ export default class Profile extends View {
     this.copyFocus = cx.focus_handle();
     this.scroll = ScrollHandle.new();
     this.removalFocus = cx.focus_handle();
+    this.ignoreCancel = cx.focus_handle();
     this.actionFocus = Object.fromEntries(["dm", "invite", "account", "receipt", "share", "mention", "mute", "removeMessages", "ignore", "moderate", ...Object.keys(moderation)]
       .map(id => [id, cx.focus_handle()]));
     this.sharedFocus = cx.focus_handle();
@@ -275,12 +276,15 @@ export default class Profile extends View {
       return item.track_focus(focus).tab_stop(this.actionCursor ? id === this.actionCursor : stops.length === 1);
     };
     const context = `${room}/${p.id}/${p.roomMembership}`;
-    if (this.context !== context || this.confirm && !p.moderation.includes(this.confirm)) {
+    if (this.confirm === "ignore" && p.ignored) this.confirm = null;
+    const invalidReview = this.confirm && this.confirm !== "ignore" && !p.moderation.includes(this.confirm);
+    if (this.context !== context || invalidReview) {
       this.context = context; this.confirm = null; this.removal = null; this.reason.set_value("");
       this.actionCursor = this.sharedCursor = null;
       this.scroll.scroll_to_item(0);
     }
-    const cancelModeration = cx => {
+    const cancelReview = cx => {
+      if (this.busy) return;
       this.actionFocus[this.confirm]?.focus();
       this.confirm = null;
       this.reason.set_value("");
@@ -333,7 +337,7 @@ export default class Profile extends View {
         if (this.levelMenu || this.levelEdit) {
           this.levelMenu = false; this.levelEdit = null; this.levelTrigger.focus(); cx.notify();
         } else if (this.removal) this.closeRemoval(cx);
-        else if (this.confirm) cancelModeration(cx);
+        else if (this.confirm) cancelReview(cx);
         else dismiss(cx);
       })
       .bg(colors.panel).text_color(colors.text).text_size(15 + fontDelta).child(header);
@@ -407,11 +411,35 @@ export default class Profile extends View {
       more.child(v_flex().flex_none()
         .when(canMute || canRemove || p.moderation.length, el => el.mt(16).border_t(1).border_color(colors.panelDivider).pt(8))
         .child(action("ignore", "ban", t(p.ignored ? "Unignore" : "Ignore"),
-          cx => this.accountAction(cx, () => setIgnored(p.id, !p.ignored)), t(p.ignored ? "Unignore user" : "Ignore user"))
+          cx => {
+            if (isGuest()) return openSettings("register");
+            if (p.ignored) return this.run(cx, () => setIgnored(p.id, false));
+            if (this.busy) return;
+            this.removal = null;
+            this.confirm = "ignore";
+            cx.notify();
+          }, t(p.ignored ? "Unignore user" : "Ignore user"))
           .text_color(colors.criticalText))
         .when(!!room && isGuest(), el => el.child(action("moderate", "people", t("Room moderation"), () => openSettings("register")))));
     }
-    if (this.confirm) {
+    if (this.confirm === "ignore") {
+      more.child(v_flex().id("ignore-review").flex_none().mt(8).gap(8)
+        .on_size_change(() => {
+          if (this.confirm !== "ignore") return;
+          this.ignoreCancel.focus();
+          this.scroll.scroll_to_item(this.contactIndex - 1);
+        })
+        .child(div().font_semibold().child(t("Ignore {user}?", {user:p.id})))
+        .child(t("Messages and invitations from this person will be hidden on all your devices."))
+        .child(button("confirm-ignore", t("Ignore"), cx => {
+          if (this.context !== context || this.confirm !== "ignore") return;
+          this.run(cx, async () => {
+            await setIgnored(p.id, true);
+            if (this.context === context) this.actionFocus.ignore.focus();
+          });
+        }).disabled(!!this.busy).text_color(colors.criticalText))
+        .child(button("cancel-ignore", t("Cancel"), cancelReview).track_focus(this.ignoreCancel).disabled(!!this.busy)));
+    } else if (this.confirm) {
       const kind = this.confirm;
       more.child(v_flex().flex_none().mt(8).pb(12).gap(8)
         .child(div().child(t(moderation[kind][2], {user:p.id, room:current?.name || room})))
@@ -422,7 +450,7 @@ export default class Profile extends View {
           if (this.context !== context || this.confirm !== kind) return;
           this.run(cx, () => moderatePerson(p.id, room, kind, this.reason.value()));
         }).disabled(!!this.busy))
-        .child(button("cancel", t("Cancel"), cancelModeration).disabled(!!this.busy)));
+        .child(button("cancel", t("Cancel"), cancelReview).disabled(!!this.busy)));
     }
     body.child(more);
     if (this.removal) {

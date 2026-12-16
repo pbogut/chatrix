@@ -28,6 +28,7 @@ impl super::State {
             let events: Vec<_> = self.rows.iter().filter(|row| row.event_id.is_some()).collect();
             let visible = |row: &super::Row| {
                 (row.message || row.poll.is_some())
+                    && !self.ignored_users.contains(&row.sender)
                     && !self.hidden_by_policy(&self.selection.room, &row.sender, row.event_id.as_deref())
             };
             let summary = |row: &super::Row| json!({

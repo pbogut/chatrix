@@ -768,6 +768,7 @@ pub fn chat(
                 "profile" => s.profile.as_ref().map_or(Value::Null, |profile| {
                     let mut data = json!(profile);
                     let id = &profile.person.id;
+                    data["ignored"] = json!(s.ignored_users.contains(id));
                     data["hasReadReceipt"] = json!(s.profile_has_receipt(profile));
                     let moderation = s.profile_moderation(profile);
                     data["moderation"] = json!(moderation.map_or(&[][..], |m| m.actions.as_slice()));
@@ -794,7 +795,7 @@ pub fn chat(
                 "contacts" => json!(s.contacts),
                 "contactLabel" => json!(s.contacts.get(args.string(0)?)),
                 "rooms" => s.display_rooms(),
-                "otherRooms" => json!(s.other_rooms),
+                "otherRooms" => json!(s.visible_other_rooms().collect::<Vec<_>>()),
                 "members" => {
                     let limit = if args.len() == 0 { s.members.len() } else {
                         usize::try_from(args.integer(0)?).map_err(|_| HostError::new("member limit must be nonnegative"))?
@@ -2179,7 +2180,7 @@ pub fn account(
                 "allowDeactivation":s.setting_defaults.deactivate.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomCreation":s.room_creation,
-                "roomInvites":s.other_rooms.iter().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
+                "roomInvites":s.visible_other_rooms().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.sidebar(),
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults,
                     s.preferences.account_timeline().or(s.setting_defaults.timeline), &s.selection.room)}),
