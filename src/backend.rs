@@ -909,6 +909,7 @@ pub enum Command {
     },
     Room(RoomAction),
     Appearance(String, String),
+    CheckAccountAvatar,
     EditProfile(EditTarget, ProfileEdit),
     People(People),
     Login(String, String, String),
@@ -3083,6 +3084,7 @@ impl Actor {
                 let consent = analytics::Consent::save(client, enabled, prompt).await?;
                 self.handle.edit(|s| s.analytics = Some(consent));
             }
+            Command::CheckAccountAvatar => self.check_account_avatar().await?,
             Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
             Command::People(action) => return self.people(action).await,
             Command::ReviewLogout => {

@@ -8,8 +8,8 @@ from threading import Event, Thread
 from urllib.parse import urlsplit
 
 
-def matrix_proxy(server, cleanup, intercept, *, edit_sync=None):
-    """Intercept requests to the disposable homeserver and optionally edit sync replies."""
+def matrix_proxy(server, cleanup, intercept, *, edit_sync=None, edit_capabilities=None):
+    """Intercept requests and optionally edit sync or capability replies."""
     class Proxy(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -26,7 +26,7 @@ def matrix_proxy(server, cleanup, intercept, *, edit_sync=None):
                 return
             upstream = HTTPConnection(urlsplit(server).netloc, timeout=40)
             try:
-                rewrite = edit_sync and path.endswith("/sync")
+                rewrite = edit_sync if path.endswith("/sync") else edit_capabilities if path.endswith("/capabilities") else None
                 if rewrite:
                     del self.headers["Accept-Encoding"]
                     self.headers["Accept-Encoding"] = "identity"
@@ -34,9 +34,9 @@ def matrix_proxy(server, cleanup, intercept, *, edit_sync=None):
                 response = upstream.getresponse()
                 data = response.read()
                 if rewrite and response.status == 200:
-                    sync = json.loads(data)
-                    edit_sync(sync)
-                    data = json.dumps(sync).encode()
+                    result = json.loads(data)
+                    rewrite(result)
+                    data = json.dumps(result).encode()
                 self.send_response(response.status)
                 for key in ("Content-Type", "Content-Encoding"):
                     if value := response.getheader(key):

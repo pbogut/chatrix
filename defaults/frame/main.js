@@ -298,7 +298,10 @@ export default class Account extends View {
     if (this.busy) return;
     this.busy = true; this.info = ""; this.error = ""; cx.notify();
     cx.spawn(async cx => {
-      try { this.draft = (await chooseAvatar()) || this.draft; } catch (e) { this.error = String(e); }
+      try {
+        if (this.editor.target === "account") await perform("checkAccountAvatar");
+        this.draft = (await chooseAvatar()) || this.draft;
+      } catch (e) { this.error = String(e); }
       this.busy = false; cx.notify();
     });
   }
@@ -2841,7 +2844,8 @@ export default class Account extends View {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
       const roomProfile = this.editor.target === "room";
-      const lockedProfile = this.editor.target === "account" && (!f.canName || !f.canAvatar);
+      const canAvatar = f.canAvatar && (this.editor.target !== "account" || s.canChangeAvatar);
+      const lockedProfile = this.editor.target === "account" && (!f.canName || !canAvatar);
       const restriction = f.capabilitiesUnavailable ? t("Could not check permissions. Reopen My profile to try again.")
         : f.manageAccount ? t("Your account provider manages some profile details.")
         : t("Your homeserver limits which profile details you can change.");
@@ -2850,7 +2854,7 @@ export default class Account extends View {
       const changes = [];
       if (f.canName && this.displayName.value().trim() !== (f.name || "")) changes.push(["name", this.displayName.value()]);
       if (f.canTopic && this.topic.value() !== (f.topic || "")) changes.push(["topic", this.topic.value()]);
-      if (this.draft !== null && f.canAvatar) changes.push(["avatar", this.draft]);
+      if (this.draft !== null && canAvatar) changes.push(["avatar", this.draft]);
       const topicAndSave = el => el
         .when(f.canTopic, el => el.child(field("Room topic", this.topic)))
         .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
@@ -2916,20 +2920,20 @@ export default class Account extends View {
          .when(!!current && (!roomProfile || this.draft === null), el => el.child(image(current).w(72).h(72)))
         .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
         .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))
-        .when(f.canAvatar, el => el.child(button("choose-avatar", "Choose picture", cx => this.choose(cx)))
-            .when(!roomProfile && !!this.draft, row => row.child(h_flex().flex_wrap().gap(6)
-              .child(button("publish-avatar", "Save picture", cx => {
+        .when(canAvatar, el => el.child(button("choose-avatar", "Choose picture", cx => this.choose(cx)).disabled(!!this.busy)))
+        .when(!roomProfile && !!this.draft, row => row.child(h_flex().flex_wrap().gap(6)
+              .when(canAvatar, d => d.child(button("publish-avatar", "Save picture", cx => {
                 if (this.draft) this.update(cx, ["avatar", this.draft]);
-              }).disabled(!!this.busy))
+              }).disabled(!!this.busy)))
               .child(button("cancel-avatar", "Cancel picture change", cx => {
                 if (this.busy) return;
                 this.draft = null; this.error = ""; this.info = ""; cx.notify();
               }).disabled(!!this.busy))))
-            .when(canRemovePicture, row => row.child(button("remove-avatar", "Remove picture", cx => {
+        .when(canAvatar && canRemovePicture, row => row.child(button("remove-avatar", "Remove picture", cx => {
               if (this.busy) return;
               if (roomProfile) { this.draft = f.avatar ? "" : null; cx.notify(); }
               else if (!this.draft) this.update(cx, ["avatar", ""]);
-            }))))
+            })))
          .when(inlineError, el => el.child(label(this.error).role("status").accessibility_label(this.error)))
          .when(f.canName, el => el.child(field("Display name", this.displayName, !!this.busy))
            .when(this.editor.target === "account" && this.displayName.value() !== (f.name || ""), d => d.child(h_flex().gap(6)
@@ -3100,7 +3104,7 @@ export default class Account extends View {
       content.child(label(this.loadingEditor));
     } else {
       content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
-        .child(button("back", t("Back to chat"), () => closeSettings()))
+        .child(button("back", t(s.avatarSettings && !s.room ? "Back to Home" : "Back to chat"), () => closeSettings()))
         .child(button("appearance", t("Appearance"), cx => {
           this.appearance = true; this.fontOptions = false; this.showSizes = false;
           this.font.set_value(p.systemFont); cx.notify();
@@ -3129,7 +3133,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? "Working…" : (this.error || this.info || s.notice || "");
-    if (!inlineError) content.child(label(message).when((this.sessionPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError) content.child(label(message).when((this.sessionPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);
   }

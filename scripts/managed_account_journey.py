@@ -27,9 +27,12 @@ def run(alice, root, cleanup, stop, until, server):
         "m.3pid_changes", "m.set_displayname", "m.set_avatar_url", "m.change_password",
     )}}
     name_only = root / "allow-name"
+    picture_only = root / "allow-picture"
     caps_unavailable = root / "permissions-unavailable"
+    profile_unavailable = root / "profile-unavailable"
     partial = {"capabilities": {"m.profile_fields": {"enabled": True, "allowed": ["displayname"]},
                                 "m.3pid_changes": {"enabled": False}, "m.change_password": {"enabled": False}}}
+    picture = {"capabilities": {**partial["capabilities"], "m.profile_fields": {"enabled": True, "allowed": ["avatar_url"]}}}
     unavailable = root / "metadata-unavailable"
     config.write_text(f"""
 daemon off;
@@ -52,7 +55,13 @@ http {{
             default_type application/json;
             if (-f {caps_unavailable}) {{ return 403 '{{"errcode":"M_FORBIDDEN","error":"Permissions unavailable"}}'; }}
             if (-f {name_only}) {{ return 200 '{json.dumps(partial)}'; }}
+            if (-f {picture_only}) {{ return 200 '{json.dumps(picture)}'; }}
             return 200 '{json.dumps(capabilities)}';
+        }}
+        location ~ /profile/ {{
+            default_type application/json;
+            if (-f {profile_unavailable}) {{ return 403 '{{"errcode":"M_FORBIDDEN","error":"Profile unavailable"}}'; }}
+            proxy_pass {server};
         }}
         location / {{ proxy_pass {server}; }}
     }}
@@ -158,8 +167,28 @@ http {{
     until("provider name unchanged", lambda: "Display name: alice" in json.loads(alice.accessible_controls("--status")))
     print("PASS: m.profile_fields allowed only the name. Revoking permission before Save kept the original name.", flush=True)
     alice.press_button("Back to settings")
-    caps_unavailable.touch()
+    picture_only.touch()
     alice.press_button("My profile")
+    alice.button_bounds("Choose picture")
+    picture_only.unlink()
+    alice.press_button("Choose picture")
+    until("picture permission revoked before file chooser", lambda:
+          "does not allow changing the profile picture" in alice.accessible_controls("--status"))
+    assert "Choose picture" not in json.loads(alice.accessible_controls())
+    alice.press_button("Back to settings")
+    print("PASS: revoking picture permission in an open profile stopped Choose picture before the native picker and removed the control.", flush=True)
+
+    picture_only.touch()
+    alice.press_button("My profile")
+    alice.button_bounds("Choose picture")
+    alice.press_button("Back to settings")
+    alice.press_button("Back to chat")
+    alice.xdo("key", "ctrl+alt+h")
+    camera = "Add a photo so people know it's you."
+    alice.button_bounds(camera, 440, 1120)
+    picture_only.unlink()
+    caps_unavailable.touch()
+    alice.press_button(camera)
     alice.button_bounds("Manage account")
     status = json.loads(alice.accessible_controls("--status"))
     assert "Could not check permissions. Reopen My profile to try again." in status, status
@@ -167,8 +196,32 @@ http {{
     assert not set(json.loads(alice.accessible_controls())).intersection({"Choose picture", "Change password", "Deactivate account"})
     alice.press_button("Manage account")
     until("provider link available despite failed permissions", lambda: opened.read_text().splitlines()[5:] == [management])
+    alice.press_button("Back to Home")
+    alice.button_bounds("My profile", 440, 1120)
+    assert camera not in json.loads(alice.accessible_controls())
     caps_unavailable.unlink()
-    print("PASS: a permissions outage kept the name and Manage account link available.", flush=True)
+    print("PASS: allowing avatar_url restored the Home camera. A permissions outage kept the name and Manage account link available and returned Home to My profile.", flush=True)
+
+    picture_only.touch()
+    alice.open_settings()
+    alice.press_button("My profile")
+    alice.button_bounds("Choose picture")
+    alice.press_button("Back to settings")
+    alice.press_button("Back to chat")
+    alice.button_bounds(camera, 440, 1120)
+    picture_only.unlink()
+    profile_unavailable.touch()
+    caps_unavailable.touch()
+    alice.press_button(camera)
+    until("profile read failed", lambda: "Profile unavailable" in alice.accessible_controls("--status"))
+    alice.press_button("Back to Home")
+    alice.button_bounds("My profile", 440, 1120)
+    assert camera not in json.loads(alice.accessible_controls())
+    profile_unavailable.unlink()
+    caps_unavailable.unlink()
+    alice.xdo("key", "alt+Left")
+    alice.see("Oriole", left=440)
+    print("PASS: when both the profile and permissions failed, Home dropped the stale camera and the previous room kept Oriole.", flush=True)
 
     # Restart to drop the SDK's cached metadata before simulating failure.
     alice.xdo("key", "alt+F4")

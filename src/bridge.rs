@@ -2256,6 +2256,7 @@ pub fn account(
                 "roomCreation":s.room_creation,
                 "roomInvites":s.visible_other_rooms().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.sidebar(),
+                "canChangeAvatar":s.can_change_avatar,
                 "presentation":s.appearance.presentation(s.system_dark, &s.preferences, &s.setting_defaults,
                     s.preferences.account_timeline().or(s.setting_defaults.timeline), &s.selection.room)}),
             ))
@@ -2508,6 +2509,7 @@ pub fn account(
                 "closePollHistory" => Command::ClosePollHistory,
                 "showPollInRoom" => Command::OpenEvent(arg(1)?, arg(2)?),
                 "keyStorage" => Command::SetKeyStorage(args.boolean(1)?),
+                "checkAccountAvatar" => Command::CheckAccountAvatar,
                 "editProfile" => {
                     let target = match args.string(1)? {
                         "account" => EditTarget::Account,

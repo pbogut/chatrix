@@ -11,6 +11,10 @@ from room_loading_journey import matrix_proxy
 
 def run(alice, bob, server, root, until, cleanup):
     reject, pause, uploading, resume = Event(), Event(), Event(), Event()
+    deny_picture = Event()
+    def permissions(result):
+        if deny_picture.is_set():
+            result["capabilities"]["m.profile_fields"] = {"enabled": True, "disallowed": ["avatar_url"]}
     membership_requests = []
     cleanup.callback(resume.set)
     def intercept(path, body):
@@ -24,7 +28,7 @@ def run(alice, bob, server, root, until, cleanup):
             uploading.set()
             if not resume.wait(40):
                 return {"errcode":"M_UNKNOWN", "error":"Upload was not released"}
-    alice.login(server=matrix_proxy(server, cleanup, intercept))
+    alice.login(server=matrix_proxy(server, cleanup, intercept, edit_capabilities=permissions))
     def api(app, path, value=None):
         req = Request(server + "/_matrix/client/v3/" + path,
                       headers={"Authorization":"Bearer " + app.session()["session"]["access_token"], "Content-Type":"application/json"},
@@ -119,6 +123,30 @@ def run(alice, bob, server, root, until, cleanup):
     alice.press_button("Back to chat")
     alice.button_bounds(add_photo)
     print("PASS: a rejected picture stayed in preview while Bob saw the saved photo. Cancel restored the old picture. Remove cleared it on Bob and restored the Home camera.", flush=True)
+    alice.press_button(add_photo)
+    alice.pick_file(replacement)
+    alice.button_bounds("Save picture")
+    pause.set()
+    alice.press_button("Save picture")
+    try:
+        until("account picture uploading", uploading.is_set)
+        deny_picture.set()
+    finally:
+        pause.clear()
+        resume.set()
+    until("picture revoked during upload", lambda: "does not allow changing the profile picture" in alice.accessible_controls("--status"))
+    resume.clear()
+    uploading.clear()
+    assert not {"Choose picture", "Save picture", "Remove picture"} & set(json.loads(alice.accessible_controls()))
+    assert alice.swatch((116, 66, 200))
+    alice.press_button("Cancel picture change")
+    until("revoked picture preview discarded", lambda: not alice.swatch((116, 66, 200)))
+    alice.press_button("Back to Home")
+    alice.button_bounds("My profile", 440, 1120)
+    assert add_photo not in json.loads(alice.accessible_controls())
+    assert not api(bob, "profile/" + alice_id).get("avatar_url")
+    deny_picture.clear()
+    print("PASS: denying avatar_url during upload kept the picture off Bob's profile view. Alice could discard the preview and Home withdrew the camera.", flush=True)
     alice.all_rooms()
     alice.click("Encrypted", left=70, right=438)
     alice.send("/myavatar " + bob_picture)

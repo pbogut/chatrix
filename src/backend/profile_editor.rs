@@ -56,9 +56,19 @@ pub(super) async fn formatted_topic(room: &matrix_sdk::Room) -> Result<Option<St
 
 impl Actor {
     async fn profile_capabilities(&self, session: &crate::session::Account) -> Result<Capabilities> {
-        let caps = session.capabilities().await?;
-        self.handle.edit(|s| s.can_change_avatar = !session.guest && can_change_avatar(&caps));
-        Ok(caps)
+        let caps = session.capabilities().await;
+        self.handle.edit(|s| {
+            s.can_change_avatar = !session.guest && caps.as_ref().is_ok_and(can_change_avatar);
+        });
+        caps
+    }
+
+    pub(super) async fn check_account_avatar(&self) -> Result<()> {
+        let session = self.account.as_ref().context("sign in first")?;
+        ensure!(!session.guest, "sign in to change your picture");
+        ensure!(can_change_avatar(&self.profile_capabilities(session).await?),
+            "this homeserver does not allow changing the profile picture");
+        Ok(())
     }
 
     pub(super) async fn load_own_profile(&self) -> Result<()> {
@@ -111,14 +121,12 @@ impl Actor {
             EditTarget::Account => {
                 let account = client.account();
                 if matches!(edit, ProfileEdit::Avatar(_) | ProfileEdit::AvatarUrl(_)) {
-                    ensure!(!session.guest, "sign in to change your picture");
-                    ensure!(can_change_avatar(&self.profile_capabilities(session).await?),
-                        "this homeserver does not allow changing the profile picture");
+                    self.check_account_avatar().await?;
                 }
                 let uri = match edit {
                     ProfileEdit::Read => {
-                        let p = account.fetch_user_profile().await?;
                         let caps = self.profile_capabilities(session).await.ok();
+                        let p = account.fetch_user_profile().await?;
                         let editable = caps.as_ref().filter(|_| !session.guest);
                         let management = client
                             .oauth()
@@ -153,8 +161,7 @@ impl Actor {
                     ProfileEdit::Topic(_) => bail!("only rooms have topics"),
                     ProfileEdit::Avatar(Some(id)) => {
                         let uri = self.upload_avatar(client, &id).await?;
-                        ensure!(can_change_avatar(&self.profile_capabilities(session).await?),
-                            "this homeserver does not allow changing the profile picture");
+                        self.check_account_avatar().await?;
                         Some(uri)
                     }
                     ProfileEdit::AvatarUrl(uri) => Some(uri),
