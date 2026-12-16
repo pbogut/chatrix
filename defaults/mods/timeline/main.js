@@ -54,7 +54,7 @@ function searchRows(hits) {
       if (group.ids.has(row.id)) continue;
       group.ids.add(row.id);
       const match = matches.get(row.id);
-      group.rows.push({...(match || row), room:hit.room, match:!!match, message:!row.membership, start:!group.rows.length});
+      group.rows.push({...(match || row), room:hit.room, match:!!match, message:!row.stateEventType, start:!group.rows.length});
     }
   }
   return groups.sort((a, b) => b.newest - a.newest).flatMap(group => group.rows);
@@ -638,7 +638,9 @@ export default class Timeline extends View {
           const grouped = !newDay && prefs.layout !== "irc" && continuesMessage(r, previous);
           const sender = contactLabel(r.sender) || r.name || r.sender;
           const roomName = global ? names.get(r.room) || r.room : "";
-          const notice = r.membership && stateNoticeContent(r, sender, currentName, t, colors, this.revealedBans);
+          const notice = r.stateEventType && (r.membership
+            ? stateNoticeContent(r, sender, currentName, t, colors, this.revealedBans)
+            : sender + " · " + t(r.body));
           const label = notice ? "Show context: {body}" : global
             ? r.match ? "Show message from {sender} in {room}: {body}" : "Show context from {sender} in {room}: {body}"
             : r.match ? "Show message from {sender}: {body}" : "Show context from {sender}: {body}";

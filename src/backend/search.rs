@@ -45,15 +45,19 @@ impl super::State {
             let message = |row: &super::Row| row.message || row.poll.is_some();
             let summary = |row: &super::Row| {
                 let text = row.formatted_body.as_deref().map(crate::spoilers::concealed_text);
+                // Search has no reveal control. Keep the banned member out of
+                // both the accessible preview and the fallback body.
+                let ban = row.membership.as_ref().is_some_and(|change| change.kind == "ban");
+                let body = if ban { "Banned a user" } else { text.as_deref().unwrap_or(&row.body) };
                 json!({
                     "id":row.id, "sender":row.sender, "name":row.name, "avatar":row.avatar,
-                    "body":text.as_ref().unwrap_or(&row.body), "timestamp":row.timestamp,
-                    "highlighted":row.highlighted, "membership":row.membership,
+                    "body":body, "timestamp":row.timestamp, "highlighted":row.highlighted,
+                    "stateEventType":row.state_event_type, "membership":row.membership.as_ref().filter(|_| !ban),
                 })
             };
             let neighbour = |i: usize| events.get(i).filter(|row| {
-                visible(row) && (message(row) || row.membership.as_ref().is_some_and(|change|
-                    change.target == row.sender && matches!(change.kind, "join" | "leave")))
+                visible(row) && (message(row) || matches!(row.notice, super::timeline_filter::Notice::Profile { .. })
+                    || row.membership.as_ref().is_some_and(|change| change.kind != "other"))
             }).map(|row| summary(row));
             for (i, row) in events.iter().enumerate().rev() {
                 if message(row) && visible(row) && row.body.to_lowercase().contains(&query) {

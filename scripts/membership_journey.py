@@ -71,8 +71,23 @@ def chatrix(alice, until, open_element, server, new_desktop):
         controls = json.loads(alice.accessible_controls())
         assert "Show message from Coriander: Welcome @alice:chatrix.test" in controls, controls
         assert ("Show context: Coriander joined the room" in controls) == visible, controls
-        alice.xdo("key", "Escape")
+        assert "Show context: alice removed Coriander" in controls, controls
+        alice.xdo("key", "ctrl+a", "type", "Parsley")
+        alice.button_bounds("Show message from Coriander: Parsley")
+        controls = json.loads(alice.accessible_controls())
+        assert ("Show context: Coriander · Changed their profile picture" in controls) == visible, controls
+        if visible:
+            alice.xdo("key", "Down", "Home")
+            until("picture notice focused", lambda: "Show context: Coriander · Changed their profile picture"
+                  in json.loads(alice.accessible_controls("--focused")))
+            alice.xdo("key", "Return")
+        else:
+            alice.xdo("key", "Escape")
         alice.see("MemberDraft", left=440)
+        if visible:
+            picture = alice.see("picture", left=440, right=1119)
+            y = int(picture["top"]) + int(picture["height"]) // 2
+            assert alice.color_area((38, 40, 45), f"40x4+930+{y}") == 160, picture
 
     check(True, True, True)
     search_context(True)
@@ -98,7 +113,7 @@ def chatrix(alice, until, open_element, server, new_desktop):
         check(True, i >= 1, i >= 2, peer)
     assert peer.wait(timeout=45) == 0
     search_context(True)
-    print("PASS: Bob's join appeared above Welcome, disappeared when Element hid joins and returned after reset. The count stayed at one match.", flush=True)
+    print("PASS: search kept the removal beside Welcome. Element's settings hid the join and the picture change next to Parsley. Reset restored both and Enter opened the picture change without losing the draft.", flush=True)
     settings = account_data(server, session, event)
     assert settings["other"] == {"keep":True}
     assert {"hideJoinLeaves", "hideDisplaynameChanges", "hideAvatarChanges"}.isdisjoint(settings)
@@ -232,3 +247,19 @@ def chatrix(alice, until, open_element, server, new_desktop):
     bob.see("WorkshopDraft", left=440)
     assert bob.selected() == original and room_data(shared)["hideAvatarChanges"] is True
     print("PASS: an ordinary member set a private override for the DM from the workshop, keeping the open room, draft and shared default.", flush=True)
+
+    room_data(f"rooms/{room}/send/m.room.message/ban-context", {"msgtype":"m.text", "body":"Borage"})
+    target = "@briar:chatrix.test"
+    room_data(f"rooms/{room}/state/m.room.member/" + quote(target, safe=""), {"membership":"ban"})
+    alice.press_button("Reveal banned user")
+    alice.button_bounds("Hide banned user: " + target)
+    alice.xdo("key", "ctrl+k")
+    alice.button_bounds("Close room switcher")
+    alice.xdo("type", "Borage")
+    alice.press_button("Messages")
+    alice.button_bounds("Show context: alice · Banned a user")
+    assert "briar" not in alice.accessible_controls("--text").lower()
+    assert not any("briar" in w["text"].lower() for w in alice.words(region=(440, 1119), enlarged=True))
+    alice.xdo("key", "Escape")
+    alice.see("MemberDraft", left=440)
+    print("PASS: searching Borage concealed the banned member in both the preview and accessibility tree after a timeline reveal.", flush=True)
