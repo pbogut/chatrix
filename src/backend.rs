@@ -3657,13 +3657,12 @@ impl Actor {
                 return Ok(json!("Diagnostic log saved"));
             }
             Command::RenameSession(id, name) => {
-                ensure!(!name.trim().is_empty(), "enter a session name");
                 ensure!(
-                    name.trim().chars().count() <= 100,
+                    name.encode_utf16().count() <= 100,
                     "session name exceeds 100 characters"
                 );
                 client
-                    .rename_device(id.as_str().into(), name.trim())
+                    .rename_device(id.as_str().into(), &name)
                     .await?;
             }
             Command::EndSessions(ids, pass) => account.remove_devices(ids, pass).await?,

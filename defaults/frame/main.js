@@ -52,6 +52,19 @@ export default class Account extends View {
       ["readMarkerOutOfViewThresholdMs", "Read marker lifetime offscreen"],
     ].map(([key, title]) => ({key, title, input:InputState.new({placeholder:"Milliseconds"})}));
     this.sessionName = InputState.new({placeholder: "Session name"});
+    this.sessionName.on("change", () => {
+      const input = this.sessionName, text = input.value();
+      if (text.length <= 100 || !this.sessionEdit || text === this.sessionEdit.name) return;
+      // Match the HTML field's UTF-16 limit. Trim the insertion, not the
+      // existing suffix, and never leave half a surrogate pair.
+      const {end} = input.selected_range();
+      let start = end - (text.length - 100);
+      if (start < 0) return;
+      if (/[\uDC00-\uDFFF]/.test(text[start])) start--;
+      input.set_selected_range({start, end});
+      input.replace("");
+    });
+    this.sessionName.on("submit", (_, cx) => this.saveSessionName(cx));
     this.loginCheck = InputState.new({placeholder: "00"});
     this.emailInput = InputState.new({placeholder: "name@example.org"});
     this.phoneInput = InputState.new({placeholder: "Phone number"});
@@ -284,6 +297,19 @@ export default class Account extends View {
     this.membership = { banned, rows:[], revision:null, loading:false };
     this.expandedReason = null; this.unban = null; this.error = ""; cx.notify();
   }
+  editSessionName(device) {
+    this.sessionEdit = {id:device.id, name:device.name || ""};
+    this.sessionName.set_value(this.sessionEdit.name);
+    this.sessionName.focus();
+  }
+  saveSessionName(cx) {
+    if (!this.sessionEdit || this.sessionHelp || this.busy) return;
+    const name = this.sessionName.value();
+    if (name === this.sessionEdit.name) {
+      this.sessionEdit = null;
+      cx.notify();
+    } else this.run(cx, "renameSession", this.sessionEdit.id, name);
+  }
   run(cx, action, ...args) {
     if (this.busy) return;
     this.error = ""; this.info = ""; this.busy = true; cx.notify();
@@ -441,6 +467,11 @@ export default class Account extends View {
         }
         if (action === "listSessions") {
           this.sessions = result;
+          if (this.sessionEdit) {
+            const target = result.find(d => d.id === this.sessionEdit.id && (d.current || matchesSessionFilter(d, this.sessionFilter)));
+            if (!target) this.sessionEdit = null;
+            else if ((target.name || "") !== this.sessionEdit.name) this.editSessionName(target);
+          }
           const others = new Set(result.filter(d => !d.current && !d.manageSession && matchesSessionFilter(d, this.sessionFilter)).map(d => d.id));
           for (const id of this.selectedDevices) if (!others.has(id)) this.selectedDevices.delete(id);
           if (this.linkDevice && this.sessionPage) {
@@ -1533,11 +1564,20 @@ export default class Account extends View {
           if (!this.busy) { this.endDevices = null; this.password.set_value(""); this.error = ""; cx.notify(); }
         }));
     } else if (this.sessionPage && this.sessionHelp) {
+      const explanation = {
+        Inactive:"These sessions last connected more than 90 days ago. They can still receive room keys until you sign them out.",
+        Unverified:"These sessions signed in to your account, but you have not verified their identity. Verify devices you recognise and sign out any you do not recognise.",
+        Verified:"You have confirmed these sessions with your cryptographic identity. Other people can check that you trust these devices.",
+        Unverifiable:"This session has no available encryption keys for verification. Check that it has finished syncing. Clients without encryption support cannot participate in encrypted rooms.",
+        Renaming:"People in your direct messages and rooms can see your session names when checking your devices. Choose a name you are comfortable sharing.",
+      };
       content.child(div().font_semibold().child(this.sessionHelp + " sessions"))
-        .child(label(this.sessionHelp === "Inactive"
-          ? "These sessions last connected more than 90 days ago. They can still receive room keys until you sign them out."
-          : "These sessions signed in to your account, but you have not verified their identity. Verify devices you recognise and sign out any you do not recognise."))
-        .child(button("close-session-help", "Back to sessions", cx => { this.sessionHelp = null; cx.notify(); }));
+        .child(label(explanation[this.sessionHelp]))
+        .child(button("close-session-help", "Back to sessions", cx => {
+          this.sessionHelp = null;
+          if (this.sessionEdit) this.sessionName.focus();
+          cx.notify();
+        }));
     } else if (this.sessionPage) {
       const selected = this.selectedDevices;
       const devices = this.sessions ?? [];
@@ -1589,7 +1629,11 @@ export default class Account extends View {
            .child(button("details-" + d.id, this.expanded === d.id ? "Hide details" : "Device details", cx => {
              this.expanded = this.expanded === d.id ? null : d.id; this.sessionEdit = null; cx.notify();
            }).accessibility_label((this.expanded === d.id ? "Hide details for " : "Device details for ") + (d.name || d.id)))
-           .when(this.expanded === d.id, el => el.child(label(d.id))
+            .when(this.expanded === d.id && !this.sessionEdit, el => el.child(label(d.id))
+             .child(button("learn-trust-" + d.id, "About verification", cx => {
+               this.sessionHelp = d.verified ? "Verified" : d.current || d.canVerify ? "Unverified" : "Unverifiable";
+               cx.notify();
+             }))
             .when(!!d.manageSession, row => row.child(button("manage-" + d.id, "Manage session",
                cx => cx.open_url(d.manageSession))))
              .when(d.current, row => row.child(signOut()))
@@ -1601,11 +1645,16 @@ export default class Account extends View {
              .when(!!d.appVersion, row => row.child(label("Version: " + d.appVersion)))
              .when(!!d.appUrl, row => row.child(label("URL: " + d.appUrl)))
             .child(label(`${d.lastSeen ? new Date(d.lastSeen).toLocaleString() : "Last activity unknown"}${d.ip ? " · " + d.ip : ""}`)))
-          .when(this.sessionEdit === d.id, el => el.child(field("Session name", this.sessionName))
-            .child(button("save-" + d.id, "Save name", cx => this.run(cx, "renameSession", d.id, this.sessionName.value())))
-            .child(button("cancel-name", "Cancel rename", cx => { this.sessionEdit = null; cx.notify(); })))
-          .when(this.expanded === d.id && this.sessionEdit !== d.id, el => el.child(button("rename-" + d.id, "Rename", cx => {
-            this.sessionEdit = d.id; this.sessionName.set_value(d.name || ""); cx.notify();
+          .when(this.sessionEdit?.id === d.id, el => el.child(label("Session name"))
+            .child(Input.new(this.sessionName).w_full().h(36).p(7).rounded(5).bg(c.panel).text_color(c.text).disabled(!!this.busy))
+            .child(label("People you chat with can see this name."))
+            .child(button("rename-help", "About session names", cx => { this.sessionHelp = "Renaming"; cx.notify(); }))
+            .child(h_flex().flex_wrap().gap(5)
+              .child(button("save-" + d.id, "Save name", cx => this.saveSessionName(cx)).disabled(!!this.busy))
+              .child(button("cancel-name", "Cancel rename", cx => { this.sessionEdit = null; this.error = ""; cx.notify(); }).disabled(!!this.busy))))
+          .when(this.expanded === d.id && !this.sessionEdit, el => el.child(button("rename-" + d.id, "Rename", cx => {
+            this.editSessionName(d);
+            cx.notify();
           })))
           .when(!d.current, el => el.child(h_flex().gap(8)
              .when(!d.manageSession, row => row.child(button("select-" + d.id, selected.has(d.id) ? "Deselect" : "Select", cx => {
