@@ -107,8 +107,8 @@ export default class Account extends View {
     this.repeatPassword = InputState.new();
     this.newPassword.set_masked(true);
     this.repeatPassword.set_masked(true);
-    this.newPassword.on("change", (_, cx) => {
-      if (!this.passwordPage) return;
+    const updateStrength = cx => {
+      if (!this.passwordForm()) return;
       if (this.strength && !this.strength.allowed) this.error = "";
       this.clearStrength();
       if (this.newPassword.value()) {
@@ -116,13 +116,17 @@ export default class Account extends View {
         this.strengthTimer = cx.timer.after(200, cx => this.checkStrength(cx, false));
       }
       cx.notify();
+    };
+    this.newPassword.on("change", (_, cx) => updateStrength(cx));
+    this.user.on("change", (_, cx) => {
+      if (this.passwordForm() === "register") updateStrength(cx);
     });
-    this.newPassword.on("submit", (_, cx) => this.changePassword(cx));
-    this.repeatPassword.on("submit", (_, cx) => this.changePassword(cx));
+    this.newPassword.on("submit", (_, cx) => this.submitPassword(cx));
+    this.repeatPassword.on("submit", (_, cx) => this.submitPassword(cx));
     this.key.set_masked(true);
     this.password.on("submit", (_, cx) => {
       if (this.identifierPage) this.confirmIdentifier(cx);
-      else if (this.passwordPage) this.changePassword(cx);
+      else if (this.passwordPage) this.submitPassword(cx);
       else if (!details().user && !this.resetPage && !this.registrationPage) this.login(cx);
     });
     this.guestAuthentication = initial.guest ? initial.authentication : null;
@@ -284,45 +288,65 @@ export default class Account extends View {
       this.busy = false; cx.notify();
     });
   }
+  passwordForm() {
+    if (this.passwordPage) return "change";
+    if (this.resetPage && this.resetEmail) return "reset";
+    if (this.registrationPage && this.passwordRegistration && !this.registrationChallenge) return "register";
+    return null;
+  }
   clearStrength() {
     this.strengthTimer?.cancel();
     this.strengthTimer = null;
     this.strength = null;
     this.strengthRequest = null;
   }
+  clearNewPassword() {
+    this.clearStrength();
+    this.newPassword.set_value("");
+    this.repeatPassword.set_value("");
+  }
   checkStrength(cx, submit) {
-    if (!this.passwordPage || this.busy || !this.newPassword.value()) return;
+    const form = this.passwordForm();
+    if (!form || this.busy || !this.newPassword.value()) return;
     this.clearStrength();
     const request = this.strengthRequest = {};
     if (submit) { this.busy = true; cx.notify(); }
     cx.spawn(async cx => {
       try {
-        const result = await passwordStrength(this.newPassword.value());
-        if (this.strengthRequest === request) this.strength = result;
+        const result = await passwordStrength(this.newPassword.value(), form, form === "register" ? this.user.value() : "");
+        if (this.strengthRequest === request && this.passwordForm() === form) this.strength = result;
       } catch (error) {
         if (this.strengthRequest === request) this.error = String(error.message ?? error);
       } finally {
         if (submit) this.busy = false;
-        if (this.strengthRequest === request && submit && this.strength) this.changePassword(cx);
+        if (this.strengthRequest === request && submit && this.strength) this.submitPassword(cx);
         cx.notify();
       }
     });
   }
-  changePassword(cx) {
-    if (!this.passwordPage || this.busy) return;
-    const current = this.password.value(), next = this.newPassword.value();
+  submitPassword(cx, confirmLogout = false) {
+    const form = this.passwordForm();
+    if (!form || this.busy) return;
+    // Repeated Enter in a masked field must never accept the sign-out warning.
+    if (form === "reset" && this.confirmReset && !confirmLogout) return;
+    const next = this.newPassword.value();
     const t = translator(details().scopedSettings.language.effective);
     const invalid = (field, message) => {
       this.info = ""; this.error = t(message);
       field.focus(); cx.notify();
     };
-    if (!current) return invalid(this.password, "Enter your current password");
+    if (form === "change" && !this.password.value()) return invalid(this.password, "Enter your current password");
     if (!next) return invalid(this.newPassword, "Enter a new password");
     if (!this.strength) return this.checkStrength(cx, true);
     if (!this.strength.allowed) return invalid(this.newPassword, "Choose a stronger password");
     if (!this.repeatPassword.value()) return invalid(this.repeatPassword, "Repeat your new password");
     if (next !== this.repeatPassword.value()) return invalid(this.repeatPassword, "Enter the same new password twice");
-    this.run(cx, "changePassword", current, next);
+    if (form === "register") {
+      this.run(cx, "register", this.passwordRegistration, this.user.value(), next);
+    } else if (form === "reset") {
+      if (this.logoutAfterReset && !this.confirmReset) { this.confirmReset = true; cx.notify(); return; }
+      this.run(cx, "finishPasswordReset", next, this.emailCode.value(), !!this.logoutAfterReset);
+    } else this.run(cx, "changePassword", this.password.value(), next);
   }
   requestIdentifier(cx, page) {
     if (this.busy || this.identifierPage !== page || !this.identifiers?.editable || this.identifiers.pending) return;
@@ -581,12 +605,13 @@ export default class Account extends View {
           if (!result) closeSettings();
         }
         if (action === "cancelRegistration") {
-          this.registrationPage = false; this.passwordRegistration = false; this.registrationChallenge = null; this.repeatPassword.set_value("");
+          this.registrationPage = false; this.passwordRegistration = false; this.registrationChallenge = null;
+          this.clearNewPassword();
         }
         if (action === "requestPasswordReset") this.resetEmail = result;
         if (action === "finishPasswordReset" || action === "cancelPasswordReset") {
           this.resetEmail = null; this.resetPage = false; this.logoutAfterReset = false; this.confirmReset = false;
-          this.newPassword.set_value(""); this.repeatPassword.set_value(""); this.emailCode.set_value("");
+          this.clearNewPassword(); this.emailCode.set_value("");
           if (action === "finishPasswordReset") this.info = "Password reset. Sign in with your new password.";
         }
         if (action === "changePassword") this.info = translator(details().scopedSettings.language.effective)("Password changed");
@@ -637,7 +662,7 @@ export default class Account extends View {
         if (action === "recover") this.recoveryFailed = true;
       }
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
-      if (action === "changePassword") { this.clearStrength(); this.newPassword.set_value(""); this.repeatPassword.set_value(""); }
+      if (action === "changePassword" || action === "register") this.clearNewPassword();
       cx.notify();
     });
   }
@@ -650,6 +675,15 @@ export default class Account extends View {
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
     const field = (title, input, disabled = false) => v_flex().gap(3).child(label(title)).child(
        Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text).disabled(disabled));
+    const passwordFields = (title, repeat) => v_flex().gap(8)
+      .child(field(t(title), this.newPassword, !!this.busy))
+      .when(!!this.strength, el => {
+        const {score, strong, allowed, hint} = this.strength;
+        const text = t("Password strength: {score}/4", {score}) + " · " +
+          t(strong ? "Strong" : allowed ? "Weak, but allowed" : hint);
+        return el.child(label(text).role("status").accessibility_label(text));
+      })
+      .child(field(t(repeat), this.repeatPassword, !!this.busy));
     const button = (id, title, action) => Button.new(id).justify_start().rounded(6).p(7)
       .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
       .accessibility_label(title).cursor_pointer()
@@ -1081,15 +1115,9 @@ export default class Account extends View {
         content.child(field("Homeserver", this.server))
           .child(button("check-registration", "Continue", cx => this.run(cx, "prepareRegistration", this.server.value(), this.user.value())));
       } else if (!challenge) {
-        content.child(label("Homeserver: " + this.passwordRegistration)).child(field("Username", this.user))
-          .child(field("Password", this.password)).child(field("Repeat password", this.repeatPassword))
-          .child(button("register", "Register", cx => {
-            if (!this.password.value() || this.password.value() !== this.repeatPassword.value()) {
-              this.error = "Enter the same password twice"; cx.notify(); return;
-            }
-            this.run(cx, "register", this.passwordRegistration, this.user.value(), this.password.value());
-            this.repeatPassword.set_value("");
-          }));
+        content.child(label(t("Homeserver") + ": " + this.passwordRegistration)).child(field(t("Username"), this.user, !!this.busy))
+          .child(passwordFields("Password", "Repeat password"))
+          .child(button("register", t("Register"), cx => this.submitPassword(cx)).disabled(!!this.busy));
       } else {
         if (challenge.token) content.child(field("Registration token", this.password));
         else content.child(label("Complete the homeserver's registration step in your browser."))
@@ -1105,18 +1133,14 @@ export default class Account extends View {
         const pending = this.resetEmail;
         content.child(label((pending.needsCode ? "Enter the code sent to " : "Follow the reset link sent to ") + pending.address))
           .when(pending.needsCode, el => el.child(field("Verification code", this.emailCode)))
-          .child(field("New password", this.newPassword)).child(field("Repeat password", this.repeatPassword))
+          .child(passwordFields("New password", "Repeat password"))
           .child(button("reset-sessions", "Sign out other sessions: " + (this.logoutAfterReset ? "on" : "off"), cx => {
             this.logoutAfterReset = !this.logoutAfterReset; this.confirmReset = false; cx.notify();
-          }))
+          }).disabled(!!this.busy))
           .when(this.confirmReset, el => el.child(label("Other devices will be signed out and may lose access to encrypted history without recovery.")))
-          .child(button("finish-reset", this.confirmReset ? "Confirm reset and sign out other devices" : "Set password", cx => {
-            if (!this.newPassword.value() || this.newPassword.value() !== this.repeatPassword.value()) {
-              this.error = "Enter the same new password twice"; cx.notify(); return;
-            }
-            if (this.logoutAfterReset && !this.confirmReset) { this.confirmReset = true; cx.notify(); return; }
-            this.run(cx, "finishPasswordReset", this.newPassword.value(), this.emailCode.value(), !!this.logoutAfterReset);
-          }));
+          .child(button(this.confirmReset ? "confirm-reset" : "finish-reset",
+            this.confirmReset ? "Confirm reset and sign out other devices" : "Set password",
+            cx => this.submitPassword(cx, true)).disabled(!!this.busy));
       }
       content.child(button("cancel-reset", "Back to sign in", cx => this.run(cx, "cancelPasswordReset")));
     } else if (!s.user) content.child(field(t("Homeserver"), this.server)).child(field(t("Matrix ID"), this.user))
@@ -2247,19 +2271,12 @@ export default class Account extends View {
     } else if (this.passwordPage) {
       content.child(button("back-profile", t("Back to profile"), cx => {
         if (this.busy) return;
-        this.passwordPage = false; this.error = ""; this.info = ""; this.clearStrength();
-        this.password.set_value(""); this.newPassword.set_value(""); this.repeatPassword.set_value(""); cx.notify();
+        this.passwordPage = false; this.error = ""; this.info = "";
+        this.password.set_value(""); this.clearNewPassword(); cx.notify();
       }).disabled(!!this.busy)).child(div().font_semibold().child(t("Change password")))
         .child(field(t("Current password"), this.password, !!this.busy))
-        .child(field(t("New password"), this.newPassword, !!this.busy))
-        .when(!!this.strength, el => {
-          const {score, strong, allowed, hint} = this.strength;
-          const text = t("Password strength: {score}/4", {score}) + " · " +
-            t(strong ? "Strong" : allowed ? "Weak, but allowed" : hint);
-          return el.child(label(text).role("status").accessibility_label(text));
-        })
-        .child(field(t("Repeat new password"), this.repeatPassword, !!this.busy))
-        .child(button("save-password", t("Save password"), cx => this.changePassword(cx)).disabled(!!this.busy));
+        .child(passwordFields("New password", "Repeat new password"))
+        .child(button("save-password", t("Save password"), cx => this.submitPassword(cx)).disabled(!!this.busy));
     } else if (this.leave) {
       const entry = this.leave, checked = this.leaveChildren;
       const toggle = (cx, id) => { if (!this.busy) { if (!checked.delete(id)) checked.add(id); cx.notify(); } };
@@ -3089,7 +3106,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? "Working…" : (this.error || this.info || s.notice || "");
-    if (!inlineError) content.child(label(message).when((this.sessionPage || this.editor?.target === "account") && !!message,
+    if (!inlineError) content.child(label(message).when((this.sessionPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);
   }

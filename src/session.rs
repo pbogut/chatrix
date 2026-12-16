@@ -22,7 +22,7 @@ use crate::config::write_file;
 
 pub(crate) mod client_information;
 mod password;
-pub(crate) use password::PasswordPolicy;
+pub(crate) use password::{PasswordContext, PasswordPolicy};
 pub(crate) mod pushers;
 mod search;
 mod tokens;
@@ -378,8 +378,7 @@ impl Account {
             "enter both passwords"
         );
         let user = self.client.user_id().context("signed out")?;
-        ensure!(policy.check(user.to_owned(), zeroize::Zeroizing::new(new.clone())).await?.allowed,
-            "choose a stronger password");
+        policy.validate(PasswordContext::Account(user.to_owned()), &new).await?;
         ensure!(
             self.capabilities().await?.change_password.enabled,
             "this homeserver does not allow password changes"

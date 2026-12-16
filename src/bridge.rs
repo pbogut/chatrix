@@ -1954,15 +1954,22 @@ pub fn account(
     let scoring = backend.clone();
     image_viewer::controls(viewer, &backend, account_picker.clone())
         .async_function("passwordStrength", move |args| {
-            let session = scoring.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-            let user = matrix_sdk::ruma::UserId::parse(&scoring.state.read().unwrap().user)
-                .map_err(|_| HostError::new("sign in first"))?;
+            use crate::session::PasswordContext;
+            let session = scoring.media.session_id();
+            let context = match (session.is_some(), args.string(1)?) {
+                (true, "change") => PasswordContext::Account(
+                    matrix_sdk::ruma::UserId::parse(&scoring.state.read().unwrap().user)
+                        .map_err(|_| HostError::new("sign in first"))?),
+                (false, "reset") => PasswordContext::Reset,
+                (false, "register") => PasswordContext::registration(args.string(2)?),
+                _ => return Err(HostError::new("session changed")),
+            };
             let password = zeroize::Zeroizing::new(args.string(0)?.to_owned());
             let backend = scoring.clone();
             Ok(async move {
-                let result = backend.password_policy.check(user, password).await
+                let result = backend.password_policy.check(context, password).await
                     .map_err(|_| HostError::new("could not check password strength"))?;
-                if backend.media.session_id().as_ref() != Some(&session) {
+                if backend.media.session_id() != session {
                     return Err(HostError::new("session changed"));
                 }
                 Ok(host(json!(result)))

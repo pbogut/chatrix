@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use matrix_sdk::ruma::{OwnedUserId, UserId};
 use serde::Serialize;
 use std::sync::Arc;
@@ -11,11 +11,27 @@ pub(crate) struct PasswordPolicy {
     allow_weak: bool,
 }
 
+pub(crate) enum PasswordContext {
+    Account(OwnedUserId),
+    Reset,
+    Registration(String),
+}
+
+impl PasswordContext {
+    pub fn registration(name: &str) -> Self {
+        let name = name.trim();
+        let localpart = UserId::parse(name)
+            .map(|id| id.localpart().to_owned())
+            .unwrap_or_else(|_| name.to_owned());
+        Self::Registration(localpart)
+    }
+}
+
 #[derive(Serialize)]
 pub(crate) struct Strength {
     score: u8,
     strong: bool,
-    pub(super) allowed: bool,
+    allowed: bool,
     hint: &'static str,
 }
 
@@ -28,11 +44,24 @@ impl PasswordPolicy {
         }
     }
 
-    pub async fn check(&self, user: OwnedUserId, password: Zeroizing<String>) -> Result<Strength> {
+    pub async fn validate(&self, context: PasswordContext, password: &str) -> Result<()> {
+        ensure!(!password.is_empty(), "enter a new password");
+        let result = self
+            .check(context, Zeroizing::new(password.to_owned()))
+            .await?;
+        ensure!(result.allowed, "choose a stronger password");
+        Ok(())
+    }
+
+    pub async fn check(
+        &self,
+        context: PasswordContext,
+        password: Zeroizing<String>,
+    ) -> Result<Strength> {
         let brand = self.brand.clone();
         let (score, hint) = self
             .runtime
-            .spawn_blocking(move || assess(&password, &user, &brand))
+            .spawn_blocking(move || assess(&password, &context, &brand))
             .await?;
         let strong = score >= 3;
         Ok(Strength {
@@ -192,15 +221,15 @@ fn estimate(value: &str, inputs: &[&str]) -> (u8, &'static str) {
 
 // Element scores the passphrase with and without spaces. A spaced-out
 // common password shouldn't count as several unrelated words.
-fn assess(password: &str, user: &UserId, brand: &str) -> (u8, &'static str) {
-    let inputs = [
-        "riot",
-        "matrix",
-        "element",
-        brand,
-        user.localpart(),
-        user.server_name().as_str(),
-    ];
+fn assess(password: &str, context: &PasswordContext, brand: &str) -> (u8, &'static str) {
+    let mut inputs = vec!["riot", "matrix", "element", brand];
+    match context {
+        PasswordContext::Account(user) => {
+            inputs.extend([user.localpart(), user.server_name().as_str()])
+        }
+        PasswordContext::Registration(name) if !name.is_empty() => inputs.push(name),
+        _ => (),
+    }
     let original = estimate(password, &inputs);
     if password.contains(' ') {
         let compact = estimate(&Zeroizing::new(password.replace(' ', "")), &inputs);
@@ -213,7 +242,7 @@ fn assess(password: &str, user: &UserId, brand: &str) -> (u8, &'static str) {
 
 #[test]
 fn common_and_account_words_are_weak_even_with_spaces() {
-    let user = UserId::parse("@amaranthgarden:chatrix.test").unwrap();
+    let user = PasswordContext::Account(UserId::parse("@amaranthgarden:chatrix.test").unwrap());
     for password in [
         "password",
         "p a s s w o r d",
@@ -236,4 +265,13 @@ fn common_and_account_words_are_weak_even_with_spaces() {
         "Avoid common passwords"
     );
     assert!(assess("Lavender-Solstice-58", &user, "lilacgarden").0 >= 3);
+    let registration = PasswordContext::registration(" @amaranthgarden:chatrix.test ");
+    assert_eq!(
+        assess("amaranthgarden", &registration, "chatrix").1,
+        "Avoid words related to your account or app"
+    );
+    assert_ne!(
+        assess("amaranthgarden", &PasswordContext::Reset, "chatrix").1,
+        "Avoid words related to your account or app"
+    );
 }

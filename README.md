@@ -104,6 +104,8 @@ With video autoplay enabled, public previews play muted video inline. It default
 
 Choose **Create account** and enter the homeserver. If it delegates registration, Chatrix opens the provider's signup page in your browser. Otherwise, enter a username and password in Chatrix, then a registration token if the homeserver requires one.
 
+Chatrix checks new passwords locally during registration, password reset and password changes. The default minimum is 3 out of 4. During registration, changing your username updates the score. Press Enter to submit or move to the first field that needs attention.
+
 Choose **Sign in with browser** for Matrix SSO or a homeserver that advertises OAuth dynamic client registration. Complete sign-in with the provider and return to Chatrix. Cancel closes the pending sign-in without saving a device. Chatrix renews expiring tokens on the same device, including after restart.
 
 Use **Room info** in the header to open the right panel. In a group room, click the member avatars and count to open the people list. In a DM, choose **Room info > People**. Tab into the list, move with Up, Down, Home or End and press Enter to open a profile. You can also click a sender or member to see their profile, open a DM or save a contact name that only this device uses.
@@ -354,7 +356,7 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 
 Under **My profile**, edit **Display name** and press Enter or choose **Save name**. **Cancel name change** restores the saved name. To use a different name in one room, send `/roomnick` followed by the name in that room.
 
-**My profile > Change password** is available when the homeserver allows it. Chatrix checks strength locally as you type. By default, the new password needs a score of at least 3 out of 4. Press Enter to submit or move to the first field that needs attention. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.
+**My profile > Change password** is available when the homeserver allows it. Changing your password keeps your other sessions signed in. `scripts/test-synapse --account` checks rejected passwords, a fresh sign-in and both existing device sessions.
 
 From a verified device, open **Sessions > Unverified**. Choose **Verify** beside the device you recognise. Accept the request there and compare the emoji or numbers on both screens. **Back to sessions** refreshes the same filter. Devices without encryption keys appear under Unverified but cannot accept a request.
 

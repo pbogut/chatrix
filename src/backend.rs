@@ -2548,6 +2548,7 @@ impl Actor {
                     name,
                     password,
                 } => {
+                    self.handle.password_policy.validate(crate::session::PasswordContext::registration(&name), &password).await?;
                     self.registration = Some(
                         registration::Registration::new(&self.data, &server, &name, password)
                             .await?,
@@ -2601,6 +2602,7 @@ impl Actor {
                         .password_reset
                         .as_mut()
                         .context("request a reset email first")?;
+                    self.handle.password_policy.validate(crate::session::PasswordContext::Reset, &password).await?;
                     pending
                         .reset_password(client, password, &code, logout_devices)
                         .await?;
