@@ -2591,6 +2591,9 @@ impl Actor {
         if matches!(&c, Command::Appearance(key, _) | Command::AccountPreference(key, _) if key == "enableWidgetScreenshots") {
             ensure!(!account.guest && self.deployment.setting_defaults.widgets != Some(false), "widget screenshots unavailable");
         }
+        if matches!(&c, Command::AccountPreference(key, _) | Command::RoomTimelineSettings { key, .. } if key == "showChatEffects") {
+            ensure!(!self.handle.state.read().unwrap().reduced_motion, "chat effects are off while your system requests reduced motion");
+        }
         let record_search = matches!(&c, Command::SelectSearchResult(_));
         let notification = matches!(&c, Command::OpenNotification(_));
         match c {
@@ -3008,12 +3011,9 @@ impl Actor {
                 self.replace_visits(client, &value).await?;
             }
             Command::AccountPreference(key, value) => {
-                ensure!(!account.guest || !matches!(key.as_str(), crate::preferences::RECENT_SEARCHES
-                    | crate::preferences::POLICY_ROOMS | crate::preferences::PERSONAL_POLICY_ROOM
-                    | crate::sections::DATA | crate::sections::ORDER),
-                    "sign in to edit account settings");
+                ensure!(!account.guest, "sign in to edit account settings");
                 if key == "deviceClientInformationOptIn" {
-                    ensure!(!account.guest && self.handle.state.read().unwrap().analytics_host.is_some(),
+                    ensure!(self.handle.state.read().unwrap().analytics_host.is_some(),
                         "session recording is unavailable");
                 }
                 ensure!(

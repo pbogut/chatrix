@@ -407,7 +407,7 @@ The toolbox and Preferences show separate account and device switches for Develo
 
 All 17 `--devtools` checks pass. Turning on hidden events from a thread showed a custom state event in its room after restart. A second device showed only the ordinary message. Setting `showHiddenEventsInTimeline` to `null` from another room removed the override and hid the custom event without losing the draft.
 
-Developer tools now has a settings explorer for the six timeline visibility keys. `--devtools` filters keys, rejects a non-boolean JSON value, writes five scopes, restarts and resets each override without losing unrelated nested fields. Receipt visibility excludes shared-room edits, and shared defaults require state permission. Other registry keys remain open.
+Developer tools now has a settings explorer for the six timeline visibility keys. `--devtools` checks the exact owner and member editors, rejects a non-boolean JSON value, writes five scopes, restarts and resets each override without losing unrelated nested fields. Receipt visibility excludes shared-room edits. `--guest-session` rejects synced changes by guests. In `--effects`, Linux reduced motion locked an open editor and forced both effective values off. Restoring motion brought back the original choices.
 
 `--settings-explorer` writes account and personal-room overrides in Element for joins and leaves, redactions, display names, avatars, read receipts, chat effects and badge counts. Chatrix displays both values, reverses them and checks that Element reads them back. The test checks the five inverse storage keys and resets each scope without losing unrelated nested data or the draft. After restart with widgets disabled, the explorer locks Stickers while Poll remains editable.
 

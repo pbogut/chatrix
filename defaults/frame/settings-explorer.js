@@ -5,11 +5,14 @@ import { details, perform } from "account";
 const desktopNotifications = ["notificationsEnabled", "notificationBodyEnabled", "audioNotificationsEnabled"];
 const recipients = "blacklistUnverifiedDevices";
 const openId = "widgetOpenIDPermissions";
-const settings = [
-  [recipients, recipients],
+const timeline = [
   ["showRedactions", "hideRedactions"], ["showJoinLeaves", "hideJoinLeaves"],
   ["showDisplaynameChanges", "hideDisplaynameChanges"], ["showAvatarChanges", "hideAvatarChanges"],
   ["showReadReceipts", "hideReadReceipts"], ["showChatEffects", "showChatEffects"],
+];
+const settings = [
+  [recipients, recipients],
+  ...timeline,
   ["sendReadReceipts", "sendReadReceipts"],
   ["deviceNotificationsEnabled", "deviceNotificationsEnabled"],
   ...desktopNotifications.map(key => [key, key]),
@@ -108,6 +111,22 @@ const scopes = [["device", "Device"], ["roomDevice", "Room on this device"],
 
 const display = value => typeof value === "object" ? JSON.stringify(value) : String(value);
 
+function timelineDefinition([name, key], data, state) {
+  const locked = name === "showChatEffects" && state.reducedMotion;
+  const levels = ["device", "roomDevice", "personal", "account", "config"];
+  if (name !== "showReadReceipts") levels.push("shared");
+  const value = scope => {
+    const stored = data[scope]?.[key];
+    return stored == null ? null : name === key ? stored : !stored;
+  };
+  return {
+    timeline:true, scopes:levels, default:true, locked,
+    lockReason:locked ? "Chat effects are off while your system requests reduced motion." : null,
+    global:!locked && (value("global") ?? true), effective:!locked && (value("effective") ?? true),
+    ...Object.fromEntries(levels.map(scope => [scope, value(scope)])),
+  };
+}
+
 export class SettingsExplorer {
   constructor(room) {
     this.room = room;
@@ -134,18 +153,15 @@ export class SettingsExplorer {
   }
   value(scope, setting = this.setting) {
     const definition = this.definitions[setting[0]];
-    if (definition) return scope === "global" ? definition.global ?? definition.effective : definition[scope] ?? null;
-    const stored = this.data?.[scope]?.[setting[1]];
-    if (stored == null) return scope === "effective" || scope === "global" ? true : null;
-    return setting[0] === setting[1] ? stored : !stored;
+    return scope === "global" ? definition?.global ?? definition?.effective : definition?.[scope] ?? null;
   }
   save(cx) {
     const [name, key] = this.setting, scope = this.scope;
     const state = details(this.room), definition = state.scopedSettings[name] ?? this.definitions[name];
     let value;
     try {
-      if (definition?.locked || definition && !definition.scopes.includes(scope))
-        throw new Error(definition.lockReason || "This setting is no longer editable.");
+      if (!definition || definition.locked || !definition.scopes.includes(scope))
+        throw new Error(definition?.lockReason || "This setting is no longer editable.");
       value = JSON.parse(this.edit.value());
       if (value !== null && definition?.type === "integer") {
         if (!Number.isInteger(value) || value < definition.minimum || value > definition.maximum)
@@ -252,7 +268,7 @@ export class SettingsExplorer {
           else await perform("spacePeople", this.room, value);
         } else if (name === "systemFont") {
           await perform("appearance", key, JSON.stringify(value));
-        } else if (definition) {
+        } else if (!definition.timeline) {
           await perform(scope === "device" ? "appearance" : "accountPreference", key, stored);
         } else if (scope === "account" || scope === "device") {
           if (scope === "account") await perform("accountPreference", key, stored);
@@ -274,8 +290,9 @@ export class SettingsExplorer {
     if (this.error) page.child(label(this.error));
     if (this.busy) return page.child(label("Loading settings…"));
     if (!this.data) return page.child(button("retry-settings", "Retry settings", cx => this.load(cx)));
+    for (const setting of timeline) this.definitions[setting[0]] = timelineDefinition(setting, this.data, state);
     if (this.edit) {
-      const choices = this.definitions[this.setting[0]]?.choices;
+      const {choices, locked, lockReason} = this.definitions[this.setting[0]] ?? {locked:true};
       const indexing = this.setting[0] === "enableEventIndexing";
       const restart = indexing || this.setting[0] === "language" || (this.setting[0] === recipients && this.scope === "device");
       return page.child(label("Setting: " + this.setting[0])).child(label("Scope: " + this.scope))
@@ -285,7 +302,8 @@ export class SettingsExplorer {
         .when(!!choices, el => el.child(label("Choices: " + choices.map(value => JSON.stringify(value)).join(", "))))
         .child(label("Value as JSON. Use null to inherit."))
         .child(Textarea.new(this.edit).w_full().h(80).p(7))
-        .child(button("save-setting", restart ? "Apply and restart" : "Save setting value", cx => this.save(cx)))
+        .when(!!locked && !!lockReason, el => el.child(label(lockReason)))
+        .child(button("save-setting", restart ? "Apply and restart" : "Save setting value", cx => this.save(cx)).disabled(!!locked))
         .child(button("cancel-setting", "Cancel setting edit", cx => { this.edit = null; this.error = ""; cx.notify(); }));
     }
     page.child(button("refresh-settings", "Refresh settings", cx => this.load(cx)));
@@ -347,10 +365,10 @@ export class SettingsExplorer {
         .child(label(effective).role("status").accessibility_label(effective))
         .child(button("back-settings-list", "Back to settings list", cx => { this.setting = null; cx.notify(); }));
       for (const [scope, title] of scopes) {
-        if (definition && !definition.scopes.includes(scope)) continue;
-        if (scope === "shared" && this.setting[0] === "showReadReceipts") continue;
+        if (!definition?.scopes.includes(scope)) continue;
         page.child(label(title + ": " + JSON.stringify(this.value(scope))))
-          .when(!definition?.locked && scope !== "config" && (scope !== "shared" || this.data.canPublish), el =>
+          .when(!definition.locked && scope !== "config" && (scope !== "shared" || this.data.canPublish)
+            && !(state.guest && ["account", "personal", "shared"].includes(scope)), el =>
             el.child(button("edit-setting-" + scope, "Edit " + title, cx => {
               this.scope = scope;
               this.edit = TextareaState.new({value:JSON.stringify(this.value(scope))});

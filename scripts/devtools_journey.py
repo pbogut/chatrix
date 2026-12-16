@@ -7,6 +7,12 @@ from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
 
+PERSONAL_EDITORS = {"Edit Device", "Edit Room on this device", "Edit Your account in this room", "Edit Account"}
+
+
+def editors(app):
+    return {name for name in json.loads(app.accessible_controls()) if name.startswith("Edit ")}
+
 
 def run(app, server, until, other_user):
     def room_menu(word):
@@ -111,7 +117,7 @@ def run(app, server, until, other_user):
     bob.press_button("Back to developer tools")
     bob.press_button("Settings explorer")
     bob.press_button("showJoinLeaves")
-    assert "Edit Shared room" not in json.loads(bob.accessible_controls())
+    assert editors(bob) == PERSONAL_EDITORS
     bob.press_button("Back to developer tools")
     print("PASS: the ordinary member read the owner's update but had no edit button.", flush=True)
 
@@ -270,6 +276,7 @@ def settings_explorer(app, server, session, room, until, other_user):
     app.xdo("mousemove", "--window", app.window, x + 24, y - 25, "click", 1, "type", "showJoinLeaves")
     until("only the matching setting remains", lambda: "showReadReceipts" not in json.loads(app.accessible_controls()))
     app.press_button("showJoinLeaves")
+    assert editors(app) == PERSONAL_EDITORS | {"Edit Shared room"}
     def effective(value, global_value):
         until("effective settings values", lambda: {
             "Value in this room: " + str(value).lower(), "Value: " + str(global_value).lower()
@@ -317,7 +324,7 @@ def settings_explorer(app, server, session, room, until, other_user):
         assert "hideJoinLeaves" not in stored and stored["org.chatrix.keep"] == {"nested":17}, stored
     app.press_button("Back to settings list")
     app.press_button("showReadReceipts")
-    assert "Edit Shared room" not in json.loads(app.accessible_controls())
+    assert editors(app) == PERSONAL_EDITORS
     app.press_button("Back to settings list")
     app.press_button("Notifications.alwaysShowBadgeCounts")
     effective(False, False)

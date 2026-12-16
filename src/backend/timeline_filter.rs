@@ -210,6 +210,8 @@ impl Actor {
     ) -> Result<Value> {
         let account = self.account.as_ref().context("sign in first")?;
         let client = &account.client;
+        ensure!(!account.guest || matches!(scope, "read" | "device" | "roomDevice"),
+            "sign in to edit synced timeline settings");
         let hidden = if value.is_empty() {
             None
         } else {
@@ -236,7 +238,7 @@ impl Actor {
             .get_room(&RoomId::parse(id)?)
             .filter(|r| r.state() == RoomState::Joined)
             .context("join the room first")?;
-        let can_publish = room
+        let can_publish = !account.guest && room
             .power_levels_or_default()
             .await
             .user_can_send_state(room.own_user_id(), EVENT.into());

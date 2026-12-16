@@ -170,10 +170,18 @@ async fn guest_session_reads_public_history() -> Result<()> {
         (Command::ClearRoomSearches, "clear recent searches"),
         (Command::AccountPreference("mjolnirRooms".into(), "[]".into()), "edit account settings"),
         (Command::AccountPreference("mjolnirPersonalRoom".into(), String::new()), "edit account settings"),
+        (Command::AccountPreference("hideJoinLeaves".into(), "true".into()), "edit account settings"),
     ] {
         let error = backend.request(command).await.expect_err("guest write accepted");
         ensure!(error.to_string() == format!("sign in to {reason}"), "{error}");
     }
+    for scope in ["personal", "shared"] {
+        let error = backend.request(Command::RoomTimelineSettings {
+            room:room.room_id().to_string(), scope:scope.into(), key:"hideJoinLeaves".into(), value:"true".into(),
+        }).await.expect_err("guest changed synced timeline settings");
+        ensure!(error.to_string() == "sign in to edit synced timeline settings", "{error}");
+    }
+    println!("PASS: guest timeline changes were rejected at account, personal-room and shared-room scope.");
     backend.request(Command::SelectSearchResult(room.room_id().to_string())).await?;
     println!("PASS: a guest opened an existing room from search. The backend rejected room and space creation, directory edits and clearing account searches.");
     let error = backend.request(Command::Room(crate::backend::RoomAction::JoinLinkedRoom(
