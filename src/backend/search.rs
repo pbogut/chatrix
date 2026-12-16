@@ -4,7 +4,7 @@ use matrix_sdk::{
     Client, RoomState,
     deserialized_responses::TimelineEvent,
     ruma::{
-        OwnedEventId, RoomId,
+        OwnedEventId, OwnedUserId,
         api::client::search::search_events::v3::{
             Categories, Criteria, OrderBy, Request, SearchKeys,
         },
@@ -30,7 +30,7 @@ impl super::State {
         let query = query.trim().to_lowercase();
         let mut items = Vec::new();
         if !query.is_empty() {
-            let events: Vec<_> = self.rows.iter().filter(|row| row.event_id.is_some()).collect();
+            let events: Vec<_> = self.timeline_rows().iter().filter(|row| row.event_id.is_some()).collect();
             let visible = |row: &super::Row| {
                 (row.message || row.poll.is_some())
                     && row.event_id.as_deref().is_some_and(|id|
@@ -39,7 +39,7 @@ impl super::State {
             let summary = |row: &super::Row| {
                 let text = row.formatted_body.as_deref().map(crate::spoilers::concealed_text);
                 json!({
-                    "id":row.id, "sender":row.sender, "name":row.name,
+                    "id":row.id, "sender":row.sender, "name":row.name, "avatar":row.avatar,
                     "body":text.as_ref().unwrap_or(&row.body), "timestamp":row.timestamp,
                 })
             };
@@ -108,10 +108,11 @@ fn search_body(content: &RoomMessageEventContent) -> String {
     crate::spoilers::room_list_preview(&json!(message), reply)
 }
 
-fn device_message(
+async fn device_message(
     hit: &TimelineEvent,
-    room: &RoomId,
-    state: &super::State,
+    room: &matrix_sdk::Room,
+    backend: &super::Backend,
+    profiles: &mut BTreeMap<OwnedUserId, (String, Option<String>)>,
 ) -> Option<(OwnedEventId, Value)> {
     let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(event))) =
         hit.raw().deserialize().ok()? else { return None };
@@ -119,11 +120,20 @@ fn device_message(
         Some(Relation::Replacement(edit)) => &edit.event_id,
         _ => &event.event_id,
     };
-    if !state.can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str()) {
+    // Read each sender once per room, without asking the server for missing members.
+    if !profiles.contains_key(&event.sender) {
+        let member = room.get_member_no_sync(&event.sender).await.ok().flatten();
+        let name = member.as_ref().map(|m| m.name()).unwrap_or(event.sender.as_str()).to_owned();
+        let avatar = backend.media.avatar(member.and_then(|m| m.avatar_url().map(ToOwned::to_owned)));
+        profiles.insert(event.sender.clone(), (name, avatar));
+    }
+    let (name, avatar) = &profiles[&event.sender];
+    let room = room.room_id();
+    if !backend.state.read().unwrap().can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str()) {
         return None;
     }
     Some((id.clone(), json!({"id":id, "room":room, "body":search_body(&event.content),
-        "timestamp":event.origin_server_ts, "sender":event.sender})))
+        "timestamp":event.origin_server_ts, "sender":event.sender, "name":name, "avatar":avatar})))
 }
 
 pub(super) async fn search_device(client: &Client, backend: &super::Backend, query: String, next: String) -> Result<Value> {
@@ -146,27 +156,30 @@ pub(super) async fn search_device(client: &Client, backend: &super::Backend, que
     }
     let mut items = BTreeMap::new();
     for (room, hits) in rooms {
+        let Some(joined) = client.get_room(&room).filter(|r| r.state() == RoomState::Joined) else { continue };
         let (history, _handle) = cache.room(&room).await?;
+        let mut profiles = BTreeMap::new();
         let mut matches = Vec::new();
         for (index, id) in hits {
             if let Some(hit) = history.find_event(&id).await?
-                && let Some((id, message)) = device_message(&hit, &room, &backend.state.read().unwrap())
+                && let Some((id, message)) = device_message(&hit, &joined, backend, &mut profiles).await
             {
                 matches.push((index, id, message));
             }
         }
         let mut context = history.cached_event_neighbours(matches.iter().map(|(_, id, _)| id.clone()).collect()).await?;
-        let state = backend.state.read().unwrap();
         for (index, id, mut message) in matches {
             let pair = context.remove(&id).unwrap_or_default();
-            let [before, after] = pair.map(|event| {
-                let event = event.as_ref()?;
-                let (neighbour, value) = device_message(event, &room, &state)?;
-                // Edits match at their original event, not at the edit's later position.
-                (event.event_id() == Some(neighbour.as_ref())).then_some(value)
-            });
-            message["before"] = json!(before);
-            message["after"] = json!(after);
+            for (key, event) in ["before", "after"].into_iter().zip(pair) {
+                message[key] = Value::Null;
+                if let Some(event) = event
+                    && let Some((neighbour, value)) = device_message(&event, &joined, backend, &mut profiles).await
+                    // Edits match at their original event, not at the edit's later position.
+                    && event.event_id() == Some(neighbour.as_ref())
+                {
+                    message[key] = value;
+                }
+            }
             items.insert(index, message);
         }
     }
@@ -206,10 +219,12 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
             {
                 return None;
             }
-            let name = hit.context.profile_info.get(&event.sender).and_then(|p| p.displayname.as_deref());
+            let profile = hit.context.profile_info.get(&event.sender);
+            let name = profile.and_then(|p| p.displayname.as_deref());
+            let avatar = backend.media.avatar(profile.and_then(|p| p.avatar_url.clone()));
             Some(json!({
                 "id":event.event_id, "room":room, "sender":event.sender, "name":name.unwrap_or(event.sender.as_str()),
-                "body":search_body(&event.content), "timestamp":event.origin_server_ts
+                "body":search_body(&event.content), "timestamp":event.origin_server_ts, "avatar":avatar
             }))
         };
         if let Some(mut item) = summary(&raw) {

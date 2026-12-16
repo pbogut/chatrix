@@ -1899,6 +1899,9 @@ with ExitStack() as cleanup:
                 words = sorted(alice.words(region=(440, 800)), key=lambda word: int(word["top"]))
                 return [word["text"] for word in words if word["text"] in expected]
             until("two matches with one shared neighbour, in timeline order", lambda: search_rows() == expected)
+            until("Bob's photo at the start of the search group", lambda:
+                  600 < alice.color_area((42, 191, 206), "30x500+506+165") < 820)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/grouped-room-search.png")
             result_key("Down", "Scarlet Primrose")
             result_key("Down", "Heather")
             result_key("End", "Foxglove")
@@ -2060,6 +2063,11 @@ with ExitStack() as cleanup:
             alice.see("Aster", left=440)
             alice.see("Lupin", left=440)
             alice.see("Dahlia", left=440)
+            until("cached name and picture in offline device results", lambda:
+                  any(name.startswith("Show message from bob in Encrypted workshop: Ultramarine Aster")
+                      for name in json.loads(alice.accessible_controls()))
+                  and 600 < alice.color_area((42, 191, 206), "30x440+506+195") < 820)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/grouped-device-search.png")
             assert alice.selected() != ROOM
         finally:
             subprocess.run(["docker", "unpause", container], check=True)

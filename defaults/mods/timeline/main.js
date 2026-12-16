@@ -9,7 +9,7 @@ import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
-import { roomSearchInitialQuery } from "chatrix";
+import { avatarFallback, roomSearchInitialQuery } from "chatrix";
 import { GlobalSearch } from "./global-search.js";
 import { Spoilers, messageSummary, plainMessage } from "./spoilers.js";
 import { LinkPreviews } from "./link-previews.js";
@@ -54,7 +54,7 @@ function searchRows(hits) {
       if (group.ids.has(row.id)) continue;
       group.ids.add(row.id);
       const match = matches.get(row.id);
-      group.rows.push({...(match || row), room:hit.room, match:!!match});
+      group.rows.push({...(match || row), room:hit.room, match:!!match, message:true, start:!group.rows.length});
     }
   }
   return groups.sort((a, b) => a.newest - b.newest).flatMap(group => group.rows);
@@ -533,7 +533,8 @@ export default class Timeline extends View {
       finally { page.loading = false; cx.notify(); }
     });
   }
-  searchResults(room, colors, fontDelta, t) {
+  searchResults(room, prefs, t) {
+    const {colors, fontDelta, compact, timestamps, lowBandwidth} = prefs;
     const placeholder = t("Find messages…");
     this.query.set_placeholder(placeholder);
     const query = this.query.value().trim();
@@ -583,29 +584,46 @@ export default class Timeline extends View {
         .on_action("result-end", (_, cx) => move(rows.length - 1, cx))
         .child(list("search-results-" + (global ? "all" : room), rows.length, i => rows[i].id, i => {
           const r = rows[i];
+          const previous = r.start ? null : rows[i - 1];
+          const time = r.timestamp != null && formatTimestamp(r.timestamp);
+          const newDay = time && (previous?.timestamp == null || formatTimestamp(previous.timestamp)?.date !== time.date);
+          const grouped = !newDay && prefs.layout !== "irc" && continuesMessage(r, previous);
           const sender = contactLabel(r.sender) || r.name || r.sender;
           const roomName = global ? names.get(r.room) || r.room : "";
           const label = global
             ? r.match ? "Show message from {sender} in {room}: {body}" : "Show context from {sender} in {room}: {body}"
             : r.match ? "Show message from {sender}: {body}" : "Show context from {sender}: {body}";
-          return Button.new(r.id).item_action(r.id).w_full().justify_start().cursor_pointer()
+          const size = compact ? 22 : 30;
+          const clock = time && (timestamps || prefs.layout === "irc" || this.searchFocus.is_focused() && i === cursor);
+          const row = Button.new(r.id).item_action(r.id).w_full().justify_start().cursor_pointer()
             .tab_stop(i === cursor).when(i === cursor, el => el.track_focus(this.searchFocus))
             .accessibility_label(t(label, {sender, room:roomName, body:r.body}))
-           .focus(el => el.bg(colors.selected)).border_b(1).border_color(colors.border)
-           .child(v_flex().min_w(0).py(6).gap(3)
-             .when(global, el => el.child(div().font_semibold().child(roomName)))
-             .child(div().text_color(colors.accent).child(sender))
-              .child(div().text_color(r.match ? colors.text : colors.muted).child(r.body)));
-       }, {scrollTo:cursor >= 0 && this.searchFocus.is_focused() ? cursor : null}).size_full().on_item_click((id, cx) => {
-         if (global) {
+            .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
+            .child(v_flex().flex_1().min_w(0).relative().pl(compact ? 54 : 110).pr(12)
+              .pt(grouped ? 0 : compact ? 6 : 14)
+              .when(!grouped, el => el.child(h_flex().items_center().ml(compact ? -36 : -56).gap(compact ? 14 : 26)
+                .child(avatar(lowBandwidth ? null : r.avatar, sender, r.sender, size))
+                .child(div().min_w(0).truncate().text_size(15 + fontDelta).font_semibold()
+                  .text_color(avatarFallback(r.sender, sender).foreground).child(sender))))
+              .child(h_flex().relative().py(2)
+                .when(clock, line => line.child(div().absolute().left(compact ? -54 : -70).top(4)
+                  .text_size(10 + fontDelta).text_color(colors.muted).child(time.clock)))
+                .child(div().min_w(0).text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
+                  .text_color(r.match ? colors.text : colors.muted).child(r.body))));
+          return v_flex()
+            .when(global && rows[i - 1]?.room !== r.room, el => el.child(div().pt(12).px(6).font_bold().child(roomName)))
+            .when(newDay, el => el.child(dateDivider("search-day-" + r.id, time.dayLabel, colors, fontDelta).px(compact ? 8 : 46)))
+            .child(row);
+        }, {scrollTo:cursor >= 0 && this.searchFocus.is_focused() ? cursor : null}).size_full().on_item_click((id, cx) => {
+          if (global) {
             const hit = rows.find(item => item.id === id);
-           if (hit) cx.spawn(async cx => {
-             try { await openTimelineEvent(hit.room, hit.id); }
-             catch (error) { this.searchError = String(error); cx.notify(); }
-           });
-           return;
-         }
-         this.reveal = id; this.highlight = id; this.target = null; showRoomSearch(false);
+            if (hit) cx.spawn(async cx => {
+              try { await openTimelineEvent(hit.room, hit.id); }
+              catch (error) { this.searchError = String(error); cx.notify(); }
+            });
+            return;
+          }
+          this.reveal = id; this.highlight = id; this.target = null; showRoomSearch(false);
         })))
       .when(global && page?.loading, el => el.child(status(t("Searching…"))))
       .when(global && page?.hasMore() && !page.loading, el => el.child(button("more-global", "More results", cx => this.searchAll(cx, true))))
@@ -735,7 +753,7 @@ export default class Timeline extends View {
       this.readers.close();
       this.reactionPicker.close();
       this.hoveredRow = this.focusedRow = null;
-      return this.searchResults(room, colors, fontDelta, t);
+      return this.searchResults(room, prefs, t);
     }
     if (!navigation.historical && this.viewport?.atEnd) this.receivedAtEnd = navigation.received;
     const navigated = navigation.revision !== this.navRevision;

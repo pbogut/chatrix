@@ -696,6 +696,8 @@ With `Ledger` staged in the room, Bob pasted an image into the thread, dropped `
 
 While the Amber results were open, `--search` ignored Bob from a second device. His encrypted and plaintext matches disappeared along with their context. Alice's match stayed visible. Unignore restored both matches without another search.
 
+With Synapse paused, `--search` measured one 30 px picture for Bob's five messages in room search. Device search showed the Encrypted workshop heading, date, Bob's cached name and picture, and `Ultramarine Aster` between Lupin and Dahlia. End scrolled the final context row into view and showed its clock.
+
 `--previews` found the edited reply `Dogwood [Spoiler]` in room and all-room search without its quotation. After revealing Magnolia in the timeline, device search still showed `Petals [Spoiler]`. The neighbouring message also kept its spoiler hidden in the window and in the accessibility tree.
 
 `--threads` hides a reply's image preview, restores the room setting and downloads the PNG from the reply menu. Its bytes match the original file. The room keeps its own staged attachment and caption.
