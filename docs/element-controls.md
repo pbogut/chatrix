@@ -4,6 +4,17 @@ Baseline: Element Desktop 1.12.25. The [registry](element-settings.md) gives the
 
 The [contextual settings audit](contextual-settings.md) maps all 17 room-scoped registry keys to controls, inheritance, reset and evidence. It also records controller exceptions and unsupported overrides.
 
+### Settings explorer inventory
+
+`--settings-explorer` compares the keys in both running clients with the [pinned registry](element-settings.md). Element listed 169 keys. Chatrix on Linux listed 127, including 18 deployment-only settings without Edit buttons. This check covers which keys appear. The rows below describe the checks for saving, inheritance and visible effects.
+
+| Other registry entries | Count | Scope |
+|---|---:|---|
+| Labs | 23 | Future milestone. `feature_hidebold` is a regular device setting despite its name. |
+| Calls | 15 | Future milestone. Includes the camera, microphone, output device, processing, call state, VoIP and Element Call configuration. Voice messages and media playback have separate checks. |
+| No desktop control | 3 | Listed below. |
+| `Electron.enableContentProtection` | 1 | Windows only. Native implementation and capture verification remain open. |
+
 ### Registry entries without a desktop control
 
 | Key | Baseline behavior | How to check |
@@ -340,7 +351,7 @@ Desktop-only Preferences use the [pinned desktop settings handlers](https://gith
 | Settings explorer > `Electron.autoLaunch` | `"disabled"` by default, `"enabled"` or `"minimised"` | Platform. Reset removes the Linux desktop entry. | `--startup` rejects `"minimized"` and checks the actual window state after each login, including no window after reset. |
 | General / Show tray icon and minimise to it on close | On by default | Linux and Windows in Element; device-local | `--tray` on Linux/X11 starts a tray host after sign-in. Close hides the window and the tray restores its draft. Stopping the host restores the hidden window. Without a host, or with the switch off, close exits. Off and on each survive restart. Windows remains unchecked. |
 | General / Enable hardware acceleration | On by default; restart to apply | Linux desktop, local window settings | `--graphics` turns acceleration off and reopens the chat with its draft. Preferences reports the software renderer and driver (`llvmpipe` on Xvfb). A second session on a separate device keeps acceleration on. Switching back to a physical GPU still needs a hardware check. |
-| General / Enable content protection | Off by default | Windows only in the pinned release | Compare a capture of the window with protection enabled and disabled. |
+| General / Enable content protection | Off by default | Windows only, `Electron.enableContentProtection` | Compare a capture of the window with protection enabled and disabled. |
 | General / Always show the window menu bar | Off by default | Linux and Windows | `--desktop-menus` reads File, Edit, View, Window and Help from Element's X11 window. Chatrix pins the menu, restores it after restart and hides it again when disabled. |
 | General / Warn before quitting | On by default | Desktop | `--desktop-menus` cancels quit in Chatrix, turns off the warning, restarts and quits without a prompt. A fresh device of the same account still asks before quitting; confirming there exits. |
 | Settings explorer > `Electron.alwaysShowMenuBar` and `Electron.warnBeforeExit` | Menu off, warning on | Platform. Reset either field in `window.json` independently. | `--desktop-menus` pins the menu, resets the warning and restarts. Ctrl+Q asks for confirmation. Resetting the menu hides it. Disabling the warning makes Ctrl+Q exit directly. Nested settings survive. |

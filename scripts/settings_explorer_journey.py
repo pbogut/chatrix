@@ -59,6 +59,35 @@ APPEARANCE_SETTINGS = [
     ("RoomList.backgroundImage", "mxc://example.org/fernTile", "mxc://example.org/plumTile", None),
 ]
 
+def registry():
+    inventory = Path(__file__).resolve().parents[1] / "docs" / "element-settings.md"
+    return {row.split("`")[1]: row for row in inventory.read_text().splitlines() if row.startswith("| [`")}
+
+
+def check_linux_explorer(app):
+    rows = registry()
+    labs = {key for key, row in rows.items() if "Labs:" in row}
+    calls = {
+        "VideoView.flipVideoHorizontally", "enableLegacyCallsVoip", "webRtcAllowPeerToPeer",
+        "webrtc_audiooutput", "webrtc_audioinput", "webrtc_videoinput", "webrtc_audio_autoGainControl",
+        "webrtc_audio_echoCancellation", "webrtc_audio_noiseSuppression", "fallbackICEServerAllowed",
+        "audioInputMuted", "videoInputMuted", "activeCallRoomIds", "UIFeature.voip", "Developer.elementCallUrl",
+    }
+    # See "Registry entries without a desktop control" in docs/element-controls.md.
+    internal = {"test_setting", "Registration.mobileRegistrationHelper", "feature_sliding_sync"}
+    excluded = labs | calls | internal | {"Electron.enableContentProtection"}
+    assert excluded <= rows.keys(), excluded - rows.keys()
+    expected = rows.keys() - excluded
+    app.button_bounds("Refresh settings")
+    controls = set(json.loads(app.accessible_controls()))
+    shown = controls & rows.keys()
+    assert shown == expected, {"missing":expected - shown, "unexpected":shown - expected}
+    deployment = {key for key in expected if rows[key].split(" | ")[3] == "config"}
+    assert deployment and not {"Edit setting: " + key for key in deployment} & controls
+    print(f"PASS: Linux showed {len(shown)} registry keys, including {len(deployment)} deployment settings without Edit buttons. "
+          f"Excluded {len(labs)} Labs, {len(calls)} call settings, three internal keys and Windows capture protection.", flush=True)
+
+
 def element(page):
     from playwright.sync_api import expect
     tile_requests = []
@@ -85,6 +114,13 @@ def element(page):
         # The account setting for the send shortcut changes during this exchange.
         page.locator(".mx_MessageComposer_sendMessage").first.click()
         page.get_by_text("Settings explorer", exact=True).click()
+        if key == "feature_hidebold":
+            keys = page.locator(".mx_DevTools_SettingsExplorer_setting")
+            rows = registry()
+            expect(keys).to_have_count(len(rows))
+            shown = set(keys.all_text_contents())
+            assert shown == rows.keys(), shown ^ rows.keys()
+            print(f"PASS: Element's open explorer matched all {len(shown)} keys in the pinned registry.", flush=True)
         page.locator(".mx_DevTools_SettingsExplorer input").fill(key)
         return page.locator(".mx_DevTools_SettingsExplorer tbody tr").filter(
             has=page.get_by_text(key, exact=True))
@@ -205,6 +241,7 @@ def chatrix(app, server, until, open_element, root):
     assert ready.exists()
     assert api(paths[0]).get("developerMode") is True
     app.press_button("Settings explorer")
+    check_linux_explorer(app)
     def effective(global_value, room_value, refresh=False):
         def shown():
             statuses = json.loads(app.accessible_controls("--status"))
