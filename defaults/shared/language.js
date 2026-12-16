@@ -110,6 +110,7 @@ const polish = {
   "Recent Conversations":"Ostatnie rozmowy",
   "Suggestions":"Sugestie",
   "Search for":"Szukaj",
+  'Use "{query}" to search':'Szukaj: „{query}”',
   "Public rooms":"Pokoje publiczne",
   "Public spaces":"Przestrzenie publiczne",
   "Search public rooms":"Szukaj pokoi publicznych",

@@ -6,9 +6,7 @@ import { matchesChat, matchesRoomAddress, roomGroupName } from "./spaces.js";
 import { selectSpace, spaceOrder, sidebar } from "chatrix";
 import { roomListPage, showRoomSearch, contacts, isGuest, members, myProfile, cachedPeople, searchPeople, startDM, roomCreationPolicy, failedSendRooms } from "chatrix";
 import { translator } from "./language.js";
-import { PublicDirectory } from "./directory.js";
-
-const icons = {"Public spaces":"space", "Public rooms":"room", People:"profile", Messages:"chat"};
+import { PublicDirectory, filterButton, icons, otherFilters, searchHeading } from "./directory.js";
 
 function roomBadge(room, failed, {colors, showRoomActivity}, t) {
   const count = Math.max(room.mentions, room.notificationCount);
@@ -55,7 +53,8 @@ export default class Switcher extends View {
   selection(rows, actions) {
     // Keep Enter on Messages when no room matches, even with other filters available.
     const initial = !rows.length && actions.includes("Messages") ? actions.indexOf("Messages") : 0;
-    return Math.max(0, Math.min(this.index ?? initial, rows.length + actions.length - 1));
+    if (typeof this.index === "string" && actions.includes(this.index)) return rows.length + actions.indexOf(this.index);
+    return Math.max(0, Math.min(typeof this.index === "number" ? this.index : initial, rows.length + actions.length - 1));
   }
   results() {
     const query = this.input.value().trim().toLowerCase(), current = selectedRoom();
@@ -79,10 +78,11 @@ export default class Switcher extends View {
       for (const p of this.people.cached ?? []) add(p);
       for (const p of directory.values()) add(p);
       for (const [id, name] of Object.entries(labels)) add({id, name});
-      return {rows, recentCount:0, viewed:[], actions:query ? ["Search user directory"] : []};
+      const actions = otherFilters("People");
+      if (query) actions.unshift("Search user directory");
+      return {rows, recentCount:0, viewed:[], actions};
     }
-    const actions = ["Public spaces", "Public rooms"];
-    if (!isGuest()) actions.push("People");
+    const actions = otherFilters();
     if (this.canSearchMessages()) actions.push("Messages");
     const available = joined.filter(r => matchesChat(r, query))
       .sort((a, b) => Number(a.id === current) - Number(b.id === current) || b.timestamp - a.timestamp);
@@ -118,9 +118,11 @@ export default class Switcher extends View {
     const query = this.input.value().trim();
     if (action === "Messages") return showRoomSearch(true, query);
     if (action === "Public rooms" || action === "Public spaces") {
-      this.directory = new PublicDirectory(action, this.input);
+      this.people = null;
+      this.directory = new PublicDirectory(action, this.input, (next, cx) => this.action(next, cx));
       this.reset(); this.input.focus(); cx.notify();
     } else if (action === "People") {
+      this.directory = null;
       const people = this.people = {};
       this.reset(); this.input.focus(); cx.notify();
       cx.spawn(async cx => {
@@ -134,7 +136,11 @@ export default class Switcher extends View {
       cx.spawn(async cx => {
         try { lookup.results = await searchPeople(query); }
         catch (error) { if (this.lookup === lookup) this.error = String(error); }
-        if (this.lookup === lookup) { lookup.busy = false; this.index = null; cx.notify(); }
+        if (this.lookup === lookup) {
+          lookup.busy = false;
+          if (this.index === "Search user directory") this.index = null;
+          cx.notify();
+        }
       });
     }
   }
@@ -186,7 +192,10 @@ export default class Switcher extends View {
     if (!this.opened) { this.opened = true; this.input.focus(); }
     const move = (offset, cx) => {
       if (this.directory) return this.directory.move(offset, cx);
-      if (count) this.index = (index + offset + count) % count;
+      if (count) {
+        const next = (index + offset + count) % count;
+        this.index = actions[next - rows.length] ?? next;
+      }
       cx.notify();
     };
     const heading = label => div().text_size(12 + fontDelta).line_height(`${15 + fontDelta}px`)
@@ -277,14 +286,9 @@ export default class Switcher extends View {
             this.input.focus(); cx.notify();
             cx.timer.after(2000, cx => { if (this.copied === copy) { this.copied = null; cx.notify(); } });
           }).child(svg(`shipped/icons/${this.copied ? "check" : "permalink"}.svg`).w(16).h(16)).child(copyLabel))))
-      .when(!!actions.length, el => el.child(heading("Search for").mt(viewed.length ? 8 : 24).mb(8)))
-      .children(actions.map((action, i) => Button.new(action).accessibility_label(t(action))
-        .w_full().flex_none().h(36 + fontDelta).px(4).gap(8).justify_start().items_center().rounded(8).cursor_pointer()
-        .when(index === rows.length + i, row => row.bg(colors.selected))
-        .hover(row => row.bg(colors.field)).focus(row => row.bg(colors.selected))
-        .on_click((_, cx) => this.action(action, cx))
-        .child(svg(`shipped/icons/${icons[action] || "search"}.svg`)
-          .w(24).h(24).text_color(colors.muted)).child(t(action))));
+      .child(searchHeading(this.input.value().trim(), prefs, t).mt(viewed.length ? 8 : 24))
+      .children(actions.map((action, i) => filterButton(action, index === rows.length + i, prefs, t)
+        .on_click((_, cx) => this.action(action, cx))));
     return overlay.child(root.child(body));
   }
 }

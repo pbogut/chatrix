@@ -29,10 +29,10 @@ def check_filters(app, server, until):
     def controls():
         return json.loads(app.accessible_controls())
 
-    def searches():
+    def searches(endpoint="/publicRooms"):
         lines = subprocess.check_output(["docker", "logs", os.environ["CHATRIX_TEST_CONTAINER"]],
                                          stderr=subprocess.STDOUT, text=True)
-        return sum("Processed request:" in line and "/publicRooms" in line for line in lines.splitlines())
+        return sum("Processed request:" in line and endpoint in line for line in lines.splitlines())
 
     def picker(query):
         app.xdo("key", "ctrl+k")
@@ -43,6 +43,7 @@ def check_filters(app, server, until):
     original = app.selected()
     app.type_message("PetalDraft")
     initial = searches()
+    people = searches("/user_directory/search")
     picker("Botanical")
     app.press_button("Public spaces")
     app.button_bounds("Search public spaces")
@@ -51,14 +52,22 @@ def check_filters(app, server, until):
     app.xdo("key", "Return")
     app.button_bounds("Join: Botanical commons")
     assert "View: Botanical gallery" not in controls()
-    app.xdo("key", "Escape")
-    app.press_button("Public rooms")
+    assert "Public spaces" not in controls() and "Messages" not in controls()
+    app.xdo("key", "Up", "Return")
+    app.button_bounds("Search user directory")
+    assert "Messages" not in controls()
+    app.xdo("key", "Up", "Return")
     app.button_bounds("Search public rooms")
+    for label in ("Public spaces", "Public rooms"):
+        x, y, w, h = app.button_bounds(label)
+        app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+        app.button_bounds("Search " + label.lower())
     assert searches() == initial + 1
     app.xdo("key", "Return")
     app.button_bounds("View: Botanical gallery")
     assert searches() == initial + 2
-    print("PASS: Synapse received exactly one public directory request per Enter, none for typing or changing filters.", flush=True)
+    assert searches("/user_directory/search") == people
+    print("PASS: Ctrl+K switched directly between Public spaces, People and Public rooms by keyboard and pointer. Synapse received one public request per submitted search and none for changing filters.", flush=True)
     assert "Join: Botanical commons" not in controls()
     app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/picker-preview.png")
     app.xdo("key", "Return")

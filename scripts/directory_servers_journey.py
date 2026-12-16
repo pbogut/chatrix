@@ -140,7 +140,16 @@ def run(app, server, until, open_element):
     app.xdo("key", "Return")
     def result_count(count):
         return "Results: " + str(count) in json.loads(app.accessible_controls("--status"))
+    def highlighted():
+        for label in controls(app):
+            if label.startswith(("Join: ", "Ask to join: ")):
+                raw = app.accessible_controls("--bounds", label).strip()
+                if raw:
+                    x, y, w, h = json.loads(raw)
+                    if app.color_area((29, 31, 36), f"{w}x{h}+{x}+{y}") > w*h//2:
+                        return label
     until("first remote picker page", lambda: result_count(30))
+    first = until("first remote result selected", highlighted)
     app.xdo("key", "Up")
     app.button_bounds("More results")
     subprocess.run(["docker", "pause", container], check=True)
@@ -153,6 +162,17 @@ def run(app, server, until, open_element):
     finally:
         subprocess.run(["docker", "unpause", container], check=True)
     until("second remote picker page", lambda: result_count(32))
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/directory-second-page.png")
+    # At the first new result, Down reaches the last result, then wraps.
+    # Up returns to the last row, which is not the first newly loaded one.
+    first_added = until("first appended room selected", highlighted)
+    assert first_added != first
+    app.xdo("key", "Down")
+    last = until("second appended room selected", lambda: label if (label := highlighted()) != first_added else None)
+    app.xdo("key", "Down")
+    until("wrapped to the first result", lambda: highlighted() == first)
+    app.xdo("key", "Up")
+    until("wrapped to the second appended room", lambda: highlighted() == last)
     assert app.selected() == original
     app.xdo("type", "Seed bank")
     until("cleared earlier page", lambda: not any(label.startswith("Join: Plot ") for label in controls(app)))

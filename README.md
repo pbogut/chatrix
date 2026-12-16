@@ -20,7 +20,7 @@ Ctrl+K, Filter rooms and Forward search joined chats by room name, ID or alias. 
 
 Ctrl+K also finds joined spaces, including nested spaces under collapsed branches, and enabled sidebar groups such as Home. Picking one changes the room list and keeps the open chat and draft. Joined spaces appear in recent searches alongside rooms.
 
-In Ctrl+K, choose **Public rooms** or **Public spaces**, select a server or bridge, then press Enter or click **Search**. Typing and switching filters keep the query on this device. **View** opens a joined room or a public preview. **Join** opens the room or selects the space. **Ask to join** sends a membership request. Escape returns to the previous list with your query intact.
+In Ctrl+K, choose **Public rooms** or **Public spaces**, select a server or bridge, then press Enter or click **Search**. With text in the field, you can switch directly between either directory and **People**. Typing and switching filters keep the query on this device. **View** opens a joined room or a public preview. **Join** opens the room or selects the space. **Ask to join** sends a membership request. Escape returns to the previous list with your query intact.
 
 Choose **People** in Ctrl+K to see direct chats, contacts and members cached from your rooms. **Search user directory** sends the query to your homeserver. Try a full Matrix ID if a name doesn't appear. Selecting someone who has no DM with you opens a message field. Sending the first message creates the chat and invites them. Escape goes back without sending an invitation.
 

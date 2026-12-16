@@ -5,28 +5,52 @@ import { directoryNetworks, directoryServers, selectDirectoryServer, searchRooms
 import { avatar } from "./avatar.js";
 import { visibleDirectoryRooms } from "./spaces.js";
 
+export const icons = {"Public spaces":"space", "Public rooms":"room", People:"profile", Messages:"chat"};
+
+export function otherFilters(current) {
+  const filters = ["Public spaces", "Public rooms"];
+  if (!isGuest()) filters.push("People");
+  return filters.filter(filter => filter !== current);
+}
+
+export function searchHeading(query, {colors, fontDelta}, t) {
+  const label = query ? t('Use "{query}" to search', {query}) : t("Search for");
+  return div().truncate().text_size(12 + fontDelta).line_height(`${15 + fontDelta}px`)
+    .font_semibold().text_color(colors.muted).mb(8).child(label);
+}
+
+export function filterButton(action, selected, {colors, fontDelta}, t) {
+  return Button.new(action).accessibility_label(t(action))
+    .w_full().flex_none().h(36 + fontDelta).px(4).gap(8).justify_start().items_center().rounded(8).cursor_pointer()
+    .when(selected, row => row.bg(colors.selected))
+    .hover(row => row.bg(colors.field)).focus(row => row.bg(colors.selected))
+    .child(svg(`shipped/icons/${icons[action] || "search"}.svg`)
+      .w(24).h(24).text_color(colors.muted)).child(t(action));
+}
+
 export class PublicDirectory {
-  constructor(filter, input) {
+  constructor(filter, input, switchFilter) {
     this.filter = filter;
+    this.switchFilter = switchFilter;
     this.kind = filter === "Public spaces" ? "space" : "room";
     this.input = input;
     this.reset();
   }
   reset() {
     this.page = this.sources = null;
-    this.index = 0;
+    this.cursor = null;
     this.error = "";
   }
   back() {
     if (!this.sources) return false;
-    this.sources = null; this.index = 0; this.error = "";
+    this.sources = null; this.cursor = null; this.error = "";
     return true;
   }
   sourcesMenu(cx) {
     if (this.busy) return;
     if (this.back()) { this.input.focus(); cx.notify(); return; }
     const sources = this.sources = [];
-    this.index = 0; this.error = ""; this.input.focus(); cx.notify();
+    this.cursor = null; this.error = ""; this.input.focus(); cx.notify();
     cx.spawn(async cx => {
       try { sources.push(...await directoryNetworks()); }
       catch (error) { if (this.sources === sources) this.error = String(error); }
@@ -43,7 +67,7 @@ export class PublicDirectory {
     // never activate the last room on the previous page.
     const page = this.page = {server:selected, pending:true, rooms:previous?.rooms ?? [], next:previous?.next};
     this.sources = null; this.error = ""; this.input.focus(); cx.notify();
-    if (!more) this.index = 0;
+    this.cursor = more ? "more" : null;
     const network = home === selected ? this.network?.id ?? "" : "";
     cx.spawn(async cx => {
       try {
@@ -53,6 +77,11 @@ export class PublicDirectory {
         for (const room of result.rooms) unique.set(room.id, room);
         page.rooms = [...unique.values()];
         page.next = result.next;
+        if (previous && this.cursor === "more") {
+          const added = page.rooms.slice(previous.rooms.length);
+          const first = visibleDirectoryRooms(added, presentation().showNsfwPublicRooms)[0];
+          this.cursor = first?.id ?? (page.next ? "more" : null);
+        }
       } catch (error) {
         if (this.page !== page || directoryServers().selected !== selected) return;
         this.error = String(error); this.page = previous;
@@ -82,22 +111,36 @@ export class PublicDirectory {
       return {id:room.id, name:room.name || room.alias || room.id, room, action};
     });
     if (this.page.next) entries.push({id:"more", more:true});
-    this.index = Math.min(this.index, Math.max(0, entries.length - 1));
     return entries;
   }
+  options() {
+    const entries = this.entries(), query = this.input.value().trim();
+    // Element omits other searches when browsing an unfiltered directory.
+    const filters = query && !this.sources ? otherFilters(this.filter) : [];
+    const rows = entries.concat(filters.map(filter => ({id:filter, filter})));
+    // Enter submits a fresh query even when the only visible options
+    // are other filters. Arrow keys can explicitly select those options.
+    // Keep an explicit selection by ID when a network response inserts
+    // results ahead of a filter or a synced preference hides a room.
+    const index = this.cursor === null ? (entries.length ? 0 : -1) : rows.findIndex(row => row.id === this.cursor);
+    return {rows, index, entries:entries.length, query};
+  }
   move(offset, cx) {
-    const count = this.entries().length;
-    if (count) this.index = (this.index + offset + count) % count;
+    const {rows, index} = this.options();
+    if (!rows.length) return;
+    const next = index < 0 ? (offset < 0 ? rows.length - 1 : 0) : (index + offset + rows.length) % rows.length;
+    this.cursor = rows[next].id;
     cx.notify();
   }
   submit(cx, id) {
     if (this.busy) return;
-    const entries = this.entries();
-    const row = id ? entries.find(r => r.id === id) : entries[this.index];
+    const {rows, index, entries} = this.options();
+    const row = id ? rows.find(r => r.id === id) : rows[index];
     if (!row) {
-      if (!id && !entries.length && !this.page?.pending) this.search(cx);
+      if (!id && !entries && !this.page?.pending) this.search(cx);
       return;
     }
+    if (row.filter) return this.switchFilter(row.filter, cx);
     if (row.more) return this.search(cx, true);
     if (row.action === "Join requested") return;
     if (row.action === "Ask to join" && isGuest()) {
@@ -128,14 +171,15 @@ export class PublicDirectory {
       this.busy = false; this.input.focus(); cx.notify();
     });
   }
-  render({colors, fontDelta, lowBandwidth}, t) {
+  render(prefs, t) {
+    const {colors, fontDelta, lowBandwidth} = prefs;
     const {home, selected} = directoryServers();
     const source = selected === home && this.network ? this.network.name : selected;
-    const rows = this.entries(), current = this.page?.server === selected;
+    const {rows, index, entries, query} = this.options(), current = this.page?.server === selected;
     const search = t(this.kind === "space" ? "Search public spaces" : "Search public rooms");
     const status = this.error || (this.busy ? t("Working…") : this.sources || !current ? ""
       : this.page.pending ? t("Searching…")
-      : rows.length ? t("Results: {count}", {count:rows.length - Number(!!this.page.next)})
+      : entries ? t("Results: {count}", {count:entries - Number(!!this.page.next)})
       : t(this.kind === "space" ? "No matching spaces" : "No matching rooms"));
     const button = (id, label) => Button.new(id).accessibility_label(label).cursor_pointer().disabled(!!this.busy)
       .h(24 + fontDelta).px(8).rounded(8).gap(4).items_center().hover(el => el.bg(colors.selected)).focus(el => el.bg(colors.selected));
@@ -150,12 +194,18 @@ export class PublicDirectory {
         .child(button("search", search).flex_none().bg(colors.button).text_color(colors.buttonText)
           .on_click((_, cx) => this.search(cx)).child(t("Search"))))
       .when(!!this.error, el => el.child(div().text_size(12 + fontDelta).text_color(colors.critical).child(this.error)))
-      .when(!!rows.length, el => el.child(list("public-directory", rows.length, i => rows[i].id, i => {
-        const {id, name, room, action} = rows[i];
+      // Reapply scrollTo when More becomes the first appended room at
+      // the same numeric position, after GPUI discards the old heights.
+      .when(!!rows.length, el => el.child(list("public-directory-" + (this.page?.rooms.length ?? 0), rows.length, i => rows[i].id, i => {
+        const {id, name, room, action, filter} = rows[i];
+        if (filter) {
+          const option = filterButton(filter, i === index, prefs, t).item_action(id);
+          return i === entries ? v_flex().pt(24).child(searchHeading(query, prefs, t)).child(option) : option;
+        }
         const label = room ? `${t(action)}: ${name}` : name ?? t("More results");
         const row = Button.new(id).item_action(id).accessibility_label(label).cursor_pointer()
           .justify_start().items_center().w_full().gap(8).px(4).rounded(8)
-          .bg(i === this.index ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected));
+          .bg(i === index ? colors.eventCard : colors.background).hover(el => el.bg(colors.selected));
         if (!room) return row.h(36 + fontDelta).disabled(!!rows[i].more && this.page.pending)
           .child(div().truncate().child(label));
         const primary = action === "Join" || action === "Ask to join";
@@ -174,6 +224,6 @@ export class PublicDirectory {
             .items_center().justify_center()
             .when(primary, el => el.bg(colors.text).text_color(colors.background))
             .when(!primary, el => el.border(1).border_color(colors.buttonBorder)).child(t(action)));
-      }, {scrollTo:this.index}).flex_1().min_h(0).w_full().on_item_click((id, cx) => this.submit(cx, id))));
+      }, {scrollTo:Math.max(index, 0)}).flex_1().min_h(0).w_full().on_item_click((id, cx) => this.submit(cx, id))));
   }
 }
