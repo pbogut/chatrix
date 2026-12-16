@@ -26,7 +26,8 @@ if os.getuid() == 0:
     owner = os.stat("/data")
     os.chown("/data/chatrix.test.signing.key", owner.st_uid, owner.st_gid)
 with open("/data/homeserver.yaml", "a") as config:
-    config.write("\nrc_login:\n  address: {per_second: 10, burst_count: 20}\nrc_message: {per_second: 100, burst_count: 100}\n")
+    config.write("\nrc_login:\n  address: {per_second: 10, burst_count: 20}\n  account: {per_second: 10, burst_count: 20}\n")
+    config.write("rc_message: {per_second: 100, burst_count: 100}\n")
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)

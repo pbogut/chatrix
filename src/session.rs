@@ -12,7 +12,9 @@ use matrix_sdk::{
         matrix::MatrixSession,
         oauth::{ClientId, OAuthSession, UserSession},
     },
-    ruma::{OwnedDeviceId, UserId, api::client::uiaa},
+    ruma::{OwnedDeviceId, UserId, api::client::{
+        discovery::get_authorization_server_metadata::v1::AuthorizationServerMetadata, uiaa,
+    }},
 };
 use serde::{Deserialize, Serialize};
 
@@ -409,12 +411,20 @@ impl Account {
             && !device.is_verified_with_cross_signing()
     }
 
+    async fn session_manager(&self) -> Result<Option<AuthorizationServerMetadata>> {
+        match self.client.oauth().cached_server_metadata().await {
+            Ok(metadata) => Ok(metadata.account_management_uri.is_some().then_some(metadata)),
+            Err(error) if error.is_not_supported() => Ok(None),
+            Err(error) => Err(error).context("Could not check the account provider. Refresh sessions to try again."),
+        }
+    }
+
     pub async fn devices(&self) -> Result<serde_json::Value> {
         use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AccountManagementActionData;
         let user = self.client.user_id().context("signed out")?;
         let keys = self.client.encryption().get_user_devices(user).await?;
         let mut devices = self.client.devices().await?.devices;
-        let metadata = self.client.oauth().cached_server_metadata().await.ok();
+        let metadata = self.session_manager().await?;
         devices.sort_by(|a, b| {
             b.last_seen_ts
                 .cmp(&a.last_seen_ts)
@@ -452,6 +462,7 @@ impl Account {
 
     pub async fn remove_devices(&self, ids: Vec<String>, password: String) -> Result<()> {
         ensure!(!ids.is_empty(), "select a session");
+        ensure!(self.session_manager().await?.is_none(), "manage sessions with your account provider");
         let ids: Vec<OwnedDeviceId> = ids.into_iter().map(Into::into).collect();
         ensure!(
             ids.iter()

@@ -356,6 +356,8 @@ Click your avatar at the top of the spaces rail and choose **All settings** to o
 
 From a verified device, open **Sessions > Unverified**. Choose **Verify** beside the device you recognise. Accept the request there and compare the emoji or numbers on both screens. **Back to sessions** refreshes the same filter. Devices without encryption keys appear under Unverified but cannot accept a request.
 
+In **Sessions**, use **Select all shown** to sign out just the devices in your filter. **Sign out all other sessions** includes devices outside the filter. Review the names and IDs before confirming. Devices that sign in after you open the review stay signed in. If your account provider manages sessions, choose **Device details > Manage session** instead.
+
 You can also choose **Pair by QR** for another signed-in session. Accept the request there. Choose **Show verification QR code** on one device and **Scan verification image** on the other, then select an image of the displayed code. Confirm on the displaying device after the scan. This verifies an existing session; it does not sign in a new one.
 
 On an OAuth homeserver that supports QR sign-in, open **Sessions > Link a new device by QR** on a session holding your cross-signing keys. On the signed-out device, choose **Scan a login QR image** and select an image of the displayed code. Review the homeserver, then enter the two digits shown on the new device into the original session. Approve the login with your account provider. The new device imports the encryption keys before saving the session.

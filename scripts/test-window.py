@@ -7105,14 +7105,20 @@ with ExitStack() as cleanup:
         laptop.press_button("Sign out selected sessions (1)")
         until("only the inactive device in review", lambda: session_ids(laptop, "Sign out: ") == {archived["device_id"]})
         laptop.press_button("Cancel sign out")
+        other_ids = other_sessions(laptop)
+        assert {first_id, archived["device_id"]} <= other_ids
+        all_others = f"Sign out all other sessions ({len(other_ids)})"
+        laptop.press_button(all_others)
+        until("all sessions despite inactive filter", lambda: session_ids(laptop, "Sign out: ") == other_ids)
+        laptop.press_button("Cancel sign out")
+        laptop.button_bounds("Deselect session Archive")
+        assert session_ids(laptop) == {archived["device_id"]} and other_sessions(laptop) == other_ids
         laptop.press_button("About inactive sessions")
         laptop.see("days")
         laptop.press_button("Back to sessions")
         assert "Sign out selected sessions (1)" in json.loads(laptop.accessible_controls())
         from identity_journey import scroll_settings
         scroll_settings(laptop, False)
-        other_ids = other_sessions(laptop)
-        assert {first_id, archived["device_id"]} <= other_ids
         laptop.press_button(f"View all unverified sessions ({len(other_ids)})")
         laptop.see("Desk")
         assert "Cancel selection" not in json.loads(laptop.accessible_controls())
@@ -7128,13 +7134,21 @@ with ExitStack() as cleanup:
         laptop.press_button("Select all shown")
         laptop.press_button(f"Sign out selected sessions ({len(other_ids)})")
         until("review lists all other IDs", lambda: session_ids(laptop, "Sign out: ") == other_ids)
+        laptop.press_button("Cancel sign out")
+        laptop.press_button("Inactive")
+        laptop.press_button(all_others)
+        until("confirming only reviewed devices", lambda: session_ids(laptop, "Sign out: ") == other_ids)
+        late = new_session("Violet")["device_id"]
         laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 8, 5)
         laptop.click("password", 30)
         laptop.xdo("type", "chatrix-test-password")
         laptop.click("Confirm")
         alice.see("Homeserver")
         assert not (alice.data / "session.json").exists() and (laptop.data / "session.json").is_file()
-        print("PASS: renamed a session in its window and signed it out from another device", flush=True)
+        until("only newer login survived", lambda: other_sessions(laptop) == {late})
+        laptop.press_button("Show all")
+        laptop.button_bounds("Select session Violet")
+        print("PASS: Sign out all other sessions included Desk even under Inactive. Cancel preserved Archive's selection. Confirm revoked all reviewed IDs and kept the current session and the later Violet login.", flush=True)
         session = laptop.session()
         whoami = Request(SERVER + "/_matrix/client/v3/account/whoami",
                          headers={"Authorization": "Bearer " + session["session"]["access_token"]})

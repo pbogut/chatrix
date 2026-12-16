@@ -22,6 +22,7 @@ def run(alice, root, cleanup, stop, until, server):
         "account_management_actions_supported": ["org.matrix.session_view"],
     }
     config = root / "nginx.conf"
+    unavailable = root / "metadata-unavailable"
     config.write_text(f"""
 daemon off;
 pid {root}/nginx.pid;
@@ -34,7 +35,11 @@ http {{
     proxy_temp_path {root}/proxy;
     server {{
         listen 127.0.0.1:{port};
-        location ~ /auth_metadata$ {{ default_type application/json; return 200 '{json.dumps(metadata)}'; }}
+        location ~ /auth_metadata$ {{
+            default_type application/json;
+            if (-f {unavailable}) {{ return 403 '{{"errcode":"M_FORBIDDEN","error":"Discovery unavailable"}}'; }}
+            return 200 '{json.dumps(metadata)}';
+        }}
         location ~ /capabilities$ {{ default_type application/json; return 200 '{{"capabilities":{{"m.3pid_changes":{{"enabled":false}}}}}}'; }}
         location / {{ proxy_pass {server}; }}
     }}
@@ -84,7 +89,8 @@ http {{
         alice.press_button("Device details for " + name)
         controls = json.loads(alice.accessible_controls())
         assert not any(s in ("Select all shown", "Deselect all", "Cancel selection") or
-                       s.startswith(("Select session ", "Deselect session ", "Sign out session ", "Sign out selected sessions"))
+                       s.startswith(("Select session ", "Deselect session ", "Sign out session ", "Sign out selected sessions",
+                                     "Sign out all other sessions"))
                        for s in controls), controls
         alice.press_button("Manage session")
         url = urlsplit(until("device management URL", lambda: len(lines := opened.read_text().splitlines()) == number and lines[-1]))
@@ -103,3 +109,20 @@ http {{
     until("keyboard opened the provider after restart", lambda: len(lines := opened.read_text().splitlines()) == 5 and lines[-1] == management)
     alice.see("Oriole", left=440)
     print("PASS: The account menu and My profile opened the provider's account URL. Sessions opened each device without offering local bulk revocation. Enter reopened the menu link after restart, preserving the room draft.", flush=True)
+
+    # Restart to drop the SDK's cached metadata before simulating failure.
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    unavailable.touch()
+    alice.start()
+    alice.see("Oriole", left=440)
+    alice.open_settings()
+    alice.press_button("Sessions")
+    alice.see("provider")
+    controls = json.loads(alice.accessible_controls())
+    assert not any(s.startswith(("Select ", "Sign out", "Device details")) for s in controls), controls
+    unavailable.unlink()
+    alice.press_button("Refresh sessions")
+    alice.press_button("Device details for Fern")
+    alice.button_bounds("Manage session")
+    print("PASS: failed discovery offered no local sign-out. Refresh restored Fern's provider controls.", flush=True)

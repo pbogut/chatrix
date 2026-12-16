@@ -489,10 +489,12 @@ export default class Account extends View {
         if (action === "revealAccessToken" && this.about) this.about.token = result;
         if (action === "endSessions" || action === "renameSession") {
           this.sessionEdit = null; this.endDevices = null; this.selectedDevices.clear();
+          this.sessions = null;
           this.sessions = await perform("listSessions");
         }
       } catch (err) {
         this.error = String(err.message ?? err);
+        if (action === "listSessions") this.sessions = null;
         if (action === "recover") this.recoveryFailed = true;
       }
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
@@ -1684,6 +1686,10 @@ export default class Account extends View {
           if (!this.busy) { clearSelection(); cx.notify(); }
         }));
         content.child(button("review-sessions", `Sign out selected sessions (${selected.size})`, cx => confirmSignOut([...selected], cx)));
+      }
+      if (otherDevices.length && otherDevices.every(d => !d.manageSession)) {
+        content.child(button("sign-out-others", `Sign out all other sessions (${otherDevices.length})`,
+          cx => confirmSignOut(otherDevices.map(d => d.id), cx)));
       }
     } else if (this.sidebar) {
       const prefs = s.sidebar;
