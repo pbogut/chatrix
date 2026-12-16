@@ -108,7 +108,9 @@ pub struct Profile {
     pub timezone: Option<String>,
     verification: Verification,
     #[serde(skip)]
-    lookup: matrix_sdk::ruma::OwnedTransactionId,
+    pub(super) lookup: matrix_sdk::ruma::OwnedTransactionId,
+    #[serde(skip)]
+    pub(super) removal: Option<super::bulk_redaction::Review>,
     #[serde(skip)]
     receipt_room: Option<String>,
     #[serde(skip)]
@@ -281,6 +283,7 @@ impl Actor {
                     timezone,
                     verification,
                     lookup: lookup.clone(),
+                    removal: None,
                     receipt_room: None,
                     moderation: None,
                 };

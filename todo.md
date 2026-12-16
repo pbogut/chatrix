@@ -527,6 +527,8 @@ Both DM windows in `--identity` displayed a verification request with the other 
 
 `--moderation` checked the direct Remove from room, Ban from room and Unban from room actions against Synapse, including Escape, keyboard reopening and each saved reason. The banned profile had no Invite action. `--roles` closed an open ban confirmation on demotion. Restoring Admin did not revive it. `--avatars` replaced Withdraw invitation with Remove from room when Bob joined.
 
+`--bulk-redaction` removed two encrypted messages without removing Bob's join, Alice's message or a message Bob sent after review began. At 640 px, clearing Preserve system messages included the join in the next removal. Reopening then showed no recent messages. Demoting Bob during a separate review closed it without removing Alice's message.
+
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.
 
 Clicking an existing group picture opens the image viewer. `--visual` zooms the 64 px original in both themes at 640 px, checks that message actions are absent and closes with Escape. `--avatar-commands` compares the download with the original Matrix bytes and replaces the picture while the viewer is open. The viewer closes on replacement.

@@ -494,6 +494,10 @@ declare module "chatrix" {
   export type ModerationAction = "kick" | "withdraw" | "ban" | "unban";
   export function moderationActions(userId: string, roomId: string): Promise<ModerationAction[]>;
   export function moderatePerson(userId: string, roomId: string, action: ModerationAction, reason: string): Promise<void>;
+  /** Count loaded live events for the open profile, excluding protected room state. */
+  export function reviewRecentMessages(userId: string, roomId: string): Promise<{review: string; messages: number; system: number}>;
+  /** Consume the review once. Default the user's choice of preserveSystem to true. */
+  export function removeRecentMessages(userId: string, roomId: string, review: string, preserveSystem: boolean): Promise<number>;
   export function setIgnored(userId: string, ignored: boolean): Promise<void>;
   /** Row order stays stable during layout. Keep IDs rather than indices across updates. */
   export function timelineLength(): number;

@@ -1,8 +1,9 @@
 import { View, div, svg } from "gpui-kit";
-import { h_flex, v_flex, Button, InputState, Input, Popover, ScrollHandle } from "gpui-base";
+import { h_flex, v_flex, Button, Checkbox, InputState, Input, Popover, ScrollHandle } from "gpui-base";
 import { actionMenu } from "./action-menu.js";
 import { profile, openProfile, openProfileAvatar, openProfileShare, jumpToReadReceipt, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
-  startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderatePerson, isGuest } from "chatrix";
+  startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderatePerson,
+  reviewRecentMessages, removeRecentMessages, isGuest } from "chatrix";
 import { avatar, presenceLabel } from "./avatar.js";
 import { panelHeader } from "./panel-header.js";
 import { translator } from "./language.js";
@@ -21,7 +22,8 @@ export default class Profile extends View {
     this.pictureFocus = cx.focus_handle();
     this.copyFocus = cx.focus_handle();
     this.scroll = ScrollHandle.new();
-    this.actionFocus = Object.fromEntries(["dm", "invite", "account", "receipt", "share", "mention", "mute", "ignore", "moderate", ...Object.keys(moderation)]
+    this.removalFocus = cx.focus_handle();
+    this.actionFocus = Object.fromEntries(["dm", "invite", "account", "receipt", "share", "mention", "mute", "removeMessages", "ignore", "moderate", ...Object.keys(moderation)]
       .map(id => [id, cx.focus_handle()]));
     this.sharedFocus = cx.focus_handle();
     this.levelItems = Array.from({length:5}, () => cx.focus_handle());
@@ -56,6 +58,53 @@ export default class Profile extends View {
   accountAction(cx, operation) {
     if (isGuest()) { openSettings("register"); return; }
     this.run(cx, operation);
+  }
+  closeRemoval(cx) {
+    if (this.busy) return;
+    this.removal = null;
+    this.actionFocus.removeMessages.focus();
+    this.scroll.scroll_to_item(this.contactIndex - 2);
+    cx.notify();
+  }
+  removalForm(user, room, colors, t, button) {
+    const r = this.removal;
+    const form = v_flex().id("review-" + r.review).flex_none().gap(8).py(12)
+      .on_size_change(() => {
+        if (this.removal !== r || r.opened) return;
+        r.opened = true;
+        this.removalFocus.focus();
+        this.scroll.scroll_to_item(this.contactIndex - 1);
+      });
+    const empty = !r.messages && !r.system;
+    if (empty || r.result) {
+      const notice = r.result || t("No recent messages by {user} found", {user});
+      return form.child(div().role("status").accessibility_label(notice).child(notice))
+        .when(empty, el => el.child(t("Scroll up in the timeline to load earlier messages.")))
+        .child(button("close-removal", t("Close"), cx => this.closeRemoval(cx)).track_focus(this.removalFocus));
+    }
+    const count = r.messages + (r.preserve ? 0 : r.system);
+    const label = t("Preserve system messages");
+    const submit = cx => this.run(cx, async () => {
+      try {
+        const n = await removeRecentMessages(user, room.id, r.review, r.preserve);
+        r.result = t("Messages removed: {count}", {count:n});
+      } catch (e) { r.result = String(e); }
+      r.opened = false;
+    });
+    return form
+      .child(div().font_semibold().child(t("Remove recent messages by {user}", {user})))
+      .child(t("This permanently removes these messages for everyone in {room}. New messages are excluded.", {room:room.name}))
+      .child(Checkbox.new("preserve-system").track_focus(this.removalFocus).checked(r.preserve)
+        .disabled(!!this.busy).accessibility_label(label).cursor_pointer().flex().gap(8).items_center().rounded(4)
+        .focus(el => el.bg(colors.selected))
+        .on_change((value, cx) => { r.preserve = value; cx.notify(); })
+        .child(div().w(18).h(18).flex_none().rounded(4).border(1).border_color(colors.muted)
+          .when(r.preserve, el => el.child(svg("shipped/icons/check.svg").size_full())))
+        .child(div().min_w(0).flex_1().child(label)))
+      .child(div().text_size(13).text_color(colors.muted).child(t("Uncheck to include room changes such as joins and profile updates.")))
+      .child(button("apply-removal", this.busy ? t("Removing…") : t(count === 1 ? "Remove 1 message" : "Remove {count} messages", {count}), submit)
+        .disabled(!count || !!this.busy).text_color(colors.critical))
+      .child(button("cancel-removal", t("Cancel"), cx => this.closeRemoval(cx)).disabled(!!this.busy));
   }
   async showConversation(user, room, operation) {
     const narrow = window.viewport_size().width <= 768;
@@ -196,13 +245,16 @@ export default class Profile extends View {
     const allRooms = rooms(), current = allRooms.find(r => r.id === room);
     const shared = allRooms.filter(r => r.id === room ? joined : p.shared.includes(r.id));
     const canInvite = p.canInvite && !joined && !invited;
+    const canRemove = current?.canRedactOthers && !current.space && !isGuest() && !roomListPage().linkedRoom;
+    if (!canRemove) this.removal = null;
     const {level, maximum, messageLevel} = p.power || {};
     const muted = level < messageLevel;
     const nextLevel = muted ? messageLevel : messageLevel - 1;
     const canMute = !p.own && p.power?.editable && messageLevel !== null && Number.isSafeInteger(nextLevel)
       && (maximum === null || (level < maximum && nextLevel <= maximum));
     const disabled = id => id === "receipt" && !p.hasReadReceipt || id === "mention" && !selectedRoomCanSendMessages()
-      || id === "mute" && (!canMute || this.busy || this.levelEdit) || id === "invite" && !canInvite;
+      || id === "mute" && (!canMute || this.busy || this.levelEdit) || id === "invite" && !canInvite
+      || id === "removeMessages" && !canRemove;
     if (disabled(this.actionCursor) || moderation[this.actionCursor] && !p.moderation.includes(this.actionCursor)) {
       this.actionCursor = null;
     }
@@ -224,7 +276,7 @@ export default class Profile extends View {
     };
     const context = `${room}/${p.id}/${p.roomMembership}`;
     if (this.context !== context || this.confirm && !p.moderation.includes(this.confirm)) {
-      this.context = context; this.confirm = null; this.reason.set_value("");
+      this.context = context; this.confirm = null; this.removal = null; this.reason.set_value("");
       this.actionCursor = this.sharedCursor = null;
       this.scroll.scroll_to_item(0);
     }
@@ -280,7 +332,8 @@ export default class Profile extends View {
       .on_action("close-profile", (_, cx) => {
         if (this.levelMenu || this.levelEdit) {
           this.levelMenu = false; this.levelEdit = null; this.levelTrigger.focus(); cx.notify();
-        } else if (this.confirm) cancelModeration(cx);
+        } else if (this.removal) this.closeRemoval(cx);
+        else if (this.confirm) cancelModeration(cx);
         else dismiss(cx);
       })
       .bg(colors.panel).text_color(colors.text).text_size(15 + fontDelta).child(header);
@@ -332,10 +385,18 @@ export default class Profile extends View {
       more.child(action("mute", "hide", t(muted ? "Unmute" : "Mute"), cx => power.choose(nextLevel, cx))
         .text_color(colors.critical));
     }
+    if (canRemove) {
+      more.child(action("removeMessages", "close", t("Remove messages"), cx => this.run(cx, async () => {
+        this.confirm = null;
+        const review = await reviewRecentMessages(p.id, room);
+        if (this.context === context) this.removal = {...review, preserve:true};
+      })).text_color(colors.critical));
+    }
     for (const kind of p.moderation) {
       const [label, icon] = moderation[kind];
       more.child(action(kind, icon, t(label), cx => {
         if (this.busy) return;
+        this.removal = null;
         this.confirm = kind;
         this.reason.set_placeholder(t("Optional reason"));
         this.reason.set_value("");
@@ -360,6 +421,10 @@ export default class Profile extends View {
         .child(button("cancel", t("Cancel"), cancelModeration).disabled(!!this.busy)));
     }
     body.child(more);
+    if (this.removal) {
+      body.child(this.removalForm(p.id, current, colors, t, button));
+      group++;
+    }
     this.contactIndex = group + 1;
     body.child(v_flex().flex_none().mt(8).gap(8)
       .child(div().mt(8).font_semibold().child(t("Private contact name")))

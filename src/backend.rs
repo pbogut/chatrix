@@ -3,6 +3,7 @@ mod analytics;
 mod breadcrumbs;
 mod recent_emoji;
 mod bridges;
+mod bulk_redaction;
 mod dehydration;
 mod directory;
 mod dm_trust;
@@ -825,6 +826,7 @@ enum Event {
     BrowserLogin(Result<crate::session::BrowserCallback>),
     Request(Command, Option<Reply>, Option<drafts::Submission>),
     MessageEdits { session: String, room: String, row: String, request: EditRequest, reply: Reply },
+    RecentMessages { room: String, user: String, confirmation: Option<(String, bool)>, reply: Reply },
     Synced(String, bool, presence::Updates),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
     TrustChanged(String),
@@ -1214,6 +1216,7 @@ impl Backend {
         let page = state.room_list_page.clone();
         change(&mut state);
         state.check_edit_history();
+        state.check_removal_review();
         if state.forward.is_some() && state.forward_row().is_none() {
             state.forward = None;
         }
@@ -1380,6 +1383,18 @@ impl Actor {
                     .await;
                     self.handle.edit(|s| s.browser_login_url = None);
                     result
+                }
+                Event::RecentMessages { room, user, confirmation, reply } => {
+                    let active = self.timeline(&room).map(|t| t.room().clone());
+                    let handle = self.handle.clone();
+                    tokio::spawn(async move {
+                        let result = match active {
+                            Ok(room) => bulk_redaction::execute(&handle, room, user, confirmation).await,
+                            Err(error) => Err(error),
+                        };
+                        let _ = reply.send(result);
+                    });
+                    continue;
                 }
                 Event::MessageEdits { session, room, row, request, reply } => {
                     let active = self.timeline(&room).map(|t| t.room().clone());

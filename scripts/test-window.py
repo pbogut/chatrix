@@ -4937,6 +4937,12 @@ with ExitStack() as cleanup:
         bob.login()
         check_room_report(bob, alice, until, SERVER)
         sys.exit(0)
+    if sys.argv[1:] == ["--bulk-redaction"]:
+        from bulk_redaction_journey import run
+        bob = Desktop("bob", root, cleanup)
+        bob.login()
+        run(alice, bob, until, SERVER, ROOM)
+        sys.exit(0)
     if sys.argv[1:] == ["--moderation"]:
         bob = Desktop("bob", root, cleanup)
         bob.login()

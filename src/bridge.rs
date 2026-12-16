@@ -845,6 +845,21 @@ pub fn chat(
             }))
         });
     }
+    for name in ["reviewRecentMessages", "removeRecentMessages"] {
+        let backend = backend.clone();
+        module = module.async_function(name, move |args| {
+            let user = args.string(0)?.to_owned();
+            let room = args.string(1)?.to_owned();
+            let confirmation = if name == "removeRecentMessages" {
+                Some((args.string(2)?.to_owned(), args.boolean(3)?))
+            } else { None };
+            let backend = backend.clone();
+            Ok(async move {
+                backend.recent_messages(room, user, confirmation).await
+                    .map(host).map_err(|e| HostError::new(format!("{e:#}")))
+            })
+        });
+    }
     for name in [
         "openProfile",
         "jumpToReadReceipt",
