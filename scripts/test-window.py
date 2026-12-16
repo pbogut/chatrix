@@ -2009,6 +2009,16 @@ with ExitStack() as cleanup:
         until("combined encrypted and plaintext hits", lambda: sorted(name.split(": Amber ")[-1] for name in amber_matches()) ==
               ["Persimmon", "Sequoia", "Sycamore"])
         alice.see("3", left=440)
+        from session_record_journey import account_data
+        remote = laptop.session()["session"]
+        account_data(SERVER, remote, "m.ignored_user_list", {"ignored_users": {"@bob:chatrix.test": {}}})
+        until("only Alice's match remains", lambda: [name.split(": Amber ")[-1] for name in amber_matches()] == ["Sycamore"])
+        assert not any(name.startswith("Show context from ") and ("Welcome" in name or "Foxglove" in name)
+                       for name in json.loads(alice.accessible_controls()))
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/filtered-search.png")
+        account_data(SERVER, remote, "m.ignored_user_list", {"ignored_users": {}})
+        until("unignore restored all cached matches", lambda: len(amber_matches()) == 3)
+        print("PASS: ignoring Bob on the laptop hid his encrypted and plaintext results in the open search. Unignore restored both without submitting the query again.", flush=True)
         assert "Workshop DM" in result("Sequoia")
         alice.see("Sequoia", left=440)
         alice.see("Welcome", left=440)

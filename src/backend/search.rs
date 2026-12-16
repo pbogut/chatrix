@@ -4,7 +4,7 @@ use matrix_sdk::{
     Client, RoomState,
     deserialized_responses::TimelineEvent,
     ruma::{
-        OwnedEventId, OwnedUserId, RoomId,
+        OwnedEventId, RoomId,
         api::client::search::search_events::v3::{
             Categories, Criteria, OrderBy, Request, SearchKeys,
         },
@@ -21,6 +21,11 @@ pub(super) const CRAWLER_DELAY_KEY: &[u8] = b"chatrix.crawlerSleepTime";
 pub(super) const DEFAULT_DELAY_MS: u32 = 3000;
 
 impl super::State {
+    pub fn can_show_search_message(&self, room: &str, sender: &str, event: &str) -> bool {
+        !self.ignored_users.iter().any(|id| id == sender)
+            && !self.hidden_by_policy(room, sender, Some(event))
+    }
+
     pub fn search_room_history(&self, query: &str) -> Value {
         let query = query.trim().to_lowercase();
         let mut items = Vec::new();
@@ -28,8 +33,8 @@ impl super::State {
             let events: Vec<_> = self.rows.iter().filter(|row| row.event_id.is_some()).collect();
             let visible = |row: &super::Row| {
                 (row.message || row.poll.is_some())
-                    && !self.ignored_users.contains(&row.sender)
-                    && !self.hidden_by_policy(&self.selection.room, &row.sender, row.event_id.as_deref())
+                    && row.event_id.as_deref().is_some_and(|id|
+                        self.can_show_search_message(&self.selection.room, &row.sender, id))
             };
             let summary = |row: &super::Row| json!({
                 "id":row.id, "sender":row.sender, "name":row.name, "body":row.body, "timestamp":row.timestamp,
@@ -92,7 +97,6 @@ fn device_message(
     hit: &TimelineEvent,
     room: &RoomId,
     state: &super::State,
-    ignored: &[OwnedUserId],
 ) -> Option<(OwnedEventId, Value)> {
     let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(event))) =
         hit.raw().deserialize().ok()? else { return None };
@@ -100,7 +104,7 @@ fn device_message(
         Some(Relation::Replacement(edit)) => (&edit.event_id, edit.new_content.msgtype.body()),
         _ => (&event.event_id, event.content.body()),
     };
-    if ignored.contains(&event.sender) || state.hidden_by_policy(room.as_str(), event.sender.as_str(), Some(id.as_str())) {
+    if !state.can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str()) {
         return None;
     }
     Some((id.clone(), json!({"id":id, "room":room, "body":body, "timestamp":event.origin_server_ts, "sender":event.sender})))
@@ -120,7 +124,6 @@ pub(super) async fn search_device(client: &Client, backend: &super::Backend, que
     let cache = client
         .event_cache()
         .ok_or_else(|| anyhow::anyhow!("device history is unavailable"))?;
-    let ignored = client.subscribe_to_ignore_user_list_changes().get();
     let mut rooms = BTreeMap::new();
     for (index, (room, _, id)) in page.into_iter().enumerate() {
         rooms.entry(room).or_insert_with(Vec::new).push((index, id));
@@ -131,7 +134,7 @@ pub(super) async fn search_device(client: &Client, backend: &super::Backend, que
         let mut matches = Vec::new();
         for (index, id) in hits {
             if let Some(hit) = history.find_event(&id).await?
-                && let Some((id, message)) = device_message(&hit, &room, &backend.state.read().unwrap(), &ignored)
+                && let Some((id, message)) = device_message(&hit, &room, &backend.state.read().unwrap())
             {
                 matches.push((index, id, message));
             }
@@ -142,7 +145,7 @@ pub(super) async fn search_device(client: &Client, backend: &super::Backend, que
             let pair = context.remove(&id).unwrap_or_default();
             let [before, after] = pair.map(|event| {
                 let event = event.as_ref()?;
-                let (neighbour, value) = device_message(event, &room, &state, &ignored)?;
+                let (neighbour, value) = device_message(event, &room, &state)?;
                 // Edits match at their original event, not at the edit's later position.
                 (event.event_id() == Some(neighbour.as_ref())).then_some(value)
             });
@@ -170,7 +173,6 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
     let mut request = Request::new(categories);
     request.next_batch = (!next.is_empty()).then_some(next);
     let results = client.send(request).await?.search_categories.room_events;
-    let ignored = client.subscribe_to_ignore_user_list_changes().get();
     let state = backend.state.read().unwrap();
     let mut items = Vec::new();
     for hit in results.results {
@@ -184,8 +186,7 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
         let summary = |raw: &matrix_sdk::ruma::serde::Raw<AnyTimelineEvent>| {
             let AnyTimelineEvent::MessageLike(AnyMessageLikeEvent::RoomMessage(MessageLikeEvent::Original(event))) =
                 raw.deserialize().ok()? else { return None };
-            if event.room_id != room || ignored.contains(&event.sender)
-                || state.hidden_by_policy(room.as_str(), event.sender.as_str(), Some(event.event_id.as_str()))
+            if event.room_id != room || !state.can_show_search_message(room.as_str(), event.sender.as_str(), event.event_id.as_str())
             {
                 return None;
             }

@@ -514,6 +514,8 @@ declare module "chatrix" {
   export type SearchMessage = Pick<Row, "id" | "sender" | "name" | "body" | "timestamp">;
   /** Matches in the selected room's loaded history, newest first, with one visible message on either side when available. */
   export function searchRoomHistory(query: string): { items: (SearchMessage & { before: SearchMessage | null; after: SearchMessage | null })[]; atStart: boolean };
+  /** Recheck cached matches and context against current ignore and moderation rules. */
+  export function canShowSearchMessage(roomId: string, sender: string, eventId: string): boolean;
   export type GlobalSearchMessage = Pick<Row, "id" | "sender" | "body"> & {room: string; timestamp: number; name?: string};
   /** Whether this session indexes messages locally. Independent of current-room history filtering. */
   export function deviceSearchEnabled(): boolean;

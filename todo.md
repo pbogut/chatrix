@@ -692,13 +692,15 @@ With `Ledger` staged in the room, Bob pasted an image into the thread, dropped `
 
 `--search` finds two offline room matches with a shared neighbour and jumps to an older event among 65 messages. Searching all rooms finds Amber in two plaintext rooms and one encrypted room. The device-only search finds both neighbours of an encrypted hit with Synapse paused; opening it restores the draft. `--search-index` enables persistent indexing after receiving a message, stops Synapse, restarts Chatrix in another room and finds the message there. Removing the index keeps the draft and encrypted history.
 
+While the Amber results were open, `--search` ignored Bob from a second device. His encrypted and plaintext matches disappeared along with their context. Alice's match stayed visible. Unignore restored both matches without another search.
+
 `--threads` hides a reply's image preview, restores the room setting and downloads the PNG from the reply menu. Its bytes match the original file. The room keeps its own staged attachment and caption.
 
 `--search-index` also measures the interval between history requests while changing it in **Manage message search**. A new encrypted message increases the searchable count by one. Restart keeps the interval and reset restores the default.
 
 `--search-index` checks that the explorer reads cached badge choices, so a stopped homeserver doesn't block device settings. After a cold start offline, the explorer changed `crawlerSleepTime` from 650 to 875 ms. Both editors restored 3000 ms. Removing the index locked editing and kept the draft.
 
-Disabling `enableEventIndexing` deleted the saved index and key. The encrypted workshop still received Coriander. Reset restored in-memory search and found Rosemary without recreating the index on disk. All seven `--search` checks passed, including opening a pin outside cached history and returning to live messages.
+Disabling `enableEventIndexing` deleted the saved index and key. The encrypted workshop still received Coriander. Reset restored in-memory search and found Rosemary without recreating the index on disk. `--search` also opened a pin outside cached history and returned to live messages.
 
 `--element-media` also receives a sticker in a DM with previews disabled. Chatrix shows its description until the user reveals it. Forwarding it to the encrypted room displays the same sticker in Element. In `--stickers`, the thread shortcut opens the empty picker. The integration manager installs a picker without loading it. After cancellation and two selections, the recipient sees one `m.sticker` in the thread and one in the room, with independent drafts intact.
 
@@ -805,7 +807,7 @@ The two settings explorers exchanged `layout` and `Images.size` in both directio
 
 `--edit-keys` checks Up and Down in a room and its open thread. Each composer kept its draft. The peer received one replacement of the older room message and one of the older thread reply.
 
-All seven `--search` checks pass. The account enabled Ctrl+F, but one device kept the shortcut in its composer across restart. The second device opened room search. Clearing the device override restored the account shortcut, Escape returned focus to the draft, and clearing the account value restored the default.
+In `--search`, the account enabled Ctrl+F, but one device kept the shortcut in its composer across restart. The second device opened room search. Clearing the device override restored the account shortcut, Escape returned focus to the draft, and clearing the account value restored the default.
 
 All 13 `--links` checks pass. With keyboard focus on **Close room preview**, Ctrl+F left the hidden timeline alone. Enter closed the preview. Ctrl+F opened search immediately, and Escape returned to the encrypted draft.
 

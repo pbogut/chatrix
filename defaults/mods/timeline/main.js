@@ -528,9 +528,9 @@ export default class Timeline extends View {
   searchResults(room, colors, fontDelta) {
     const query = this.query.value().trim();
     const global = this.allRooms, page = this.globalResults, local = global && deviceSearchEnabled();
-    const {items, atStart} = global ? {items:page?.items ?? [], atStart:true} : searchRoomHistory(query);
-    const rows = searchRows(items);
     const names = global ? new Map(rooms().map(r => [r.id, r.name])) : null;
+    const {items, atStart} = global ? {items:page?.visibleItems(names) ?? [], atStart:true} : searchRoomHistory(query);
+    const rows = searchRows(items);
     const button = (id, text, action) => Button.new(id).accessibility_label(text).p(6).rounded(5).cursor_pointer()
       .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
       .on_click((_, cx) => action(cx)).child(text);

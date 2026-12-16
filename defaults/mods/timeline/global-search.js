@@ -1,4 +1,4 @@
-import { deviceSearchEnabled, searchMessages } from "chatrix";
+import { canShowSearchMessage, deviceSearchEnabled, searchMessages } from "chatrix";
 
 // Each source has its own continuation. Keep unshown hits so the next page
 // starts with the newest remaining event, whichever source returned it.
@@ -14,6 +14,15 @@ export class GlobalSearch {
   }
   hasMore() {
     return this.sources.some(s => s.next !== null || s.pending.some(hit => !this.seen.has(hit.id)));
+  }
+  visibleItems(rooms) {
+    // A second device can change visibility after we fetched this page.
+    const visible = row => row && rooms.has(row.room) && canShowSearchMessage(row.room, row.sender, row.id);
+    return this.items.filter(visible).map(hit => ({
+      ...hit,
+      before:visible(hit.before) ? hit.before : null,
+      after:visible(hit.after) ? hit.after : null,
+    }));
   }
   async load(active) {
     const limit = this.items.length + 20;
