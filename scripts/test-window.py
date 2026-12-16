@@ -966,6 +966,9 @@ with ExitStack() as cleanup:
         alice.open_member("bob")
         jump = "Jump to read receipt"
         until("no receipt before joining", lambda: alice.accessible_controls("--can-press", jump).strip() == "false")
+        alice.focus_button("Send message to bob")
+        alice.xdo("key", "Down")
+        until("Down skipped disabled receipt", lambda: "Share profile" in json.loads(alice.accessible_controls("--focused")))
         alice.press_button("Room moderation")
         alice.press_button("Withdraw invitation")
         alice.button_bounds("Apply action")
@@ -980,7 +983,7 @@ with ExitStack() as cleanup:
         until("acceptance closed the withdrawal prompt", lambda:
               not {"Apply action", "Withdraw invitation"} & set(json.loads(alice.accessible_controls())))
         until("the join supplied an implicit receipt", lambda: alice.accessible_controls("--can-press", jump).strip() == "true")
-        print("PASS: Jump to read receipt was disabled for the invitee and became available when Bob joined.", flush=True)
+        print("PASS: Down skipped the invitee's disabled Jump to read receipt. The action became available when Bob joined.", flush=True)
         alice.press_button("Room moderation")
         alice.button_bounds("Kick")
         alice.press_button("Back to People")
@@ -1669,7 +1672,11 @@ with ExitStack() as cleanup:
             until(key + " focused " + name, lambda: name in json.loads(alice.accessible_controls("--focused")))
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/people-focused.png")
         alice.xdo("key", "Return")
-        until("no cross-signing identity", lambda: "User verification unavailable" in json.loads(alice.accessible_controls("--status")))
+        try:
+            until("no cross-signing identity", lambda: "User verification unavailable" in json.loads(alice.accessible_controls("--status")), 10)
+        except AssertionError:
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/unavailable-failure.png")
+            raise
         assert "Verify User" not in json.loads(alice.accessible_controls())
         for width in (1120, 640, 1120):
             alice.xdo("windowsize", "--sync", alice.window, width, 740)
@@ -1681,6 +1688,28 @@ with ExitStack() as cleanup:
             assert actions == [[width-303, 491+40*i, 277, 40] for i in range(4)], actions
             alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/profile-{width}.png")
         print("PASS: Bob's picture measured 120 px at y=112. Four 277 × 40 profile actions started at y=491 at both widths.", flush=True)
+        def profile_key(key, label):
+            alice.xdo("key", key)
+            until(key + " focused " + label, lambda: label in json.loads(alice.accessible_controls("--focused")), 5)
+            until(label + " fully visible", lambda: (b := alice.button_bounds(label, 800, 1120))[1] >= 64 and b[1] + b[3] <= 740, 5)
+        alice.focus_button("Send message to bob")
+        for key, name in (("End", "Room moderation"), ("Down", "Send message to bob"), ("Up", "Room moderation"),
+                          ("Home", "Send message to bob"), ("Down", "Jump to read receipt"), ("Down", "Share profile")):
+            profile_key(key, name)
+        alice.xdo("key", "Tab")
+        until("contact editor visible", lambda: alice.button_bounds("Save contact")[1] < 700, 5)
+        profile_key("Tab", "Save contact")
+        room_labels = sorted(("Encrypted workshop", "Workshop DM"), key=lambda label: alice.button_bounds(label, 800, 1120)[1])
+        profile_key("Tab", room_labels[0])
+        profile_key("End", room_labels[1])
+        profile_key("Down", room_labels[0])
+        profile_key("Up", room_labels[1])
+        profile_key("shift+Tab", "Save contact")
+        alice.xdo("key", "shift+Tab")
+        profile_key("shift+Tab", "Share profile")
+        profile_key("shift+Tab", "Power level: Default")
+        profile_key("shift+Tab", "Copy Matrix ID")
+        print("PASS: arrows wrapped through profile actions. Tab revealed the contact editor. End, Down and Up moved between both shared rooms.", flush=True)
         alice.xdo("key", "Escape")
         until("Escape returned focus to Bob in People", lambda: second in json.loads(alice.accessible_controls("--focused")))
         assert "Close profile" not in json.loads(alice.accessible_controls())

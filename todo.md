@@ -523,6 +523,8 @@ Both DM windows in `--identity` displayed a verification request with the other 
 
 `--roles` muted Bob from his profile and checked that he lost the composer at level -1. Alice used Enter to unmute him after the encrypted posting threshold changed to 4. His composer returned and Synapse showed level 4, even though plaintext messages required level 10.
 
+`--accessibility` wrapped through the profile actions, used Tab to reveal the private contact field, moved through both shared rooms with End and the arrows, then returned to Copy Matrix ID with Shift+Tab. `--avatars` skipped the disabled receipt action before Bob joined.
+
 The room introduction offers the same picker when the room has no picture and the member can change it. The preview belongs to the room's General settings. Save changes publishes `m.room.avatar` without editing either profile.
 
 Clicking an existing group picture opens the image viewer. `--visual` zooms the 64 px original in both themes at 640 px, checks that message actions are absent and closes with Escape. `--avatar-commands` compares the download with the original Matrix bytes and replaces the picture while the viewer is open. The viewer closes on replacement.

@@ -1,5 +1,5 @@
 import { View, div, svg } from "gpui-kit";
-import { h_flex, v_flex, Button, InputState, Input, Popover } from "gpui-base";
+import { h_flex, v_flex, Button, InputState, Input, Popover, ScrollHandle } from "gpui-base";
 import { actionMenu } from "./action-menu.js";
 import { profile, openProfile, openProfileAvatar, openProfileShare, jumpToReadReceipt, contactLabel, setContactLabel, rooms, selectedRoom, selectRoom, formatTimestamp,
   startDM, setIgnored, invitePerson, verifyContact, openSettings, presentation, moderationActions, moderatePerson, isGuest } from "chatrix";
@@ -12,12 +12,19 @@ export default class Profile extends View {
   init(_, cx) {
     this.card = cx.focus_handle();
     this.pictureFocus = cx.focus_handle();
+    this.copyFocus = cx.focus_handle();
+    this.scroll = ScrollHandle.new();
+    this.actionFocus = Object.fromEntries(["dm", "invite", "account", "receipt", "share", "mention", "mute", "ignore", "moderate"]
+      .map(id => [id, cx.focus_handle()]));
+    this.sharedFocus = cx.focus_handle();
     this.levelItems = Array.from({length:5}, () => cx.focus_handle());
     this.levelTrigger = cx.focus_handle();
     this.levelInput = InputState.new({});
     this.levelInput.on("submit", (_, cx) => this.levelEdit?.submit?.(cx));
     cx.bind_keys([{keystroke:"escape", action:"close-profile", context:"ChatrixProfile"}]);
+    cx.bind_keys(["tab", "shift-tab"].map(key => ({keystroke:key, action:"profile-" + key, context:"ChatrixProfile"})));
     this.label = InputState.new({});
+    this.label.on("focus", (_, cx) => { this.scroll.scroll_to_item(this.contactIndex); cx.notify(); });
     this.label.on("submit", (_, cx) => this.save(cx));
     this.reason = InputState.new({placeholder: "Optional reason"});
   }
@@ -178,21 +185,77 @@ export default class Profile extends View {
         dismiss(cx);
       },
     });
-    const action = (id, icon, title, run, name = title) => Button.new(id).accessibility_label(name)
-      .min_h(40).flex_none().items_center().justify_start().rounded(6).px(16).gap(12)
-      .text_size(15 + fontDelta).font_medium().cursor_pointer()
-      .focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
-      .on_click((_, cx) => run(cx))
-      .child(svg(`shipped/icons/${icon}.svg`).w(24).h(24).flex_none())
-      .child(div().min_w(0).flex_1().child(title));
     const allRooms = rooms(), current = allRooms.find(r => r.id === room);
     const shared = allRooms.filter(r => r.id === room ? joined : p.shared.includes(r.id));
+    const canInvite = !p.own && current?.canInvite && !joined && !invited && !isGuest();
+    const {level, maximum, messageLevel} = p.power || {};
+    const muted = level < messageLevel;
+    const nextLevel = muted ? messageLevel : messageLevel - 1;
+    const canMute = !p.own && p.power?.editable && messageLevel !== null && Number.isSafeInteger(nextLevel)
+      && (maximum === null || (level < maximum && nextLevel <= maximum));
+    const disabled = id => id === "receipt" && !p.hasReadReceipt || id === "mention" && !selectedRoomCanSendMessages()
+      || id === "mute" && (!canMute || this.busy || this.levelEdit) || id === "invite" && !canInvite;
+    if (disabled(this.actionCursor)) this.actionCursor = null;
+    // The identity and optional power field precede the two action groups.
+    const stops = [];
+    let group = joined || invited ? 2 : 1;
+    const action = (id, icon, title, run, name = title) => {
+      const item = Button.new(id).accessibility_label(name)
+        .min_h(40).flex_none().items_center().justify_start().rounded(6).px(16).gap(12)
+        .text_size(15 + fontDelta).font_medium().cursor_pointer()
+        .focus(el => el.bg(colors.selected)).hover(el => el.bg(colors.field))
+        .on_click((_, cx) => run(cx))
+        .child(svg(`shipped/icons/${icon}.svg`).w(24).h(24).flex_none())
+        .child(div().min_w(0).flex_1().child(title));
+      if (disabled(id)) return item.disabled(true);
+      const focus = this.actionFocus[id];
+      stops.push({id, focus, group});
+      return item.track_focus(focus).tab_stop(this.actionCursor ? id === this.actionCursor : stops.length === 1);
+    };
     const context = `${room}/${p.id}/${p.roomMembership}`;
     if (this.context !== context) {
       this.context = context; this.moderation = null; this.confirm = null; this.reason.set_value("");
+      this.actionCursor = this.sharedCursor = null;
+      this.scroll.scroll_to_item(0);
     }
+    const sharedIndex = Math.max(0, shared.findIndex(r => r.id === this.sharedCursor));
+    const tab = (backwards, cx) => {
+      if (this.levelMenu) {
+        this.levelMenu = false;
+        this.levelTrigger.focus();
+      } else {
+        if (backwards) window.focus_prev();
+        else window.focus_next();
+        const stop = stops.find(s => s.focus.is_focused());
+        if (stop) this.scroll.scroll_to_item(stop.group);
+        else if (this.sharedFocus.is_focused()) this.scroll.scroll_to_item(this.contactIndex + 1 + sharedIndex);
+        else if (this.levelTrigger.is_focused()) this.scroll.scroll_to_item(1);
+        else if (this.pictureFocus.is_focused() || this.copyFocus.is_focused()) this.scroll.scroll_to_item(0);
+      }
+      cx.notify();
+    };
+    const move = (event, cx) => {
+      if (!["home", "end", "up", "down"].includes(event.keystroke)) return;
+      const inRooms = this.sharedFocus.is_focused();
+      const i = inRooms ? sharedIndex : stops.findIndex(s => s.focus.is_focused());
+      const n = inRooms ? shared.length : stops.length;
+      if (i < 0 || !n) return;
+      const next = event.key === "home" ? 0 : event.key === "end" ? n - 1
+        : (i + (event.key === "up" ? -1 : 1) + n) % n;
+      if (inRooms) {
+        this.sharedCursor = shared[next].id;
+        this.scroll.scroll_to_item(this.contactIndex + 1 + next);
+      } else {
+        this.actionCursor = stops[next].id;
+        stops[next].focus.focus();
+        this.scroll.scroll_to_item(stops[next].group);
+      }
+      cx.stop_propagation(); cx.notify();
+    };
     const root = v_flex().size_full().border_l(1).border_color(colors.panelDivider)
       .track_focus(this.card).key_context("ChatrixProfile")
+      .on_action("profile-tab", (_, cx) => tab(false, cx))
+      .on_action("profile-shift-tab", (_, cx) => tab(true, cx))
       .on_size_change(() => {
         if (this.opened) return;
         this.opened = true;
@@ -204,7 +267,8 @@ export default class Profile extends View {
         } else dismiss(cx);
       })
       .bg(colors.panel).text_color(colors.text).text_size(15 + fontDelta).child(header);
-    const body = v_flex().id("profile-" + p.id).flex_1().min_h(0).mr(10).px(16).pt(48).pb(24).overflow_y_scrollbar();
+    const body = v_flex().id("profile-" + p.id).flex_1().min_h(0).mr(10).px(16).pt(48).pb(24).overflow_y_scrollbar()
+      .track_scroll(this.scroll).on_key_down(move);
     const identity = v_flex().flex_none().items_center().mb(32)
       .child(p.avatar ? Button.new("profile-picture").track_focus(this.pictureFocus).accessibility_label(pictureLabel).tooltip(pictureLabel)
         .w(120).h(120).flex_none().rounded(60).cursor_pointer().focus(el => el.border(2).border_color(colors.accent))
@@ -218,7 +282,7 @@ export default class Profile extends View {
         .child(t("Local time: {clock}", {clock:localClock}) + " · " + p.timezone)))
       .child(h_flex().mt(4).items_center().max_w_full().gap(4).text_color(colors.muted)
         .child(div().min_w(0).truncate().text_size(13 + fontDelta).font_semibold().tooltip(p.id).child(p.id))
-        .child(Button.new("copy-matrix-id").accessibility_label(copyLabel).tooltip(copyLabel)
+        .child(Button.new("copy-matrix-id").track_focus(this.copyFocus).accessibility_label(copyLabel).tooltip(copyLabel)
           .cursor_pointer().w(28).h(28).flex_none().items_center().justify_center().rounded(14)
           .hover(el => el.bg(colors.field)).focus(el => el.bg(colors.selected))
           .on_click((_, cx) => {
@@ -236,25 +300,20 @@ export default class Profile extends View {
     const actions = v_flex().flex_none().pt(8).pb(16)
       .when(!p.own, el => el.child(action("dm", "send-message", t("Send message"), cx => this.accountAction(cx, () => startDM(p.id)),
         t("Send message to {name}", {name:label || p.name}))))
-      .when(!p.own && current?.canInvite && !joined && !invited && !isGuest(), row => row.child(
+      .when(canInvite, row => row.child(
         action("invite", "invite-person", t("Invite to this room"), cx => this.accountAction(cx, () => invitePerson(p.id, room)))))
       .when(p.own, el => el.child(action("account", "settings", t("Account settings"), () => openSettings())))
       .when(!p.own && !!room, el => el.child(action("receipt", "check", t("Jump to read receipt"),
-        cx => this.run(cx, () => this.showConversation(p.id, room, () => jumpToReadReceipt(p.id, room)))).disabled(!p.hasReadReceipt)))
+        cx => this.run(cx, () => this.showConversation(p.id, room, () => jumpToReadReceipt(p.id, room))))))
       .child(action("share", "share", t("Share profile"), cx => this.run(cx, () => openProfileShare(p.id))))
       .when(!p.own && !!room && !current?.space && !roomListPage().linkedRoom, el => el.child(action("mention", "mention", t("Mention"),
-        cx => this.run(cx, () => this.showConversation(p.id, room, () => mentionProfile(p.id, room))))
-        .disabled(!selectedRoomCanSendMessages())));
+        cx => this.run(cx, () => this.showConversation(p.id, room, () => mentionProfile(p.id, room))))));
     body.child(actions);
+    group++;
     const more = v_flex().flex_none().border_t(1).border_color(colors.panelDivider).pt(8).gap(8);
-    if (power.choose && !p.own && p.power.messageLevel !== null) {
-      const {level, maximum, messageLevel} = p.power;
-      const muted = level < messageLevel;
-      const next = muted ? messageLevel : messageLevel - 1;
-      if (Number.isSafeInteger(next) && (maximum === null || (level < maximum && next <= maximum))) {
-        more.child(action("mute", "hide", t(muted ? "Unmute" : "Mute"), cx => power.choose(next, cx))
-          .text_color(colors.critical).disabled(!!this.busy || !!this.levelEdit));
-      }
+    if (canMute) {
+      more.child(action("mute", "hide", t(muted ? "Unmute" : "Mute"), cx => power.choose(nextLevel, cx))
+        .text_color(colors.critical));
     }
     more
       .when(!p.own, el => el.child(action("ignore", "hide", t(p.ignored ? "Unignore user" : "Ignore user"),
@@ -273,7 +332,10 @@ export default class Profile extends View {
         ? `Withdraw the invitation for ${p.id}?` : `Confirm ${this.confirm} for ${p.id}?`))
         .child(Input.new(this.reason).w_full().h(36).p(6).bg(colors.field))
         .child(button("apply", "Apply action", cx => this.run(cx, () => moderatePerson(p.id, room, this.confirm, this.reason.value()))))
-        .child(button("cancel", "Cancel", cx => { this.confirm = null; this.reason.set_value(""); cx.notify(); })))
+        .child(button("cancel", "Cancel", cx => { this.confirm = null; this.reason.set_value(""); cx.notify(); })));
+    body.child(more);
+    this.contactIndex = group + 1;
+    body.child(v_flex().flex_none().mt(8).gap(8)
       .child(div().mt(8).font_semibold().child(t("Private contact name")))
       .child(Input.new(this.label).w_full().h(36).p(6).bg(colors.field))
       .child(button("save", t("Save contact"), cx => this.save(cx)))
@@ -281,10 +343,10 @@ export default class Profile extends View {
         this.label.set_value(""); this.save(cx);
       })))
       .when(!!this.note, el => el.child(div().role("status").accessibility_label(this.note).text_size(13).child(this.note)))
-      .child(div().mt(8).font_semibold().child(t("Shared rooms")))
-      .children(shared.map(r => button(r.id, r.name, cx => this.run(cx, async () => {
+      .child(div().mt(8).font_semibold().child(t("Shared rooms"))));
+    return root.child(body.children(shared.map((r, i) => button(r.id, r.name, cx => this.run(cx, async () => {
         selectRoom(r.id); await openProfile("");
-      }))));
-    return root.child(body.child(more));
+      })).mt(8).tab_stop(i === sharedIndex)
+        .when(i === sharedIndex, el => el.track_focus(this.sharedFocus)))));
   }
 }
