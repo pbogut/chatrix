@@ -7124,7 +7124,9 @@ with ExitStack() as cleanup:
         laptop.click("Sessions")
         laptop.see("Desk")
         laptop.click("Inactive")
-        laptop.see("matching")
+        laptop.see("found")
+        assert "No inactive sessions found." in json.loads(laptop.accessible_controls("--status"))
+        assert "Learn more" not in json.loads(laptop.accessible_controls())
         assert not any(w["text"] == "Desk" for w in laptop.words())
         laptop.press_button("Show all")
         laptop.button_bounds("Select session Desk")
@@ -7227,6 +7229,11 @@ with ExitStack() as cleanup:
         laptop.press_button("View all inactive sessions (1)")
         laptop.see("Archive")
         assert session_ids(laptop) == {archived["device_id"]}
+        assert any("over 90 days ago" in s for s in json.loads(laptop.accessible_controls("--status")))
+        laptop.press_button("Learn more")
+        laptop.see("keys")
+        laptop.press_button("Back to sessions")
+        laptop.button_bounds("✓ Inactive")
         seen = time.localtime(stamp)
         date = time.strftime("%b %-d" if seen.tm_year == time.localtime().tm_year else "%b %-d, %Y", seen)
         inactive = f"Inactive for 90+ days ({date}) · 192.0.2.17"

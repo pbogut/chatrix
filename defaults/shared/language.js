@@ -25,6 +25,31 @@ const polish = {
   "Keyboard":"Klawiatura",
   "Sidebar":"Panel boczny",
   "Sessions":"Sesje",
+  "Refresh sessions":"Odśwież sesje",
+  "Security recommendations":"Zalecenia dotyczące bezpieczeństwa",
+  "Show other sessions":"Pokaż pozostałe sesje",
+  "Verified sessions":"Zweryfikowane sesje",
+  "Unverified sessions":"Niezweryfikowane sesje",
+  "Inactive sessions":"Nieaktywne sesje",
+  "Unverifiable sessions":"Sesje bez możliwości weryfikacji",
+  "Renaming sessions":"Zmiana nazwy sesji",
+  "No verified sessions found.":"Nie znaleziono zweryfikowanych sesji.",
+  "No unverified sessions found.":"Nie znaleziono niezweryfikowanych sesji.",
+  "No inactive sessions found.":"Nie znaleziono nieaktywnych sesji.",
+  "View all inactive sessions ({count})":"Pokaż nieaktywne sesje ({count})",
+  "View all unverified sessions ({count})":"Pokaż niezweryfikowane sesje ({count})",
+  "About inactive sessions":"O nieaktywnych sesjach",
+  "About unverified sessions":"O niezweryfikowanych sesjach",
+  "Learn more":"Dowiedz się więcej",
+  "Back to sessions":"Wróć do sesji",
+  "Sign out any verified sessions you no longer recognise or use.":"Wyloguj zweryfikowane sesje, których nie rozpoznajesz lub już nie używasz.",
+  "Verify sessions you recognise. Sign out any you don't recognise or use.":"Zweryfikuj sesje, które rozpoznajesz. Wyloguj te, których nie rozpoznajesz lub już nie używasz.",
+  "These sessions last connected over 90 days ago. Sign out any you no longer use.":"Te sesje łączyły się ostatnio ponad 90 dni temu. Wyloguj te, których już nie używasz.",
+  "These sessions last connected more than 90 days ago. They can still receive room keys until you sign them out.":"Te sesje łączyły się ostatnio ponad 90 dni temu. Do czasu wylogowania nadal mogą otrzymywać klucze pokoi.",
+  "These sessions signed in to your account, but you have not verified their identity. Verify devices you recognise and sign out any you do not recognise.":"Te sesje są zalogowane na Twoim koncie, ale ich tożsamość nie została zweryfikowana. Zweryfikuj znane urządzenia i wyloguj te, których nie rozpoznajesz.",
+  "You have confirmed these sessions with your cryptographic identity. Other people can check that you trust these devices.":"Twoja tożsamość kryptograficzna potwierdza te sesje. Inni mogą sprawdzić, czy ufasz tym urządzeniom.",
+  "This session has no available encryption keys for verification. Check that it has finished syncing. Clients without encryption support cannot participate in encrypted rooms.":"Brak kluczy szyfrowania do weryfikacji tej sesji. Sprawdź, czy synchronizacja dobiegła końca. Aplikacje bez obsługi szyfrowania nie mogą uczestniczyć w zaszyfrowanych pokojach.",
+  "People in your direct messages and rooms can see your session names when checking your devices. Choose a name you are comfortable sharing.":"Osoby w rozmowach prywatnych i pokojach mogą zobaczyć nazwy sesji na liście Twoich urządzeń. Wybierz nazwę, którą chcesz udostępnić.",
   "Session":"Sesja",
   "Current session":"Bieżąca sesja",
   "Session ID":"Identyfikator sesji",
@@ -640,6 +665,15 @@ export function compactCount(count, language) {
   while (value >= 999.5 && unit < units.length - 1) { value /= 1000; unit++; }
   const number = String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value));
   return (polish ? number.replace(".", ",") + "\u00a0" : number) + units[unit];
+}
+
+// Filter names describe groups of sessions, unlike a single device's status.
+const polishSessionFilters = {
+  All:"Wszystkie", Verified:"Zweryfikowane", Unverified:"Niezweryfikowane", Inactive:"Nieaktywne",
+};
+
+export function sessionFilterLabel(name, language) {
+  return language === "pl" ? polishSessionFilters[name] : name;
 }
 
 export function translator(language) {

@@ -6,7 +6,7 @@ import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInv
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
-import { translator } from "./language.js";
+import { sessionFilterLabel, translator } from "./language.js";
 import { sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
@@ -21,6 +21,21 @@ const permissionNames = {
   "m.room.tombstone": "Upgrade room", "m.room.server_acl": "Change server access", "m.room.pinned_events": "Pin messages",
   "m.room.encryption": "Enable encryption", "m.reaction": "Send reactions", "m.room.redaction": "Remove own messages",
   "org.matrix.msc3401.call": "Start calls", "org.matrix.msc3401.call.member": "Join calls", "im.vector.modular.widgets": "Manage widgets",
+};
+
+const sessionFilters = {
+  Verified: {
+    advice:"Sign out any verified sessions you no longer recognise or use.",
+    empty:"No verified sessions found.",
+  },
+  Unverified: {
+    advice:"Verify sessions you recognise. Sign out any you don't recognise or use.",
+    empty:"No unverified sessions found.",
+  },
+  Inactive: {
+    advice:"These sessions last connected over 90 days ago. Sign out any you no longer use.",
+    empty:"No inactive sessions found.",
+  },
 };
 
 function matchesSessionFilter(device, filter) {
@@ -1631,9 +1646,9 @@ export default class Account extends View {
         Unverifiable:"This session has no available encryption keys for verification. Check that it has finished syncing. Clients without encryption support cannot participate in encrypted rooms.",
         Renaming:"People in your direct messages and rooms can see your session names when checking your devices. Choose a name you are comfortable sharing.",
       };
-      content.child(div().font_semibold().child(this.sessionHelp + " sessions"))
-        .child(label(explanation[this.sessionHelp]))
-        .child(button("close-session-help", "Back to sessions", cx => {
+      content.child(div().font_semibold().child(t(this.sessionHelp + " sessions")))
+        .child(label(t(explanation[this.sessionHelp])))
+        .child(button("close-session-help", t("Back to sessions"), cx => {
           this.sessionHelp = null;
           if (this.sessionEdit) this.sessionName.focus();
           cx.notify();
@@ -1662,33 +1677,30 @@ export default class Account extends View {
         this.sessionPage = false; this.sessionEdit = null;
         this.sessionFilter = "All"; this.expandedDevices.clear(); clearSelection();
       };
-      content.child(button("back-settings", "Back to settings", cx => { leaveSessions(); cx.notify(); }))
-        .child(div().font_semibold().child("Sessions"))
+      content.child(button("back-settings", t("Back to settings"), cx => { leaveSessions(); cx.notify(); }))
+        .child(div().font_semibold().child(t("Sessions")))
         .when(s.canGrantLogin, el => el.child(button("new-qr-session", "Link a new device by QR", cx => {
           this.loginCheck.set_value("");
           this.run(cx, "grantLoginQr");
         })))
-        .child(button("refresh-sessions", "Refresh sessions", cx => this.run(cx, "listSessions")));
+        .child(button("refresh-sessions", t("Refresh sessions"), cx => this.run(cx, "listSessions")));
       const recommendations = ["Unverified", "Inactive"].map(name => ({
         name, count:otherDevices.filter(d => matchesSessionFilter(d, name)).length,
       })).filter(row => row.count);
       if (recommendations.length) {
-        content.child(div().font_semibold().child("Security recommendations"));
+        content.child(div().font_semibold().child(t("Security recommendations")));
         for (const {name, count} of recommendations) {
           const category = name.toLowerCase() + " sessions";
           content.child(h_flex().flex_wrap().gap(5)
-            .child(button("review-" + name, `View all ${category} (${count})`, cx => showFilter(name, cx)))
-            .child(button("learn-" + name, "About " + category, cx => { this.sessionHelp = name; cx.notify(); })));
+            .child(button("review-" + name, t(`View all ${category} ({count})`, {count}), cx => showFilter(name, cx)))
+            .child(button("learn-" + name, t("About " + category), cx => { this.sessionHelp = name; cx.notify(); })));
         }
       }
-      content.child(label("Show other sessions"))
-        .child(h_flex().flex_wrap().gap(5).children(["All", "Verified", "Unverified", "Inactive"].map(name =>
-          button("filter-" + name, (filter === name ? "✓ " : "") + name, cx => showFilter(name, cx)))));
       const status = text => label(text).role("status").accessibility_label(text);
       const detail = (name, value) => status(t(name) + ": " + value);
       const titles = new Map();
       for (const {id, name} of devices) titles.set(name || id, (titles.get(name || id) || 0) + 1);
-      for (const d of [...devices.filter(d => d.current), ...others]) {
+      const sessionCard = d => {
         const title = d.name || d.id;
         const target = titles.get(title) > 1 || title.includes(" · ") ? `${title} · ${d.id}` : title;
         const detailButton = (id, text, action) => button(id + d.id, text, action)
@@ -1709,7 +1721,7 @@ export default class Account extends View {
         const summary = inactive
           ? [t("Inactive for 90+ days ({date})", {date:activity.summary}), d.ip]
           : [!d.current && trust, activity && t("Last activity") + " " + activity.summary, d.ip, d.id];
-        content.child(v_flex().p(8).rounded(6).bg(c.field).gap(4)
+        return v_flex().p(8).rounded(6).bg(c.field).gap(4)
           .child(v_flex().id("session-" + d.id).gap(4).cursor_pointer().rounded(4)
             .hover(el => el.bg(c.selected)).on_click((_, cx) => toggle(cx))
             .child(div().font_semibold().role("status").accessibility_label(description).child(title))
@@ -1762,11 +1774,24 @@ export default class Account extends View {
             .when(trusted && d.canVerify, row => row.child(button("verify-" + d.id, "Verify", cx => this.run(cx, "verifySession", d.id, false))
               .accessibility_label("Verify session " + d.id))
               .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, "Pair by QR", cx => this.run(cx, "verifySession", d.id, true))
-                .accessibility_label("Pair by QR with " + d.id)))))));
-      }
-      if (!others.length && this.sessions) {
-        content.child(label("No matching sessions"));
-        if (filter !== "All") content.child(button("clear-session-filter", "Show all", cx => showFilter("All", cx)));
+                .accessibility_label("Pair by QR with " + d.id))))));
+      };
+      content.children(devices.filter(d => d.current).map(sessionCard));
+      if (otherDevices.length) {
+        content.child(label(t("Show other sessions")))
+          .child(h_flex().flex_wrap().gap(5).children(["All", ...Object.keys(sessionFilters)].map(name =>
+            button("filter-" + name, (filter === name ? "✓ " : "") + sessionFilterLabel(name, language.effective), cx => showFilter(name, cx)))));
+        if (filter !== "All") {
+          const {advice, empty} = sessionFilters[filter];
+          if (others.length) {
+            content.child(div().font_semibold().child(t(filter + " sessions")))
+              .child(status(t(advice))).child(button("filter-help", t("Learn more"),
+              cx => { this.sessionHelp = filter; cx.notify(); }));
+          } else {
+            content.child(status(t(empty))).child(button("clear-session-filter", t("Show all"), cx => showFilter("All", cx)));
+          }
+        }
+        content.children(others.map(sessionCard));
       }
       if (selectable.length) {
         const allSelected = selectable.every(d => selected.has(d.id));
