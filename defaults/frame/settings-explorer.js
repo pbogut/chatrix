@@ -22,6 +22,7 @@ const settings = [
   ["Widgets.layout", "Widgets.layout"],
   ["RightPanel.phasesGlobal", "RightPanel.phasesGlobal"],
   ["RightPanel.phases", "RightPanel.phases"],
+  ["feature_hidebold", "feature_hidebold"],
   ["Notifications.showbold", "Notifications.showbold"],
   ["Notifications.tac_only_notifications", "Notifications.tac_only_notifications"],
   ["alwaysShowTimestamps", "alwaysShowTimestamps"],
@@ -358,6 +359,8 @@ export class SettingsExplorer {
         .when(this.setting[0] === "RoomList.CustomSectionData", el => el.child(label('Replace section definitions, for example {"element.io.section.work":{"tag":"element.io.section.work","name":"Work"}}. Include the tag in RoomList.OrderedCustomSections to show it.')))
         .when(this.setting[0] === "RoomList.OrderedCustomSections", el => el.child(label('List each custom tag once, for example ["element.io.section.work","chats"]. Chats comes last if omitted. Favourites and Low priority stay pinned.')))
         .when(this.setting[0] === "Notifications.alwaysShowBadgeCounts", el => el.child(label("Stored for compatibility. Element 1.12.25 does not use this value when drawing badges.")))
+        .when(["feature_hidebold", "Notifications.showbold"].includes(this.setting[0]), el =>
+          el.child(label("Notifications.showbold is the inverse of feature_hidebold. With no override, quiet activity appears in the room list.")))
         .when(this.setting[0] === "notificationsEnabled", el => el.child(label("Without a device or deployment setting, banners follow the account notification rule.")))
         .when(this.setting[0] === "deviceNotificationsEnabled", el => el.child(label("This controls banners and sounds for this session. Other sessions can also change it.")))
         .when(this.setting[0] === "deviceClientInformationOptIn", el => el.child(label("Record each session's application name, version and web address when available. This choice is independent of analytics consent.")))

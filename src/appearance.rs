@@ -1050,15 +1050,6 @@ impl Appearance {
                 false,
             ),
             (
-                "Notifications.showbold",
-                self.hide_bold.map(|hidden| !hidden),
-                defaults
-                    .hide_bold
-                    .map(|hidden| !hidden)
-                    .or(defaults.show_room_activity),
-                false,
-            ),
-            (
                 "Notifications.tac_only_notifications",
                 self.thread_notifications_only,
                 defaults.thread_notifications_only,
@@ -1070,6 +1061,31 @@ impl Appearance {
                 serde_json::json!({
                     "type":"boolean", "scopes":["device", "config"], "default":default,
                     "device":device, "config":config, "effective":device.or(config).unwrap_or(default),
+                }),
+            );
+        }
+        // Element declares both defaults false, but resolves showbold by
+        // inverting the stored key even when it falls back to its default.
+        let show = self.show_room_activity(defaults);
+        for (key, device, config, effective) in [
+            (
+                "feature_hidebold",
+                self.hide_bold,
+                defaults.hide_bold,
+                !show,
+            ),
+            (
+                "Notifications.showbold",
+                self.hide_bold.map(|hidden| !hidden),
+                defaults.room_activity(),
+                show,
+            ),
+        ] {
+            settings.insert(
+                key.into(),
+                serde_json::json!({
+                    "type":"boolean", "scopes":["device", "config"], "default":false,
+                    "device":device, "config":config, "effective":effective,
                 }),
             );
         }
@@ -1421,6 +1437,13 @@ impl Appearance {
         })
     }
 
+    fn show_room_activity(&self, defaults: &crate::config::SettingDefaults) -> bool {
+        self.hide_bold
+            .map(|hidden| !hidden)
+            .or(defaults.room_activity())
+            .unwrap_or(true)
+    }
+
     pub fn presentation(
         &self,
         system_dark: bool,
@@ -1529,7 +1552,7 @@ impl Appearance {
             "showSections":self.show_sections.or(account.show_sections).or(defaults.show_sections).unwrap_or(true),
             "deviceSectionsOverride":self.show_sections.is_some(),"sectionsInherited":account.show_sections.is_none(),
             "deviceCustomSections":self.room_sections.local(),
-            "showRoomActivity":self.hide_bold.or(defaults.hide_bold).map(|hidden| !hidden).or(defaults.show_room_activity).unwrap_or(false),
+            "showRoomActivity":self.show_room_activity(defaults),
             "roomActivityInherited":self.hide_bold.is_none(),
             "threadNotificationsOnly":self.thread_notifications_only.or(defaults.thread_notifications_only).unwrap_or(true),
             "threadActivityInherited":self.thread_notifications_only.is_none(),
@@ -1785,11 +1808,16 @@ impl Appearance {
                     Some(value.parse()?)
                 };
             }
-            "Notifications.showbold" => {
+            "feature_hidebold" | "Notifications.showbold" => {
                 next.hide_bold = if value.is_empty() {
                     None
                 } else {
-                    Some(!value.parse::<bool>()?)
+                    let enabled = value.parse::<bool>()?;
+                    Some(if key == "feature_hidebold" {
+                        enabled
+                    } else {
+                        !enabled
+                    })
                 }
             }
             "RoomList.showMessagePreview" => {

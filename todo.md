@@ -321,7 +321,7 @@ Both apps showed all nine reaction groups. At ten, both showed eight and Show al
 
 `--thread-activity` checks the rail's 32 px Threads button, its green notification, red mention and grey activity indicators, and opening it with Enter or the pointer. After restart, choosing Lantern by its accessible name opens that room's threads. Reading the reply clears both the rail and header indicators.
 
-The explorer controls quiet room and thread activity separately. All three `--room-activity` checks and seven `--thread-activity` checks pass. Null removed the inverse `feature_hidebold` key and hid Orchard. Resetting the thread filter brought back SilentGarden and its grey dot under a deployment that includes quiet threads.
+`--settings-explorer` confirmed that both clients resolve `feature_hidebold` to false and `Notifications.showbold` to true by default. In `--room-activity`, quiet Orchard showed a dot beside its name and on Home but stayed out of Unreads until a mention arrived. Both keys edited the same device value. Reset restored the deployment's hidden activity. `--thread-activity` separately restored SilentGarden and its grey dot under a deployment that includes quiet threads.
 
 `--visual` also measures the Threads and Quick settings buttons in every paired view. Both clients use 32 × 32 px buttons and 24 px icons. The icons use `#656d77` in light mode and `#808994` in dark mode.
 

@@ -315,6 +315,11 @@ pub struct ElementCall {
 }
 
 impl SettingDefaults {
+    // Older Chatrix deployments may specify only the positive name.
+    pub fn room_activity(&self) -> Option<bool> {
+        self.hide_bold.map(|hidden| !hidden).or(self.show_room_activity)
+    }
+
     pub fn email_invites(&self) -> bool {
         self.third_party_id != Some(false) && self.identity_server != Some(false)
     }

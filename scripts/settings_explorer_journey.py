@@ -79,16 +79,18 @@ def element(page):
     Path(os.environ["CHATRIX_EXPLORER_READY"] + "-room").touch()
     expect(page.locator(".mx_EventTile").get_by_text("ExplorerSeeded", exact=True)).to_be_visible(timeout=60000)
 
-    def fields(key):
+    def setting_row(key):
         composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
         composer.fill("/devtools")
         # The account setting for the send shortcut changes during this exchange.
         page.locator(".mx_MessageComposer_sendMessage").first.click()
         page.get_by_text("Settings explorer", exact=True).click()
         page.locator(".mx_DevTools_SettingsExplorer input").fill(key)
-        row = page.locator(".mx_DevTools_SettingsExplorer tbody tr").filter(
+        return page.locator(".mx_DevTools_SettingsExplorer tbody tr").filter(
             has=page.get_by_text(key, exact=True))
-        row.locator(".mx_DevTools_SettingsExplorer_edit").click()
+
+    def fields(key):
+        setting_row(key).locator(".mx_DevTools_SettingsExplorer_edit").click()
         return page.locator(".mx_DevTools_content textarea")
 
     def close():
@@ -96,6 +98,13 @@ def element(page):
         button.click()
         expect(button).not_to_be_visible()
 
+    for key in ("feature_hidebold", "Notifications.showbold"):
+        cells = setting_row(key).locator("td code")
+        expect(cells).to_have_count(3)
+        values = cells.all_text_contents()[1:]
+        print("Element room activity defaults:", key, values, flush=True)
+        assert values == (["false", "false"] if key == "feature_hidebold" else ["true", "true"])
+        close()
     for key, _, _ in SCOPED_SETTINGS:
         inputs = fields(key)
         inputs.nth(0).fill(json.dumps({"account":True, "room-account":None}))
@@ -222,6 +231,11 @@ def chatrix(app, server, until, open_element, root):
         app.xdo("key", "ctrl+a", "type", value)
         app.press_button("Save setting value")
         app.button_bounds("Edit " + scope)
+    for key, default in (("feature_hidebold", False), ("Notifications.showbold", True)):
+        app.press_button(key)
+        effective(default, default)
+        app.press_button("Back to settings list")
+    print("PASS: both explorers showed feature_hidebold false and Notifications.showbold true globally and in the room before any override.", flush=True)
     for key, stored, _ in SCOPED_SETTINGS:
         app.press_button(key)
         effective(False, True, refresh=True)

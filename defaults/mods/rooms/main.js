@@ -829,7 +829,7 @@ export default class Rooms extends View {
       (r.markedUnread || r.notificationCount > 0 || r.mentions > 0 || (showRoomActivity && r.unread > 0)));
     const matches = r => {
       switch (this.filter) {
-        case "Unreads": return r.markedUnread || showUnread(r);
+        case "Unreads": return r.markedUnread || hasBadge(r);
         case "People": return r.direct;
         case "Rooms": return !r.direct;
         case "Mentions": return !r.muted && !failures.has(r.id) && r.mentions > 0;

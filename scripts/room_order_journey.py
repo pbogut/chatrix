@@ -387,8 +387,14 @@ def element(page):
 def chatrix(alice, until, new_device):
     def check(desktop, expected):
         def order():
-            rows = sorted(desktop.words(region=(126, 435)), key=lambda word: int(word["top"]))
-            return [name for row in rows if (name := row["text"].capitalize()) in RECENT]
+            rows = []
+            for label in json.loads(desktop.accessible_controls()):
+                name = label.split(",")[0]
+                if name in RECENT:
+                    bounds = desktop.accessible_controls("--bounds", label, "68", "440").strip()
+                    if bounds:
+                        rows.append((json.loads(bounds)[1], name))
+            return [name for _, name in sorted(rows)]
         try:
             until(f"{desktop.name}: {expected}", lambda: order() == expected)
         except AssertionError:
@@ -413,8 +419,8 @@ def chatrix(alice, until, new_device):
     laptop = new_device()
     laptop.login("alice")
     check(laptop, RECENT)
-    alice.click("Larch", left=74, right=438)
-    alice.see("Larch", left=440)
+    alice.press_button("Larch")
+    alice.button_bounds("Room info: Larch")
     alice.type_message("LarchDraft", left=440)
     alice.xdo("key", "alt+Down")
     alice.see("Maple", left=440)
