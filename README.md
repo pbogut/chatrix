@@ -384,7 +384,9 @@ The settings explorer calls this choice `blacklistUnverifiedDevices`. Set it to 
 
 **Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.
 
-**Notifications for this device** mutes both banners and sounds for this session. You can also change it from another device in **Sessions**. Reset `deviceNotificationsEnabled` to `null` in the settings explorer to allow delivery again using your existing banner and sound choices.
+**Notifications for this device** mutes both banners and sounds for this session. Reset `deviceNotificationsEnabled` to `null` in the settings explorer to allow delivery again using your existing banner and sound choices.
+
+To silence another device, open **Sessions > Device details > Session notifications**. For a device with a registered push gateway, the switch controls that registration if the homeserver supports remote changes. Otherwise, a Chatrix desktop session uses its own banner and sound setting. If a device changes its registration, choose **Refresh sessions** before trying again.
 
 **Labs > New notification settings** groups the individual rules into three levels: all messages, direct messages plus mentions and keywords, or mentions and keywords only. If existing rules disagree, Chatrix asks before combining them. Enabling the beta on one device leaves other devices' settings screens alone. Changes to push rules apply to the account.
 

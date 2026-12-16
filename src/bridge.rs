@@ -2392,7 +2392,11 @@ pub fn account(
                     })
                 }
                 "desktopNotifications" => Command::DesktopNotifications(arg(1)?, if args.len() > 2 { Some(args.boolean(2)?) } else { None }),
-                "sessionNotifications" => Command::SessionNotifications(arg(1)?, if args.len() > 2 { Some(args.boolean(2)?) } else { None }),
+                "sessionNotifications" => Command::SessionNotifications {
+                    device: arg(1)?,
+                    enabled: (args.len() > 2).then(|| args.boolean(2)).transpose()?,
+                    target: (args.len() > 3).then(|| arg(3)).transpose()?,
+                },
                 "renameSession" => Command::RenameSession(arg(1)?, arg(2)?),
                 "endSessions" => Command::EndSessions(
                     (2..args.len()).map(arg).collect::<Result<_, _>>()?,

@@ -18,7 +18,7 @@ def matrix_proxy(server, cleanup, intercept):
             body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             error = intercept(urlsplit(self.path).path, body)
             if error:
-                self.send_response(400)
+                self.send_response(401 if error.get("errcode") == "M_UNKNOWN_TOKEN" else 400)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
                 self.wfile.write(json.dumps(error).encode())

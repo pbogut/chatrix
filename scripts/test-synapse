@@ -31,6 +31,10 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write("\nroom_list_publication_rules:\n  - action: allow\n")
 PY
 ports=(-p 127.0.0.1::8008)
+if [[ ${1:-} == --session-push ]]; then
+    docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
+        'printf "\nexperimental_features:\n  msc3881_enabled: true\nrefreshable_access_token_lifetime: 20m\n" >> /data/homeserver.yaml'
+fi
 if [[ ${1:-} == --presence ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrc_presence:\n  per_user: {per_second: 10, burst_count: 20}\nexperimental_features:\n  msc3026_enabled: true\n" >> /data/homeserver.yaml'
@@ -269,7 +273,7 @@ elif [[ ${1:-} == --section-keys || ${1:-} == --language || ${1:-} == --debug-se
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --guest-session ]]; then
     cargo test --locked -p chatrix guest_session_reads_public_history -- --ignored --nocapture
-elif [[ ${1:-} == --guest || ${1:-} == --guest-denied ]]; then
+elif [[ ${1:-} == --guest || ${1:-} == --guest-denied || ${1:-} == --session-push ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

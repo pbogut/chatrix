@@ -767,6 +767,10 @@ with ExitStack() as cleanup:
         from tray_journey import run
         run(alice, until, stop)
         sys.exit(0)
+    if sys.argv[1:] == ["--session-push"]:
+        from session_push_journey import run
+        run(alice, SERVER, new_session, until, cleanup)
+        sys.exit(0)
     if sys.argv[1:] == ["--session-reminders"]:
         from session_reminder_journey import run
         run(alice, lambda name: Desktop(name, root, cleanup), until)

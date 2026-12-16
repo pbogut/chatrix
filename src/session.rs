@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::write_file;
 
 pub(crate) mod client_information;
+pub(crate) mod pushers;
 mod search;
 mod tokens;
 
@@ -425,6 +426,9 @@ impl Account {
         let keys = self.client.encryption().get_user_devices(user).await?;
         let mut devices = self.client.devices().await?.devices;
         let metadata = self.session_manager().await?;
+        // A failed push lookup must not prevent verification or sign-out.
+        // Don't guess which notification setting a device uses on failure.
+        let switches = pushers::Switches::load(&self.client).await;
         devices.sort_by(|a, b| {
             b.last_seen_ts
                 .cmp(&a.last_seen_ts)
@@ -445,6 +449,13 @@ impl Account {
                 .map(|raw| raw.deserialize_as_unchecked::<serde_json::Value>())
                 .transpose()?
                 .unwrap_or_default();
+            let id = d.device_id.as_str();
+            let status = match &switches {
+                Err(_) => Err(anyhow::anyhow!("Could not load notification settings. Refresh sessions to try again.")),
+                Ok(switches) => switches.status(&self.client, id).await,
+            };
+            let push_error = status.as_ref().err().map(ToString::to_string);
+            let (notifications, target) = status.unwrap_or_default();
             rows.push(serde_json::json!({
             "id":d.device_id, "name":d.display_name, "ip":d.last_seen_ip,
             "appName":info["name"].as_str(), "appVersion":info["version"].as_str(), "appUrl":info["url"].as_str(),
@@ -454,7 +465,7 @@ impl Account {
             // A session with no published device keys belongs in Unverified,
             // but cannot accept a verification request.
             "verified":verified, "canVerify":key.as_ref().is_some_and(|k| self.can_verify_session(k)),
-            "notifications":crate::desktop::device_enabled(&self.client, d.device_id.as_str()).await?,
+            "notifications":notifications, "notificationTarget":target, "pushError":push_error,
             }));
         }
         Ok(rows.into())

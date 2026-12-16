@@ -396,7 +396,7 @@ export default class Account extends View {
             (action === "phoneNumbers" ? this.phoneInput : this.emailInput).set_value("");
         }
         if (action === "markAllRead") this.info = result ? `Marked ${result} room${result === 1 ? "" : "s"} as read` : "No unread rooms";
-        if (action === "sessionNotifications" && this.sessionPage) {
+        if (action === "sessionNotifications" && this.sessionPage && this.sessions) {
           this.sessions = this.sessions.map(d => d.id === args[0] ? {...d, notifications:args[1]} : d);
         }
         if (action === "membershipDecision" && this.membership) {
@@ -1642,7 +1642,9 @@ export default class Account extends View {
              .when(!d.current && !d.manageSession, row => row.child(button("sign-out-" + d.id, "Sign out session",
                 cx => confirmSignOut([d.id], cx)).accessibility_label("Sign out session " + (d.name || d.id))))
             .when(d.notifications != null, row => row.child(button("notify-" + d.id, `Session notifications: ${d.notifications ? "on" : "off"}`,
-               cx => this.run(cx, "sessionNotifications", d.id, !d.notifications))))
+               cx => this.run(cx, "sessionNotifications", d.id, !d.notifications, d.notificationTarget))
+               .disabled(!d.notificationTarget || !!this.busy)))
+             .when(!!d.pushError, row => row.child(label(d.pushError).role("status").accessibility_label(d.pushError)))
              .when(!!d.appName, row => row.child(label("Application: " + d.appName)))
              .when(!!d.appVersion, row => row.child(label("Version: " + d.appVersion)))
              .when(!!d.appUrl, row => row.child(label("URL: " + d.appUrl)))
@@ -2826,7 +2828,8 @@ export default class Account extends View {
         .child(pairing());
       content.child(signOut());
     }
-    content.child(label(this.busy ? "Working…" : (this.error || this.info || s.notice || "")));
+    const message = this.busy ? "Working…" : (this.error || this.info || s.notice || "");
+    content.child(label(message).when(this.sessionPage && !!message, el => el.role("status").accessibility_label(message)));
     return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);
   }
 }

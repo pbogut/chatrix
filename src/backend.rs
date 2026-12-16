@@ -1015,7 +1015,7 @@ pub enum Command {
         device: String,
         room: Option<String>,
     },
-    SessionNotifications(String, Option<bool>),
+    SessionNotifications { device: String, enabled: Option<bool>, target: Option<String> },
     RenameSession(String, String),
     EndSessions(Vec<String>, String),
     ChangePassword(String, String),
@@ -3380,14 +3380,21 @@ impl Actor {
             Command::GrantLoginQr => self.grant_login_qr(client)?,
             Command::AuthorizeLoginQr => return Ok(json!(self.login_provider_url().await?)),
             Command::CheckLoginCode(code) => self.check_login_code(&code).await?,
-            Command::SessionNotifications(id, enabled) => {
-                ensure!(enabled.is_some() || self.matches(&id), "only this session can reset its notification preference");
-                let settings = crate::desktop::set_device_enabled(client, &id, DeviceNotificationChange::Set(enabled)).await?;
-                self.handle.edit(|s| {
-                    if s.device == id {
-                        s.device_notifications = Some(settings);
-                    }
-                });
+            Command::SessionNotifications { device, enabled, target } => {
+                let settings = if let Some(target) = target {
+                    crate::session::pushers::set(client, &device, &target, enabled.context("missing notification choice")?).await?
+                } else {
+                    // Notifications and the explorer edit this desktop directly.
+                    ensure!(self.matches(&device), "the signed-in session has changed");
+                    Some(crate::desktop::set_device_enabled(client, &device, DeviceNotificationChange::Set(enabled)).await?)
+                };
+                if let Some(settings) = settings {
+                    self.handle.edit(|s| {
+                        if s.device == device {
+                            s.device_notifications = Some(settings);
+                        }
+                    });
+                }
             }
             Command::DesktopNotifications(key, value) => {
                 let settings =
