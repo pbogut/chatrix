@@ -69,6 +69,16 @@ def verify_peers(alice, bob, until):
     open_settings(bob)
     for app in (alice, bob):
         scroll_settings(app, True)
+    compare_sas(alice, bob, until)
+    for app in (alice, bob):
+        app.press_button("They match")
+    for app in (alice, bob):
+        app.see("done")
+        scroll_settings(app, False)
+        app.click("chat", buttons=True)
+
+
+def compare_sas(alice, bob, until):
     bob.press_button("Accept verification request")
     for app in (alice, bob):
         until("SAS comparison ready", lambda: "They match" in json.loads(app.accessible_controls()))
@@ -76,12 +86,6 @@ def verify_peers(alice, bob, until):
     def sas(app):
         return [w["text"] for w in app.words() if re.fullmatch(r"\d{4}", w["text"])]
     until("three matching SAS numbers", lambda: len(sas(alice)) == 3 and sas(alice) == sas(bob))
-    for app in (alice, bob):
-        app.press_button("They match")
-    for app in (alice, bob):
-        app.see("done")
-        scroll_settings(app, False)
-        app.click("chat", buttons=True)
 
 
 def reset_identity(alice, bob, account_api, default_key, old_key, server, room, until):

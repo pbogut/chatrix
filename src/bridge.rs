@@ -2400,6 +2400,7 @@ pub fn account(
                 ),
                 "pair" => Command::Pair(arg(1)?),
                 "pairQr" => Command::PairQr(arg(1)?),
+                "verifySession" => Command::VerifySession { device: arg(1)?, qr: args.boolean(2)? },
                 "showVerificationQr" => Command::ShowVerificationQr(arg(1)?),
                 "accept" => Command::Accept(arg(1)?),
                 "confirm" => Command::Confirm(arg(1)?),

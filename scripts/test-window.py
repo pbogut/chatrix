@@ -885,6 +885,7 @@ with ExitStack() as cleanup:
             alice.press_button("Sessions")
             alice.button_bounds("Device details for Fern")
             assert session_ids(alice) == others, (others, session_ids(alice))
+            assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in json.loads(alice.accessible_controls()))
             assert session_ids(alice, "Current session: ") == {alice.session()["session"]["device_id"]}
             for name, ids in (("Verified", {new_device}), ("Unverified", others - {new_device}), ("All", others)):
                 alice.press_button(name)
@@ -903,6 +904,8 @@ with ExitStack() as cleanup:
         alice.press_button("Find my other devices")
         code_image = root / "verification.png"
         for cancel in (True, False):
+            if not cancel:
+                alice.press_button("Sessions")
             alice.press_button("Pair by QR with " + new_device)
             laptop.press_button("Accept verification request")
             alice.press_button("Show verification QR code")
@@ -925,6 +928,10 @@ with ExitStack() as cleanup:
             for desktop in (alice, laptop):
                 scroll_settings(desktop, True)
                 desktop.see("cancelled" if cancel else "done")
+        alice.press_button("Back to sessions")
+        alice.button_bounds("Select all shown")
+        alice.press_button("Verified")
+        until("QR peer in Verified", lambda: session_ids(alice) == {new_device})
         laptop.press_button("Back to chat")
         laptop.xdo("key", "alt+F4")
         assert laptop.app.wait(timeout=15) == 0

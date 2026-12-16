@@ -403,6 +403,12 @@ impl Account {
         }
         Ok(())
     }
+    pub(crate) fn can_verify_session(&self, device: &matrix_sdk::encryption::identities::Device) -> bool {
+        Some(device.device_id()) != self.client.device_id()
+            && !device.is_dehydrated()
+            && !device.is_verified_with_cross_signing()
+    }
+
     pub async fn devices(&self) -> Result<serde_json::Value> {
         use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AccountManagementActionData;
         let user = self.client.user_id().context("signed out")?;
@@ -417,11 +423,10 @@ impl Account {
         let mut rows = Vec::with_capacity(devices.len());
         let single_offline = keys.devices().filter(|d| d.is_dehydrated()).count() == 1;
         for d in devices {
-            if single_offline
-                && keys
-                    .get(&d.device_id)
-                    .is_some_and(|k| k.is_dehydrated() && k.is_verified_with_cross_signing())
-            {
+            let key = keys.get(&d.device_id);
+            let verified = key.as_ref().is_some_and(|k| k.is_verified_with_cross_signing());
+            let offline = key.as_ref().is_some_and(|k| k.is_dehydrated());
+            if single_offline && offline && verified {
                 continue;
             }
             let event_type = client_information::event_type(d.device_id.as_str());
@@ -436,7 +441,9 @@ impl Account {
             "manageSession":metadata.as_ref().and_then(|m| m.account_management_url_with_action(
                 AccountManagementActionData::DeviceView((&*d.device_id).into()))),
             "lastSeen":d.last_seen_ts, "current":self.client.device_id() == Some(&d.device_id),
-            "verified":keys.get(&d.device_id).is_some_and(|k| k.is_verified_with_cross_signing()),
+            // A session with no published device keys belongs in Unverified,
+            // but cannot accept a verification request.
+            "verified":verified, "canVerify":key.as_ref().is_some_and(|k| self.can_verify_session(k)),
             "notifications":crate::desktop::device_enabled(&self.client, d.device_id.as_str()).await?,
             }));
         }

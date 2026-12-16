@@ -436,6 +436,9 @@ export default class Account extends View {
           this.deactivation = result;
           if (!result) { this.editor = null; this.info = "Account deactivated"; }
         }
+        if (action === "verifySession" && this.sessionPage) {
+          this.sessionVerification = {device:args[0], flow:result};
+        }
         if (action === "listSessions") {
           this.sessions = result;
           const others = new Set(result.filter(d => !d.current && !d.manageSession && matchesSessionFilter(d, this.sessionFilter)).map(d => d.id));
@@ -779,9 +782,9 @@ export default class Account extends View {
         .when(!!source.original, el => el.child(section("original event source", source.original, this.sourceSections?.["original event source"] ?? !source.encrypted)))
         .when(!!source.cached, el => el.child(label(source.error)).child(section("cached event source", source.cached, this.sourceSections?.["cached event source"] ?? true)));
     }
-    const pairing = () => {
-      const panel = v_flex().gap(8).child(div().font_semibold().child("Device pairing"))
-        .child(button("devices", "Find my other devices", cx => this.run(cx, "devices")))
+    const pairing = (chooseDevice = true) => {
+      const panel = v_flex().gap(8).child(div().font_semibold().child("Device pairing"));
+      if (chooseDevice) panel.child(button("devices", "Find my other devices", cx => this.run(cx, "devices")))
         .children(s.devices.map(id => v_flex().gap(4)
           .child(button("pair-" + id, "Verify with " + id, cx => this.run(cx, "pair", id)))
           .when(s.canPairQr, row => row.child(button("qr-" + id, "Pair by QR with " + id, cx => this.run(cx, "pairQr", id))))));
@@ -1502,6 +1505,21 @@ export default class Account extends View {
         .when(a.reporting, el => el.child(link("security", "Report a Matrix security issue", "https://matrix.org/security-disclosure-policy/")))
         .when(a.legal.length > 0, el => el.child(div().child("Legal"))
           .children(a.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
+    } else if (this.sessionPage && this.sessionVerification) {
+      const {device, flow} = this.sessionVerification;
+      const current = flow === v.id && (!v.device || v.device === device);
+      content.child(label("Verify session " + device))
+        .child(current ? pairing(false) : label("Verification request changed."));
+      if (!current || ["done", "cancelled", "unsupported"].includes(v.phase)) {
+        content.child(button("back-sessions", "Back to sessions", cx => {
+          if (this.busy) return;
+          this.sessionVerification = null;
+          // The old filter can still include the device we just verified.
+          // Keep Refresh sessions available if the new list fails to load.
+          this.sessions = null;
+          this.run(cx, "listSessions");
+        }));
+      }
     } else if (this.sessionPage && this.endDevices) {
       const ids = this.endDevices;
       content.child(div().font_semibold().child(ids.length === 1 ? "Sign out this session?" : "Sign out these sessions?"))
@@ -1594,8 +1612,9 @@ export default class Account extends View {
                if (selected.has(d.id)) selected.delete(d.id); else selected.add(d.id);
                cx.notify();
              }).accessibility_label((selected.has(d.id) ? "Deselect session " : "Select session ") + (d.name || d.id))))
-            .when(!d.verified, row => row.child(button("verify-" + d.id, "Verify", cx => { leaveSessions(); this.run(cx, "pair", d.id); }))
-              .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, "Pair by QR", cx => { leaveSessions(); this.run(cx, "pairQr", d.id); })
+            .when(s.verified && d.canVerify, row => row.child(button("verify-" + d.id, "Verify", cx => this.run(cx, "verifySession", d.id, false))
+              .accessibility_label("Verify session " + d.id))
+              .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, "Pair by QR", cx => this.run(cx, "verifySession", d.id, true))
                 .accessibility_label("Pair by QR with " + d.id)))))));
       }
       if (!others.length && this.sessions) {
@@ -1611,7 +1630,7 @@ export default class Account extends View {
           cx.notify();
         }));
       }
-      if (selected.size) {
+      if (this.sessions && selected.size) {
         content.child(button("clear-selection", "Cancel selection", cx => {
           if (!this.busy) { clearSelection(); cx.notify(); }
         }));
