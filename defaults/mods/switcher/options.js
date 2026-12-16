@@ -90,13 +90,17 @@ export class ResultMenu {
         const handle = this.handles[icon === "mark-read" || icon === "invitation" ? "mark" : icon];
         focus.push(handle);
         const create = icon === "room" || icon === "space";
-        if (icon === "room") items.push(div().px(12).py(4).text_size(10 + fontDelta).text_color(colors.muted).child(t("Add")));
+        if (icon === "room") items.push(div().px(12).py(10).text_size(10 + fontDelta)
+          .line_height(`${12 + fontDelta}px`).font_semibold().text_color(colors.muted).child(t("Add")));
         const activate = cx => { if (!target.busy && this.target === target) choose(cx); };
         items.push(roomControl(t(title === "Low priority" ? "Low Priority" : title), label, create ? "add" : icon, activate, checked, handle, colors, true, icon)
+          .when(icon === "space", el => el.child(div().px(10).py(4).text_size(12 + fontDelta)
+            .line_height("15px").font_semibold().rounded(8).bg(colors.infoIcon).text_color(colors.buttonText).child("BETA")))
           .when(icon === "leave", el => el.border_t(1).border_color(colors.border)));
       };
       if (room.space) {
-        items.push(div().px(16).py(10).max_w(260).truncate().font_semibold().border_b(1).border_color(colors.border).child(room.name));
+        items.push(div().px(16).py(12).max_w(260).truncate().font_semibold().line_height(`${18 + fontDelta}px`)
+          .border_b(1).border_color(colors.border).child(room.name));
         spaceOptions(room, add, run(() => openRoomShare(id), false, true), developerMode, t);
       } else {
         const {name, direct, canInvite, markedUnread, unread, notificationCount, mentions} = room;

@@ -22,7 +22,11 @@ def element(page):
     expect(result.locator(".mx_SpotlightDialog_option--menu")).to_be_visible()
     assert result.locator(".mx_SpotlightDialog_option--menu").bounding_box()["x"] == 856
     result.locator(".mx_SpotlightDialog_option--menu").click()
-    expect(page.get_by_role("menuitem", name="Manage & explore rooms")).to_be_visible()
+    manage = page.get_by_role("menuitem", name="Manage & explore rooms")
+    expect(manage).to_be_visible()
+    subspace = page.get_by_role("menuitem", name="Space", exact=True)
+    expect(subspace).to_contain_text("Beta", ignore_case=True)
+    print("Element space menu:", manage.bounding_box(), subspace.bounding_box(), flush=True)
     expect(page.get_by_role("menuitem", name="Settings", exact=True)).to_be_visible()
     page.screenshot(path=os.environ["CHATRIX_TEST_ARTIFACTS"] + "/element-picker-space.png")
     page.keyboard.press("Escape")
@@ -86,7 +90,12 @@ def chatrix(alice, until, open_element):
         alice.xdo("mousemove", "--window", alice.window, x+w-14, y+18, "click", 1)
         until("focused Space home", lambda: "Space home" in json.loads(alice.accessible_controls("--focused")))
     picker_options("Lab")
-    alice.button_bounds("Manage & explore rooms")
+    manage = alice.button_bounds("Manage & explore rooms")
+    subspace = alice.button_bounds("Create space in Lab")
+    assert manage == [853, 400, 236, 38] and subspace == [853, 584, 236, 38], (manage, subspace)
+    x, y, w, h = subspace
+    assert 800 < alice.color_area((122, 172, 244), f"50x{h}+{x+w-66}+{y}") < 950
+    print("Chatrix space menu:", manage, subspace, flush=True)
     alice.button_bounds("Space settings")
     assert "Leave Lab" not in json.loads(alice.accessible_controls())
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-picker-space.png")
@@ -166,10 +175,14 @@ def chatrix(alice, until, open_element):
     assert json.loads(selection.read_text()) == original
     alice.see("SpaceDraft", left=440)
     print("PASS: Lab's context preferences opened without selecting Lab and survived a personal room-list reload. The personal rail's Shift+F10 and Menu focused the choice; Escape restored the avatar and kept the chat and draft.", flush=True)
-    for action in ("Space home", "Manage and explore rooms"):
-        alice.focus_button("Lab")
-        alice.xdo("key", "shift+F10")
-        alice.press_button(action)
+    for action in ("Space home", "Manage and explore rooms", "Manage & explore rooms"):
+        if action == "Manage & explore rooms":
+            picker_options("Lab")
+            alice.xdo("key", "Down", "Down", "Return")
+        else:
+            alice.focus_button("Lab")
+            alice.xdo("key", "shift+F10")
+            alice.press_button(action)
         alice.button_bounds("Back to rooms")
         alice.button_bounds("Encrypted workshop")
         assert alice.selected() == original["room"]
@@ -324,9 +337,9 @@ def chatrix(alice, until, open_element):
     alice.button_bounds("Back to settings list")
     assert not any(b.startswith("Edit ") for b in json.loads(alice.accessible_controls()))
     alice.press_button("Close")
-    x, y, w, h = alice.button_bounds("Lab")
-    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 3)
-    alice.press_button("View timeline for Lab")
+    picker_options("Lab")
+    x, y, w, h = alice.button_bounds("View timeline for Lab")
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     alice.button_bounds("Room info: Lab")
     def edit_people(value, expected):
         scope = "Your account in this room"
