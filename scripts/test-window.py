@@ -1869,6 +1869,11 @@ with ExitStack() as cleanup:
         check_index(alice, Desktop("bob", root, cleanup), until)
         sys.exit(0)
     if sys.argv[1:] == ["--search"]:
+        def result_key(key, text):
+            alice.xdo("key", key)
+            until(key + " focused " + text, lambda: any(
+                name.startswith(("Show message from ", "Show context from ")) and name.endswith(": " + text)
+                for name in json.loads(alice.accessible_controls("--focused"))))
         def result(text):
             name = until("accessible search result " + text, lambda: next((b for b in
                 json.loads(alice.accessible_controls()) if b.startswith("Show message from ") and text in b), None))
@@ -1894,7 +1899,15 @@ with ExitStack() as cleanup:
                 words = sorted(alice.words(region=(440, 800)), key=lambda word: int(word["top"]))
                 return [word["text"] for word in words if word["text"] in expected]
             until("two matches with one shared neighbour, in timeline order", lambda: search_rows() == expected)
-            result("Scarlet Primrose")
+            result_key("Down", "Scarlet Primrose")
+            result_key("Down", "Heather")
+            result_key("End", "Foxglove")
+            result_key("Home", "Hawthorn")
+            alice.xdo("key", "Up")
+            result_key("Up", "Scarlet Poppy")
+            result_key("Up", "Heather")
+            result_key("Up", "Scarlet Primrose")
+            alice.xdo("key", "Return")
             alice.see("earlier", left=440)
             alice.see("Primrose", left=440)
             alice.see("UnsentDraft", left=440)
@@ -1999,6 +2012,11 @@ with ExitStack() as cleanup:
                 print("Search controls:", alice.accessible_controls(), flush=True)
                 raise
         check_archive_context(43)
+        result_key("Down", "Archive entry 44")
+        result_key("End", "Newest")
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/last-search-result.png")
+        result_key("Home", "Archive entry 43")
+        print("PASS: Down and Up entered the first and last matches. Enter opened Primrose. Home and End reached both ends of a 20-match page, including its context.", flush=True)
         alice.press_button("More results")
         alice.see("40", left=440)
         check_archive_context(23)
