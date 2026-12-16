@@ -5292,6 +5292,29 @@ with ExitStack() as cleanup:
         until("reaction on the edited reply", lambda: {"You", "reacted", "Dogwood"} <= replies())
         assert {"Birch", "Willow", "Secret"}.isdisjoint(replies())
         print("PASS: the reaction preview used the edited reply and concealed its spoiler and quotation.", flush=True)
+        def masked_match(term):
+            def found():
+                controls = json.loads(alice.accessible_controls())
+                matches = [name for name in controls if name.startswith("Show message from ") and term in name]
+                if matches:
+                    assert all(name.endswith(": " + term + " [Spoiler]") for name in matches), matches
+                    assert not any(word in name for name in controls if name.startswith(("Show message from ", "Show context from "))
+                                   for word in ("Secret", "Magnolia", "Juniper")), controls
+                    return True
+            until("masked search result for " + term, found)
+        alice.press_button("Search this room")
+        alice.button_bounds("Search all rooms")
+        alice.xdo("type", "Dogwood")
+        masked_match("Dogwood")
+        alice.press_button("Search all rooms")
+        alice.press_button("Find")
+        masked_match("Dogwood")
+        alice.press_button("On this device")
+        alice.xdo("key", "ctrl+a", "type", "Petals")
+        alice.press_button("Find")
+        masked_match("Petals")
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/masked-search.png")
+        print("PASS: room and global search showed Dogwood [Spoiler] without the reply fallback. Device search kept Magnolia concealed after the timeline reveal.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--timestamps"]:
         laptop = Desktop("laptop", root, cleanup)

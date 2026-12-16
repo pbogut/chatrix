@@ -10,7 +10,7 @@ use matrix_sdk::{
         },
         events::{
             AnyMessageLikeEvent, AnySyncMessageLikeEvent, AnySyncTimelineEvent, AnyTimelineEvent,
-            MessageLikeEvent, SyncMessageLikeEvent, room::message::Relation,
+            MessageLikeEvent, SyncMessageLikeEvent, room::message::{Relation, RoomMessageEventContent},
         },
     },
 };
@@ -36,9 +36,13 @@ impl super::State {
                     && row.event_id.as_deref().is_some_and(|id|
                         self.can_show_search_message(&self.selection.room, &row.sender, id))
             };
-            let summary = |row: &super::Row| json!({
-                "id":row.id, "sender":row.sender, "name":row.name, "body":row.body, "timestamp":row.timestamp,
-            });
+            let summary = |row: &super::Row| {
+                let text = row.formatted_body.as_deref().map(crate::spoilers::concealed_text);
+                json!({
+                    "id":row.id, "sender":row.sender, "name":row.name,
+                    "body":text.as_ref().unwrap_or(&row.body), "timestamp":row.timestamp,
+                })
+            };
             let neighbour = |i: usize| events.get(i).filter(|row| visible(row)).map(|row| summary(row));
             for (i, row) in events.iter().enumerate().rev() {
                 if visible(row) && row.body.to_lowercase().contains(&query) {
@@ -93,6 +97,17 @@ pub(super) async fn backfill(
     backend.edit(|s| s.search_crawl = CrawlProgress { revision: s.search_crawl.revision + 1, room: None, completed, total });
 }
 
+// Search cards are independent previews, including the neighbours of a hit.
+// The fallback of a replacement can contain the unmasked text of the edit.
+fn search_body(content: &RoomMessageEventContent) -> String {
+    let message = match &content.relates_to {
+        Some(Relation::Replacement(edit)) => &edit.new_content.msgtype,
+        _ => &content.msgtype,
+    };
+    let reply = matches!(&content.relates_to, Some(Relation::Reply { .. } | Relation::Thread(_)));
+    crate::spoilers::room_list_preview(&json!(message), reply)
+}
+
 fn device_message(
     hit: &TimelineEvent,
     room: &RoomId,
@@ -100,14 +115,15 @@ fn device_message(
 ) -> Option<(OwnedEventId, Value)> {
     let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(event))) =
         hit.raw().deserialize().ok()? else { return None };
-    let (id, body) = match &event.content.relates_to {
-        Some(Relation::Replacement(edit)) => (&edit.event_id, edit.new_content.msgtype.body()),
-        _ => (&event.event_id, event.content.body()),
+    let id = match &event.content.relates_to {
+        Some(Relation::Replacement(edit)) => &edit.event_id,
+        _ => &event.event_id,
     };
     if !state.can_show_search_message(room.as_str(), event.sender.as_str(), id.as_str()) {
         return None;
     }
-    Some((id.clone(), json!({"id":id, "room":room, "body":body, "timestamp":event.origin_server_ts, "sender":event.sender})))
+    Some((id.clone(), json!({"id":id, "room":room, "body":search_body(&event.content),
+        "timestamp":event.origin_server_ts, "sender":event.sender})))
 }
 
 pub(super) async fn search_device(client: &Client, backend: &super::Backend, query: String, next: String) -> Result<Value> {
@@ -193,7 +209,7 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
             let name = hit.context.profile_info.get(&event.sender).and_then(|p| p.displayname.as_deref());
             Some(json!({
                 "id":event.event_id, "room":room, "sender":event.sender, "name":name.unwrap_or(event.sender.as_str()),
-                "body":event.content.body(), "timestamp":event.origin_server_ts
+                "body":search_body(&event.content), "timestamp":event.origin_server_ts
             }))
         };
         if let Some(mut item) = summary(&raw) {
