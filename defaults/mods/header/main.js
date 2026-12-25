@@ -55,7 +55,9 @@ export default class Header extends View {
       .border_b(1).border_color(colors.selected).text_size(16 + fontDelta)
       .when(!!room, el => el.child(button("room-avatar", t("Open room settings")).tab_stop(false).flex_none()
         .on_click(() => openRoomSettings(room.id)).child(roomAvatar(room, 40, colors, t))))
-      .child(room && hasRoomPanel() ? button("room-name", t("Room info") + ": " + room.name).min_w(0).flex_1().justify_start()
+      .child(room && hasRoomPanel() ? button("room-name", t("Room info") + ": " + room.name)
+        // Include the header's top padding in the button without moving the text.
+        .min_w(0).flex_1().self_stretch().mt(-1).pt(1).justify_start()
         .when(this.tight, el => el.tooltip(room.name))
         .hover(el => el.bg(colors.field)).on_click(() => toggle("info")).child(title.w_full()) : title.flex_1())
       .when(!!room, el => el.child(iconButton("search", t("Search this room"), "search", roomSearchOpen(),

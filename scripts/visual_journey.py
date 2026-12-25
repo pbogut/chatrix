@@ -7,6 +7,7 @@ import subprocess
 
 WIDTHS = (1120, 640)
 HEIGHT = 740
+ROOM_TITLE_HEIGHT = 63  # The 64 px header has a 1 px bottom border.
 ADD_PHOTO = "Add a photo so people know it's you."
 MODERATION = ["Mute", "Remove messages", "Remove from room", "Ban from room"]
 MODERATION_ROWS = [[817, y, 277, 40] for y in (676, 716, 756, 796, 861)]
@@ -253,6 +254,8 @@ def capture_element(page, shot):
                 expect(header).to_have_css("padding-left", "18px")
                 expect(header).to_have_css("padding-right", "12px")
                 expect(header).to_have_css("gap", "12px")
+                title = header.locator("button.mx_RoomHeader_infoWrapper").bounding_box()
+                assert (title["y"], title["height"]) == (0, ROOM_TITLE_HEIGHT), title
                 actions = [header.locator(f'button[aria-label="{name}"]').last for name in ("Threads", "Room info")]
                 for action in actions:
                     box = action.bounding_box()
@@ -865,6 +868,16 @@ def capture_chatrix(app, output, until):
                 until("enlarged room photo", lambda: app.color_area((237,74,163), "160x160+240+300") > 4500)
                 app.xdo("key", "Escape")
                 app.button_bounds("View room picture: Encrypted workshop")
+            if view != "home":
+                name = "Workshop DM" if view == "dm" else "Encrypted workshop"
+                for edge, opening in ((2, True), (ROOM_TITLE_HEIGHT - 3, False)):
+                    # Room info shrinks the wide header and covers the right side of the narrow one.
+                    x, y, w, h = app.button_bounds("Room info: " + name)
+                    assert (y, h) == (0, ROOM_TITLE_HEIGHT) and w > 12, (name, x, y, w, h)
+                    app.xdo("mousemove", "--window", app.window, x + 12, y + edge, "click", 1)
+                    until(f"Room info {'opened' if opening else 'closed'} from {name} at y={edge}", lambda:
+                          ("Search messages…" in json.loads(app.accessible_controls())) == opening)
+                print(f"PASS: {theme} {width} {name} title matched Element at {h} px. Both edges toggled Room info.", flush=True)
         app.xdo("windowsize", "--sync", app.window, WIDTHS[0], HEIGHT)
 
     app.click("Close", left=800)
