@@ -836,6 +836,27 @@ def capture(root, output, mode):
                         assert list(map(len, groups)) == [17, 8, 5, 3, 15, 5], groups
                         (output / "element-shortcuts.json").write_text(json.dumps(groups))
                         print("PASS: Ctrl+/ opened Element's 53 chat shortcuts in six groups.", flush=True)
+                        tabs = page.locator(".mx_UserSettingsDialog .mx_TabbedView_tabLabels").get_by_role("tab")
+                        keyboard = tabs.filter(has_text="Keyboard")
+                        expect(keyboard).to_have_attribute("aria-selected", "true")
+                        names = tabs.all_text_contents()
+                        assert names[:7] == ["Account", "Sessions", "Appearance", "Notifications",
+                                             "Preferences", "Keyboard", "Sidebar"], names
+                        assert names[-1] == "Help & About", names
+                        keyboard.focus()
+                        for key, index in [("Home", 0), ("ArrowUp", -1), ("ArrowDown", 0), ("End", -1)]:
+                            page.keyboard.press(key)
+                            expect(tabs.nth(index)).to_be_focused()
+                            expect(keyboard).to_have_attribute("aria-selected", "true")
+                        for width, size in [(1120, 220), (640, 40)]:
+                            page.set_viewport_size({"width":width, "height":740})
+                            expect(keyboard).to_have_css("width", f"{size}px")
+                            expect(keyboard).to_have_css("height", "40px")
+                            page.screenshot(path=output / f"element-settings-tabs-{width}.png")
+                        # The compact layout remounts the tab labels on resize.
+                        tabs.last.press("Enter")
+                        expect(tabs.last).to_have_attribute("aria-selected", "true")
+                        print("PASS: Element settings tabs wrapped without selecting. Enter chose Help & About. Tabs:", names, flush=True)
                         return
                     if mode == "--media":
                         exchange_image(page, root, output)

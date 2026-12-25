@@ -797,6 +797,17 @@ The [share dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d802
 | QR code | Deployment `UIFeature.shareQrCode`, on by default | Both on-screen codes decode to the copied links. Turning the feature off removes the code but keeps Copy link. |
 | Facebook / Twitter / LinkedIn / Reddit / Email | Deployment `UIFeature.shareSocial`, on by default | The system URL handler receives the chosen permalink in the service's query or email body. Disabling these buttons leaves the QR code available. |
 
+## User settings navigation
+
+The [settings dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/UserSettingsDialog.tsx) opens Account unless a shortcut requests another available tab. [TabbedView](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/structures/TabbedView.tsx) keeps keyboard focus separate from the selected tab.
+
+| Control | Choices and default | Scope and availability | Effect and test |
+|---|---|---|---|
+| All settings | Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption, Help & About | Current dialog. Voice & Video follows `UIFeature.voip`. Labs appears for exposed flags or beta features. Mjolnir follows `feature_mjolnir`. | `--keyboard` opens Keyboard with Ctrl+/ and reads Element's tab order. Chatrix currently lists destinations on Account. |
+| Tab focus | Up and Down wrap. Home and End focus the first and last tabs. Enter activates the focused tab. | Current dialog. Moving focus leaves the open page intact. | `--keyboard` keeps Keyboard selected in Element until Enter opens Help & About. Chatrix still needs this navigation. |
+| Tab labels | Text and icon above 1024 px. Icons only at narrower widths. | Follows the window width. The accessible name stays available. | `--keyboard` measures Element's Keyboard tab at 220 × 40 px in the wide window and 40 × 40 px in the narrow window. |
+| Link new device / Encryption shortcuts | Use the requested sign-in or recovery step on entry. Switching tabs clears that request. | Current dialog. Element marks Encryption when the account lacks a default secret storage key. | `--account-menu` opens Sessions directly. `--login-qr` returns to Sessions after expiry and checks that Show QR code waits for another click. Chatrix lacks the recovery indicator. |
+
 ## User settings > Keyboard
 
 Element's [Keyboard tab](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/KeyboardUserSettingsTab.tsx) lists shortcuts. It does not edit or store key bindings. The [action list](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcuts.ts) supplies the defaults. [Display rules](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/accessibility/KeyboardShortcutUtils.ts) account for the OS, desktop client and composer settings. `Mod` below means Ctrl on Linux and Windows, Cmd on macOS. Rows without a named journey describe checks still to run.
