@@ -42,7 +42,7 @@ Live voice and video calls, screen sharing, and features behind Labs switches be
 - [x] Inventory user-visible actions by entry point: app menus, spaces, room list, header, message menu, composer, right panel, dialogs and shortcuts. For each, record the Element path, any prerequisite, the Chatrix milestone and a way to demonstrate it. Include actions available only to owners, moderators or invited users. See the [action inventory](docs/element-actions.md).
 - [ ] Make a **per-control** settings checklist from the [user, room and space dialogs][element-dialogs], their nested screens, [settings registry and storage levels][element-settings], desktop menus and contextual overrides. Record label/path, choices and default, storage scope, visibility conditions, user-visible effect and test. Include buttons such as export and reset as well as toggles. The [registry inventory](docs/element-settings.md) lists all 169 definitions. The [control checklist](docs/element-controls.md) covers Preferences, desktop menus and widget permission prompts. The [contextual audit](docs/contextual-settings.md) covers all 17 room-scoped registry keys, including controller exceptions and the unused forced-count setting.
 
-`--settings-explorer` matched all 169 Element keys and the 127 expected on Linux. The [explorer inventory](docs/element-controls.md#settings-explorer-inventory) accounts for the other 42. Key coverage alone does not establish behavioral parity. The per-control checks and Windows capture protection remain open.
+`--settings-explorer` matched all 169 Element keys and the 127 expected on Linux. The [explorer inventory](docs/element-controls.md#settings-explorer-inventory) accounts for the other 42. The [room and space checklist](docs/element-controls.md#room-and-space-settings--general) covers profile edits, leave confirmations, visibility, addresses, roles, permissions and upgrades. Its Gap entries identify missing controls and untested behavior. The remaining per-control checks and Windows capture protection stay open.
 
 ### 2. Make the default main window look and behave like Element
 
@@ -712,6 +712,8 @@ Both editors in the old room showed the replacement notice. Enter on the thread 
 The Threads button in the room header opens and closes the right panel. `--thread-activity` checks the header's red indicator and screen-reader label for an unread mention. Reading the reply clears both.
 
 The header uses 32 px buttons with 24 px icons and 12 px gaps. `--accessibility` opens Search with the mouse, opens Room info by its screen-reader action and checks the active colours for People, Room info and Threads. `--visual` measures the header at both widths in light and dark. The member count uses the same compact numbers as the rail and keeps the full number in its accessible label.
+
+The room title fills the 63 px above the header border in both clients. `--visual` clicks near the top and bottom of the title to open and close Room info in the DM and encrypted room at 640 and 1120 px, in both themes.
 
 `--room-settings` checks that Bob sees Alice change the join rule and history visibility independently. `--visual` compares the size and colour of the shared-history icon beside the encrypted room name.
 
