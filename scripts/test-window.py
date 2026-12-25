@@ -7440,7 +7440,7 @@ with ExitStack() as cleanup:
         laptop.click("Back", buttons=True)
         laptop.click("Back", buttons=True)
         laptop.click("Sessions")
-        from identity_journey import scroll_settings
+        from identity_journey import reveal_settings_button, scroll_settings
         laptop.button_bounds("Device details for Desk")
         scroll_settings(laptop, True)
         laptop.see("Desk")
@@ -7578,6 +7578,7 @@ with ExitStack() as cleanup:
         assert renames == [(second_id, "Lilac")], renames
         laptop.button_bounds("Hide details for Chatrix")
         laptop.check_focused_text("Lilac")
+        reveal_settings_button(laptop, "Save name", until, margin=40)
         ex, ey, ew, eh = json.loads(laptop.accessible_controls("--status-bounds", failed))
         sx, sy, sw, sh = laptop.button_bounds("Save name")
         assert ex == sx and 0 < ey < ey + eh <= sy < 740, (ex, ey, eh, sx, sy)
@@ -7711,6 +7712,7 @@ with ExitStack() as cleanup:
         current_options = "Options: Current session"
         other_options = "Options: Other sessions"
         all_others = f"Remove all other sessions ({len(other_ids)})"
+        reveal_settings_button(laptop, current_options, until)
         laptop.focus_button(current_options)
         laptop.xdo("key", "Return")
         focused("Remove this device")

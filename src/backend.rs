@@ -439,7 +439,7 @@ pub struct State {
     pub session_reminders: session_reminders::Reminders,
     pub verified: bool,
     pub can_pair_qr: bool,
-    pub can_grant_login: bool,
+    pub login_qr_availability: login_qr::Availability,
     pub login_qr: Option<login_qr::Progress>,
     pub verification: Value,
     pub verification_image: Option<Arc<gpui::Image>>,
@@ -3385,15 +3385,15 @@ impl Actor {
                 });
             }
             Command::ListSessions => {
-                let supported = login_qr::available(client).await;
-                self.handle.edit(|s| s.can_grant_login = supported);
+                let status = login_qr::availability(client).await;
+                self.handle.edit(|s| s.login_qr_availability = status);
                 let language = {
                     let state = self.handle.state.read().unwrap();
                     state.window_settings.language(state.configured_language())
                 };
                 return account.devices(language).await;
             }
-            Command::GrantLoginQr => self.grant_login_qr(client)?,
+            Command::GrantLoginQr => self.grant_login_qr(client).await?,
             Command::AuthorizeLoginQr => return Ok(json!(self.login_provider_url().await?)),
             Command::CheckLoginCode(code) => self.check_login_code(&code).await?,
             Command::SessionNotifications { device, enabled, target } => {

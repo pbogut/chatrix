@@ -8,6 +8,15 @@ def scroll_settings(app, down):
     app.xdo("mousemove", "--window", app.window, 550, 540, "click", "--repeat", 24, 5 if down else 4)
 
 
+def reveal_settings_button(app, label, until, margin=0):
+    def visible():
+        _, y, _, h = app.button_bounds(label)
+        if margin < y and y + h < 740 - margin:
+            return True
+        app.xdo("mousemove", "--window", app.window, 550, 540, "click", 5 if y > margin else 4)
+    until("scroll to " + label, visible)
+
+
 def open_settings(app):
     app.xdo("key", "ctrl+comma")
     app.see("Encryption", buttons=True)

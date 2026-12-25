@@ -130,16 +130,26 @@ def run(app, root, cleanup, server, until, new_desktop=None):
         app.xdo("key", "Return")
         app.see("Foxgloves", left=440)
         app.xdo("type", "ClematisDraft")
+        app.open_settings()
+        app.press_button("Sessions")
+        missing = "Set up or restore encryption on this device to show a QR code."
+        until("QR login requires cross-signing keys", lambda: missing in json.loads(app.accessible_controls("--status")))
+        assert app.accessible_controls("--can-press", "Show QR code").strip() == "false"
+        app.press_button("Back to settings")
+        app.press_button("Back to chat")
         enable_recovery(app, password="")
         app.xdo("key", "ctrl+comma")
         app.press_button("Sessions")
-        app.press_button("Link a new device by QR")
+        until("QR login available", lambda: app.accessible_controls("--can-press", "Show QR code").strip() == "true")
+        app.focus_button("Show QR code")
+        app.xdo("key", "Return")
         code = root / "login-qr.png"
         def capture():
             app.run("import", "-window", app.window, str(code))
             found = subprocess.run(["zbarimg", "-q", "--raw", "--set", "qrcode.binary=1", str(code)], capture_output=True)
             return found.returncode == 0 and found.stdout.startswith(b"MATRIX")
         until("decodable login QR code", capture)
+        print("PASS: Show QR code required local cross-signing keys. After setup, Enter displayed a decodable code.", flush=True)
         app.press_button("Cancel QR sign-in")
         link(app, new_desktop, root, capture, code, issuer, pin, provider_session, until)
         return

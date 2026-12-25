@@ -511,7 +511,8 @@ def capture(root, output, mode):
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                if mode == "--visual":
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard")
+                if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
                     page.add_init_script("""(() => {
@@ -523,6 +524,8 @@ def capture(root, output, mode):
                 page.reload()
                 try:
                     page.locator(".mx_LeftPanel").wait_for(timeout=45000)
+                    if compare_font:
+                        expect(page.locator("body")).to_have_css("--cpd-font-family-sans", re.compile("Noto Sans"))
                     def shot(name):
                         later = page.get_by_role("button", name="Later", exact=True)
                         if later.is_visible():

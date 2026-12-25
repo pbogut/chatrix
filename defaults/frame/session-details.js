@@ -1,6 +1,31 @@
 import { div, svg } from "gpui-kit";
 import { Button, Toggle, h_flex, v_flex } from "gpui-base";
 
+export function linkNewDevice({availability, busy, manual, show}, {colors:c, fontDelta}, t) {
+  const reason = {
+    unsupported:"Not supported by your account provider",
+    missingKeys:"Set up or restore encryption on this device to show a QR code.",
+    unknown:"Could not check QR sign-in support. Refresh sessions to try again.",
+  }[availability];
+  const enabled = availability === "ready" && !busy;
+  const heading = t("Link new device"), action = t("Show QR code");
+  const text = label => div().role("status").accessibility_label(t(label)).text_color(c.muted).child(t(label));
+  return v_flex().flex_none().mb(40).text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`)
+    .child(div().role("heading").aria_level(2).accessibility_label(heading).font_semibold()
+      .text_size(20 + fontDelta).line_height(`${25 + fontDelta}px`).child(heading))
+    .child(text("Use a QR code to sign in to another device and set up secure messaging.")
+      .mt(24).text_size(15 + fontDelta).line_height(`${23 + fontDelta}px`))
+    .child(h_flex().mt(16).child(Button.new("new-qr-session").accessibility_label(action)
+      .min_h(39 + fontDelta).rounded(20).px(18).gap(12).items_center().text_size(15 + fontDelta).font_semibold()
+      .text_color(c.background).disabled(!enabled)
+      .when(!enabled, el => el.relative().child(div().absolute().inset_0().rounded(20).bg(c.text).opacity(0.4)))
+      .when(enabled, el => el.bg(c.text).cursor_pointer().hover(el => el.bg(c.muted))
+        .focus(el => el.border(2).border_color(c.accent)).on_click((_, cx) => show(cx)))
+      .child(svg("shipped/icons/qr-code.svg").w(20).h(20).flex_none()).child(action)))
+    .when(!!reason, el => el.child(text(reason).mt(8)))
+    .when(manual && !!reason, el => el.child(text("Sign in on the new device, then verify it from Sessions.").mt(8)));
+}
+
 function metadata(d, activity, {colors:c, fontDelta}, t) {
   const section = v_flex().gap(24).child(div().child(t("Session details")));
   const group = (heading, rows) => {

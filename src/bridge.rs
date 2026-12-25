@@ -2186,7 +2186,7 @@ pub fn account(
                 json!({"ready":s.ready, "browserLoginUrl":s.browser_login_url, "user":s.user,"guest":s.guest,"device":s.device, "devices":s.devices,
                 "verified":s.verified,"canPairQr":s.can_pair_qr,"verification":s.verification,"notice":s.notice,
                 "sessionTrustRevision":s.session_reminders.trust_revision,
-                "loginQr":s.login_qr, "canGrantLogin":s.can_grant_login, "guestsEnabled":guests_enabled,
+                "loginQr":s.login_qr, "loginQrAvailability":s.login_qr_availability, "guestsEnabled":guests_enabled,
                 "loginLanguageSelector":login_language_selector,
                 "authentication":authentication,
                 "registrationEnabled":s.setting_defaults.registration.unwrap_or(true),

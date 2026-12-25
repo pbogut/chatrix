@@ -62,24 +62,41 @@ pub enum Progress {
     },
 }
 
-pub(super) async fn available(client: &Client) -> bool {
-    client
+#[derive(Clone, Copy, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Availability {
+    #[default]
+    Unknown,
+    Unsupported,
+    MissingKeys,
+    Ready,
+}
+
+pub(super) async fn availability(client: &Client) -> Availability {
+    let Ok(flags) = client.unstable_features().await else {
+        return Availability::Unknown;
+    };
+    if !flags.contains(&FeatureFlag::from("org.matrix.msc4108")) {
+        return Availability::Unsupported;
+    }
+    let Ok(meta) = client.oauth().cached_server_metadata().await else {
+        return Availability::Unknown;
+    };
+    if meta.device_authorization_endpoint.is_none()
+        || !meta.grant_types_supported.contains(&GrantType::DeviceCode)
+    {
+        return Availability::Unsupported;
+    }
+    if client
         .encryption()
         .cross_signing_status()
         .await
         .is_some_and(|s| s.is_complete())
-        && client
-            .unstable_features()
-            .await
-            .is_ok_and(|flags| flags.contains(&FeatureFlag::from("org.matrix.msc4108")))
-        && client
-            .oauth()
-            .cached_server_metadata()
-            .await
-            .is_ok_and(|meta| {
-                meta.device_authorization_endpoint.is_some()
-                    && meta.grant_types_supported.contains(&GrantType::DeviceCode)
-            })
+    {
+        Availability::Ready
+    } else {
+        Availability::MissingKeys
+    }
 }
 
 impl Actor {
@@ -179,13 +196,15 @@ impl Actor {
         self.handle.edit(|s| s.login_qr = None);
     }
 
-    pub(super) fn grant_login_qr(&mut self, client: &Client) -> Result<()> {
+    pub(super) async fn grant_login_qr(&mut self, client: &Client) -> Result<()> {
         ensure!(
             self.login_qr.is_none(),
             "a QR sign-in is already in progress"
         );
+        let status = availability(client).await;
+        self.handle.edit(|s| s.login_qr_availability = status);
         ensure!(
-            self.handle.state.read().unwrap().can_grant_login,
+            status == Availability::Ready,
             "this session cannot link a new device"
         );
         let client = client.clone();

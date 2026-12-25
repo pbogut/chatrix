@@ -57,7 +57,7 @@ export class SessionOptions extends SessionMenu {
     const id = this.id;
     const row = h_flex().gap(8).items_start()
       .child(div().flex_1().min_w(0).role("heading").aria_level(2).accessibility_label(title)
-        .min_h(31 + fontDelta).text_size(20 + fontDelta).line_height(`${25 + fontDelta}px`).font_semibold().child(title));
+        .min_h(30 + fontDelta).text_size(20 + fontDelta).line_height(`${25 + fontDelta}px`).font_semibold().child(title));
     if (disabled || !actions.length) this.open = false;
     if (!actions.length) return row;
     const label = t("Options: {section}", {section:title});
@@ -74,7 +74,7 @@ export class SessionOptions extends SessionMenu {
         .text_color(c.criticalText).text_size(15 + fontDelta).line_height(`${23 + fontDelta}px`);
       actions.forEach(([text, action], i) => {
         const option = Button.new(id + "-action-" + i).accessibility_label(text).w_full().justify_start()
-          .min_h(39 + fontDelta).pl(12).pr(17).py(8).cursor_pointer().focus(el => el.bg(c.selected))
+          .min_h(39 + fontDelta).pl(12).pr(13).py(8).cursor_pointer().focus(el => el.bg(c.selected))
           .when(!i, el => el.rounded_t(7)).when(i === actions.length - 1, el => el.rounded_b(7))
           .on_click((_, cx) => { this.close(cx); action(cx); }).child(text);
         menu.child(this.choice(id + "-choice-" + i, i, option));

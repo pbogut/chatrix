@@ -102,6 +102,8 @@ def run(alice, other_device, server, until, tied_sessions):
             positions.append(json.loads(bounds)[1])
         assert positions == sorted(set(positions)), (prefix, positions)
     print("PASS: for the same tied sessions, Łan preceded LARCH in English and followed it in Polish.", flush=True)
+    assert alice.accessible_controls("--can-press", "Pokaż kod QR").strip() == "false"
+    assert "Nieobsługiwane przez dostawcę konta" in json.loads(alice.accessible_controls("--status"))
     alice.focus_button("Szczegóły urządzenia: Łan")
     alice.xdo("key", "Return")
     alice.button_bounds("Ukryj szczegóły: Łan")

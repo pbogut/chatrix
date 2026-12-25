@@ -10,7 +10,7 @@ import { KeyboardPage } from "./keyboard.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
 import { SessionFilter } from "./session-filter.js";
 import { SessionOptions } from "./session-menu.js";
-import { sessionAdvice, sessionDetails, sessionLink, sessionTrust } from "./session-details.js";
+import { linkNewDevice, sessionAdvice, sessionDetails, sessionLink, sessionTrust } from "./session-details.js";
 import { sessionSelection, translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
@@ -667,14 +667,7 @@ export default class Account extends View {
         if ((action === "verifySession" || action === "verifyCurrentSession") && this.sessionPage) {
           this.sessionVerification = {device:args[0], flow:result, current:action === "verifyCurrentSession"};
         }
-        if (action === "listSessions") {
-          this.applySessions(result);
-          if (this.linkDevice && this.sessionPage) {
-            this.linkDevice = false;
-            if (details().canGrantLogin) await perform("grantLoginQr");
-            else this.info = "This homeserver does not support QR sign-in. Sign in on the new device, then verify it from Sessions.";
-          }
-        }
+        if (action === "listSessions") this.applySessions(result);
         if (action === "about") {
           if (this.feedback) {
             this.feedback.links = result;
@@ -734,6 +727,15 @@ export default class Account extends View {
           this.sessions = null;
         }
         if (action === "recover") this.recoveryFailed = true;
+      }
+      // Rust checks QR support before requesting /devices. A failed list
+      // must not prevent linking, and a failed grant must not clear the list.
+      if (action === "listSessions" && this.linkDevice && this.sessionPage) {
+        this.linkDevice = false;
+        if (details().loginQrAvailability === "ready") {
+          try { await perform("grantLoginQr"); }
+          catch (err) { this.error = String(err.message ?? err); }
+        } else this.manualLink = true;
       }
       this.refreshingSessions = false;
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
@@ -1896,16 +1898,21 @@ export default class Account extends View {
         this.currentOptions.open = this.otherOptions.open = this.filterMenu.open = false;
         this.sessionsScroll.scroll_to_y(0);
         this.linkDevice = false;
+        this.manualLink = false;
         this.sessionPage = false; this.sessionEdit = null;
         this.sessionFilter = "All"; this.expandedDevices.clear(); clearSelection();
       };
       const overview = v_flex().flex_none().gap(8).child(h_flex().flex_wrap().gap(8)
         .child(button("back-settings", t("Back to settings"), cx => { leaveSessions(); cx.notify(); }))
         .child(button("refresh-sessions", t("Refresh sessions"), cx => this.run(cx, "listSessions"))))
-        .when(s.canGrantLogin, el => el.child(button("new-qr-session", t("Link a new device by QR"), cx => {
-          this.loginCheck.set_value("");
-          this.run(cx, "grantLoginQr");
-        })));
+        .child(linkNewDevice({
+          availability:this.refreshingSessions && !this.sessions ? null : s.loginQrAvailability,
+          busy:this.busy, manual:this.manualLink,
+          show:cx => {
+            this.loginCheck.set_value("");
+            this.run(cx, "grantLoginQr");
+          },
+        }, p, t));
       const recommendations = ["Unverified", "Inactive"].map(name => ({
         name, count:otherDevices.filter(d => matchesSessionFilter(d, name)).length,
       })).filter(row => row.count);

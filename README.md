@@ -290,7 +290,7 @@ Choose **Welcome home** from the account menu, or press Ctrl+Alt+H (Ctrl+Shift+H
 
 Open the account menu with Ctrl+backtick or Cmd+backtick, or focus the account avatar and press Enter or Space. Up and Down move between menu items; Home and End select the first and last. Escape returns focus to where you opened it.
 
-The account menu opens **Security & Privacy** directly. **Link new device** opens Sessions and displays a login QR code when the homeserver supports it. Otherwise, sign in on the new device and verify it from Sessions.
+The account menu opens **Security & Privacy** directly. **Link new device** opens Sessions and displays a login QR code when your provider supports it and this device has your cross-signing keys. Otherwise, sign in on the new device and verify it from Sessions.
 
 When your account provider supplies a management page, **Manage account** in the account menu opens it in your browser and keeps your chat draft.
 
@@ -370,7 +370,9 @@ To sign out everywhere else, choose **Current session > Options > Remove all oth
 
 You can also choose **Pair by QR** for another signed-in session. Accept the request there. Choose **Show verification QR code** on one device and **Scan verification image** on the other, then select an image of the displayed code. Confirm on the displaying device after the scan. This verifies an existing session; it does not sign in a new one.
 
-On an OAuth homeserver that supports QR sign-in, open **Sessions > Link a new device by QR** on a session holding your cross-signing keys. On the signed-out device, choose **Scan a login QR image** and select an image of the displayed code. Review the homeserver, then enter the two digits shown on the new device into the original session. Approve the login with your account provider. The new device imports the encryption keys before saving the session.
+Open **Sessions > Link new device > Show QR code**. If the button is disabled, the message below it explains why. If this device lacks your cross-signing keys, set up or restore encryption first.
+
+On the signed-out device, choose **Scan a login QR image** and select an image of the displayed code. Review the homeserver, then enter the two digits shown on the new device into the original session. Approve the login with your account provider. The new device imports the encryption keys before saving the session.
 
 **My profile > Deactivate account** permanently closes the account and signs out every device. Message erasure is a separate choice. If your homeserver delegates account management, **Manage account** opens the provider instead.
 

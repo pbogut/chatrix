@@ -38,7 +38,7 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
     assert not session_file.exists()
     print("PASS: an unused QR code expired on the original device. Scanning the old image did not sign in the fresh device.", flush=True)
     for correct in (False, True):
-        app.press_button("Link a new device by QR")
+        app.press_button("Show QR code")
         until("fresh login QR code", capture)
         scan()
         fresh.see("check")

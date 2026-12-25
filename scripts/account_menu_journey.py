@@ -103,7 +103,9 @@ def run(app, until):
     app.press_button("Back to chat")
     app.press_button("Account menu")
     app.press_button("Link new device")
-    app.see("support")
+    app.see("supported")
+    assert "Sign in on the new device, then verify it from Sessions." in json.loads(app.accessible_controls("--status"))
+    assert app.accessible_controls("--can-press", "Show QR code").strip() == "false"
     until("Sessions for a server without QR login", lambda: app.accessible_controls("--can-press", "Refresh sessions").strip() == "true")
     app.press_button("Back to settings")
     app.press_button("Back to chat")

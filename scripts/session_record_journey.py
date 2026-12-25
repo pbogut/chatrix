@@ -38,6 +38,20 @@ def element_recommendation(dialog):
     }""")
 
 
+def check_link_device(alice, reference):
+    description = "Use a QR code to sign in to another device and set up secure messaging."
+    unsupported = "Not supported by your account provider"
+    x, y, w, h = json.loads(alice.accessible_controls("--heading-bounds", "Link new device"))
+    dx, dy, _, dh = json.loads(alice.accessible_controls("--status-bounds", description))
+    bx, by, bw, bh = alice.button_bounds("Show QR code")
+    nx, ny, _, nh = json.loads(alice.accessible_controls("--status-bounds", unsupported))
+    actual = [w, h, dy - y - h, dh, by - dy - dh, bw, bh, ny - by - bh, nh]
+    assert alice.accessible_controls("--can-press", "Show QR code").strip() == "false"
+    assert x == dx == bx == nx and 0 < y < ny + nh < 740
+    assert all(abs(a - b) <= 1 for a, b in zip(actual, reference)), (actual, reference)
+    print("PASS: Element and Chatrix Link new device heading, explanation, disabled button and notice:", actual, flush=True)
+
+
 def check_recommendation(alice, reference, current_top):
     x, y, w, h = json.loads(alice.accessible_controls("--group-bounds", "Unverified sessions"))
     bx, by, bw, bh = alice.button_bounds("View all unverified sessions (2)")
@@ -79,6 +93,22 @@ def element(page, server, session):
         time.sleep(.2)
     sessions = dialog.get_by_text("Sessions", exact=True).first
     sessions.click()
+    qr = dialog.locator(".mx_LoginWithQRSection")
+    expect(qr.get_by_role("button", name="Show QR code")).to_be_disabled()
+    expect(qr.locator("p").last).to_have_text("Not supported by your account provider")
+    base = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile")
+    qr.scroll_into_view_if_needed()
+    page.screenshot(path=base + "-qr.png")
+    link = qr.evaluate("""el => {
+        const section = el.closest(".mx_SettingsSubsection");
+        const heading = section.querySelector(".mx_SettingsSubsectionHeading").getBoundingClientRect();
+        const description = el.querySelector("p").getBoundingClientRect();
+        const button = el.querySelector(".mx_AccessibleButton").getBoundingClientRect();
+        const note = el.lastElementChild.getBoundingClientRect();
+        return [heading.width, heading.height, description.top - heading.bottom, description.height,
+                button.top - description.bottom, button.width, button.height, note.top - button.bottom, note.height];
+    }""")
+    print("Element Link new device:", link, flush=True)
     device = dialog.locator(".mx_FilteredDeviceList_list > li").filter(has_text=chatrix_id)
     device.scroll_into_view_if_needed()
     geometry = device.evaluate("""row => {
@@ -91,7 +121,7 @@ def element(page, server, session):
                 header:[header.width, header.height, first.x - header.x, first.top - header.bottom],
                 title:name.height, toggle:[toggle.width, toggle.height]};
     }""")
-    base = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile")
+    geometry["link"] = link
     geometry["recommendation"] = element_recommendation(dialog)
     page.screenshot(path=base + ".png")
     current = dialog.locator(".mx_DeviceSecurityCard").filter(has_text="Verify your current session")
@@ -248,6 +278,7 @@ def chatrix(alice, until, open_element, server):
     sx, sy, sw, sh = json.loads(alice.accessible_controls("--status-bounds", summary))
     actual = dict(width=dx + dw - x, height=sy + sh - ty, inset=tx - x, title=th, toggle=[dw, dh])
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-session-tile.png")
+    check_link_device(alice, reference["link"])
     # AT-SPI rounds edges to screen pixels. Element's metadata line is 19.5 px.
     assert abs(actual["height"] - reference["height"]) <= 1, (actual, reference)
     assert sx == tx and all(actual[k] == reference[k] for k in ("width", "inset", "title", "toggle")), (actual, reference)
@@ -263,6 +294,7 @@ def chatrix(alice, until, open_element, server):
     assert cx == hx and all(abs(a - b) <= 1 for a, b in zip(trust, reference["trust"])), (trust, reference)
     print("PASS: Element and Chatrix current-session trust card size, action inset, size and bottom gap:", trust, flush=True)
     current_y = json.loads(alice.accessible_controls("--status-bounds", "Current session · Unverified"))[1]
+    from identity_journey import scroll_settings
     for section, bottom in [("Current session", current_y), ("Other sessions", hy)]:
         rx, ry, rw, rh = json.loads(alice.accessible_controls("--heading-bounds", section))
         if section == "Current session":
@@ -272,6 +304,10 @@ def chatrix(alice, until, open_element, server):
         assert rx == hx and rx + rw + 8 == ox and ry == oy, (section, rx, ry, rw, ox, oy)
         assert all(abs(a - b) <= 1 for a, b in zip(bounds, reference["sections"][section])), (section, bounds, reference)
         print("PASS: Element and Chatrix section heading, Options and content spacing:", section, bounds, flush=True)
+        if oy + oh > 740:
+            scroll_settings(alice, True)
+            ox, oy, ow, oh = alice.button_bounds("Options: " + section)
+        assert 0 < oy < oy + oh < 740, (section, oy, oh)
         alice.press_button("Options: " + section)
         for label, width, height in reference["actions"][section]:
             x1, y1, w1, h1 = alice.button_bounds(label)
@@ -282,7 +318,6 @@ def chatrix(alice, until, open_element, server):
         alice.xdo("key", "Escape")
         until("dismissed " + section + " menu", lambda: label not in json.loads(alice.accessible_controls()))
         print("PASS: Element and Chatrix Options menu actions:", reference["actions"][section], flush=True)
-    from identity_journey import scroll_settings
     scroll_settings(alice, True)
     hx, hy, hw, hh = json.loads(alice.accessible_controls("--toolbar-bounds", "Other sessions"))
     fx, fy, fw, fh = alice.button_bounds("Show: All")

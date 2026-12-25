@@ -4,7 +4,7 @@ import time
 from threading import Event
 from urllib.request import Request, urlopen
 
-from identity_journey import compare_sas, enable_recovery, scroll_settings
+from identity_journey import compare_sas, enable_recovery, reveal_settings_button, scroll_settings
 from room_loading_journey import matrix_proxy
 
 
@@ -134,6 +134,7 @@ def run(alice, new_device, until, server, cleanup):
     assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in buttons())
     assert "Your current session is ready for secure messaging." in json.loads(alice.accessible_controls("--status"))
     help_label = "Learn more about verification: Chatrix · " + trusted
+    reveal_settings_button(alice, help_label, until, margin=64)
     for width in (640, 1120):
         alice.xdo("windowsize", "--sync", alice.window, width, 740)
         def trust_visible():
