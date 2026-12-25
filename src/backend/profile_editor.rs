@@ -243,8 +243,11 @@ impl Actor {
                     room.set_name(name.trim().into()).await?;
                 }
                 ProfileEdit::Topic(topic) if can_topic => {
-                    room.send_state_event(RoomTopicEventContent::markdown(topic))
-                        .await?;
+                    // Encrypting state can exhaust the worker stack inside the
+                    // command handler. Keep both settings and /topic awaiting the write.
+                    tokio::spawn(async move {
+                        room.send_state_event(RoomTopicEventContent::markdown(topic)).await
+                    }).await??;
                 }
                 ProfileEdit::Avatar(Some(id)) if can_avatar => {
                     let uri = self.upload_avatar(client, &id).await?;
