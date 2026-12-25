@@ -61,6 +61,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "sy
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing = "0.1"
 tempfile = "3"
+unicode-security = "0.1.4"
 unicode-segmentation = "1"
 wildmatch = "2"
 zeroize = "1"

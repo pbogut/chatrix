@@ -2009,6 +2009,7 @@ pub fn account(
             ))))
         })
         .function("composerInfo", move |_| Ok(composer_info.clone()))
+        .function("leaveSearchKey", |args| Ok(HostValue::Str(crate::backend::leave_search_key(args.string(0)?))))
         .async_function("confirmEmailInvite", move |_| {
             let (room, session, invitation, body) = email_invite.clone().ok_or_else(|| HostError::new("review an email invitation first"))?;
             let backend = invite_backend.clone();

@@ -2,7 +2,7 @@ import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, ScrollHandle, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
-import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInvite, sendFeedback } from "account";
+import { sendSourceEdit, composerInfo, leaveSearchKey, confirmDeviceFingerprint, confirmEmailInvite, sendFeedback } from "account";
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
@@ -51,6 +51,22 @@ function matchesSessionFilter(device, filter) {
   return true;
 }
 
+function matchingLeaveChildren(children, text) {
+  if (!text.trim()) return children;
+  const query = leaveSearchKey(text);
+  if (!query) return [];
+  const matches = [];
+  for (const room of children) {
+    room.searchKeys.forEach((value, field) => {
+      const offset = value.indexOf(query);
+      if (offset >= 0) matches.push({room, offset, field});
+    });
+  }
+  // Prefer earlier matches, then the name over an address. Show each child once.
+  matches.sort((a, b) => a.offset - b.offset || a.field - b.field);
+  return [...new Set(matches.map(match => match.room))];
+}
+
 export default class Account extends View {
   init(_props, cx) {
     const initial = details(), room = initial.settingsRoom;
@@ -70,6 +86,8 @@ export default class Account extends View {
     this.alternativeAddress = InputState.new({placeholder: "#name:server"});
     this.roleQuery = InputState.new({placeholder: "Filter by name"});
     this.roleQuery.on("change", (_, cx) => cx.notify());
+    this.leaveQuery = InputState.new();
+    this.leaveQuery.on("change", (_, cx) => cx.notify());
     this.level = InputState.new({placeholder: "Power level"});
     this.font = InputState.new({placeholder: "Noto Sans"});
     this.delays = [
@@ -2384,22 +2402,44 @@ export default class Account extends View {
         .child(button("save-password", t("Save password"), cx => this.submitPassword(cx)).disabled(!!this.busy));
     } else if (this.leave) {
       const entry = this.leave, checked = this.leaveChildren;
+      const count = "Child rooms and spaces to leave: " + checked.size;
+      const search = "Search " + entry.name;
+      const choose = cx => {
+        if (!this.pickChildren) {
+          checked.clear();
+          this.pickChildren = true;
+          this.leaveQuery.set_placeholder(search);
+          this.leaveQuery.set_value("");
+        }
+        this.leaveQuery.focus();
+        cx.notify();
+      };
       const toggle = (cx, id) => { if (!this.busy) { if (!checked.delete(id)) checked.add(id); cx.notify(); } };
       content.child(div().font_semibold().child("Leave " + entry.name + "?"))
         .when(!entry.public, el => el.child(label("You may need an invitation to rejoin.")))
         .when(entry.onlyAdmin.some(id => id === entry.id || checked.has(id)), el => el.child(label("You are the only highest-ranking member in at least one of these rooms.")))
-        .when(entry.children.length > 0, el => el.child(label("Child rooms and spaces to leave: " + checked.size))
+        .when(entry.children.length > 0, el => el.child(label(count).role("status").accessibility_label(count))
           .child(h_flex().gap(5)
-            .child(button("none", "None", cx => { checked.clear(); this.pickChildren = false; cx.notify(); }))
-            .child(button("all", "All", cx => { this.leaveChildren = new Set(entry.children.map(r => r.id)); this.pickChildren = false; cx.notify(); }))
-            .child(button("specific", "Choose rooms", cx => { this.pickChildren = true; cx.notify(); }))))
+            .child(button("none", "None", cx => { checked.clear(); this.pickChildren = false; cx.notify(); }).disabled(!!this.busy))
+            .child(button("all", "All", cx => { this.leaveChildren = new Set(entry.children.map(r => r.id)); this.pickChildren = false; cx.notify(); }).disabled(!!this.busy))
+            .child(button("specific", "Choose rooms", choose).disabled(!!this.busy))))
         .child(h_flex().gap(5).child(button("confirm-leave", "Confirm leave", cx => this.run(cx, "leaveSelection", entry.id, ...checked)))
           .child(button("cancel", "Cancel", cx => {
             if (this.busy) return;
             if (this.commandInfo?.leave || s.settingsRoom?.tab === "leave") { closeSettings(); return; }
             this.leave = null; this.error = ""; cx.notify();
-          })))
-        .when(this.pickChildren, el => el.children(entry.children.map(r => button("leave-" + r.id, (checked.has(r.id) ? "✓ " : "") + r.name, cx => toggle(cx,r.id)))));
+          })));
+      if (this.pickChildren) {
+        const matches = matchingLeaveChildren(entry.children, this.leaveQuery.value());
+        content.child(h_flex().gap(5)
+          .child(Input.new(this.leaveQuery).accessibility_label(search).flex_1().min_w(0).h(36).p(7)
+            .rounded(5).bg(c.field).text_color(c.text).disabled(!!this.busy))
+          .child(button("clear-leave-search", t("Clear search"), cx => {
+            this.leaveQuery.set_value(""); this.leaveQuery.focus(); cx.notify();
+          }).disabled(!!this.busy)))
+          .when(!matches.length, el => el.child(label("No results").role("status").accessibility_label("No results")))
+          .children(matches.map(r => button("leave-" + r.id, (checked.has(r.id) ? "✓ " : "") + r.name, cx => toggle(cx, r.id))));
+      }
     } else if (this.membership && this.editor) {
       const page = this.membership, room = this.editor.id;
       if (page.revision !== s.roomStateRevision && !page.loading && !this.busy) {

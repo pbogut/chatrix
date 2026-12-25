@@ -23,6 +23,7 @@ pub use identity_directory::DirectoryReview;
 mod invite_policy;
 pub use invite_policy::InviteRule;
 mod leaving;
+pub(crate) use leaving::leave_search_key;
 mod media_policy;
 mod membership;
 mod sender_profiles;

@@ -3009,17 +3009,65 @@ with ExitStack() as cleanup:
         def joined():
             with urlopen(Request(SERVER + "/_matrix/client/v3/joined_rooms", headers=headers)) as response:
                 return set(json.load(response)["joined_rooms"])
+        def put(path, content):
+            req = Request(SERVER + "/_matrix/client/v3/" + path, json.dumps(content).encode(),
+                          {**headers, "Content-Type": "application/json"}, method="PUT")
+            with urlopen(req) as response:
+                assert response.status == 200
+        def leave_count(n):
+            status = f"Child rooms and spaces to leave: {n}"
+            until(status, lambda: status in json.loads(alice.accessible_controls("--status")))
+        def choose_after_all():
+            alice.press_button("All")
+            leave_count(3)
+            alice.press_button("Choose rooms")
+            leave_count(0)
+        def search_children(query, *expected):
+            alice.xdo("type", query)
+            names = {"Outside space", "Lab", "Encrypted workshop", "Workshop DM"}
+            rows = names | {"✓ " + name for name in names}
+            until(f"leave results for {query!r}: {expected}",
+                  lambda: rows.intersection(json.loads(alice.accessible_controls())) == set(expected))
         with urlopen(Request(SERVER + "/_matrix/client/v3/rooms/" + quote(before, safe="") + "/state", headers=headers)) as response:
             outside = next(e["state_key"] for e in json.load(response) if e["type"] == "m.space.child" and e["content"].get("via"))
+        main, alternative = "#meadow:chatrix.test", "#green-house:chatrix.test"
+        for address in (main, alternative):
+            put("directory/room/" + quote(address, safe=""), {"room_id": outside})
+        put("rooms/" + quote(outside, safe="") + "/state/m.room.canonical_alias", {"alias": main, "alt_aliases": [alternative]})
+        put("rooms/" + quote(before, safe="") + "/state/m.space.child/" + quote(lab, safe=""), {"via": ["chatrix.test"]})
+        alice.button_bounds("Encrypted workshop")
+        memberships = joined()
+        dm = next(room for room in memberships if state(room, "m.room.name")["name"] == "Workshop DM")
         space_settings()
         leave_dialog()
         alice.see("Iris?")
-        alice.click("Choose", buttons=True)
-        alice.see("Outside")
-        alice.click("Cancel", buttons=True)
+        leave_count(0)
+        container = os.environ["CHATRIX_TEST_CONTAINER"]
+        subprocess.run(["docker", "pause", container], check=True)
+        try:
+            choose_after_all()
+            search_children("  SiDe SpA  ", "Outside space")
+            alice.press_button("Outside space")
+            leave_count(1)
+            for address in (main.upper(), "green-h0use"):
+                alice.press_button("Clear search")
+                search_children(address, "✓ Outside space")
+            alice.press_button("Clear search")
+            search_children("workshop", "Encrypted workshop")
+            alice.press_button("Encrypted workshop")
+            leave_count(2)
+            alice.press_button("Clear search")
+            search_children("missing")
+            alice.xdo("key", "Return")
+            until("empty leave search", lambda: "No results" in json.loads(alice.accessible_controls("--status")))
+            leave_count(2)
+            alice.press_button("Cancel")
+        finally:
+            subprocess.run(["docker", "unpause", container], check=True)
         alice.press_button("Back to chat")
         alice.button_bounds("Open space menu")
-        assert selected_space() == before and alice.selected() == ROOM
+        assert joined() == memberships and selected_space() == before and alice.selected() == ROOM
+        print("PASS: with Synapse paused, Choose rooms started empty after All and found children by name and both addresses. Cancel kept all memberships.", flush=True)
         space_settings()
         sample = root / "plum.png"
         subprocess.run(["convert", "-size", "48x48", "xc:#9d4671", str(sample)], check=True)
@@ -3063,13 +3111,25 @@ with ExitStack() as cleanup:
         alice.click("Lupin", right=70)
         space_settings()
         leave_dialog()
-        alice.click("Choose")
-        alice.click("Outside")
-        alice.click("Confirm")
-        until("left Lupin and its selected child", lambda: not ({outside, before} & (ids := joined())) and ROOM in ids)
+        # A child linked after the review opened must stay out of this selection.
+        put("rooms/" + quote(before, safe="") + "/state/m.space.child/" + quote(dm, safe=""), {"via": ["chatrix.test"]})
+        choose_after_all()
+        search_children(alternative, "Outside space")
+        alice.press_button("Outside space")
+        alice.press_button("Clear search")
+        search_children("lab", "Lab")
+        alice.press_button("Lab")
+        alice.press_button("Clear search")
+        alice.button_bounds("✓ Outside space")
+        alice.button_bounds("✓ Lab")
+        search_children("workshop", "Encrypted workshop")
+        leave_count(2)
+        alice.press_button("Confirm leave")
+        until("left only Fern, Lupin and the two selected children",
+              lambda: joined() == memberships - {private, before, outside, lab})
         until("left space deselected", lambda: selected_space() == "")
         assert alice.selected() == ROOM
-        print("PASS: changed the space avatar and name, cancelled leaving, kept one space's child and left another space with its selected room", flush=True)
+        print("PASS: Synapse confirmed leaving renamed Lupin and both hidden selections. The unchecked workshop stayed open and the newly linked DM stayed joined.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--receipt-group"]:
         from receipt_visibility_journey import group

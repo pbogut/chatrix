@@ -4,6 +4,22 @@ use matrix_sdk::{RoomState, ruma::RoomId};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
+// Element matches lookalikes and ignores whitespace, accents and invisible marks.
+// Only the search keys are folded. Membership changes use the original room IDs.
+pub(crate) fn leave_search_key(text: &str) -> String {
+    unicode_security::skeleton(&text.to_lowercase())
+        .filter(|&ch| {
+            !ch.is_whitespace()
+                && !matches!(
+                    ch,
+                    '\u{0300}'..='\u{036f}' | '\u{061c}' | '\u{2000}'..='\u{200f}'
+                        | '\u{202a}'..='\u{202f}' | '\u{2062}' | '\u{2063}' | '\u{2800}' | '\u{feff}'
+                )
+        })
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
 impl Actor {
     pub(super) async fn leave_from_settings(
         &mut self,
@@ -86,7 +102,11 @@ impl Actor {
                 only_admin.insert(id.clone());
             }
             if room.room_id() != root.room_id() {
-                children.push(json!({"id":id,"name":name}));
+                let mut keys = vec![leave_search_key(&name)];
+                for alias in room.canonical_alias().into_iter().chain(room.alt_aliases()) {
+                    keys.push(leave_search_key(alias.as_str()));
+                }
+                children.push(json!({"id":id, "name":name, "searchKeys":keys}));
             }
         }
         Ok(
@@ -94,4 +114,16 @@ impl Actor {
             "children":children,"onlyAdmin":only_admin}),
         )
     }
+}
+
+#[test]
+fn leave_search_matches_accents_spacing_and_lookalikes() {
+    assert_eq!(
+        leave_search_key(" Pr\u{043e}ject\u{200b} Café "),
+        leave_search_key("projectcafe")
+    );
+    assert_ne!(
+        leave_search_key("#green-house"),
+        leave_search_key("#greenhouse")
+    );
 }
