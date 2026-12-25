@@ -2181,6 +2181,43 @@ with ExitStack() as cleanup:
         alice.press_button("More results")
         alice.see("40", left=440)
         check_archive_context(23)
+        from devtools_journey import matrix
+        remote = laptop.session()["session"]
+        workshop = "rooms/" + quote(ROOM, safe="")
+        outside = "rooms/" + quote(alice.selected(), safe="")
+        def encrypted_ids():
+            return [e["event_id"] for e in matrix(SERVER, remote, workshop + "/messages?dir=b")["chunk"]
+                    if e["type"] == "m.room.encrypted" and e["sender"] == "@bob:chatrix.test"]
+        def redact(path, event, txn):
+            matrix(SERVER, remote, path + "/redact/" + quote(event, safe="") + "/" + txn, {})
+        def search_requests():
+            log = subprocess.check_output(["docker", "logs", container], stderr=subprocess.STDOUT, text=True)
+            return sum("Processed request:" in line and "POST /_matrix/client/v3/search" in line for line in log.splitlines())
+        def check_removed(query, count, *deleted):
+            def updated():
+                labels = json.loads(alice.accessible_controls("--text"))
+                return count in labels and not any(word in label for word in deleted for label in labels)
+            until(f"{count} and no accessible text for {deleted}", updated)
+            assert int(alice.see(query, left=440)["top"]) < 140
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/redacted-{query}.png")
+            assert search_requests() == submitted
+
+        sycamore = next(e["event_id"] for e in matrix(SERVER, remote, outside + "/messages?dir=b")["chunk"]
+                        if e["content"].get("body") == "Amber Sycamore")
+        edit = matrix(SERVER, remote, outside + "/send/m.room.message/edit-sycamore", {
+            "msgtype":"m.text", "body":"* Copper Sycamore",
+            "m.new_content":{"msgtype":"m.text", "body":"Copper Sycamore"},
+            "m.relates_to":{"rel_type":"m.replace", "event_id":sycamore},
+        })
+        global_search("Sycamore")
+        alice.button_bounds("Show message from alice in Outside space: Copper Sycamore")
+        submitted = search_requests()
+        assert submitted > 0
+        redact(outside, edit["event_id"], "undo-edit")
+        check_removed("Sycamore", "1 match", "Copper")
+        alice.button_bounds("Show message from alice in Outside space: Amber Sycamore")
+        print("PASS: redacting Copper Sycamore restored the matching original Amber Sycamore once without another search.", flush=True)
+
         global_search("Amber")
         alice.see("Persimmon", left=440)
         def amber_matches():
@@ -2199,7 +2236,6 @@ with ExitStack() as cleanup:
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/combined-mention.png")
         print("PASS: combined search showed the mention background on Welcome beside Amber Sequoia, and none on Alice's own Amber Sycamore.", flush=True)
         from session_record_journey import account_data
-        remote = laptop.session()["session"]
         account_data(SERVER, remote, "m.ignored_user_list", {"ignored_users": {"@bob:chatrix.test": {}}})
         until("only Alice's match remains", lambda: [name.split(": Amber ")[-1] for name in amber_matches()] == ["Sycamore"])
         assert not any(name.startswith("Show context from ") and ("Welcome" in name or "Foxglove" in name)
@@ -2208,6 +2244,15 @@ with ExitStack() as cleanup:
         account_data(SERVER, remote, "m.ignored_user_list", {"ignored_users": {}})
         until("unignore restored all cached matches", lambda: len(amber_matches()) == 3)
         print("PASS: ignoring Bob on the laptop hid his encrypted and plaintext results in the open search. Unignore restored both without submitting the query again.", flush=True)
+        submitted = search_requests()
+        alice.button_bounds("Show context from bob in Encrypted workshop: Foxglove")
+        _, foxglove = encrypted_ids()[:2]  # Persimmon followed Foxglove.
+        redact(workshop, foxglove, "foxglove")
+        redact(outside, sycamore, "sycamore")
+        check_removed("Amber", "2 matches", "Foxglove", "Sycamore")
+        assert sorted(name.split(": Amber ")[-1] for name in amber_matches()) == ["Persimmon", "Sequoia"]
+        alice.button_bounds(welcome)
+        print("PASS: redacting Foxglove and Sycamore removed the encrypted neighbour and plaintext match from the open Amber search and its accessibility tree.", flush=True)
         assert "Workshop DM" in result("Sequoia")
         alice.see("Sequoia", left=440)
         alice.see("Welcome", left=440)
@@ -2216,7 +2261,7 @@ with ExitStack() as cleanup:
         print("PASS: all-room search paged from 20 to 40 matches. Amber returned one encrypted workshop message and two plaintext messages, once each. Opening the DM result kept the other drafts.", flush=True)
         alice.click("Encrypted", left=70, right=438)
         alice.see("UnsentDraft", left=440)
-        for body in ["Lupin", "Ultramarine Aster", "Dahlia"]:
+        for body in ["Lupin", "Ultramarine Aster", "Dahlia", "Ultramarine Zinnia"]:
             bob.send(body)
             alice.xdo("mousemove", "--window", alice.window, 560, 380, "click", "--repeat", 20, 5)
             alice.see(body.split()[-1], left=440, right=800)
@@ -2233,6 +2278,7 @@ with ExitStack() as cleanup:
             alice.see("Aster", left=440)
             alice.see("Lupin", left=440)
             alice.see("Dahlia", left=440)
+            alice.button_bounds("Show message from bob in Encrypted workshop: Ultramarine Zinnia")
             _, y, _, h = alice.button_bounds("Show context from bob in Encrypted workshop: Lupin")
             until("dimmed cached picture in offline device results", lambda:
                   600 < alice.color_area((27, 87, 96), f"30x{h}+506+{y}") < 730)
@@ -2240,6 +2286,13 @@ with ExitStack() as cleanup:
             assert alice.selected() != ROOM
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
+        zinnia, dahlia = encrypted_ids()[:2]
+        redact(workshop, zinnia, "zinnia")
+        redact(workshop, dahlia, "dahlia")
+        check_removed("Ultramarine", "1 match", "Zinnia", "Dahlia")
+        alice.button_bounds("Use homeserver")
+        alice.button_bounds("Show context from bob in Encrypted workshop: Lupin")
+        print("PASS: device search dropped Zinnia and the shared neighbour Dahlia after sync. Aster and Lupin stayed, with no new homeserver search.", flush=True)
         _, y, _, h = alice.button_bounds("Show message from bob in Encrypted workshop: Ultramarine Aster")
         assert alice.color_area((18, 154, 120), f"85x{h}+562+{y}") > 550
         alice.xdo("mousemove", "--window", alice.window, 580, y + h // 2, "click", 1)

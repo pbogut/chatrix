@@ -750,6 +750,8 @@ With `Ledger` staged in the room, Bob pasted an image into the thread, dropped `
 
 While the Amber results were open, `--search` ignored Bob from a second device. His encrypted and plaintext matches disappeared along with their context. Alice's match stayed visible. Unignore restored both matches without another search.
 
+In `--search`, redacting the edit Copper Sycamore restored one match for the original Amber Sycamore. Redacting the original and the encrypted neighbour Foxglove left Sequoia and Persimmon in the open Amber results. Device-only search dropped Zinnia and the shared neighbour Dahlia after reconnecting. The deleted text disappeared from the accessibility tree. Both queries stayed in place, Synapse received no further search requests, and opening Sequoia and Aster kept the drafts.
+
 With Synapse paused, `--search` measured one 30 px picture for Bob's five messages in room search. Device search showed the Encrypted workshop heading, date, Bob's cached name and picture, and `Ultramarine Aster` between Lupin and Dahlia. End scrolled the final context row into view and showed its clock.
 
 `--search` highlighted both Scarlet matches for `sCaRlEt`, showed the clock on hover and opened Aster by clicking the highlighted word. In `--visual`, Welcome matched Element's dark `#129a78` and light `#007a61` highlights at both widths.

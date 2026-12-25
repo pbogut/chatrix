@@ -774,7 +774,9 @@ pub fn chat(
                 "roomSearchRequest" => json!(s.room_search_request.as_ref().map(|r| r.revision)),
                 "roomSearchInitialQuery" => json!(s.room_search_request.as_ref().and_then(|r| r.initial_query.as_deref())),
                 "searchRoomHistory" => s.search_room_history(args.string(0)?),
-                "canShowSearchMessage" => json!(s.can_show_search_message(args.string(0)?, args.string(1)?, args.string(2)?)),
+                "canShowSearchMessage" => json!(s.can_show_search_message(
+                    args.string(0)?, args.string(1)?, args.string(2)?, args.get(3).and_then(HostValue::as_str),
+                )),
                 "deviceSearchEnabled" => json!(s.event_indexing.unwrap_or(true)),
                 "roomListPage" => json!(s.room_list_page),
                 "linkedRoomPreviewUpdate" => json!(s.preview_update),

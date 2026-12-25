@@ -9,29 +9,41 @@ export class GlobalSearch {
     this.sources = sources.map(name => ({
       name, next:"", pending:[], error:"",
     }));
-    this.items = [];
-    this.seen = new Set();
+    this.versions = new Map();
+    this.shown = new Set();
   }
   hasMore() {
-    return this.sources.some(s => s.next !== null || s.pending.some(hit => !this.seen.has(hit.id)));
+    return this.sources.some(s => s.next !== null || s.pending.some(hit => !this.shown.has(hit.id)));
   }
   visibleItems(rooms) {
     // A second device can change visibility after we fetched this page.
-    const visible = row => row && rooms.has(row.room) && canShowSearchMessage(row.room, row.sender, row.id);
-    return this.items.filter(visible).map(hit => ({
+    const visible = row => row && rooms.has(row.room) && canShowSearchMessage(row.room, row.sender, row.id, row.editId);
+    const matches = new Map();
+    for (const hit of this.versions.values()) {
+      if (!this.shown.has(hit.id) || !visible(hit)) continue;
+      const current = matches.get(hit.id);
+      if (!current || hit.timestamp > current.timestamp) matches.set(hit.id, hit);
+    }
+    return [...matches.values()].sort((a, b) => b.timestamp - a.timestamp).map(hit => ({
       ...hit,
       before:visible(hit.before) ? hit.before : null,
       after:visible(hit.after) ? hit.after : null,
     }));
   }
   async load(active, t) {
-    const limit = this.items.length + 20;
+    const limit = this.shown.size + 20;
     for (const source of this.sources) source.error = "";
-    while (this.items.length < limit && active()) {
+    while (this.shown.size < limit && active()) {
       await Promise.all(this.sources.map(async source => {
         if (source.pending.length || source.next === null || source.error) return;
         try {
           const page = await searchMessages(this.query, source.next, source.name);
+          // Page by original ID, but keep every matching version. An edit
+          // can be redacted while the original is still in a source's queue.
+          for (const hit of page.items) {
+            const id = hit.editId || hit.id;
+            if (source.name === "server" || !this.versions.has(id)) this.versions.set(id, hit);
+          }
           source.pending = page.items;
           source.next = page.next === source.next ? null : page.next;
         } catch (error) {
@@ -45,14 +57,8 @@ export class GlobalSearch {
         break;
       }
       const newest = available.reduce((a, b) => a.pending[0].timestamp >= b.pending[0].timestamp ? a : b);
-      const hit = newest.pending.shift();
-      if (!this.seen.has(hit.id)) {
-        this.items.push(hit);
-        this.seen.add(hit.id);
-      }
+      this.shown.add(newest.pending.shift().id);
     }
-    // A source retried after an error can fill in hits newer than the last page.
-    this.items.sort((a, b) => b.timestamp - a.timestamp);
     return this.sources.map(s => s.error).filter(Boolean).join("\n");
   }
 }

@@ -6,7 +6,7 @@ use matrix_sdk::{
     deserialized_responses::TimelineEvent,
     room::PushContext,
     ruma::{
-        EventId, OwnedEventId, OwnedUserId, RoomId,
+        EventId, OwnedEventId, OwnedRoomId, OwnedUserId, RoomId,
         api::client::search::search_events::v3::{
             Categories, Criteria, OrderBy, Request, SearchKeys,
         },
@@ -16,14 +16,37 @@ use matrix_sdk::{
             room::message::{Relation, RoomMessageEventContent},
         },
         push::Action,
+        room_version_rules::RedactionRules,
         serde::Raw,
     },
+    serde_helpers::extract_redaction_target,
+    sync::RoomUpdates,
 };
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const CRAWLER_DELAY_KEY: &[u8] = b"chatrix.crawlerSleepTime";
 pub(super) const DEFAULT_DELAY_MS: u32 = 3000;
+
+// Keep targets even if the page containing them is still in flight.
+pub(super) type Redactions = BTreeMap<OwnedRoomId, BTreeSet<OwnedEventId>>;
+
+fn redaction_targets(
+    rooms: &RoomUpdates,
+    rules: impl Fn(&RoomId) -> Option<RedactionRules>,
+) -> Vec<(OwnedRoomId, OwnedEventId)> {
+    let mut targets = Vec::new();
+    for (id, update) in &rooms.joined {
+        if update.timeline.events.is_empty() { continue; }
+        let Some(rules) = rules(id) else { continue };
+        for event in &update.timeline.events {
+            if let Some(target) = extract_redaction_target(event.raw(), &rules) {
+                targets.push((id.clone(), target));
+            }
+        }
+    }
+    targets
+}
 
 // Only rooms with filterable neighbours need cached visibility. Drop the
 // event IDs and room overrides together when the search closes.
@@ -34,6 +57,24 @@ pub(super) struct ContextFilter {
 }
 
 impl super::Backend {
+    // Apply the whole batch before other sync updates can reveal cached
+    // results, including when room state also changed.
+    pub(super) fn apply_search_redactions(&self, device: &str, client: &Client, rooms: &RoomUpdates) {
+        if rooms.joined.is_empty() || self.state.read().unwrap().room_search_request.is_none() {
+            return;
+        }
+        let targets = redaction_targets(rooms, |id| {
+            let room = client.get_room(id)?;
+            Some(room.clone_info().room_version_rules_or_default().redaction)
+        });
+        if targets.is_empty() { return; }
+        self.edit(|s| {
+            if s.device == device && let Some(search) = &mut s.room_search_request {
+                search.record_redactions(targets);
+            }
+        });
+    }
+
     pub(super) async fn refresh_search_context(&self, client: &Client, only: Option<&RoomId>) {
         let rooms = {
             let state = self.state.read().unwrap();
@@ -57,19 +98,29 @@ impl super::Backend {
     }
 }
 
+impl super::RoomSearchRequest {
+    fn record_redactions(&mut self, targets: Vec<(OwnedRoomId, OwnedEventId)>) {
+        for (room, target) in targets {
+            self.redacted.entry(room).or_default().insert(target);
+        }
+    }
+}
+
 impl super::State {
-    pub fn can_show_search_message(&self, room: &str, sender: &str, event: &str) -> bool {
+    pub fn can_show_search_message(&self, room: &str, sender: &str, event: &str, edit: Option<&str>) -> bool {
         if let Some(filter) = self.room_search_request.as_ref().and_then(|r| r.context.get(room))
             && let Some(notice) = filter.notices.get(event)
             && !filter.visibility.as_ref().is_some_and(|v| notice.visible(v.effective(self, room)))
         {
             return false;
         }
-        self.search_allowed(room, sender, event)
+        self.search_allowed(room, sender, event, edit)
     }
 
-    fn search_allowed(&self, room: &str, sender: &str, event: &str) -> bool {
-        !self.ignored_users.iter().any(|id| id == sender)
+    fn search_allowed(&self, room: &str, sender: &str, event: &str, edit: Option<&str>) -> bool {
+        !self.room_search_request.as_ref().and_then(|r| r.redacted.get(room))
+            .is_some_and(|ids| ids.contains(event) || edit.is_some_and(|id| ids.contains(id)))
+            && !self.ignored_users.iter().any(|id| id == sender)
             && !self.hidden_by_policy(room, sender, Some(event))
     }
 
@@ -84,7 +135,7 @@ impl super::State {
             let events: Vec<_> = rows.iter().filter(|row| row.event_id.is_some()).collect();
             let visible = |row: &super::Row| {
                 row.event_id.as_deref().is_some_and(|id|
-                    self.search_allowed(&self.selection.room, &row.sender, id))
+                    self.search_allowed(&self.selection.room, &row.sender, id, None))
             };
             let message = |row: &super::Row| row.message || row.poll.is_some();
             let summary = |row: &super::Row| {
@@ -176,6 +227,7 @@ async fn highlighted<T>(raw: &Raw<T>, context: Option<&PushContext>) -> bool {
 
 struct GlobalPreview<'a> {
     id: &'a EventId,
+    edit_id: Option<&'a EventId>,
     body: String,
     state: Option<String>,
     membership: Option<super::MembershipNotice>,
@@ -185,7 +237,9 @@ struct GlobalPreview<'a> {
 impl GlobalPreview<'_> {
     async fn prepare(&self, backend: &super::Backend, room: &matrix_sdk::Room, sender: &str) -> bool {
         let id = room.room_id();
-        if !backend.state.read().unwrap().search_allowed(id.as_str(), sender, self.id.as_str()) {
+        if !backend.state.read().unwrap().search_allowed(
+            id.as_str(), sender, self.id.as_str(), self.edit_id.map(EventId::as_str),
+        ) {
             return false;
         }
         // Keep both neighbours for an open search. canShowSearchMessage applies
@@ -207,7 +261,7 @@ impl GlobalPreview<'_> {
     }
 
     fn message(&self, event: &AnySyncTimelineEvent, room: &RoomId, name: &str, avatar: Option<&str>, highlighted: bool) -> Value {
-        json!({"id":self.id, "room":room, "sender":event.sender(), "body":self.body,
+        json!({"id":self.id, "editId":self.edit_id, "room":room, "sender":event.sender(), "body":self.body,
             "stateEventType":self.state, "membership":self.membership, "timestamp":event.origin_server_ts(),
             "name":name, "avatar":avatar, "highlighted":highlighted})
     }
@@ -235,7 +289,7 @@ fn global_preview(event: &AnySyncTimelineEvent, neighbour: bool) -> Option<Globa
                     let name = displayname_change.is_some();
                     let picture = avatar_url_change.is_some();
                     return Some(GlobalPreview {
-                        id: event.event_id(), body: Notice::profile_text(name, picture).into(),
+                        id: event.event_id(), edit_id: None, body: Notice::profile_text(name, picture).into(),
                         state: Some("m.room.member".into()), membership: None, notice: Notice::Profile { name, picture },
                     });
                 }
@@ -271,7 +325,10 @@ fn global_preview(event: &AnySyncTimelineEvent, neighbour: bool) -> Option<Globa
         }
         _ => return None,
     };
-    Some(GlobalPreview { id, body, state, membership, notice })
+    // Navigation uses the original ID, but the edit that supplied the text
+    // can be redacted independently.
+    let edit_id = (id != event.event_id()).then_some(event.event_id());
+    Some(GlobalPreview { id, edit_id, body, state, membership, notice })
 }
 
 async fn device_message(
@@ -411,4 +468,83 @@ pub(super) async fn search_messages(client: &Client, backend: &super::Backend, q
         }
     }
     Ok(json!({"items":items, "next":results.next_batch}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::{RoomSearchRequest, State};
+    use matrix_sdk::ruma::room_id;
+
+    fn event(value: Value) -> TimelineEvent {
+        TimelineEvent::from_plaintext(Raw::new(&value).unwrap().cast_unchecked())
+    }
+
+    #[test]
+    fn late_edited_preview_respects_redaction_of_either_event() {
+        let room = room_id!("!garden:example.org");
+        let sender = "@bob:example.org";
+        let edit = event(json!({
+            "type":"m.room.message", "sender":sender, "event_id":"$edit", "origin_server_ts":1,
+            "content":{"msgtype":"m.text", "body":"* Rose",
+                "m.new_content":{"msgtype":"m.text", "body":"Rose"},
+                "m.relates_to":{"rel_type":"m.replace", "event_id":"$original"}},
+        }));
+        let edit = edit.raw().deserialize().unwrap();
+        let preview = global_preview(&edit, false).unwrap();
+        let row = preview.message(&edit, room, sender, None, false);
+        assert_eq!(row["id"], "$original");
+        assert_eq!(row["editId"], "$edit");
+        for target in ["$original", "$edit"] {
+            let mut state = State::default();
+            let search = state.room_search_request.insert(RoomSearchRequest::default());
+            search.record_redactions(vec![(room.to_owned(), EventId::parse(target).unwrap())]);
+            assert!(!state.can_show_search_message(
+                room.as_str(), sender, row["id"].as_str().unwrap(), row["editId"].as_str(),
+            ));
+            assert_eq!(state.can_show_search_message(room.as_str(), sender, "$original", None), target == "$edit");
+        }
+    }
+
+    #[test]
+    fn open_search_filters_every_redaction_in_a_mixed_sync_and_late_pages() {
+        let room = room_id!("!garden:example.org");
+        let other = room_id!("!shed:example.org");
+        let sender = "@bob:example.org";
+        let mut state = State::default();
+        let search = state.room_search_request.insert(RoomSearchRequest::default());
+        let mut updates = RoomUpdates::default();
+        let events = &mut updates.joined.entry(room.to_owned()).or_default().timeline.events;
+        let redact = |id: &str| event(json!({
+            "type":"m.room.redaction", "sender":sender, "event_id":format!("$remove-{id}"),
+            "origin_server_ts":1, "content":{"redacts":id}, "redacts":"$unrelated",
+        }));
+        events.push(redact("$hit"));
+        events.push(event(json!({
+            "type":"m.room.topic", "state_key":"", "sender":sender, "event_id":"$topic",
+            "origin_server_ts":2, "content":{"topic":"Flowers"},
+        })));
+        events.push(redact("$neighbour"));
+        events.push(redact("$late"));
+        updates.joined.entry(other.to_owned()).or_default().timeline.events.push(event(json!({
+            "type":"m.room.redaction", "sender":sender, "event_id":"$old",
+            "origin_server_ts":3, "content":{}, "redacts":"$legacy",
+        })));
+        search.record_redactions(redaction_targets(&updates, |id| {
+            Some(if id == room { RedactionRules::V11 } else { RedactionRules::V9 })
+        }));
+
+        let visible = |id: &str| state.can_show_search_message(room.as_str(), sender, id, None);
+        assert!(!visible("$hit"));
+        assert!(!visible("$neighbour"));
+        assert!(visible("$unrelated"));
+        assert!(visible("$topic"));
+        assert!(!state.can_show_search_message(other.as_str(), sender, "$legacy", None));
+        assert!(state.can_show_search_message(other.as_str(), sender, "$hit", None));
+        // A later page may be the first time we see this target.
+        assert!(!state.search_allowed(room.as_str(), sender, "$late", None));
+        assert!(!visible("$late"));
+        state.room_search_request = None;
+        assert!(state.can_show_search_message(room.as_str(), sender, "$hit", None));
+    }
 }

@@ -308,10 +308,12 @@ pub struct Row {
 // pointer per item so loading history doesn't put 64 full rows on the stack.
 pub(crate) type Rows = imbl::Vector<Arc<Row>>;
 
+#[derive(Default)]
 pub struct RoomSearchRequest {
     pub revision: u32,
     pub initial_query: Option<String>,
     context: std::collections::BTreeMap<matrix_sdk::ruma::OwnedRoomId, search::ContextFilter>,
+    redacted: search::Redactions,
 }
 
 #[derive(Default)]
@@ -1218,7 +1220,7 @@ impl Backend {
             s.room_search_request = Some(RoomSearchRequest {
                 revision: previous.as_ref().map_or(1, |r| r.revision.wrapping_add(1)),
                 initial_query: initial_query.map(str::to_owned),
-                context: previous.filter(|_| initial_query.is_none()).map(|r| r.context).unwrap_or_default(),
+                ..previous.filter(|_| initial_query.is_none()).unwrap_or_default()
             });
         });
     }
@@ -2125,6 +2127,7 @@ impl Actor {
                 sync_started = None;
                 let event = match response {
                     Ok(r) => {
+                        activity_handle.apply_search_redactions(&device, &client, &r.rooms);
                         if first || r.account_data.iter().any(|e|
                             e.get_field::<String>("type").ok().flatten().as_deref() == Some(analytics::EVENT))
                         {
