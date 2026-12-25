@@ -243,6 +243,10 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/session-filter.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("session-menu.js"),
+            include_bytes!("../defaults/frame/session-menu.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("session-details.js"),
             include_bytes!("../defaults/frame/session-details.js"),
         )?;

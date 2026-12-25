@@ -7683,8 +7683,23 @@ with ExitStack() as cleanup:
         laptop.press_button("Cancel sign out")
         other_ids = other_sessions(laptop)
         assert {first_id, archived["device_id"]} <= other_ids
-        all_others = f"Sign out all other sessions ({len(other_ids)})"
-        laptop.press_button(all_others)
+        current_options = "Options: Current session"
+        other_options = "Options: Other sessions"
+        all_others = f"Remove all other sessions ({len(other_ids)})"
+        laptop.focus_button(current_options)
+        laptop.xdo("key", "Return")
+        focused("Remove this device")
+        laptop.xdo("key", "Up")
+        focused(all_others)
+        laptop.xdo("key", "Escape")
+        focused(current_options)
+        assert all_others not in json.loads(laptop.accessible_controls())
+        laptop.xdo("key", "Down")
+        focused("Remove this device")
+        laptop.xdo("key", "End")
+        focused(all_others)
+        laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/current-options.png")
+        laptop.xdo("key", "Return")
         until("all sessions despite inactive filter", lambda: session_ids(laptop, "Sign out: ") == other_ids)
         laptop.press_button("Cancel sign out")
         laptop.checkbox_bounds("Deselect session Archive")
@@ -7721,7 +7736,17 @@ with ExitStack() as cleanup:
         laptop.press_button("Cancel sign out")
         laptop.press_button("Cancel selection")
         laptop.filter_sessions("Inactive", "Unverified")
-        laptop.press_button(all_others)
+        scroll_settings(laptop, False)
+        ox, oy, ow, oh = laptop.button_bounds(other_options)
+        assert 0 < oy < oy + oh < 740, (ox, oy, ow, oh)
+        laptop.xdo("mousemove", "--window", laptop.window, ox + ow // 2, oy + oh // 2, "click", 1)
+        remove = f"Remove {len(other_ids)} sessions"
+        focused(remove)
+        assert all_others not in json.loads(laptop.accessible_controls())
+        rx, ry, rw, rh = laptop.button_bounds(remove)
+        assert 0 < rx < rx + rw <= 1120 and 0 < ry < ry + rh < 740, (rx, ry, rw, rh)
+        laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/other-options.png")
+        laptop.xdo("mousemove", "--window", laptop.window, rx + rw // 2, ry + rh // 2, "click", 1)
         until("confirming only reviewed devices", lambda: session_ids(laptop, "Sign out: ") == other_ids)
         late = new_session("Violet")["device_id"]
         laptop.xdo("mousemove", "--window", laptop.window, 560, 600, "click", "--repeat", 8, 5)

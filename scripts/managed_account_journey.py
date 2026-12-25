@@ -93,6 +93,9 @@ http {{
     with urlopen(Request(server + "/_matrix/client/v3/login", json.dumps(login).encode(),
                          {"Content-Type":"application/json"})) as response:
         other = json.load(response)["device_id"]
+    from session_record_journey import account_data
+    account_data(server, alice.session()["session"], "io.element.matrix_client_information." + other,
+                 {"name":"Fern Client", "version":"1.0", "url":"https://fern.example"})
     alice.type_message("Oriole")
     alice.xdo("key", "ctrl+alt+h")
     alice.button_bounds("Send a Direct Message")
@@ -123,16 +126,22 @@ http {{
     until("account management URL", lambda: opened.exists() and opened.read_text().splitlines() == [management, management])
     alice.click("Back", buttons=True)
     alice.click("Sessions", buttons=True)
+    alice.press_button("Options: Current session")
+    alice.button_bounds("Remove this device")
+    controls = json.loads(alice.accessible_controls())
+    assert "Options: Other sessions" not in controls and [s for s in controls if s.startswith("Remove ")] == ["Remove this device"], controls
+    alice.xdo("key", "Escape")
+    until("closed current-session options", lambda: "Remove this device" not in json.loads(alice.accessible_controls()))
     for name in ("Chatrix", "Fern"):
         alice.press_button("Device details for " + name)
         alice.button_bounds("Hide details for " + name)
     for number, (name, device_id) in enumerate([("Chatrix", device), ("Fern", other)], start=3):
         controls = json.loads(alice.accessible_controls("--text"))
-        assert not any(s.startswith(("Session ID:", "Last activity:", "IP address:", "Application:", "Version:", "URL:"))
+        assert not any(s.startswith(("Session ID:", "Last activity:", "IP address:", "Name:", "Version:", "URL:"))
                        for s in json.loads(alice.accessible_controls("--status")))
         assert not any(s in ("Select all shown", "Deselect all", "Cancel selection") or
                        s.startswith(("Select session ", "Deselect session ", "Sign out session ", "Remove ",
-                                     "Sign out all other sessions"))
+                                     "Options: Other sessions"))
                        for s in controls), controls
         alice.press_button("Manage session: " + name)
         url = urlsplit(until("device management URL", lambda: len(lines := opened.read_text().splitlines()) == number and lines[-1]))
@@ -233,7 +242,7 @@ http {{
     alice.press_button("Sessions")
     alice.see("provider")
     controls = json.loads(alice.accessible_controls())
-    assert not any(s.startswith(("Select ", "Sign out", "Device details")) for s in controls), controls
+    assert not any(s.startswith(("Select ", "Sign out", "Device details", "Options:")) for s in controls), controls
     unavailable.unlink()
     alice.press_button("Refresh sessions")
     alice.press_button("Device details for Fern")

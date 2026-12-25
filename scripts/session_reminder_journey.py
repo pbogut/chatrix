@@ -19,6 +19,11 @@ def run(alice, new_device, until, server, cleanup):
     def buttons():
         return json.loads(alice.accessible_controls())
 
+    def verification_status(app, phase):
+        prefix = f"Verification: {phase} · @alice:chatrix.test"
+        until(f"{app.name}: {prefix}", lambda: any(
+            text.startswith(prefix) for text in json.loads(app.accessible_controls("--status"))))
+
     refreshes = []
     resume = Event()
     def intercept(path, body):
@@ -95,7 +100,7 @@ def run(alice, new_device, until, server, cleanup):
     compare_sas(laptop, alice, until)
     laptop.press_button("Cancel verification")
     for app in (alice, laptop):
-        app.see("cancelled")
+        verification_status(app, "cancelled")
     laptop.press_button("Back to sessions")
     laptop.button_bounds("Show: Unverified")
     laptop.button_bounds("Verify session")
@@ -118,7 +123,7 @@ def run(alice, new_device, until, server, cleanup):
             alice.press_button("They match")
             laptop.press_button("They match")
         for app in (alice, laptop):
-            app.see("cancelled" if cancel else "done")
+            verification_status(app, "cancelled" if cancel else "done")
         alice.press_button("Back to sessions")
         alice.button_bounds("Show: Unverified")
         alice.button_bounds("Verify session " + fresh)

@@ -1,5 +1,5 @@
 import { View, div, image } from "gpui-kit";
-import { Button, Input, InputState, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
+import { Button, Input, InputState, ScrollHandle, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 import { sendSourceEdit, composerInfo, confirmDeviceFingerprint, confirmEmailInvite, sendFeedback } from "account";
@@ -9,8 +9,9 @@ import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
 import { SessionFilter } from "./session-filter.js";
+import { SessionOptions } from "./session-menu.js";
 import { sessionDetails, sessionTrust } from "./session-details.js";
-import { translator } from "./language.js";
+import { sessionSelection, translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
@@ -121,7 +122,10 @@ export default class Account extends View {
     this.policyAddress = InputState.new({placeholder: "#list:server"});
     this.policyPattern = InputState.new({placeholder: "@bot:* or example.org"});
     this.selectedDevices = new Set();
+    this.sessionsScroll = ScrollHandle.new();
     this.filterMenu = new SessionFilter(cx);
+    this.currentOptions = new SessionOptions(cx, "current-session-options");
+    this.otherOptions = new SessionOptions(cx, "other-sessions-options");
     this.expandedDevices = new Set();
     this.password.set_masked(true);
     this.newPassword = InputState.new();
@@ -1097,9 +1101,10 @@ export default class Account extends View {
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     let inlineError = false;
+    let showingSessionsList = false;
     const content = v_flex().w(this.keyboard ? 620 : this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
-         : this.editor?.target === "room" ? this.editor.title : t(s.user ? "Account settings" : "Sign in to Chatrix")));
+         : this.editor?.target === "room" ? this.editor.title : t(this.sessionPage ? "Sessions" : s.user ? "Account settings" : "Sign in to Chatrix")));
     if (!s.ready) content.child(label(t("Restoring session…")));
     else if (s.analyticsAvailable && (s.analyticsPrompt || this.analyticsDetails) && s.user) {
       content.child(div().font_semibold().child("Usage analytics"))
@@ -1874,32 +1879,48 @@ export default class Account extends View {
       const confirmSignOut = (ids, cx) => {
         if (!this.busy) { this.password.set_value(""); this.error = ""; this.endDevices = ids; cx.notify(); }
       };
+      const currentActions = [[t("Remove this device"), cx => this.run(cx, "reviewLogout")]];
+      const otherActions = [];
+      if (otherDevices.length && otherDevices.every(d => !d.manageSession)) {
+        const count = otherDevices.length;
+        const reviewAll = cx => confirmSignOut(otherDevices.map(d => d.id), cx);
+        currentActions.push([t("Remove all other sessions ({count})", {count}), reviewAll]);
+        otherActions.push([sessionSelection(count, language.effective).remove, reviewAll]);
+      }
+      if (this.busy || !devices.length) this.currentOptions.open = this.otherOptions.open = false;
       const showFilter = (name, cx) => {
         if (filterDisabled) return;
         this.sessionFilter = name; this.sessionEdit = null; clearSelection(); cx.notify();
       };
       const leaveSessions = () => {
-        this.filterMenu.open = false;
+        this.currentOptions.open = this.otherOptions.open = this.filterMenu.open = false;
+        this.sessionsScroll.scroll_to_y(0);
         this.linkDevice = false;
         this.sessionPage = false; this.sessionEdit = null;
         this.sessionFilter = "All"; this.expandedDevices.clear(); clearSelection();
       };
-      content.child(button("back-settings", t("Back to settings"), cx => { leaveSessions(); cx.notify(); }))
-        .child(div().font_semibold().child(t("Sessions")))
+      const overview = v_flex().flex_none().gap(8).child(h_flex().flex_wrap().gap(8)
+        .child(button("back-settings", t("Back to settings"), cx => { leaveSessions(); cx.notify(); }))
+        .child(button("refresh-sessions", t("Refresh sessions"), cx => this.run(cx, "listSessions"))))
         .when(s.canGrantLogin, el => el.child(button("new-qr-session", t("Link a new device by QR"), cx => {
           this.loginCheck.set_value("");
           this.run(cx, "grantLoginQr");
-        })))
-        .child(button("refresh-sessions", t("Refresh sessions"), cx => this.run(cx, "listSessions")));
+        })));
       const recommendations = ["Unverified", "Inactive"].map(name => ({
         name, count:otherDevices.filter(d => matchesSessionFilter(d, name)).length,
       })).filter(row => row.count);
       if (recommendations.length) {
-        content.child(div().font_semibold().child(t("Security recommendations")));
+        overview.child(div().font_semibold().child(t("Security recommendations")));
         for (const {name, count} of recommendations) {
           const category = name.toLowerCase() + " sessions";
-          content.child(h_flex().flex_wrap().gap(5)
-            .child(button("review-" + name, t(`View all ${category} ({count})`, {count}), cx => showFilter(name, cx)))
+          overview.child(h_flex().flex_wrap().gap(5)
+            .child(button("review-" + name, t(`View all ${category} ({count})`, {count}), cx => {
+              if (filterDisabled) return;
+              showFilter(name, cx);
+              // The title and overview precede the filtered list. Reveal it
+              // after layout, even if the current device is expanded.
+              this.sessionsScroll.scroll_to_item(2);
+            }))
             .child(button("learn-" + name, t("About " + category), cx => { this.sessionHelp = name; cx.notify(); })));
         }
       }
@@ -1940,7 +1961,7 @@ export default class Account extends View {
           cx.notify();
         };
         const card = v_flex().id("session-card-" + d.id).gap(4).py(4).when(!d.current, el => el.px(16))
-          .when(d.current, el => el.child(status(t("Current session") + " · " + trust).text_size(16 + p.fontDelta).font_semibold().text_color(c.text)))
+          .when(d.current, el => el.child(this.currentOptions.heading(t("Current session"), currentActions, !!this.busy, p, t).mb(20)))
           .child(sessionTile(d, {target, title, summary:summary.filter(Boolean).join(" · "),
             expanded, selected:selected.has(d.id), toggle, select}, p, t));
         let verify;
@@ -1994,7 +2015,10 @@ export default class Account extends View {
           changeNotifications:(checked, cx) => this.run(cx, "sessionNotifications", d.id, checked, d.notificationTarget),
         }, p, t));
       };
-      content.children(devices.filter(d => d.current).map(sessionCard));
+      showingSessionsList = true;
+      content.id("sessions-page").h_full().overflow_y_scrollbar().track_scroll(this.sessionsScroll);
+      overview.children(devices.filter(d => d.current).map(sessionCard));
+      const list = v_flex().flex_none().gap(8).mb(16);
       if (otherDevices.length) {
         const select = (checked, cx) => {
           if (this.busy) return;
@@ -2002,7 +2026,10 @@ export default class Account extends View {
           else clearSelection();
           cx.notify();
         };
-        content.child(sessionHeader({
+        const advice = t("For best security, verify your sessions and remove any session that you don't recognize or use anymore.");
+        overview.child(this.otherOptions.heading(t("Other sessions"), otherActions, !!this.busy, p, t).mt(20))
+          .child(status(advice).text_size(15 + p.fontDelta).line_height(`${22.5 + p.fontDelta}px`).mb(16));
+        list.child(sessionHeader({
           count:selected.size, language:language.effective,
           filters:this.filterMenu.render(filter, showFilter, language.effective, p, t, filterDisabled),
           all:selectable.every(d => selected.has(d.id)), select:selectable.length ? select : null,
@@ -2011,19 +2038,16 @@ export default class Account extends View {
         if (filter !== "All") {
           const {advice, empty, prerequisite} = sessionFilters[filter];
           if (others.length) {
-            content.child(div().font_semibold().child(t(filter + " sessions")))
+            list.child(div().font_semibold().child(t(filter + " sessions")))
               .child(status(t(!trusted && prerequisite ? prerequisite : advice))).child(button("filter-help", t("Learn more"),
               cx => { this.sessionHelp = filter; cx.notify(); }));
           } else {
-            content.child(status(t(empty))).child(button("clear-session-filter", t("Show all"), cx => showFilter("All", cx)));
+            list.child(status(t(empty))).child(button("clear-session-filter", t("Show all"), cx => showFilter("All", cx)));
           }
         }
-        content.children(others.map(sessionCard));
+        list.children(others.map(sessionCard));
       }
-      if (otherDevices.length && otherDevices.every(d => !d.manageSession)) {
-        content.child(button("sign-out-others", t("Sign out all other sessions ({count})", {count:otherDevices.length}),
-          cx => confirmSignOut(otherDevices.map(d => d.id), cx)));
-      }
+      content.child(overview).when(!!otherDevices.length, el => el.child(list));
     } else if (this.sidebar) {
       const prefs = s.sidebar;
       const groups = s.scopedSettings["Spaces.enabledMetaSpaces"];
@@ -3154,6 +3178,9 @@ export default class Account extends View {
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
     if (!inlineError) content.child(label(message).when((this.sessionPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
-    return h_flex().id("account-frame").size_full().overflow_y_scrollbar().items_start().justify_center().bg(c.background).child(content);
+    // The Sessions list needs a bounded viewport for its own scroll handle.
+    const frame = h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background);
+    if (!showingSessionsList) frame.overflow_y_scrollbar();
+    return frame.child(content);
   }
 }

@@ -42,6 +42,7 @@ export function sessionTile(d, {target, title, summary, expanded, selected, togg
   const details = t(expanded ? "Hide details for {target}" : "Device details for {target}", {target});
   const selection = t(selected ? "Deselect session {target}" : "Select session {target}", {target});
   return h_flex().id("session-tile-" + d.id).items_center()
+    .when(d.current, el => el.role("status").accessibility_label(t("Current session") + " · " + trust))
     .when(!d.current && !d.manageSession, el => el.child(selectionBox("select-" + d.id, selection, selected, select, c).mr(4)))
     .child(h_flex().id("session-" + d.id).flex_1().min_w(0).items_center().gap(8).mr(8)
       .cursor_pointer().rounded(4).hover(el => el.bg(c.field)).on_click((_, cx) => toggle(cx))

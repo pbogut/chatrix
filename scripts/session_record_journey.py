@@ -85,6 +85,29 @@ def element(page, server, session):
     page.screenshot(path=base + "-filter.png")
     page.keyboard.press("Escape")
     expect(dropdown).not_to_be_visible()
+    geometry["sections"] = {}
+    geometry["actions"] = {}
+    for section in ("Current session", "Other sessions"):
+        row = dialog.locator(".mx_SettingsSubsectionHeading").filter(has_text=section)
+        options = row.get_by_role("button", name="Options")
+        options.scroll_into_view_if_needed()
+        geometry["sections"][section] = row.evaluate("""row => {
+            const box = row.getBoundingClientRect();
+            const button = row.querySelector(".mx_KebabContextMenu_icon").getBoundingClientRect();
+            const content = row.parentElement.querySelector(".mx_SettingsSubsection_content").getBoundingClientRect();
+            return [box.width, box.height, button.width, button.height, box.right-button.right, content.top-box.bottom];
+        }""")
+        options.click()
+        items = page.locator(".mx_IconizedContextMenu_item:visible")
+        expect(items).to_have_text(["Remove this device", "Remove all other sessions (2)"] if section == "Current session"
+                                   else ["Remove 2 sessions"])
+        geometry["actions"][section] = items.evaluate_all("""items => items.map(item => {
+            const box = item.getBoundingClientRect();
+            return [item.innerText.trim(), box.width, box.height];
+        })""")
+        page.screenshot(path=base + "-" + section.split()[0].lower() + "-options.png")
+        page.keyboard.press("Escape")
+        expect(items).to_have_count(0)
     device.get_by_role("button", name=re.compile("details", re.I)).click()
     app = device.get_by_role("table").filter(has_text="Application")
     expect(app).to_contain_text("Chatrix")
@@ -206,6 +229,27 @@ def chatrix(alice, until, open_element, server):
     trust = [cw, ch, vx - cx, vw, vh, cy + ch - vy - vh]
     assert cx == hx and all(abs(a - b) <= 1 for a, b in zip(trust, reference["trust"])), (trust, reference)
     print("PASS: Element and Chatrix current-session trust card size, action inset, size and bottom gap:", trust, flush=True)
+    current_y = json.loads(alice.accessible_controls("--status-bounds", "Current session · Unverified"))[1]
+    for section, bottom in [("Current session", current_y), ("Other sessions", hy)]:
+        rx, ry, rw, rh = json.loads(alice.accessible_controls("--heading-bounds", section))
+        ox, oy, ow, oh = alice.button_bounds("Options: " + section)
+        bounds = [hw, rh, ow, oh, hx + hw - ox - ow, bottom - ry - rh]
+        assert rx == hx and rx + rw + 8 == ox and ry == oy, (section, rx, ry, rw, ox, oy)
+        assert all(abs(a - b) <= 1 for a, b in zip(bounds, reference["sections"][section])), (section, bounds, reference)
+        print("PASS: Element and Chatrix section heading, Options and content spacing:", section, bounds, flush=True)
+        alice.press_button("Options: " + section)
+        for label, width, height in reference["actions"][section]:
+            x1, y1, w1, h1 = alice.button_bounds(label)
+            assert abs(w1 - width) <= 1 and abs(h1 - height) <= 1, (label, w1, h1, width, height)
+            assert x1 + w1 == ox + ow - 1 and 0 <= y1 < y1 + h1 <= 740
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"]
+                  + "/chatrix-" + section.split()[0].lower() + "-options.png")
+        alice.xdo("key", "Escape")
+        until("dismissed " + section + " menu", lambda: label not in json.loads(alice.accessible_controls()))
+        print("PASS: Element and Chatrix Options menu actions:", reference["actions"][section], flush=True)
+    from identity_journey import scroll_settings
+    scroll_settings(alice, True)
+    hx, hy, hw, hh = json.loads(alice.accessible_controls("--toolbar-bounds", "Other sessions"))
     fx, fy, fw, fh = alice.button_bounds("Show: All")
     alice.xdo("mousemove", "--window", alice.window, fx + fw // 2, fy + fh // 2, "click", 1)
     choices = [alice.button_bounds(label) for label in ("All", "Verified", "Unverified", "Inactive")]
@@ -224,7 +268,6 @@ def chatrix(alice, until, open_element, server):
     details = reference["details"]
     mx, my, mw, mh = json.loads(alice.accessible_controls("--status-bounds", "Session ID: " + peer_id))
     assert mx - x == details["inset"] + details["padding"] and mw == details["width"], (mx, x, mw, details)
-    from identity_journey import scroll_settings
     scroll_settings(alice, True)
     def check_switch(state):
         label = "Session notifications: " + state

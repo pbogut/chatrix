@@ -21,6 +21,7 @@ role = {"--checked": Atspi.Role.CHECK_BOX, "--checkbox-bounds": Atspi.Role.CHECK
          "--image-bounds": Atspi.Role.IMAGE, "--splitter-bounds": Atspi.Role.SEPARATOR,
          "--toolbar-bounds": Atspi.Role.TOOL_BAR,
          "--group-bounds": Atspi.Role.PANEL,
+         "--heading-bounds": Atspi.Role.HEADING,
          "--focus-splitter": Atspi.Role.SEPARATOR}.get(
     sys.argv[2] if len(sys.argv) > 2 else "", Atspi.Role.PUSH_BUTTON)
 
@@ -80,7 +81,7 @@ elif sys.argv[2:3] in (["--press-if-present"], ["--press-checkbox"], ["--menu-it
     with while_present():
         if node and node.get_n_actions() and node.do_action(0):
             print("pressed")
-elif sys.argv[2:3] in (["--bounds"], ["--checkbox-bounds"], ["--toolbar-bounds"], ["--group-bounds"], ["--splitter-bounds"], ["--slider-bounds"], ["--image-bounds"], ["--timer-bounds"], ["--status-bounds"]):
+elif sys.argv[2:3] in (["--bounds"], ["--checkbox-bounds"], ["--toolbar-bounds"], ["--group-bounds"], ["--heading-bounds"], ["--splitter-bounds"], ["--slider-bounds"], ["--image-bounds"], ["--timer-bounds"], ["--status-bounds"]):
     node = buttons.get(sys.argv[3])
     if node:
         with while_present():

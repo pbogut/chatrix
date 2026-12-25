@@ -844,6 +844,8 @@ User settings, one checkbox per in-scope Element tab:
 
 `--session-records` measured the same 26 px Show control and four option sizes in Element and Chatrix. `--sessions` opens the dropdown with Down and wraps from All to Inactive with Up. Escape keeps All. Choosing Unverified while the device list refreshes keeps that filter when the reply arrives.
 
+`--session-records` compared both section headings and their 24 px Options buttons. Current session offers local removal and the full count of other sessions. Other sessions offers the same bulk review. `--managed-account` checks that provider-managed devices have no local bulk actions or application metadata.
+
 `--session-reminders` verifies a laptop from Sessions. Cancelling the comparison leaves it in Unverified. Confirming matching numbers on a new request moves just the laptop to Verified. A new tablet starts its own comparison with **Verify session** under Current session. The laptop retries a failed device read and adds the tablet to its open Verified list. `--dehydration` follows **Open Encryption** from the same picker and recovers a message with the replacement key.
 
 `--pairing-qr` verifies two signed-in sessions using the displayed QR code. Cancelling after scanning cancels on both devices. Confirming a fresh scan verifies the second session across restart. `--login-qr` signs in a fresh device from Sessions. An expired image and a wrong check code leave it signed out. After approval in MAS, the new device reads the original encrypted history, restarts verified and sends a reply that the original session decrypts. The original draft stays in place.

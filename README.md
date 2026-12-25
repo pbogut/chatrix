@@ -366,7 +366,7 @@ On a new device, choose **Sessions > Verify session** under Current session. Pic
 
 In **Sessions**, open **Show** to filter the other devices. Use the arrow keys to browse, Enter to apply the filter or Escape to keep the current one. Tick individual devices or **Select all shown**. The toolbar shows the count. Choose **Remove** to review those names and IDs before confirming, or **Cancel** to return to the filter.
 
-**Sign out all other sessions** includes devices outside the filter. Devices that sign in after you open the review stay signed in. If your account provider manages sessions, choose **Device details > Manage session** instead.
+To sign out everywhere else, choose **Current session > Options > Remove all other sessions**. The Options menu beside **Other sessions** also shows the full count. Both include devices outside the filter. Review the names and IDs before confirming. Devices that sign in after you open the review stay signed in. If your account provider manages sessions, choose **Device details > Manage session**.
 
 You can also choose **Pair by QR** for another signed-in session. Accept the request there. Choose **Show verification QR code** on one device and **Scan verification image** on the other, then select an image of the displayed code. Confirm on the displaying device after the scan. This verifies an existing session; it does not sign in a new one.
 

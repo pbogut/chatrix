@@ -123,6 +123,13 @@ def run(alice, other_device, server, until, tied_sessions):
     alice.press_button("Ukryj szczegóły: Łan")
     print("PASS: Polish device details explained the missing keys. Cancelling rename and sign-out preserved Łan and its selection.", flush=True)
     device = alice.session()["session"]["device_id"]
+    alice.press_button("Opcje: Bieżąca sesja")
+    alice.button_bounds("Usuń to urządzenie")
+    assert any(label.startswith("Usuń wszystkie pozostałe sesje (") for label in json.loads(alice.accessible_controls()))
+    alice.xdo("key", "Return")
+    alice.button_bounds("Potwierdź wylogowanie z tego urządzenia")
+    alice.press_button("Anuluj")
+    alice.button_bounds("Opcje: Inne sesje")
     alice.press_button("Szczegóły urządzenia: Chatrix · " + device)
     alice.press_button("Wyloguj się")
     alice.button_bounds("Potwierdź wylogowanie z tego urządzenia")
