@@ -7,6 +7,7 @@ import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
+import { SettingsTabs } from "./settings-tabs.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
 import { SessionFilter } from "./session-filter.js";
 import { SessionOptions } from "./session-menu.js";
@@ -229,9 +230,40 @@ export default class Account extends View {
     this.exportCount.set_value(String(this.exportLocks.numberOfMessages ?? 100));
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
-    this.keyboard = initial.keyboardSettings;
-    this.shortcuts = new KeyboardPage(cx);
-    if (this.keyboard) this.shortcuts.open();
+    this.settingsBack = cx.focus_handle();
+    this.shortcuts = new KeyboardPage();
+    const page = open => (cx, p) => {
+      this.keyboard = false;
+      this.settingsBack.focus();
+      open(cx, p);
+    };
+    this.settingsTabs = new SettingsTabs(cx, [
+      {name:"Account", icon:"account", open:cx => this.openAccount(cx)},
+      {name:"Sessions", icon:"devices", request:true, open:page(cx => {
+        this.sessionPage = true; this.run(cx, "listSessions");
+      })},
+      {name:"Appearance", icon:"visible", open:page((cx, p) => {
+        this.appearance = true; this.fontOptions = false; this.showSizes = false;
+        this.font.set_value(p.systemFont); cx.notify();
+      })},
+      {name:"Notifications", icon:"notifications", request:true, open:page(cx => this.openNotifications(cx))},
+      {name:"Preferences", icon:"preferences", open:page((cx, p) => {
+        for (const {key, input} of this.delays) input.set_value(String(p[key]));
+        this.preferences = true; cx.notify();
+      })},
+      {name:"Keyboard", icon:"keyboard", open:cx => this.openKeyboard(cx)},
+      {name:"Sidebar", icon:"sidebar", open:page(cx => { this.sidebar = true; cx.notify(); })},
+      {name:"Security & Privacy", icon:"lock", request:true, open:page(cx => {
+        this.security = true; this.offlineDevice = null; this.run(cx, "offlineDevice");
+      })},
+      {name:"Encryption", icon:"key", request:true, open:page(cx => {
+        this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus");
+      })},
+      {name:"Labs", icon:"labs", open:page(cx => { this.labs = true; cx.notify(); })},
+      {name:"Help & About", icon:"help", request:true, open:page(cx => this.run(cx, "about"))},
+    ]);
+    if (initial.keyboardSettings) this.openKeyboard(cx);
+    else if (initial.accountSettings && initial.user && !initial.guest) this.openAccount(cx);
     this.managerPage = initial.managerPage;
     this.stickersPage = initial.stickersPage;
     if (initial.sessionSettings && !initial.guest) {
@@ -444,6 +476,17 @@ export default class Account extends View {
     this.notificationsPage = true; this.notificationsEnabled = null;
     this.accountRulesRevision = details().pushRulesRevision;
     this.run(cx, "accountNotifications", "read");
+  }
+  openAccount(cx) {
+    this.keyboard = false;
+    this.settingsTabs.focus(0, cx);
+  }
+  openKeyboard(cx) {
+    this.preferences = false;
+    this.keyboard = true;
+    this.shortcuts.scroll.scroll_to_y(0);
+    this.settingsBack.focus();
+    cx.notify();
   }
   openReport(endpoint, cx) {
     this.report = {endpoint, issue:InputState.new(), context:InputState.new()};
@@ -790,6 +833,7 @@ export default class Account extends View {
       .child(field(t(repeat), this.repeatPassword, !!this.busy));
     const button = (id, title, action) => Button.new(id).justify_start().rounded(6).p(7)
       .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
+      .when(id === "back-settings", el => el.track_focus(this.settingsBack))
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const signOut = () => button("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
@@ -1131,7 +1175,8 @@ export default class Account extends View {
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     let inlineError = false;
     let showingSessionsList = false;
-    const content = v_flex().w(this.keyboard ? 620 : this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
+    let settingsTab;
+    let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
          : this.editor?.target === "room" ? this.editor.title : t(this.sessionPage ? "Sessions" : s.user ? "Account settings" : "Sign in to Chatrix")));
     if (!s.ready) content.child(label(t("Restoring session…")));
@@ -2161,9 +2206,7 @@ export default class Account extends View {
       };
       content.child(button("back-settings", t("Back to settings"), cx => { this.preferences = false; cx.notify(); }))
         .child(h_flex().flex_wrap().gap(6).child(button("back-chat", t("Back to chat"), () => closeSettings()))
-          .child(button("view-shortcuts", t("View shortcuts"), cx => {
-            this.preferences = false; this.keyboard = true; this.shortcuts.open(); cx.notify();
-          }))
+          .child(button("view-shortcuts", t("View shortcuts"), cx => this.openKeyboard(cx)))
           .child(button("media-safety", t("Moderation and safety"), cx => { this.mediaSafetyPage = true; cx.notify(); })))
         .child(div().font_semibold().child(t("General")))
         .map(languageMenu)
@@ -2361,8 +2404,9 @@ export default class Account extends View {
             .child(button("inherit-device-" + key, "Use account " + title + " setting",
               cx => this.run(cx, "appearance", "MessageComposerInput." + stored, "")))));
     } else if (this.keyboard) {
-      return this.shortcuts.render(content,
-        button("back-settings", t("Back to settings"), cx => { this.keyboard = false; cx.notify(); }),
+      settingsTab = "Keyboard";
+      content = this.shortcuts.render(
+        button("back-settings", t("Back to settings"), cx => this.openAccount(cx)),
         button("back-chat", t("Back to chat"), () => closeSettings()), p, s.shortcutModifier, t);
     } else if (this.keyFiles) {
       const exporting = this.keyFiles === "export";
@@ -3255,28 +3299,12 @@ export default class Account extends View {
     } else if (this.loadingEditor) {
       content.child(label(this.loadingEditor));
     } else {
-      content.child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
-        .child(button("back", t(s.avatarSettings && !s.room ? "Back to Home" : "Back to chat"), () => closeSettings()))
-        .child(button("appearance", t("Appearance"), cx => {
-          this.appearance = true; this.fontOptions = false; this.showSizes = false;
-          this.font.set_value(p.systemFont); cx.notify();
-        }))
-        .child(h_flex().gap(8)
-          .child(button("preferences", t("Preferences"), cx => {
-            for (const {key, input} of this.delays) input.set_value(String(p[key]));
-            this.preferences = true; cx.notify();
-          }))
-          .child(button("keyboard", t("Keyboard"), cx => { this.keyboard = true; this.shortcuts.open(); cx.notify(); })))
-        .child(button("sidebar", t("Sidebar"), cx => { this.sidebar = true; cx.notify(); }))
-        .child(button("sessions", t("Sessions"), cx => { this.sessionPage = true; this.run(cx, "listSessions"); }))
-        .child(button("encryption", t("Encryption"), cx => { this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus"); }))
-        .child(button("security", t("Security & Privacy"), cx => {
-          this.security = true; this.offlineDevice = null; this.run(cx, "offlineDevice");
-        }))
+      settingsTab = "Account";
+      content = v_flex().id("account-home").h_full().gap(8).pr(14).overflow_y_scrollbar()
+        .child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
+        .child(button("back", t(s.avatarSettings && !s.room ? "Back to Home" : "Back to chat"), () => closeSettings())
+          .track_focus(this.settingsBack))
         .when(s.mjolnir, el => el.child(button("policy-lists", "Ignored users", cx => { this.policyPage = true; this.viewPolicy = null; cx.notify(); })))
-        .child(button("notifications", t("Notifications"), cx => this.openNotifications(cx)))
-        .child(h_flex().gap(8).child(button("about", t("Help & About"), cx => this.run(cx, "about")))
-          .child(button("labs", "Labs", cx => { this.labs = true; cx.notify(); })))
         .child(button("my-profile", t("My profile"), cx => this.edit(cx, "account", "", t("My profile"))))
         .when(!!s.room, el => el.child(button("room-profile", t("My room profile"), cx => this.edit(cx, "member", s.room, t("My room profile"))))
           .child(button("room-settings", t("Room settings"), cx => this.edit(cx, "room", s.room, t("Room settings")))))
@@ -3285,8 +3313,9 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError) content.child(label(message).when((this.sessionPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
+    if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy);
     // The Sessions list needs a bounded viewport for its own scroll handle.
     const frame = h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background);
     if (!showingSessionsList) frame.overflow_y_scrollbar();

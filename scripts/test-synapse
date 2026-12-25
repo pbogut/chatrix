@@ -252,7 +252,7 @@ if [[ ${1:-} == --reference || ${1:-} == --keyboard || ${1:-} == --visual || ${1
         curl --retry-all-errors --retry 30 --retry-delay 1 -fsS "$CHATRIX_TEST_SERVER/_matrix/client/versions" >/dev/null
     fi
     cargo build --locked -p chatrix
-    python3 scripts/test-window.py "$1"
+    CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --sso ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     # The room seed uses password login. Expose only SSO for the client journey.

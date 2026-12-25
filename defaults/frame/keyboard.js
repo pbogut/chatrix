@@ -3,21 +3,14 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { closeSettings } from "account";
 
 export class KeyboardPage {
-  constructor(cx) {
+  constructor() {
     this.scroll = ScrollHandle.new();
-    this.back = cx.focus_handle();
   }
 
-  open() {
-    this.scroll.scroll_to_y(0);
-    this.back.focus();
-  }
-
-  render(content, back, chat, p, mod, t) {
+  render(back, chat, p, mod, t) {
     const scroll = this.scroll;
-    content.h_full().key_context("ChatrixShortcuts")
-      .child(h_flex().flex_wrap().gap(8).child(back.track_focus(this.back)).child(chat))
-      .child(div().font_semibold().child(t("Keyboard shortcuts")))
+    const content = v_flex().h_full().gap(8).key_context("ChatrixShortcuts")
+      .child(h_flex().flex_wrap().gap(8).child(back).child(chat))
       .child(v_flex().id("shortcuts").flex_1().min_h(0).pr(14)
         .overflow_y_scrollbar().track_scroll(scroll).children(keyboardShortcuts(p, mod, t)));
     const page = () => Math.max(40, scroll.viewport_size().height - 40);
@@ -32,7 +25,7 @@ export class KeyboardPage {
       .on_action("shortcuts-down", move(y => y + 40))
       .on_action("shortcuts-pageup", move(y => y - page()))
       .on_action("shortcuts-pagedown", move(y => y + page()));
-    return h_flex().size_full().justify_center().bg(p.colors.background).child(content);
+    return content;
   }
 }
 

@@ -65,6 +65,8 @@ const polish = {
   "Use default language":"Użyj domyślnego języka",
   "Changing language restarts Chatrix.":"Zmiana języka spowoduje ponowne uruchomienie Chatrix.",
   "Account settings":"Ustawienia konta",
+  "Account":"Konto",
+  "Labs":"Laboratorium",
   "Back":"Wstecz",
   "Back to chat":"Wróć do czatu",
   "Back to settings":"Wróć do ustawień",

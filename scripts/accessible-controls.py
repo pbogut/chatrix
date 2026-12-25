@@ -13,6 +13,7 @@ desktop = Atspi.get_desktop(0)
 pid = int(sys.argv[1])
 buttons = {}
 focused = []
+tabs = []
 text = []
 role = {"--checked": Atspi.Role.CHECK_BOX, "--checkbox-bounds": Atspi.Role.CHECK_BOX,
         "--press-checkbox": Atspi.Role.CHECK_BOX,
@@ -42,7 +43,11 @@ def visit(node):
     if sys.argv[2:3] == ["--focused"] and node.get_state_set().contains(Atspi.StateType.FOCUSED):
         focused.append(node.get_name())
     actual = node.get_role()
-    if actual == role or (role == Atspi.Role.PUSH_BUTTON and actual == Atspi.Role.TOGGLE_BUTTON):
+    if sys.argv[2:3] == ["--tabs"] and actual == Atspi.Role.PAGE_TAB:
+        rect = node.get_extents(Atspi.CoordType.WINDOW)
+        tabs.append([node.get_name(), node.get_state_set().contains(Atspi.StateType.SELECTED),
+                     rect.x, rect.y, rect.width, rect.height])
+    if actual == role or (role == Atspi.Role.PUSH_BUTTON and actual in (Atspi.Role.TOGGLE_BUTTON, Atspi.Role.PAGE_TAB)):
         # Optional horizontal bounds disambiguate a rail avatar from a child
         # with the same name in the contents panel.
         if len(sys.argv) < 6 or sys.argv[2] not in ("--bounds", "--image-bounds", "--status-bounds"):
@@ -65,6 +70,8 @@ for i in range(desktop.get_child_count()):
 
 if sys.argv[2:3] == ["--text"]:
     print(json.dumps(text))
+elif sys.argv[2:3] == ["--tabs"]:
+    print(json.dumps(tabs))
 elif sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
 elif sys.argv[2:3] in (["--status"], ["--timers"]):

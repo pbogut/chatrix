@@ -1884,6 +1884,7 @@ pub fn account(
     let room_settings = state.clone();
     let history = state.clone();
     let space_choices = state.clone();
+    let account_home = matches!(initial_page, FramePage::Account);
     let keyboard = matches!(initial_page, FramePage::Keyboard);
     let analytics_prompt = matches!(initial_page, FramePage::Analytics);
     let sessions = matches!(initial_page, FramePage::Sessions | FramePage::LinkDevice);
@@ -2255,7 +2256,7 @@ pub fn account(
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|(id, tab)| s.rooms.iter().find(|r| &r.id == id)
                     .map(|r| json!({"id":r.id,"space":r.space,"tab":tab}))),
-                "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device,
+                "accountSettings":account_home, "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device,
                 "feedbackSettings":feedback, "manageAccountSettings":manage_account, "avatarSettings":account_avatar,
                 "shortcutModifier":SHORTCUT_MODIFIER,
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),

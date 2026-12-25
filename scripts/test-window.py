@@ -6600,7 +6600,22 @@ with ExitStack() as cleanup:
         output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
         alice.press_button("Quick settings")
         alice.press_button("All settings")
+        settings_tabs = ["Account", "Sessions", "Appearance", "Notifications", "Preferences", "Keyboard",
+                         "Sidebar", "Security & Privacy", "Encryption", "Labs", "Help & About"]
+        def check_tabs(selected, width):
+            size = 220 if width == 1120 else 40
+            until(f"{selected} tab at {width}", lambda: alice.button_bounds(selected)[2] == size)
+            tabs = json.loads(alice.accessible_controls("--tabs"))
+            assert [name for name, *_ in tabs] == settings_tabs, tabs
+            assert [name for name, active, *_ in tabs if active] == [selected], tabs
+            x, y = tabs[0][2:4]
+            assert all(tab[2:] == [x, y + 40*i, size, 40] for i, tab in enumerate(tabs)), tabs
+            assert 0 <= x < x + size <= width and 0 <= y < y + 40*len(tabs) <= 740, tabs
+        check_tabs("Account", 1120)
+        until("Account tab focused", lambda: "Account" in json.loads(alice.accessible_controls("--focused")))
+        alice.run("import", "-window", alice.window, str(output / "chatrix-account-tabs-1120.png"))
         alice.press_button("Keyboard")
+        until("Back to settings focused", lambda: "Back to settings" in json.loads(alice.accessible_controls("--focused")))
         alice.see("shortcuts")
         labels = json.loads(alice.accessible_controls("--text"))
         groups = ["Message composer", "Room", "Room list", "Accessibility", "Navigation", "Autocomplete"]
@@ -6641,7 +6656,6 @@ with ExitStack() as cleanup:
         alice.button_bounds("Send message")
         print("PASS: Page Down and Page Up moved between Room and Composer. End revealed Autocomplete, Home returned to Bold and Tab then Enter closed the page.", flush=True)
         print("PASS: all 53 key combinations matched Element in order. Chatrix also lists Home, End and Ctrl+comma.", flush=True)
-        alice.type_message("Ced")
         def focus_key(key, name):
             alice.xdo("key", key)
             try:
@@ -6649,6 +6663,66 @@ with ExitStack() as cleanup:
                       lambda: name in json.loads(alice.accessible_controls("--focused")), timeout=6)
             except AssertionError as error:
                 raise AssertionError(f"{error}; focused: {alice.accessible_controls('--focused')}") from error
+        focus_key("ctrl+slash", "Back to settings")
+        focus_key("shift+Tab", "Keyboard")
+        for width in (1120, 640):
+            if width == 640:
+                alice.xdo("windowsize", "--sync", alice.window, width, 740)
+            check_tabs("Keyboard", width)
+            for key, name in [("Home", "Account"), ("Up", "Help & About"), ("Down", "Account"), ("End", "Help & About")]:
+                focus_key(key, name)
+            check_tabs("Keyboard", width)
+            alice.run("import", "-window", alice.window, str(output / f"chatrix-settings-tabs-{width}.png"))
+        focus_key("Return", "Back to settings")
+        alice.button_bounds("Copy versions")
+        focus_key("Return", "Back to chat")
+        check_tabs("Account", 640)
+        alice.run("import", "-window", alice.window, str(output / "chatrix-account-tabs-640.png"))
+        focus_key("shift+Tab", "Account")
+        for name in settings_tabs[1:6]:
+            focus_key("Down", name)
+        check_tabs("Account", 640)
+        focus_key("space", "Back to settings")
+        check_tabs("Keyboard", 640)
+        focus_key("shift+Tab", "Keyboard")
+        focus_key("Home", "Account")
+        alice.xdo("key", "space")
+        alice.button_bounds("Find my other devices")
+        check_tabs("Account", 640)
+        alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+        check_tabs("Account", 1120)
+        alice.press_button("My profile")
+        alice.button_bounds("Copy username")
+        alice.press_button("Back to settings")
+        check_tabs("Account", 1120)
+        alice.press_button("Preferences")
+        alice.press_button("Device timeline overrides")
+        alice.press_button("Back to Preferences")
+        alice.press_button("Back to settings")
+        alice.press_button("Sessions")
+        until("current session loaded", lambda: alice.accessible_controls("--heading-bounds", "Current session").strip())
+        until("session list ready", lambda: "Working…" not in json.loads(alice.accessible_controls("--status")))
+        container = os.environ["CHATRIX_TEST_CONTAINER"]
+        subprocess.run(["docker", "pause", container], check=True)
+        try:
+            alice.press_button("Refresh sessions")
+            until("pending refresh", lambda: "Working…" in json.loads(alice.accessible_controls("--status")))
+            alice.press_button("Back to settings")
+            alice.button_bounds("Keyboard")
+            assert alice.accessible_controls("--can-press", "Sessions").strip() == "false"
+            alice.press_button("Keyboard")
+            alice.button_bounds("Back to settings")
+            check_tabs("Keyboard", 1120)
+            alice.press_button("Back to settings")
+            check_tabs("Account", 1120)
+        finally:
+            subprocess.run(["docker", "unpause", container], check=True)
+        until("Sessions available again", lambda: alice.accessible_controls("--can-press", "Sessions").strip() == "true")
+        alice.press_button("Back to chat")
+        alice.button_bounds("Send message")
+        print("PASS: Account and Keyboard exposed 11 tabs at 220 × 40 and 40 × 40. Arrows wrapped, Home and End moved focus only. Enter opened Help & About and Space switched panels.", flush=True)
+        print("PASS: My profile and Device timeline overrides opened. Keyboard and Back to settings worked while a session refresh was waiting for Synapse.", flush=True)
+        alice.type_message("Ced")
         def room_landmarks():
             focus_key("F6", "Home")
             focus_key("F6", "Jump to room")

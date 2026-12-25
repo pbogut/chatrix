@@ -66,11 +66,18 @@ def run(alice, other_device, server, until, tied_sessions):
     alice.see("Dahlia", left=440)
     print("PASS: Polish Mentions explained the empty space filter. Its action restored the room list and kept the draft.", flush=True)
     alice.xdo("key", "ctrl+comma")
+    alice.button_bounds("Konto")
+    settings = ["Konto", "Sesje", "Wygląd", "Powiadomienia", "Preferencje", "Klawiatura", "Panel boczny",
+                "Bezpieczeństwo i prywatność", "Szyfrowanie", "Laboratorium", "Pomoc i informacje"]
+    assert [tab[0] for tab in json.loads(alice.accessible_controls("--tabs"))] == settings
     alice.press_button("Preferencje")
     alice.button_bounds(polish)
     alice.xdo("windowsize", "--sync", alice.window, 640, 740)
     alice.press_button("Skróty klawiszowe")
     alice.button_bounds("Wróć do ustawień")
+    tabs = json.loads(alice.accessible_controls("--tabs"))
+    assert [tab[0] for tab in tabs] == settings and all(tab[4:] == [40, 40] for tab in tabs), tabs
+    assert [tab[0] for tab in tabs if tab[1]] == ["Klawiatura"], tabs
     shortcuts = set(json.loads(alice.accessible_controls("--text")))
     assert {"Pisanie wiadomości", "Wyślij wiadomość: Enter", "Nowy wiersz: Shift+Enter",
             "Szukaj w tym pokoju (wyłączone): Ctrl+F", "Następny obszar: F6",
