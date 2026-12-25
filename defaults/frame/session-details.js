@@ -1,5 +1,5 @@
 import { div, svg } from "gpui-kit";
-import { Toggle, h_flex, v_flex } from "gpui-base";
+import { Button, Toggle, h_flex, v_flex } from "gpui-base";
 
 function metadata(d, activity, {colors:c, fontDelta}, t) {
   const section = v_flex().gap(24).child(div().child(t("Session details")));
@@ -38,20 +38,54 @@ function notifications(d, {actionLabel, busy, changeNotifications}, {colors:c, f
       .child(div().w(20).h(20).rounded(10).bg(d.notifications ? c.background : c.muted)));
 }
 
-export function sessionTrust(d, {target, explanation, learn, verify}, {colors:c, fontDelta}, t) {
-  const heading = t(d.verified ? "Verified session" : "Unverified session");
+function sessionSecurityCard(kind, {heading, target, explanation, learn, action}, {colors:c, fontDelta}) {
+  const [icon, background, color] = kind === "Inactive" ? ["inactive", c.field, c.muted]
+    : kind === "Verified" ? ["verified", c.activeMembers, c.verifiedIcon]
+    : ["alert", c.criticalBadge, c.untrustedIcon];
+  const description = h_flex().items_center().flex_wrap().text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`);
+  if (target) {
+    description.child(div().role("status").accessibility_label(explanation).text_color(c.muted).mr(4).child(explanation));
+  } else {
+    // Let the help button follow the last word of a multi-line recommendation.
+    description.role("status").accessibility_label(explanation).gap_x((13 + fontDelta) / 4)
+      .children(explanation.split(" ").map(word => div().max_w_full().text_color(c.muted).child(word)));
+  }
   return h_flex().items_start().p(16).gap(16).rounded(8).border(1).border_color(c.panelDivider)
-    .role("group").accessibility_label(`${heading}: ${target}`)
+    .role("group").accessibility_label(target ? `${heading}: ${target}` : heading)
     .text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
     .child(div().flex_none().w(40).h(40).rounded(8).p(12)
-      .bg(d.verified ? c.activeMembers : c.criticalBadge).text_color(d.verified ? c.verifiedIcon : c.untrustedIcon)
-      .child(svg(`shipped/icons/${d.verified ? "verified" : "alert"}.svg`).size_full()))
+      .bg(background).text_color(color)
+      .child(svg(`shipped/icons/${icon}.svg`).size_full()))
     .child(v_flex().flex_1().min_w(0).gap(4)
       .child(div().child(heading))
-      .child(h_flex().items_center().flex_wrap().text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`)
-        .child(div().role("status").accessibility_label(explanation).text_color(c.muted).mr(4).child(explanation))
-        .child(learn))
-      .when(!!verify, el => el.child(h_flex().mt(12).child(verify))));
+      .child(description.child(learn))
+      .when(!!action, el => el.child(h_flex().mt(12).child(action))));
+}
+
+export function sessionTrust(d, {target, explanation, learn, verify}, p, t) {
+  const heading = t(d.verified ? "Verified session" : "Unverified session");
+  return sessionSecurityCard(d.verified ? "Verified" : "Unverified", {
+    heading, target, explanation, learn, action:verify,
+  }, p);
+}
+
+export function sessionLink(id, label, title, run, c) {
+  return Button.new(id).accessibility_label(label).justify_start().max_w_full().cursor_pointer()
+    .font_semibold().underline().focus(el => el.bg(c.selected)).hover(el => el.bg(c.selected))
+    .on_click((_, cx) => run(cx)).child(title);
+}
+
+export function sessionAdvice(kind, {explanation, learn, count, review, disabled}, p, t) {
+  const category = kind.toLowerCase() + " sessions";
+  const more = t("Learn more");
+  const help = count
+    ? sessionLink("learn-" + kind, t("About " + category), more, learn, p.colors)
+    : sessionLink("filter-help", more, more, learn, p.colors);
+  const action = count && sessionLink("review-" + kind, t(`View all ${category} ({count})`, {count}),
+    `${t("View all")} (${count})`, review, p.colors).min_h(23 + p.fontDelta).disabled(disabled);
+  return sessionSecurityCard(kind, {
+    heading:t(kind + " sessions"), explanation:t(explanation), learn:help, action,
+  }, p);
 }
 
 export function sessionDetails(d, controls, p, t) {

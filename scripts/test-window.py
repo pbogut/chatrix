@@ -4522,8 +4522,12 @@ with ExitStack() as cleanup:
         laptop.login("bob")
         laptop.xdo("key", "ctrl+comma")
         laptop.click("Sessions")
+        from identity_journey import scroll_settings
+        laptop.button_bounds("Device details for Receiver")
+        scroll_settings(laptop, True)
         laptop.see("Receiver")
         x, y, w, h = laptop.button_bounds("Device details for Receiver")
+        assert 0 < y < y + h < 740, (x, y, w, h)
         laptop.xdo("mousemove", "--window", laptop.window, x + w//2, y + h//2, "click", 1)
         laptop.press_button("Session notifications: on")
         def device_settings(id):
@@ -7436,6 +7440,9 @@ with ExitStack() as cleanup:
         laptop.click("Back", buttons=True)
         laptop.click("Back", buttons=True)
         laptop.click("Sessions")
+        from identity_journey import scroll_settings
+        laptop.button_bounds("Device details for Desk")
+        scroll_settings(laptop, True)
         laptop.see("Desk")
         laptop.focus_button("Show: All")
         laptop.xdo("key", "Down")
@@ -7480,6 +7487,8 @@ with ExitStack() as cleanup:
         assert "Learn more" not in json.loads(laptop.accessible_controls())
         assert not any(w["text"] == "Desk" for w in laptop.words())
         laptop.press_button("Show all")
+        laptop.button_bounds("Device details for Desk")
+        scroll_settings(laptop, True)
         for width in (1120, 640, 1120):
             laptop.xdo("windowsize", "--sync", laptop.window, width, 740)
             def desk_tile():
@@ -7519,7 +7528,6 @@ with ExitStack() as cleanup:
         assert "Verify your current session to confirm your identity." in details, details
         laptop.button_bounds("Learn more about verification: Desk")
         laptop.button_bounds("Learn more about verification: Chatrix")
-        from identity_journey import scroll_settings
         scroll_settings(laptop, False)
         current = "Current session: Chatrix · " + second_id
         x, y, w, h = json.loads(laptop.accessible_controls("--status-bounds", current))
@@ -7649,10 +7657,28 @@ with ExitStack() as cleanup:
             "sys.argv[1:]).rowcount==1; db.commit()",
             str(stamp * 1000), "192.0.2.17", archived["user_id"], archived["device_id"]], check=True)
         laptop.press_button("Refresh sessions")
-        laptop.press_button("View all inactive sessions (1)")
+        inactive_label = "View all inactive sessions (1)"
+        laptop.button_bounds(inactive_label)
+        scroll_settings(laptop, False)
+        for width in (640, 1120):
+            laptop.xdo("windowsize", "--sync", laptop.window, width, 740)
+            def recommendation_visible():
+                cards = [json.loads(laptop.accessible_controls("--group-bounds", name + " sessions"))
+                         for name in ("Unverified", "Inactive")]
+                if any(w != min(638, width - 40) for _, _, w, _ in cards):
+                    return
+                assert cards[1][1] - cards[0][1] - cards[0][3] == 48, cards
+                x, y, w, h = cards[1]
+                bx, by, bw, bh = laptop.button_bounds(inactive_label)
+                assert 0 < y < by < by + bh < y + h < 740 and bx == x + 73 and bx + bw < x + w
+                return bx + bw // 2, by + bh // 2
+            centre = until("visible inactive recommendation", recommendation_visible)
+            laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/recommendations-{width}.png")
+        laptop.xdo("mousemove", "--window", laptop.window, *centre, "click", 1)
         laptop.see("Archive")
         assert session_ids(laptop) == {archived["device_id"]}
-        assert any("over 90 days ago" in s for s in json.loads(laptop.accessible_controls("--status")))
+        assert json.loads(laptop.accessible_controls("--text")).count(
+            "Consider removing old sessions (90 days or older) you don't use anymore.") == 2
         laptop.press_button("Learn more")
         laptop.see("keys")
         laptop.press_button("Back to sessions")
@@ -7670,7 +7696,6 @@ with ExitStack() as cleanup:
         assert {"Session ID: " + archived["device_id"], "IP address: 192.0.2.17",
                 "Last activity: " + time.strftime(full, seen)} <= set(details), details
         print(f"PASS: Desk showed its clock and ID. Archive showed {inactive}. Details included the weekday, time and session ID.", flush=True)
-        from identity_journey import scroll_settings
         scroll_settings(laptop, True)
         for field in ("Hawthorn", "7.2.1", "garden.example"):
             laptop.see(field)
@@ -7708,9 +7733,9 @@ with ExitStack() as cleanup:
         laptop.see("days")
         laptop.press_button("Back to sessions")
         assert "Remove 1 session" in json.loads(laptop.accessible_controls())
-        from identity_journey import scroll_settings
         scroll_settings(laptop, False)
-        laptop.press_button(f"View all unverified sessions ({len(other_ids)})")
+        laptop.focus_button(f"View all unverified sessions ({len(other_ids)})")
+        laptop.xdo("key", "Return")
         laptop.see("Desk")
         assert "Cancel selection" not in json.loads(laptop.accessible_controls())
         laptop.press_button("About unverified sessions")
@@ -7736,7 +7761,7 @@ with ExitStack() as cleanup:
         laptop.press_button("Cancel sign out")
         laptop.press_button("Cancel selection")
         laptop.filter_sessions("Inactive", "Unverified")
-        scroll_settings(laptop, False)
+        scroll_settings(laptop, True)
         ox, oy, ow, oh = laptop.button_bounds(other_options)
         assert 0 < oy < oy + oh < 740, (ox, oy, ow, oh)
         laptop.xdo("mousemove", "--window", laptop.window, ox + ow // 2, oy + oh // 2, "click", 1)

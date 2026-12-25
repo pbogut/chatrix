@@ -607,6 +607,7 @@ pub fn install(home: &Path) -> Result<()> {
         ("mention.svg", include_str!("../defaults/icons/mention.svg")),
         ("check.svg", include_str!("../defaults/icons/check.svg")),
         ("devices.svg", include_str!("../defaults/icons/devices.svg")),
+        ("inactive.svg", include_str!("../defaults/icons/inactive.svg")),
         ("send-message.svg", include_str!("../defaults/icons/send-message.svg")),
         ("ban.svg", include_str!("../defaults/icons/ban.svg")),
         ("chat-problem.svg", include_str!("../defaults/icons/chat-problem.svg")),

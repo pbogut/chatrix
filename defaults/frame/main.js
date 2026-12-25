@@ -10,7 +10,7 @@ import { KeyboardPage } from "./keyboard.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
 import { SessionFilter } from "./session-filter.js";
 import { SessionOptions } from "./session-menu.js";
-import { sessionDetails, sessionTrust } from "./session-details.js";
+import { sessionAdvice, sessionDetails, sessionLink, sessionTrust } from "./session-details.js";
 import { sessionSelection, translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
@@ -30,16 +30,16 @@ const permissionNames = {
 
 const sessionFilters = {
   Verified: {
-    advice:"Sign out any verified sessions you no longer recognise or use.",
+    advice:"For best security, remove any session that you don't recognize or use anymore.",
     empty:"No verified sessions found.",
   },
   Unverified: {
-    advice:"Verify sessions you recognise. Sign out any you don't recognise or use.",
+    advice:"Verify the sessions you recognize to keep your messages secure. Remove any you don't recognize or no longer use.",
     prerequisite:"Verify your current session before verifying others. Sign out sessions you don't recognise.",
     empty:"No unverified sessions found.",
   },
   Inactive: {
-    advice:"These sessions last connected over 90 days ago. Sign out any you no longer use.",
+    advice:"Consider removing old sessions (90 days or older) you don't use anymore.",
     empty:"No inactive sessions found.",
   },
 };
@@ -1909,22 +1909,29 @@ export default class Account extends View {
       const recommendations = ["Unverified", "Inactive"].map(name => ({
         name, count:otherDevices.filter(d => matchesSessionFilter(d, name)).length,
       })).filter(row => row.count);
+      const status = text => label(text).role("status").accessibility_label(text);
+      const description = text => status(t(text)).text_size(15 + p.fontDelta).line_height(`${22.5 + p.fontDelta}px`).mb(16);
+      const explain = name => cx => { this.sessionHelp = name; cx.notify(); };
       if (recommendations.length) {
-        overview.child(div().font_semibold().child(t("Security recommendations")));
+        const heading = t("Security recommendations");
+        overview.child(div().role("heading").aria_level(2).accessibility_label(heading)
+          .text_size(20 + p.fontDelta).line_height(`${25 + p.fontDelta}px`).font_semibold().child(heading))
+          .child(description("Improve your account security by following these recommendations."));
+        const cards = v_flex().gap(48).mb(20);
         for (const {name, count} of recommendations) {
-          const category = name.toLowerCase() + " sessions";
-          overview.child(h_flex().flex_wrap().gap(5)
-            .child(button("review-" + name, t(`View all ${category} ({count})`, {count}), cx => {
+          cards.child(sessionAdvice(name, {
+            count, explanation:sessionFilters[name].advice, learn:explain(name), disabled:filterDisabled,
+            review:cx => {
               if (filterDisabled) return;
               showFilter(name, cx);
               // The title and overview precede the filtered list. Reveal it
               // after layout, even if the current device is expanded.
               this.sessionsScroll.scroll_to_item(2);
-            }))
-            .child(button("learn-" + name, t("About " + category), cx => { this.sessionHelp = name; cx.notify(); })));
+            },
+          }, p, t));
         }
+        overview.child(cards);
       }
-      const status = text => label(text).role("status").accessibility_label(text);
       const titles = new Map();
       for (const {id, name} of devices) titles.set(name || id, (titles.get(name || id) || 0) + 1);
       const sessionCard = d => {
@@ -2026,9 +2033,8 @@ export default class Account extends View {
           else clearSelection();
           cx.notify();
         };
-        const advice = t("For best security, verify your sessions and remove any session that you don't recognize or use anymore.");
         overview.child(this.otherOptions.heading(t("Other sessions"), otherActions, !!this.busy, p, t).mt(20))
-          .child(status(advice).text_size(15 + p.fontDelta).line_height(`${22.5 + p.fontDelta}px`).mb(16));
+          .child(description("For best security, verify your sessions and remove any session that you don't recognize or use anymore."));
         list.child(sessionHeader({
           count:selected.size, language:language.effective,
           filters:this.filterMenu.render(filter, showFilter, language.effective, p, t, filterDisabled),
@@ -2038,11 +2044,14 @@ export default class Account extends View {
         if (filter !== "All") {
           const {advice, empty, prerequisite} = sessionFilters[filter];
           if (others.length) {
-            list.child(div().font_semibold().child(t(filter + " sessions")))
-              .child(status(t(!trusted && prerequisite ? prerequisite : advice))).child(button("filter-help", t("Learn more"),
-              cx => { this.sessionHelp = filter; cx.notify(); }));
+            list.child(sessionAdvice(filter, {
+              explanation:!trusted && prerequisite ? prerequisite : advice, learn:explain(filter),
+            }, p, t).mt(4).mb(20));
           } else {
-            list.child(status(t(empty))).child(button("clear-session-filter", t("Show all"), cx => showFilter("All", cx)));
+            list.child(h_flex().justify_center().items_center().flex_wrap().gap(4).mt(4)
+              .text_size(15 + p.fontDelta).child(status(t(empty)).text_size(15 + p.fontDelta).text_color(c.text))
+              .child(sessionLink("clear-session-filter", t("Show all"), t("Show all"), cx => showFilter("All", cx), c)
+                .disabled(filterDisabled)));
           }
         }
         list.children(others.map(sessionCard));

@@ -26,6 +26,38 @@ def account_data(server, session, event, content=None, *, room=None):
         raise
 
 
+def element_recommendation(dialog):
+    card = dialog.locator(".mx_DeviceSecurityCard").filter(has_text="View all (2)")
+    return card.evaluate("""el => {
+        const box = el.getBoundingClientRect();
+        const button = el.querySelector(".mx_DeviceSecurityCard_actions").getBoundingClientRect();
+        const icon = el.querySelector(".mx_DeviceSecurityCard_icon").getBoundingClientRect();
+        const current = el.closest(".mx_SettingsSubsection").nextElementSibling.getBoundingClientRect();
+        return [box.width, box.height, icon.width, icon.height, button.left - box.left,
+                box.bottom - button.bottom, current.top - box.bottom];
+    }""")
+
+
+def check_recommendation(alice, reference, current_top):
+    x, y, w, h = json.loads(alice.accessible_controls("--group-bounds", "Unverified sessions"))
+    bx, by, bw, bh = alice.button_bounds("View all unverified sessions (2)")
+    # Measure the solid icon background through its centre in both directions.
+    block = subprocess.check_output(["import", "-window", alice.window, "-crop",
+            f"60x60+{x + 7}+{y + 7}", "-depth", "8", "rgb:-"], env=alice.env)
+    def pixel(i, j):
+        offset = (j * 60 + i) * 3
+        return block[offset:offset + 3]
+    background = pixel(0, 0)
+    horizontal = [i for i in range(60) if pixel(i, 30) != background]
+    vertical = [i for i in range(60) if pixel(30, i) != background]
+    assert horizontal[0] == vertical[0] == 10
+    iw, ih = horizontal[-1] - 9, vertical[-1] - 9
+    actual = [w, h, iw, ih, bx - x, y + h - by - bh, current_top - y - h]
+    assert bx + bw < x + w
+    assert all(abs(a - b) <= 1 for a, b in zip(actual, reference)), (actual, reference)
+    print("PASS: Element and Chatrix recommendation size, icon, action inset and spacing:", actual, flush=True)
+
+
 def element(page, server, session):
     from playwright.sync_api import expect
 
@@ -60,6 +92,7 @@ def element(page, server, session):
                 title:name.height, toggle:[toggle.width, toggle.height]};
     }""")
     base = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile")
+    geometry["recommendation"] = element_recommendation(dialog)
     page.screenshot(path=base + ".png")
     current = dialog.locator(".mx_DeviceSecurityCard").filter(has_text="Verify your current session")
     geometry["trust"] = current.evaluate("""el => {
@@ -232,6 +265,8 @@ def chatrix(alice, until, open_element, server):
     current_y = json.loads(alice.accessible_controls("--status-bounds", "Current session · Unverified"))[1]
     for section, bottom in [("Current session", current_y), ("Other sessions", hy)]:
         rx, ry, rw, rh = json.loads(alice.accessible_controls("--heading-bounds", section))
+        if section == "Current session":
+            check_recommendation(alice, reference["recommendation"], ry)
         ox, oy, ow, oh = alice.button_bounds("Options: " + section)
         bounds = [hw, rh, ow, oh, hx + hw - ox - ow, bottom - ry - rh]
         assert rx == hx and rx + rw + 8 == ox and ry == oy, (section, rx, ry, rw, ox, oy)
