@@ -372,7 +372,7 @@ You can also choose **Pair by QR** for another signed-in session. Accept the req
 
 Open **Sessions > Link new device > Show QR code**. If the button is disabled, the message below it explains why. If this device lacks your cross-signing keys, set up or restore encryption first.
 
-On the signed-out device, choose **Scan a login QR image** and select an image of the displayed code. Review the homeserver, then enter the two digits shown on the new device into the original session. Approve the login with your account provider. The new device imports the encryption keys before saving the session.
+On the signed-out device, choose **Scan a login QR image** and select an image of the displayed code. Review the homeserver. Switch back to the original device, type the two digits shown on the new device and press Enter. Choose **Open account provider** to review and approve the login. The new device imports the encryption keys before saving the session.
 
 **My profile > Deactivate account** permanently closes the account and signs out every device. Message erasure is a separate choice. If your homeserver delegates account management, **Manage account** opens the provider instead.
 

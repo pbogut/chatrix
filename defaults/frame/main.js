@@ -96,6 +96,8 @@ export default class Account extends View {
     });
     this.sessionName.on("submit", (_, cx) => this.saveSessionName(cx));
     this.loginCheck = InputState.new({placeholder: "00"});
+    this.loginCheck.on("change", (_, cx) => cx.notify());
+    this.loginCheck.on("submit", (_, cx) => this.submitLoginCheck(cx));
     this.emailInput = InputState.new({placeholder: "name@example.org"});
     this.phoneInput = InputState.new({placeholder: "Phone number"});
     this.phoneCountry = InputState.new({placeholder: "e.g. GB"});
@@ -491,6 +493,11 @@ export default class Account extends View {
       else if ((target.name || "") !== this.sessionEdit.name) this.editSessionName(target);
     }
   }
+  submitLoginCheck(cx) {
+    if (this.busy || this.checkSubmitted || details().loginQr?.phase !== "enterCode") return;
+    const code = this.loginCheck.value();
+    if (/^[0-9]{2}$/.test(code)) this.run(cx, "checkLoginCode", code);
+  }
   scheduleSessionRefresh(cx, delay) {
     // run() notifies the view, which is only allowed after render.
     if (this.sessionRefresh) return;
@@ -525,6 +532,7 @@ export default class Account extends View {
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin" || action === "authorizeLoginQr") cx.open_url(result);
+        if (action === "checkLoginCode") this.checkSubmitted = true;
         if (action === "prepareRegistration") {
           if (result.homeserver) this.passwordRegistration = result.homeserver;
           else cx.open_url(result);
@@ -1161,7 +1169,7 @@ export default class Account extends View {
     }
     else if (s.loginQr) {
       const step = s.loginQr.phase;
-      content.child(div().font_semibold().child("Sign in with QR code"));
+      content.child(div().font_semibold().child(t("Sign in with QR code")));
       if (step === "review") content.child(label("Homeserver: " + s.loginQr.server))
         .child(label("QR connection: " + s.loginQr.rendezvous))
         .child(button("start-login-qr", "Sign in to this homeserver", cx => this.run(cx, "startLoginQr")));
@@ -1174,8 +1182,19 @@ export default class Account extends View {
       if (step === "starting") content.child(label("Connecting to your homeserver…"));
       if (step === "show") content.child(label("Scan this code on the device you want to sign in."))
         .child(LoginCode.new("login-qr", {}));
-      if (step === "enterCode") content.child(field("Two-digit check code from the new device", this.loginCheck))
-        .child(button("check-login-code", "Confirm check code", cx => this.run(cx, "checkLoginCode", this.loginCheck.value())));
+      if (step === "enterCode") {
+        const title = t("2-digit code");
+        const valid = /^[0-9]{2}$/.test(this.loginCheck.value());
+        content.child(div().font_semibold().child(t("Enter the number shown on your other device")))
+          .child(label(t("This will verify that the connection to your other device is secure.")))
+          .child(label(title))
+          .child(div().id("login-check").on_size_change(() => {
+            if (!this.focusedCheck) { this.focusedCheck = true; this.loginCheck.focus(); }
+          }).child(Input.new(this.loginCheck).accessibility_label(title).w_full().h(36).p(7)
+            .rounded(5).bg(c.field).text_color(c.text).disabled(!!this.checkSubmitted)))
+          .child(button("check-login-code", t("Continue"), cx => this.submitLoginCheck(cx))
+            .disabled(!valid || !!this.checkSubmitted || !!this.busy));
+      }
       if (step === "authorize") content.child(label("Approve the new session with your account provider."))
         .child(button("approve-login", "Open account provider", cx => this.run(cx, "authorizeLoginQr")));
       if (step === "syncing") content.child(label("Verifying the new session and transferring encryption keys…"));
@@ -1909,6 +1928,7 @@ export default class Account extends View {
           availability:this.refreshingSessions && !this.sessions ? null : s.loginQrAvailability,
           busy:this.busy, manual:this.manualLink,
           show:cx => {
+            this.focusedCheck = this.checkSubmitted = false;
             this.loginCheck.set_value("");
             this.run(cx, "grantLoginQr");
           },

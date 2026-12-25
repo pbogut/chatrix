@@ -13,7 +13,9 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
         fresh = new_desktop()
     session_file = fresh.data / "session.json"
     opened = root / "browser-url"
+    opened.unlink(missing_ok=True)
     def scan():
+        fresh.xdo("windowactivate", "--sync", fresh.window)
         fresh.press_button("Scan a login QR image")
         fresh.pick_file(code_image)
         try:
@@ -32,6 +34,12 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
     until("Synapse expired the unused rendezvous", lambda: "Done" in json.loads(app.accessible_controls()), timeout=150)
     app.see("expired")
     app.press_button("Done")
+    app.press_button("Back to settings")
+    app.press_button("Sessions")
+    until("reopening Sessions without issuing a new code",
+          lambda: app.accessible_controls("--can-press", "Show QR code").strip() == "true")
+    assert "Cancel QR sign-in" not in json.loads(app.accessible_controls())
+    print("PASS: returning to Sessions did not repeat the account menu's request for a code.", flush=True)
     scan()
     fresh.see("expired")
     fresh.press_button("Done")
@@ -52,9 +60,28 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
             print("QR screen text:", fresh.accessible_controls("--text"), flush=True)
             fresh.run("import", "-window", fresh.window, os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "check-code-failure.png"))
             raise
-        app.click("Two-digit", 28)
-        app.xdo("type", check if correct else f"{(int(check) + 1) % 100:02}")
-        app.press_button("Confirm check code")
+        # Switch windows without clicking the input. The form must focus it.
+        app.xdo("windowactivate", "--sync", app.window)
+        app.button_bounds("Continue")
+        def can_continue():
+            return app.accessible_controls("--can-press", "Continue").strip() == "true"
+        assert not can_continue()
+        app.xdo("type", "x1")
+        app.xdo("key", "Return")
+        assert not can_continue() and not session_file.exists()
+        app.check_focused_text("x1")
+        app.xdo("key", "ctrl+a", "type", check if correct else f"{(int(check) + 1) % 100:02}")
+        until("complete check code", can_continue)
+        assert "enter the two digits" not in app.accessible_controls("--status")
+        if correct:
+            app.xdo("key", "--delay", "0", "Return", "Return")
+            app.button_bounds("Open account provider")
+            assert not opened.exists() and not session_file.exists()
+            status = app.accessible_controls("--status")
+            assert "message already sent" not in status and "no QR sign-in is waiting" not in status, status
+            print("PASS: malformed input stayed focused. Repeated Enter reached provider review without approving it.", flush=True)
+        else:
+            app.press_button("Continue")
         if not correct:
             app.see("incorrect")
             app.press_button("Done")
@@ -62,7 +89,6 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
             assert not session_file.exists()
             print("PASS: entering the wrong check code rejected the QR login without saving a session.", flush=True)
 
-    opened.unlink(missing_ok=True)
     app.press_button("Open account provider")
     url = until("account provider opened", lambda: opened.exists() and opened.read_text().strip())
     assert url.startswith(issuer + "/")
