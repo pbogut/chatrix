@@ -336,6 +336,7 @@ pub enum RoomAction {
         name: String,
         public: bool,
         encrypted: bool,
+        topic: Option<String>,
     },
     CreateSpace {
         name: String,
@@ -949,6 +950,7 @@ impl Actor {
                 name,
                 public,
                 encrypted,
+                topic,
             } => {
                 ensure!(!account.guest, "sign in to create a room");
                 ensure!(!public || self.deployment.setting_defaults.allow_public_rooms != Some(false),
@@ -960,6 +962,7 @@ impl Actor {
                     "your server requires encryption to be {} for this room", if choice.enabled { "on" } else { "off" });
                 let mut request = create_room::v3::Request::new();
                 request.name = Some(name.trim().to_owned());
+                request.topic = topic;
                 request.preset = Some(if public {
                     create_room::v3::RoomPreset::PublicChat
                 } else {

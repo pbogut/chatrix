@@ -315,6 +315,8 @@ impl ChatWindow {
             KeyBinding::new("secondary-home", gpui_base::input::MoveToStart, Some("ChatrixComposer > Input")),
             KeyBinding::new("secondary-end", gpui_base::input::MoveToEnd, Some("ChatrixComposer > Input")),
             KeyBinding::new("secondary-k", ToggleRoomSwitcher, None),
+            KeyBinding::new("enter", herdr_shell::action::ShellAction::new("create-room"), Some("ChatrixCreateRoom > Input")),
+            KeyBinding::new("escape", herdr_shell::action::ShellAction::new("cancel-create-room"), Some("ChatrixCreateRoom")),
             KeyBinding::new("secondary-`", ToggleAccountMenu, None),
             KeyBinding::new("secondary-shift-d", ToggleSpaceRail, None),
             KeyBinding::new(

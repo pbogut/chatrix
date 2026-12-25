@@ -2793,7 +2793,10 @@ export default class Account extends View {
       });
       const createInstead = (isPublic, cx) => {
         isPublic = isPublic && s.presentation.allowPublicRooms;
-        this.newRoom = {name:InputState.new({placeholder:"Room name"}), public:isPublic, encrypted:!isPublic};
+        this.newRoom = {
+          name:InputState.new({placeholder:"Room name"}), topic:InputState.new({placeholder:"Room topic"}),
+          public:isPublic, encrypted:!isPublic,
+        };
         this.confirmPublic = false; this.confirmEncryption = null;
         this.newRoom.name.focus(); cx.notify();
       };
@@ -2816,8 +2819,21 @@ export default class Account extends View {
         const draft = this.newRoom;
         const policy = s.roomCreation[draft.public ? "public" : "private"];
         const encrypted = policy.locked ? policy.enabled : draft.encrypted ?? policy.enabled;
-        content.child(div().font_semibold().child("Create a new room"))
+        const create = cx => {
+          if (this.busy) return;
+          const name = draft.name.value();
+          if (!name.trim()) {
+            this.error = "Enter a room name"; draft.name.focus(); cx.notify(); return;
+          }
+          this.run(cx, "createRoom", name, draft.public, encrypted, draft.topic.value());
+        };
+        const cancel = cx => { if (!this.busy) { this.newRoom = null; this.error = ""; cx.notify(); } };
+        content.key_context("ChatrixCreateRoom")
+          .on_action("create-room", (_, cx) => create(cx))
+          .on_action("cancel-create-room", (_, cx) => cancel(cx))
+          .child(div().font_semibold().child("Create a new room"))
           .child(field("Name of the new room", draft.name))
+          .child(field("Topic (optional)", draft.topic))
           .child(s.presentation.allowPublicRooms ? button("new-room-access", draft.public ? "Public and listed" : "Private", cx => {
             if (!this.busy) { draft.public = !draft.public; draft.encrypted = null; cx.notify(); }
           }) : label("Private"))
@@ -2825,8 +2841,8 @@ export default class Account extends View {
             : button("new-room-encryption", encrypted ? "Encryption: on" : "Encryption: off", cx => {
             if (!this.busy) { draft.encrypted = !encrypted; cx.notify(); }
           }))
-          .child(button("create-room", "Create room", cx => this.run(cx, "createRoom", draft.name.value(), draft.public, encrypted)))
-          .child(button("cancel-create", "Cancel", cx => { if (!this.busy) { this.newRoom = null; this.error = ""; cx.notify(); } }));
+          .child(button("create-room", "Create room", create))
+          .child(button("cancel-create", "Cancel", cancel));
       }
       else if (this.confirmEncryption) {
         const publicRoom = this.confirmEncryption === "public";

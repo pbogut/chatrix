@@ -29,11 +29,21 @@ def run(alice, server, original, until):
     def shows_encrypted_state():
         return "state encryption enabled" in " ".join(w["text"].lower() for w in alice.words())
 
-    def create(name, previous):
+    def create(name, previous, topic=None):
         alice.xdo("type", name)
-        alice.press_button("Create room")
+        if topic is None:
+            alice.press_button("Create room")
+        else:
+            alice.xdo("key", "Tab")
+            alice.xdo("type", topic)
+            alice.xdo("key", "Return")
         room = until("new room selected", lambda: alice.selected() if alice.selected() != previous else None)
-        assert state(room)["m.room.name"]["name"] == name
+        saved = state(room)
+        assert saved["m.room.name"]["name"] == name
+        if topic is None:
+            assert "m.room.topic" not in saved
+        else:
+            assert saved["m.room.topic"]["topic"] == topic
         return room
 
     def cannot_join(room):
@@ -49,15 +59,23 @@ def run(alice, server, original, until):
     alice.see("recipients")
     assert not shows_encrypted_state()
     before = set(api("joined_rooms", owner)["joined_rooms"])
+    original_topic = state(original).get("m.room.topic")
     alice.press_button("Anyone can join")
     alice.press_button("Create a public room instead")
+    alice.xdo("type", "Nursery")
+    alice.click("Topic", 28)
+    alice.xdo("type", "Discarded")
+    alice.see("Discarded")
     alice.press_button("Cancel")
+    alice.button_bounds("Anyone can join")
+    assert alice.selected() == original and state(original).get("m.room.topic") == original_topic
     assert set(api("joined_rooms", owner)["joined_rooms"]) == before
     alice.press_button("Anyone can join")
     alice.press_button("Create a public room instead")
     options = json.loads(alice.accessible_controls())
     assert "Public and listed" in options and "Encryption: off" in options
     public = create("Glasshouse", original)
+    assert state(original).get("m.room.topic") == original_topic
     assert state(original)["m.room.join_rules"]["join_rule"] == "invite"
     assert state(original)["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
     assert api("join/" + quote(public, safe=""), bob, {})["room_id"] == public
@@ -81,10 +99,21 @@ def run(alice, server, original, until):
     print("PASS: an unaliased public room offered to add an address. Bob resolved the new address. The history warning appeared for world-readable history and cleared when shared history was restored.", flush=True)
     alice.press_button("Enable encryption")
     alice.press_button("Create a private room instead")
+    alice.click("Topic", 28)
+    alice.xdo("type", "Discarded")
+    alice.xdo("key", "Return")
+    alice.see("Enter")
+    alice.xdo("key", "Escape")
+    alice.button_bounds("Enable encryption")
+    assert set(api("joined_rooms", owner)["joined_rooms"]) == before | {public}
+    alice.press_button("Enable encryption")
+    alice.press_button("Create a private room instead")
     options = json.loads(alice.accessible_controls())
     assert "Private" in options and "Encryption: on" in options
-    private = create("Seedlings", public)
+    private = create("Seedlings", public, "  First shoots  ")
     assert state(private)["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
+    assert "m.room.topic" not in state(public)
+    print("PASS: Cancel and Escape discarded the topic. Synapse had no topic event for Glasshouse and kept the exact topic submitted with Enter for Seedlings.", flush=True)
     cannot_join(private)
     assert "m.room.encryption" not in state(public)
     api("rooms/" + quote(original, safe="") + "/leave", bob, {})

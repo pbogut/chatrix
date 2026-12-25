@@ -54,6 +54,22 @@ fn optional_text(args: &HostArguments, i: usize) -> Result<Option<&str>, HostErr
     Ok((!text.is_empty()).then_some(text))
 }
 
+fn creation_topic(args: &HostArguments, i: usize) -> Result<Option<String>, HostError> {
+    // QuickJS passes an explicit `undefined` as HostValue::Null.
+    if args.get(i).is_some_and(HostValue::is_null) { return Ok(None); }
+    Ok(optional_text(args, i)?.map(str::to_owned))
+}
+
+#[test]
+fn room_creation_omits_missing_and_empty_topics() {
+    let topic = |values: Vec<HostValue>| creation_topic(&HostArguments::new(values), 0);
+    assert_eq!(topic(vec![]).unwrap(), None);
+    assert_eq!(topic(vec![HostValue::Null]).unwrap(), None);
+    assert_eq!(topic(vec!["".into()]).unwrap(), None);
+    assert_eq!(topic(vec!["  Fern  ".into()]).unwrap().as_deref(), Some("  Fern  "));
+    assert!(topic(vec![false.into()]).is_err());
+}
+
 fn server(s: &str) -> Result<matrix_sdk::ruma::OwnedServerName, HostError> {
     matrix_sdk::ruma::ServerName::parse(s)
         .map_err(|e| HostError::new(format!("invalid server name: {e}")))
@@ -1018,6 +1034,7 @@ pub fn chat(
                     name: id,
                     public: args.boolean(1)?,
                     encrypted: args.boolean(2)?,
+                    topic: creation_topic(args, 3)?,
                 },
                 "createRoomListSection" => RoomAction::CreateSection {
                     name: id,
@@ -2379,6 +2396,7 @@ pub fn account(
                 "visitPredecessor" => Command::Room(RoomAction::OpenLink(arg(1)?)),
                 "createRoom" => Command::Room(RoomAction::Create {
                     name:arg(1)?, public:args.boolean(2)?, encrypted:args.boolean(3)?,
+                    topic:creation_topic(args, 4)?,
                 }),
                 "leaveOptions" | "leaveSelection" => Command::Room(RoomAction::LeaveFromSettings {
                     room:arg(1)?,children:if args.string(0)? == "leaveSelection" { Some((2..args.len()).map(arg).collect::<Result<_,_>>()?) } else { None },

@@ -233,8 +233,9 @@ declare module "chatrix" {
   export function refreshInvitationTags(id: string): Promise<void>;
   export interface DirectoryRoom { id: string; name: string | null; alias: string | null; topic: string | null; avatar: MediaRef | null; members: number; joinRule: string; roomType: string | null; worldReadable: boolean }
   export function otherRooms(): OtherRoom[];
-  /** Rejects public creation when presentation().allowPublicRooms is false. */
-  export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean): Promise<string>;
+  /** Rejects public creation when presentation().allowPublicRooms is false.
+   * An omitted or empty topic leaves the room without an m.room.topic event. */
+  export function createRoom(name: string, listedPublicRoom: boolean, encrypted: boolean, topic?: string): Promise<string>;
   export function roomCreationPolicy(): Record<"public" | "private" | "direct", {enabled: boolean; locked: boolean}> & {
     /** Whether discovery expects encryption in existing private rooms. */
     expectsPrivateEncryption: boolean;
