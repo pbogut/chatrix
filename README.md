@@ -26,6 +26,8 @@ Ctrl+K also finds joined spaces, including nested spaces under collapsed branche
 
 Open **Space options** on a result to explore its rooms or change your preferences. If you can manage the space, **Add** opens a form for a new room or subspace. **Invite** opens a share link for public spaces and an invitation form for private spaces where you can invite people.
 
+**Leave space** keeps you in its rooms by default. Choose **All** to leave every listed room and subspace, or **Choose rooms** to start with an empty selection. Search by name or address. Changing the search keeps earlier selections, including rooms you can no longer see. Check the count before you choose **Confirm leave**.
+
 Enter a full address such as `#garden:example.org` in Ctrl+K to open a joined room or choose **Join**. The address stays on this device until you activate an action. Guests can sign in or register to join.
 
 In Ctrl+K, choose **Public rooms** or **Public spaces**, select a server or bridge, then press Enter or click **Search**. With text in the field, you can switch directly between either directory and **People**. Typing and switching filters keep the query on this device. **View** opens a joined room or a public preview. **Join** opens the room or selects the space. **Ask to join** sends a membership request. Escape returns to the previous list with your query intact.
@@ -391,6 +393,8 @@ Under **Encryption**, turn on **Never send encrypted messages to unverified devi
 In an encrypted room, **Room settings > Security & Privacy** lets you change the recipients for that room on this device. Choose **Verified devices only**, **Allow unverified devices** or **Use device setting**. The next send uses your choice.
 
 The settings explorer calls this choice `blacklistUnverifiedDevices`. Set it to `null` to remove the override at one scope. If the deployment sets `UIFeature.advancedEncryption` to `false`, unverified devices can receive new messages. Chatrix keeps both saved choices for when the deployment enables the controls again.
+
+If a warning offers **Create a public room instead** or **Create a private room instead**, enter a name and an optional topic for the new room. Press Enter to create it or Escape to discard the form. The original room keeps its topic, access rules and encryption settings.
 
 **Room settings > Notifications** lets you mute a room, notify only for mentions and keywords, notify for all messages, or inherit your account rules. In **Account settings > Notifications**, you can silence the whole account or enable desktop alerts on this device. Turn off **Message preview** to keep the message text out of desktop notifications. Clicking an alert opens the room.
 

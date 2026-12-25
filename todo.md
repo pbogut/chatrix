@@ -933,6 +933,8 @@ Room, space and platform settings:
 
 - [x] **Room settings:** General; People and join requests; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. `--addresses`, `--room-settings` and `--room-alternatives` compare what the owner and an ordinary member can change. `--requests` tests knocks and bans; `--roles` follows promotions on the member's open settings page. `--upgrade` reopens Security on the replacement and checks its version and join rule. The [room controls](docs/element-controls.md#room-settings--notifications) cover notification rules and sounds. `--recipients`, `--redactions` and `--membership-events` cover personal overrides.
 
+`--room-alternatives` checks that Cancel and Escape discard a new room's topic. Synapse received no topic for Glasshouse and preserved the exact text submitted with Enter for Seedlings. In Fernery, saving a topic with state encryption enabled sent ciphertext. General showed the decrypted topic after restart.
+
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.
 
 `--bridges` displays bridge state published by a peer, opens the manager's profile and checks the device-local Labs switch and deployment override.
