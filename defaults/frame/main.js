@@ -648,6 +648,7 @@ export default class Account extends View {
         if (action === "memberRoles" || action === "grantMemberRoles" || action === "permissions") {
           if (action === "permissions") this.permissions = result;
           else { this.roles = result; this.permissions = null; }
+          if (action === "grantMemberRoles") this.roleQuery.set_value("");
           this.roleUser = null; this.confirmRole = null; this.roleGroup = null;
         }
         if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
@@ -2510,17 +2511,32 @@ export default class Account extends View {
           .when(member.id === s.user || level === roles.maximum, el => el.child(label("You may not be able to undo this change.")))
           .child(button("confirm-role", "Confirm change", cx => member.ids ?
             this.run(cx, "grantMemberRoles", this.editor.id, level, ...member.ids) : this.run(cx, action, this.editor.id, member.id, level)))
-          .child(button("cancel-role", "Cancel", cx => { if (!this.busy) { this.confirmRole = null; cx.notify(); } }));
+          .child(button("cancel-role", "Cancel", cx => {
+            if (this.busy) return;
+            this.confirmRole = null;
+            if (this.roleGroup) this.roleQuery.focus();
+            cx.notify();
+          }));
       } else if (roles && this.roleGroup) {
         const group = this.roleGroup, query = this.roleQuery.value().trim().toLowerCase();
         const eligible = roles.users.filter(m => m.joined && m.editable && m.level !== null && m.level <= roles.defaultLevel &&
           (m.id + " " + m.name).toLowerCase().includes(query));
-        content.child(label("Add privileged members")).child(field("Find member", this.roleQuery))
+        const remove = (cx, id) => {
+          group.delete(id);
+          this.roleQuery.focus(); cx.notify();
+        };
+        content.child(label("Add privileged members")).child(label(`${group.size} selected`))
+          .when(group.size > 0, el => el.child(h_flex().flex_wrap().gap(5).children([...group].map(id =>
+            button("remove-role-" + id, id + " ×", cx => remove(cx, id)).accessibility_label(`Remove ${id} from selection`)))))
+          .child(field("Find member", this.roleQuery).on_key_down(({keystroke}, cx) => {
+            if (keystroke !== "backspace" || this.roleQuery.value() || !group.size) return;
+            remove(cx, [...group].at(-1));
+            cx.stop_propagation();
+          }))
           .children(eligible.slice(0, 50).map(m => button("select-" + m.id, (group.has(m.id) ? "✓ " : "") + m.id, cx => {
             if (!group.delete(m.id)) group.add(m.id);
-            cx.notify();
+            this.roleQuery.set_value(""); this.roleQuery.focus(); cx.notify();
           })))
-          .child(label(`${group.size} selected`))
           .child(h_flex().gap(5).children([...new Set([roles.defaultLevel, 50, 100])].filter(n => roles.maximum === null || n <= roles.maximum)
             .map(n => button("group-level-" + n, title(n), cx => { this.level.set_value(String(n)); cx.notify(); }))))
           .child(field("Power level", this.level))
@@ -2547,7 +2563,8 @@ export default class Account extends View {
           this.roleQuery.set_value(""); this.run(cx, this.permissions ? "memberRoles" : "permissions", this.editor.id);
          })).when(!this.permissions, el => el.child(button("bans", "Banned members", cx => this.openMembership(cx, true))))
           .when(!this.permissions && roles.editable, el => el.child(button("add-privileged", "Add privileged members", cx => {
-            this.roleGroup = new Set(); this.roleQuery.set_value(""); this.level.set_value(String(roles.defaultLevel)); cx.notify();
+            this.roleGroup = new Set(); this.level.set_value(String(roles.defaultLevel));
+            this.roleQuery.set_value(""); this.roleQuery.focus(); cx.notify();
           })))
           .child(button("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id)))
           .when(!this.permissions, el => el.child(h_flex().flex_wrap().gap(4)

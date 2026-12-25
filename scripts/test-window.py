@@ -2602,22 +2602,72 @@ with ExitStack() as cleanup:
         until("topic permission restored", lambda: state(bob, ROOM, "m.room.power_levels")["events"].get("m.room.topic") == 50)
         assert state(alice, ROOM, "m.room.power_levels")["com.example.setting"] == {"keep": True}
         alice.press_button("Member roles")
+        charlie_id = "@charlie:chatrix.test"
+        remove_bob = f"Remove {bob_id} from selection"
+        remove_charlie = f"Remove {charlie_id} from selection"
+        def role_buttons():
+            return set(json.loads(alice.accessible_controls()))
+        levels = state(bob, ROOM, kind)
         alice.press_button("Add privileged members")
-        assert "Apply role" not in json.loads(alice.accessible_controls())
-        for user in ["@bob:chatrix.test", "@charlie:chatrix.test"]:
+        alice.button_bounds(charlie_id)
+        assert "Apply role" not in role_buttons()
+        alice.xdo("type", "bob")
+        until("search focused on open", lambda: charlie_id not in role_buttons())
+        alice.xdo("key", "Tab", "Return")
+        alice.button_bounds(remove_bob)
+        alice.xdo("type", "charlie")
+        until("selected Bob outside the filter", lambda: "✓ " + bob_id not in role_buttons())
+        assert {remove_bob, charlie_id} <= role_buttons()
+        alice.press_button(charlie_id)
+        alice.press_button("Moderator")
+        alice.press_button("Apply role")
+        alice.press_button("Cancel")
+        alice.button_bounds(remove_charlie)
+        assert state(bob, ROOM, kind) == levels
+        alice.xdo("type", "z")
+        until("no matching members", lambda: {"✓ " + bob_id, "✓ " + charlie_id}.isdisjoint(role_buttons()))
+        assert {remove_bob, remove_charlie} <= role_buttons()
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/role-selection.png")
+        alice.focus_button(remove_bob)
+        alice.xdo("key", "Return")
+        until("only Bob removed", lambda: remove_bob not in role_buttons())
+        assert remove_charlie in role_buttons() and bob_id not in role_buttons()
+        alice.xdo("key", "BackSpace")
+        alice.button_bounds(bob_id)
+        assert remove_charlie in role_buttons()
+        alice.press_button(bob_id)
+        alice.button_bounds(remove_bob)
+        alice.xdo("key", "shift+BackSpace", "BackSpace")
+        alice.button_bounds(bob_id)
+        assert remove_charlie in role_buttons() and remove_bob not in role_buttons()
+        assert state(bob, ROOM, kind) == levels
+        alice.press_button("Apply role")
+        alice.press_button("Confirm change")
+        expected = {**levels, "users":{**levels["users"], charlie_id:50}}
+        until("only Charlie promoted to Moderator", lambda: state(bob, ROOM, kind) == expected)
+        alice.button_bounds(f"charlie · {charlie_id} · Moderator 50")
+        state(alice, ROOM, kind, levels)
+        alice.button_bounds(f"charlie · {charlie_id} · Member 0")
+        print("PASS: typing filtered members on open and after selection. Enter removed Bob outside the filter. Backspace edited the query, then removed the last pick after reselection. Only Charlie received level 50 on confirmation.", flush=True)
+        alice.press_button("Add privileged members")
+        alice.press_button(bob_id)
+        alice.button_bounds(remove_bob)
+        alice.xdo("key", "BackSpace")
+        alice.button_bounds(bob_id)
+        assert {remove_bob, "Apply role"}.isdisjoint(role_buttons())
+        for user in [bob_id, charlie_id]:
             alice.press_button(user)
         alice.press_button("Moderator")
         alice.press_button("Apply role")
         alice.press_button("Cancel")
-        levels = state(alice, ROOM, "m.room.power_levels")
-        assert all(levels["users"].get(user, 0) == 0 for user in ["@bob:chatrix.test", "@charlie:chatrix.test"])
-        levels["users"]["@charlie:chatrix.test"] = 25
+        assert state(bob, ROOM, kind) == levels
+        levels["users"][charlie_id] = 25
         state(alice, ROOM, "m.room.power_levels", levels)
         alice.press_button("Apply role")
         alice.press_button("Confirm change")
         alice.see("already")
         assert state(alice, ROOM, "m.room.power_levels")["users"] == levels["users"]
-        levels["users"]["@charlie:chatrix.test"] = 0
+        levels["users"][charlie_id] = 0
         state(alice, ROOM, "m.room.power_levels", levels)
         alice.press_button("Confirm change")
         def promoted_group():
