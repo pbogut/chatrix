@@ -61,6 +61,12 @@ def element(page, server, session):
     }""")
     base = os.path.join(os.environ["CHATRIX_TEST_ARTIFACTS"], "element-session-tile")
     page.screenshot(path=base + ".png")
+    current = dialog.locator(".mx_DeviceSecurityCard").filter(has_text="Verify your current session")
+    geometry["trust"] = current.evaluate("""el => {
+        const card = el.getBoundingClientRect();
+        const action = el.querySelector(".mx_DeviceSecurityCard_actions [role=button], .mx_DeviceSecurityCard_actions button").getBoundingClientRect();
+        return [card.width, card.height, action.x-card.x, action.width, action.height, card.bottom-action.bottom];
+    }""")
     trigger = dialog.locator(".mx_FilteredDeviceListHeader .mx_Dropdown_input")
     expect(trigger).to_contain_text("Show: All")
     trigger.click()
@@ -195,6 +201,11 @@ def chatrix(alice, until, open_element, server):
     assert ax == x and ay * 2 + ah == hy * 2 + hh, (ax, ay, ah, hx, hy, hh)
     assert [hw, hh, x - hx, ty - hy - hh] == reference["header"], (hx, hy, hw, hh, x, ty, reference)
     print("PASS: Element and Chatrix other-session toolbar width, height, inset and gap:", reference["header"], flush=True)
+    cx, cy, cw, ch = json.loads(alice.accessible_controls("--group-bounds", "Unverified session: Linden"))
+    vx, vy, vw, vh = alice.button_bounds("Verify session")
+    trust = [cw, ch, vx - cx, vw, vh, cy + ch - vy - vh]
+    assert cx == hx and all(abs(a - b) <= 1 for a, b in zip(trust, reference["trust"])), (trust, reference)
+    print("PASS: Element and Chatrix current-session trust card size, action inset, size and bottom gap:", trust, flush=True)
     fx, fy, fw, fh = alice.button_bounds("Show: All")
     alice.xdo("mousemove", "--window", alice.window, fx + fw // 2, fy + fh // 2, "click", 1)
     choices = [alice.button_bounds(label) for label in ("All", "Verified", "Unverified", "Inactive")]

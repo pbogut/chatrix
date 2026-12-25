@@ -891,7 +891,7 @@ with ExitStack() as cleanup:
             fingerprint = laptop.run("xclip", "-selection", "clipboard", "-o").stdout
             laptop.press_button("Back to settings")
             laptop.press_button("Sessions")
-            laptop.button_bounds("Verify this session")
+            laptop.button_bounds("Verify session")
             session = laptop.session()["session"]
             user = session["user_id"]
             def signed():
@@ -920,8 +920,8 @@ with ExitStack() as cleanup:
             alice.see("verified")
             until("device cross-signature on Synapse", signed)
             laptop.press_button("Refresh sessions")
-            laptop.button_bounds("Verify this session")
-            laptop.press_button("Verify this session")
+            laptop.button_bounds("Verify session")
+            laptop.press_button("Verify session")
             laptop.press_button("Verify with " + alice.session()["session"]["device_id"])
             laptop.press_button("Cancel verification")
             laptop.press_button("Back to sessions")
@@ -7093,10 +7093,10 @@ with ExitStack() as cleanup:
             alice.see("decryption", left=440)
             alice.open_settings()
             alice.press_button("Sessions")
-            alice.button_bounds("Verify this session")
+            alice.button_bounds("Verify session")
             assert "Current session · Unverified" in json.loads(alice.accessible_controls("--status"))
             alice.filter_sessions("Verified")
-            alice.press_button("Verify this session")
+            alice.press_button("Verify session")
             alice.press_button("Open Encryption")
             alice.button_bounds("Copy fingerprint")
             alice.click("existing", 28)
@@ -7108,7 +7108,7 @@ with ExitStack() as cleanup:
             alice.checkbox_bounds("Select all shown")
             assert session_ids(alice) == {original_device.session()["session"]["device_id"]}
             assert "Current session · Verified" in json.loads(alice.accessible_controls("--status"))
-            assert "Verify this session" not in json.loads(alice.accessible_controls())
+            assert "Verify session" not in json.loads(alice.accessible_controls())
             alice.press_button("Back to settings")
             alice.press_button("Back to chat")
             alice.see("Chamomile", left=440)
@@ -7355,8 +7355,11 @@ with ExitStack() as cleanup:
         first_id, first_key = check_session_details(alice)
         alice.click("Back", buttons=True)
         alice.click("Sessions")
+        alice.press_button("Learn more about verification: Chatrix")
+        alice.see("identity")
+        alice.press_button("Back to sessions")
         alice.press_button("Device details for Chatrix")
-        alice.press_button("About verification")
+        alice.press_button("Learn more about verification: Chatrix")
         alice.see("identity")
         alice.press_button("Back to sessions")
         request = Request(SERVER + "/_matrix/client/v3/devices/" + quote(first_id, safe=""),
@@ -7488,6 +7491,11 @@ with ExitStack() as cleanup:
                 return x, y
             x, y = until("Desk controls aligned at " + str(width), desk_tile)
             assert 0 < y < 708, (x, y)
+            cx, cy, cw, ch = json.loads(laptop.accessible_controls("--group-bounds", "Unverified session: Chatrix"))
+            assert cx == x - 16 and cw == min(638, width - 40), (width, cx, cw)
+            for label in ("Learn more about verification: Chatrix", "Verify session"):
+                bx, by, bw, bh = laptop.button_bounds(label)
+                assert cx < bx < bx + bw < cx + cw and cy < by < by + bh < cy + ch, (label, bx, by, bw, bh)
             laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/session-list-{width}.png")
         laptop.xdo("mousemove", "--window", laptop.window, x + 10, y + 16, "click", 1)
         until("Desk checked", lambda: laptop.accessible_controls("--checked", "Deselect session Desk").strip() == "true")
@@ -7508,7 +7516,9 @@ with ExitStack() as cleanup:
         laptop.button_bounds("Hide details for Desk")
         details = set(json.loads(laptop.accessible_controls("--status")))
         assert "Verify your current session before verifying this one." in details, details
-        assert "Verify your current session to confirm your identity." not in details, details
+        assert "Verify your current session to confirm your identity." in details, details
+        laptop.button_bounds("Learn more about verification: Desk")
+        laptop.button_bounds("Learn more about verification: Chatrix")
         from identity_journey import scroll_settings
         scroll_settings(laptop, False)
         current = "Current session: Chatrix · " + second_id
@@ -7594,7 +7604,7 @@ with ExitStack() as cleanup:
         laptop.press_button("Device details for Fern")
         laptop.button_bounds("Hide details for Fern")
         assert "This session has no available encryption keys for verification." in json.loads(laptop.accessible_controls("--status"))
-        laptop.press_button("About verification")
+        laptop.press_button("Learn more about verification: Fern")
         laptop.see("encryption")
         laptop.press_button("Back to sessions")
         laptop.press_button("Sign out session Fern")

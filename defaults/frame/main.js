@@ -9,7 +9,7 @@ import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
 import { SessionFilter } from "./session-filter.js";
-import { sessionDetails } from "./session-details.js";
+import { sessionDetails, sessionTrust } from "./session-details.js";
 import { translator } from "./language.js";
 import { passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
@@ -1945,9 +1945,12 @@ export default class Account extends View {
             expanded, selected:selected.has(d.id), toggle, select}, p, t));
         let verify;
         if (d.current && !d.verified && !this.sessionEdit) {
-          verify = button("verify-current", t("Verify this session"), cx => {
-            if (!this.busy) { this.sessionVerification = {current:true}; cx.notify(); }
-          });
+          verify = Button.new("verify-current").accessibility_label(t("Verify session"))
+            .min_h(39 + p.fontDelta).px(18).rounded(20).font_semibold().cursor_pointer().disabled(!!this.busy)
+            .bg(c.text).text_color(c.background).focus(el => el.border(2).border_color(c.accent))
+            .hover(el => el.bg(c.muted)).on_click((_, cx) => {
+              if (!this.busy) { this.sessionVerification = {current:true}; cx.notify(); }
+            }).child(t("Verify session"));
         } else if (!d.current && trusted && d.canVerify) {
           verify = h_flex().gap(8).flex_wrap()
             .child(button("verify-" + d.id, t("Verify"), cx => this.run(cx, "verifySession", d.id, false))
@@ -1955,7 +1958,13 @@ export default class Account extends View {
             .when(s.canPairQr, row => row.child(button("verify-qr-" + d.id, t("Pair by QR"), cx => this.run(cx, "verifySession", d.id, true))
               .accessibility_label(t("Pair by QR with {id}", {id:d.id}))));
         }
-        if (!expanded) return verify ? card.child(verify) : card;
+        if (!expanded && !d.current) return verify ? card.child(verify) : card;
+        const trustCard = sessionTrust(d, {
+          target, explanation:t(explanation), verify,
+          learn:detailButton("learn-trust-", "Learn more", cx => { this.sessionHelp = verification; cx.notify(); })
+            .accessibility_label(t("Learn more about verification: {target}", {target})),
+        }, p, t);
+        if (!expanded) return card.child(trustCard.mt(16));
         const heading = editing
           ? v_flex().gap(16).child(t("Rename session"))
             .child(Input.new(this.sessionName).accessibility_label(t("Session name")).w_full().h(36).p(7)
@@ -1981,8 +1990,7 @@ export default class Account extends View {
           .when(!d.current && !d.manageSession, el => el.child(detailButton("sign-out-", "Sign out session",
             cx => confirmSignOut([d.id], cx)).accessibility_label(t("Sign out session {target}", {target})).text_color(c.criticalText)));
         return card.child(sessionDetails(d, {
-          activity, heading, verify, footer, actionLabel, busy:!!this.busy, explanation:t(explanation),
-          learn:detailButton("learn-trust-", "About verification", cx => { this.sessionHelp = verification; cx.notify(); }),
+          activity, heading, trust:trustCard, footer, actionLabel, busy:!!this.busy,
           changeNotifications:(checked, cx) => this.run(cx, "sessionNotifications", d.id, checked, d.notificationTarget),
         }, p, t));
       };

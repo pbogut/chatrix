@@ -150,7 +150,7 @@ def run(alice, other_device, server, until, tied_sessions):
     alice.press_button("Wróć do sesji")
     alice.button_bounds("Pokaż: Niezweryfikowane")
     assert any("Najpierw zweryfikuj bieżącą sesję" in s for s in json.loads(alice.accessible_controls("--status")))
-    alice.press_button("Zweryfikuj tę sesję")
+    alice.press_button("Zweryfikuj sesję")
     alice.press_button("Otwórz Szyfrowanie")
     alice.button_bounds("Skopiuj odcisk klucza")
     alice.press_button("Zweryfikuj tę sesję")

@@ -362,7 +362,7 @@ Under **My profile**, edit **Display name** and press Enter or choose **Save nam
 
 From a verified device, open **Sessions** and choose **Show: All > Unverified**. Choose **Verify** beside the device you recognise. Accept the request there and compare the emoji or numbers on both screens. **Back to sessions** refreshes the same filter. Devices without encryption keys appear under Unverified but cannot accept a request.
 
-On a new device, choose **Sessions > Verify this session**. Pick a device that has already signed in and completed verification. If you don't have that device to hand, choose **Open Encryption** and enter your recovery key.
+On a new device, choose **Sessions > Verify session** under Current session. Pick a device that has already signed in and completed verification. If you don't have that device to hand, choose **Open Encryption** and enter your recovery key.
 
 In **Sessions**, open **Show** to filter the other devices. Use the arrow keys to browse, Enter to apply the filter or Escape to keep the current one. Tick individual devices or **Select all shown**. The toolbar shows the count. Choose **Remove** to review those names and IDs before confirming, or **Cancel** to return to the filter.
 

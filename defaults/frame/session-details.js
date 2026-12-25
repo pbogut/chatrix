@@ -38,19 +38,25 @@ function notifications(d, {actionLabel, busy, changeNotifications}, {colors:c, f
       .child(div().w(20).h(20).rounded(10).bg(d.notifications ? c.background : c.muted)));
 }
 
-export function sessionDetails(d, controls, p, t) {
-  const {colors:c, fontDelta} = p;
-  const {activity, heading, explanation, learn, verify, footer} = controls;
-  const trust = h_flex().items_start().p(16).gap(16).rounded(8).border(1).border_color(c.panelDivider)
-    .child(div().flex_none().w(40).h(40).rounded(8).p(8)
+export function sessionTrust(d, {target, explanation, learn, verify}, {colors:c, fontDelta}, t) {
+  const heading = t(d.verified ? "Verified session" : "Unverified session");
+  return h_flex().items_start().p(16).gap(16).rounded(8).border(1).border_color(c.panelDivider)
+    .role("group").accessibility_label(`${heading}: ${target}`)
+    .text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
+    .child(div().flex_none().w(40).h(40).rounded(8).p(12)
       .bg(d.verified ? c.activeMembers : c.criticalBadge).text_color(d.verified ? c.verifiedIcon : c.untrustedIcon)
       .child(svg(`shipped/icons/${d.verified ? "verified" : "alert"}.svg`).size_full()))
     .child(v_flex().flex_1().min_w(0).gap(4)
-      .child(div().font_semibold().child(t(d.verified ? "Verified session" : "Unverified session")))
-      .child(div().role("status").accessibility_label(explanation).text_color(c.muted)
-        .text_size(13 + fontDelta).line_height(`${19.5 + fontDelta}px`).child(explanation))
-      .child(learn.text_size(13 + fontDelta))
-      .when(!!verify, el => el.child(verify.mt(12))));
+      .child(div().child(heading))
+      .child(h_flex().items_center().flex_wrap().text_size(13 + fontDelta).line_height(`${20 + fontDelta}px`)
+        .child(div().role("status").accessibility_label(explanation).text_color(c.muted).mr(4).child(explanation))
+        .child(learn))
+      .when(!!verify, el => el.child(h_flex().mt(12).child(verify))));
+}
+
+export function sessionDetails(d, controls, p, t) {
+  const {colors:c, fontDelta} = p;
+  const {activity, heading, trust, footer} = controls;
   const card = v_flex().mt(12).ml(d.current ? 56 : 88).p(24).rounded(8).border(1).border_color(c.panelDivider)
     .text_size(15 + fontDelta).line_height(`${22 + fontDelta}px`)
     .child(v_flex().gap(24).child(heading).child(trust));

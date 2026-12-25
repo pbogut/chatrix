@@ -80,12 +80,12 @@ def run(alice, new_device, until, server, cleanup):
     laptop.checkbox_bounds("Select all shown")
     assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in json.loads(laptop.accessible_controls()))
     laptop.filter_sessions("Unverified")
-    laptop.press_button("Verify this session")
+    laptop.press_button("Verify session")
     laptop.press_button("Open Encryption")
     laptop.button_bounds("Copy fingerprint")
     laptop.press_button("Back to sessions")
     laptop.button_bounds("Show: Unverified")
-    laptop.press_button("Verify this session")
+    laptop.press_button("Verify session")
     trusted = alice.session()["session"]["device_id"]
     peers = json.loads(laptop.accessible_controls())
     assert [b for b in peers if b.startswith("Verify with ")] == ["Verify with " + trusted], peers
@@ -98,12 +98,12 @@ def run(alice, new_device, until, server, cleanup):
         app.see("cancelled")
     laptop.press_button("Back to sessions")
     laptop.button_bounds("Show: Unverified")
-    laptop.button_bounds("Verify this session")
+    laptop.button_bounds("Verify session")
     laptop.press_button("Back to settings")
     print("PASS: the new laptop opened recovery and returned to Unverified. Only the signed device could help verify it. Cancelling on the laptop ended both comparisons.", flush=True)
     alice.press_button("Sessions")
     alice.checkbox_bounds("Select all shown")
-    assert "Verify this session" not in buttons()
+    assert "Verify session" not in buttons()
     alice.filter_sessions("Unverified")
     alice.press_button("Device details for Chatrix · " + old)
     alice.button_bounds("Hide details for Chatrix · " + old)
@@ -127,6 +127,27 @@ def run(alice, new_device, until, server, cleanup):
     until("only the laptop in Verified", lambda: [s.rsplit(" · ", 1)[-1]
           for s in json.loads(alice.accessible_controls("--status")) if s.startswith("Session: ")] == [old])
     assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in buttons())
+    assert "Your current session is ready for secure messaging." in json.loads(alice.accessible_controls("--status"))
+    help_label = "Learn more about verification: Chatrix · " + trusted
+    for width in (640, 1120):
+        alice.xdo("windowsize", "--sync", alice.window, width, 740)
+        def trust_visible():
+            bounds = alice.accessible_controls("--group-bounds", "Verified session: Chatrix · " + trusted).strip()
+            if not bounds:
+                return
+            x, y, w, h = json.loads(bounds)
+            if w != min(638, width - 40):
+                return
+            bx, by, bw, bh = alice.button_bounds(help_label)
+            assert 0 < x < bx < bx + bw < x + w < width and 0 < y < by < by + bh < y + h < 740
+            return True
+        until(f"verified session help inside the card at {width}", trust_visible)
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/verified-card-{width}.png")
+    alice.focus_button(help_label)
+    alice.xdo("key", "Return")
+    alice.button_bounds("Back to sessions")
+    assert any("cryptographic identity" in s for s in json.loads(alice.accessible_controls("--status")))
+    alice.press_button("Back to sessions")
     alice.press_button("Device details for Chatrix · " + trusted)
     alice.button_bounds("Hide details for Chatrix · " + trusted)
     details = json.loads(alice.accessible_controls("--status"))
@@ -136,7 +157,7 @@ def run(alice, new_device, until, server, cleanup):
     alice.button_bounds("Hide details for Chatrix · " + old)
     details = json.loads(alice.accessible_controls("--status"))
     assert "This session is ready for secure messaging." in details, details
-    print("PASS: the current session and verified laptop each showed their own trust explanation.", flush=True)
+    print("PASS: the verified current session offered help before expansion. Opening both devices kept their trust explanations separate.", flush=True)
     scroll_settings(alice, False)
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/verified-sessions.png")
     alice.press_button("Back to settings")
@@ -156,9 +177,9 @@ def run(alice, new_device, until, server, cleanup):
     until("only the original session is trusted on the laptop", lambda: verified_peers(laptop) == {trusted})
     tablet.open_settings()
     tablet.press_button("Sessions")
-    tablet.button_bounds("Verify this session")
+    tablet.button_bounds("Verify session")
     tablet.filter_sessions("Verified")
-    tablet.press_button("Verify this session")
+    tablet.press_button("Verify session")
     tablet.press_button("Verify with " + trusted)
     alice.open_settings()
     compare_sas(tablet, alice, until)
@@ -172,7 +193,7 @@ def run(alice, new_device, until, server, cleanup):
     tablet.checkbox_bounds("Select all shown")
     until("tablet trusts its own signature", lambda:
           "Current session · Verified" in json.loads(tablet.accessible_controls("--status")))
-    assert "Verify this session" not in json.loads(tablet.accessible_controls())
+    assert "Verify session" not in json.loads(tablet.accessible_controls())
     alice.press_button("Sessions")
     alice.checkbox_bounds("Select all shown")
     alice.filter_sessions("Verified")
