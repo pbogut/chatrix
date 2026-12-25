@@ -1,72 +1,105 @@
 """Check bridge metadata as an ordinary member and its device-local Labs switch."""
 import json
+from pathlib import Path
 from urllib.parse import quote
 
 
-def bridges(alice, bob, api, room):
-    def general(app):
-        app.click_room_action("Room settings")
-        app.see("General")
-
+def bridges(alice, bob, api, room, until):
     def labs():
-        bob.xdo("key", "ctrl+comma")
-        bob.click("Labs", buttons=True)
+        bob.open_settings()
+        bob.press_button("Labs")
 
-    def absent(app):
-        assert all(w["text"].casefold() != "bridges" for w in app.words(True, enlarged=True))
+    def check_bridges_hidden(app):
+        app.press_button("Open room settings")
+        app.button_bounds("Poll history")
+        assert "Bridges" not in json.loads(app.accessible_controls())
+        app.press_button("Back to chat")
+
+    def open_bridges():
+        bob.press_button("Open room settings")
+        bob.press_button("Bridges")
+
+    opened = Path(bob.env["CHATRIX_OPENED_URL"])
+
+    def follow(button, url):
+        opened.unlink(missing_ok=True)
+        bob.press_button(button)
+        until(f"{button} opened {url}", lambda: opened.exists() and opened.read_text().strip() == url)
+
+    def profile(role, user):
+        bob.press_button(f"{role}: {user}")
+        bob.press_button("Copy Matrix ID")
+        bob.button_bounds("Matrix ID copied")
+        assert bob.run("xclip", "-selection", "clipboard", "-o").stdout == user
+        bob.press_button("Close profile")
 
     for app in (alice, bob):
-        app.press_button("Room info")
-        general(app)
-        absent(app)
-        app.click("chat")
+        check_bridges_hidden(app)
     labs()
-    bob.click("Bridge", buttons=True)
-    bob.click("chat")
-    bob.xdo("key", "ctrl+comma")
-    bob.click("Appearance")
-    bob.xdo("mousemove", "--window", bob.window, 550, 540, "click", "--repeat", 18, 5)
-    bob.click("Reset", buttons=True)
-    bob.xdo("mousemove", "--window", bob.window, 550, 320, "click", "--repeat", 18, 4)
-    bob.click("Dark")
-    bob.click("chat")
-    general(bob)
-    bob.click("Bridges", buttons=True)
+    bob.press_button("Bridge information: off")
+    bob.button_bounds("Bridge information: on")
+    bob.press_button("Back to chat")
+    bob.open_settings()
+    bob.press_button("Appearance")
+    bob.press_button("Reset device appearance")
+    bob.press_button("Match system theme: on")
+    bob.press_button("Dark")
+    bob.button_bounds("✓ Dark")
+    bob.press_button("Back to chat")
+    open_bridges()
     bob.see("advertise")
+    follow("About Matrix bridges", "https://matrix.org/bridges/")
     state = "rooms/" + quote(room, safe="") + "/state/"
     picture = api(alice, state+"m.room.avatar/")["url"]
-    card = {"protocol":{"id":"irc","displayname":"IRC","avatar_url":picture},
-            "channel":{"id":"#atrium","displayname":"Atrium"},
-            "network":{"id":"grove", "displayname":"Grove"},
-            "creator":"@bob:chatrix.test"}
+    card = {
+        "protocol": {"id": "irc", "displayname": "IRC", "avatar_url": picture},
+        "channel": {"id": "#atrium", "displayname": "Atrium", "external_url": "https://irc.example.org/join?room=%23atrium"},
+        "network": {"id": "grove", "displayname": "Grove", "external_url": "http://grove.example.org/about#network"},
+        "creator": "@bob:chatrix.test",
+    }
     api(alice, state+"uk.half-shot.bridge/irc", "PUT", card)
     for word in ("IRC", "Atrium", "Grove", "Manager", "Creator"):
         bob.see(word)
     assert bob.swatch((237, 74, 163))
+    follow("About Matrix bridges", "https://matrix.org/bridges/")
+    follow("Channel: Atrium", card["channel"]["external_url"])
+    follow("Network: Grove", card["network"]["external_url"])
+    opened.unlink()
     card["channel"]["displayname"] = "Maple"
+    card["channel"]["external_url"] = "file:///tmp/maple"
+    card["network"]["external_url"] = "javascript:void(0)"
     api(alice, state+"m.bridge/irc", "PUT", card)
-    bob.see("Maple")
+    bob.click("Maple")
+    bob.click("Grove")
     assert not any(w["text"] == "Atrium" for w in bob.words())
-    bob.click("Manager", buttons=True)
-    bob.button_bounds("Copy Matrix ID")
-    bob.see("@alice:chatrix.test")
-    bob.press_button("Close profile")
+    assert {"Channel: Maple", "Channel: Atrium", "Network: Grove"}.isdisjoint(json.loads(bob.accessible_controls()))
+    assert not opened.exists()
+    print("PASS: bridge help opened with and without a card. Channel and network opened distinct URLs. Rejected URLs left plain labels.", flush=True)
+    profile("Manager", "@alice:chatrix.test")
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
-    bob.press_button("Room info")
-    general(bob)
-    bob.click("Bridges", buttons=True)
+    open_bridges()
     bob.see("Maple")
+    profile("Creator", card["creator"])
+    open_bridges()
+    card.update(bridgebot="@bob:chatrix.test", creator="@alice:chatrix.test")
+    api(alice, state+"m.bridge/irc", "PUT", card)
+    profile("Manager", card["bridgebot"])
+    open_bridges()
+    profile("Creator", card["creator"])
+    open_bridges()
+    bob.see("Maple")
+    print("PASS: Manager opened the sender Alice and Creator opened Bob. After the update, Manager opened Bob and Creator opened Alice.", flush=True)
     for kind in ("uk.half-shot.bridge", "m.bridge"):
         api(alice, state+kind+"/irc", "PUT", {})
     bob.see("advertise")
-    bob.click("chat")
+    bob.press_button("Back to chat")
     labs()
-    bob.click("Reset", buttons=True)
-    bob.click("chat")
-    general(bob)
-    absent(bob)
+    bob.press_button("Reset bridge information")
+    bob.button_bounds("Bridge information: off")
+    bob.press_button("Back to chat")
+    check_bridges_hidden(bob)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     (bob.config / "config.json").write_text(json.dumps({"features":{"feature_bridge_state":"enable"}}))
@@ -74,11 +107,10 @@ def bridges(alice, bob, api, room):
     bob.see("Send", left=440)
     labs()
     bob.see("deployment)")
-    bob.click("chat")
-    bob.press_button("Room info")
-    general(bob)
-    bob.click("Bridges", buttons=True)
+    assert {"Bridge information: on", "Bridge information: off", "Reset bridge information"}.isdisjoint(
+        json.loads(bob.accessible_controls()))
+    bob.press_button("Back to chat")
+    open_bridges()
     bob.see("advertise")
-    general(alice)
-    absent(alice)
-    print("PASS: the member saw live bridge details, the protocol image and the manager's profile. Stable metadata replaced a legacy card. Reset, restart and a deployment override changed only the intended device.", flush=True)
+    check_bridges_hidden(alice)
+    print("PASS: the member saw the protocol image and live replacement of the legacy card. The Labs choice survived appearance reset and restart. Reset and deployment override affected only Bob's device.", flush=True)
