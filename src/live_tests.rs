@@ -370,6 +370,9 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ensure!(message["audio"]["durationMs"] == 9000 && message["audio"]["voice"] == true,
         "voice fallback duration missing");
     ensure!(!message.to_string().contains("mxc://"), "voice waveform exposed its source");
+    backend.request(Command::Room(RoomAction::SeekPreviewAudio {
+        room:public.room_id().to_string(), event:voice.response.event_id.to_string(), position:5000,
+    })).await.expect_err("an unjoined guest could seek a preview voice message");
     let mut without_waveform = voice_content;
     without_waveform["org.matrix.msc1767.audio"] = serde_json::json!({"duration":9000});
     public.send_raw("m.room.message", serde_json::json!({

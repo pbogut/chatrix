@@ -786,7 +786,13 @@ Restricting only `m.sticker` kept text available. Forward showed Retry for the D
 
 `--audio` plays an encrypted WAV attachment on the receiving device, records its 625 Hz tone, pauses and resumes playback, and switches rooms while paused. `--element-media` records a voice message through Element's composer and checks the 810 Hz microphone tone at Chatrix's audio output. In the other direction, Chatrix cancels a recording, records again, listens before sending, and Element plays the 725 Hz tone from the encrypted voice message.
 
-All nine `--audio` checks pass. The room player expands two amplitudes to 39 bars. Paused progress survives restart on the listening device only. A thread voice reply with no samples shows a flat baseline and a moving progress color. Space plays and pauses it. The shared renderer also passed all 47 `--guest` checks.
+`--audio` checks that the room player expands two amplitudes to 39 bars. Paused progress survives restart on the listening device only. A thread voice reply with no samples shows a flat baseline and a moving progress color. Space plays and pauses it. The shared renderer also passed all 47 `--guest` checks.
+
+Element 1.12.25's `RecordingPlayback.tsx` pairs the timeline waveform with `LegacySeekBar.tsx`, whose arrow keys move five seconds. Chatrix uses the shared audio slider in joined rooms. `--guest-session` confirms that the public preview API rejects voice seeks.
+
+In `--audio`, Right before Play left the voice message paused at five seconds. Both arrows stopped at the ends. Dragging while paused moved the waveform to six seconds. After a room change and restart, Resume played only the 870 Hz tone. A second device played both 455 and 870 Hz. Listening to the end cleared the saved position.
+
+Dragging the idle slider updated the room and thread together. Right during a thread reply kept it playing. After an edit, seeking played the replacement's 660 Hz tone and used its decoded nine seconds despite a three-second label. `--pin-media` checked that reopening the pin list preserved voice playback and that Files still played the recording.
 
 `--video` sends a captioned MP4 in the encrypted workshop. The sender sees its first frame before sending and the recipient sees the decrypted preview before opening mpv. The recipient pauses on blue and seeks to yellow. Switching to the DM closes the video window. With autoplay enabled, the clip advances in the timeline without opening an audio output. A device opt-out survives restart, and hiding the event's media removes the moving picture. `--element-media` checks the poster and plays a five-second 480 × 270 WebM sent from Chatrix in Element Desktop.
 

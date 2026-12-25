@@ -4404,6 +4404,7 @@ impl Actor {
                 .into_iter()
                 .map(|item| make_row(&item, &handle.media))
                 .collect();
+            handle.media.stop_replaced_audio(s);
         });
         let listener = tokio::spawn(async move {
             let mut updates = Box::pin(updates);
@@ -4421,6 +4422,7 @@ impl Actor {
                         if debug {
                             tracing::debug!(target:"chatrix::debug", "timeline: {changes} changes, {} rows", rows.len());
                         }
+                        handle.media.stop_replaced_audio(s);
                     }
                 });
             }

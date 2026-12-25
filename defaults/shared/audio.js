@@ -23,16 +23,14 @@ export function audioControl(row, room, colors, actionKey = row.id) {
   const label = action + (row.attachment.voice ? " voice message" : " audio");
   const duration = current?.durationMs ?? row.attachment.durationMs;
   const time = audioTime(current?.positionMs) + (duration == null ? "" : " / " + audioTime(duration));
-  const control = Button.new("audio-" + row.id).item_action(actionKey)
-    .when(!row.attachment.voice, button => button
-      .item_key_action("left", "audio-back:" + row.eventId).item_key_action("right", "audio-forward:" + row.eventId))
-    .disabled(!!current?.decoding).flex_col().items_start().focus(el => el.bg(colors.selected));
-  const player = control.cursor_pointer().gap(2).accessibility_label(label + ": " + row.attachment.name)
+  const player = Button.new("audio-" + row.id).item_action(actionKey)
+    .item_key_action("left", "audio-back:" + row.eventId).item_key_action("right", "audio-forward:" + row.eventId)
+    .disabled(!!current?.decoding).flex_col().items_start().focus(el => el.bg(colors.selected))
+    .cursor_pointer().gap(2).accessibility_label(label + ": " + row.attachment.name)
     .child(div().text_color(colors.accent).child(label))
     .when(row.attachment.voice, el => el.child(voiceWaveform(row.attachment, current?.positionMs, duration, colors)))
     .child(div().role("timer").accessibility_label(time).text_color(colors.muted).child(time))
     .when(!!current?.error, el => el.child(div().text_color(colors.muted).child(current.error)));
-  if (row.attachment.voice) return player;
   return v_flex().items_start().child(player).child(AudioSeekBar.new("seek-" + row.id, {
     roomId:room, eventId:row.eventId, label:"Seek " + row.attachment.name,
     percent:duration > 0 && current?.status !== "loading" ? Math.round((current?.positionMs || 0) * 100 / duration) : null,

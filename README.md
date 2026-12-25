@@ -94,7 +94,7 @@ Audio attachments offer Play, Pause and Resume with elapsed time. For ordinary a
 
 **Download audio** saves the original attachment through the native Save dialog without changing playback or the paused position. Chatrix rechecks the event after file selection.
 
-Voice-message previews remember an interrupted playback position on this device. Closing and reopening the preview, or restarting Chatrix, restores **Resume voice message**. Finishing the recording clears that saved position.
+In public previews you can play, pause and resume voice messages. Join the room to seek through them. Closing and reopening the preview, or restarting Chatrix, restores **Resume voice message** on this device. Finishing the recording clears that saved position.
 
 Voice messages in rooms, threads and public previews draw 39 amplitude bars and mark the portion already played. The clock and progress update during playback. Pausing keeps them in place. Missing waveform data shows a flat baseline. Focus the playback button and press Space to play or pause.
 
@@ -424,7 +424,7 @@ Click an image in a room or thread to open the viewer. Use the wheel to zoom aro
 
 Right-click a timeline message to reply, start a thread, react or copy its link. You can edit your own text and remove or pin messages your role permits. **Room info > Pinned messages** shows the room's pins, including messages outside the current timeline. A pending message can be cancelled; a failed send can be retried.
 
-Open a pinned photo at full size, play a voice message or seek through an audio attachment without leaving the conversation. Select a filename to save the original. Closing the pin list keeps audio playing.
+Open a pinned photo at full size or seek through a voice message or audio attachment without leaving the conversation. Select a filename to save the original. Closing the pin list keeps audio playing.
 
 Select **(edited)** beside a message or thread reply to see its earlier versions. The newest edit appears first. **Earlier edits** loads another page. To withdraw one edit, hover over it or use Tab, choose **Remove** and confirm. Escape cancels the confirmation or closes the history.
 
@@ -480,7 +480,9 @@ Turn on **Automatically replace plain text Emoji** to replace faces like `:-)` w
 
 Open **Room info > Files** to browse attachments from the room and its threads. New files appear even while you're reading older messages. Click a picture to enlarge it, play audio, voice messages or video, or select a timestamp to jump to the message or thread reply. Select the filename to save the decrypted original. You can also right-click the timeline message and choose **Download**.
 
-Click **Play audio** on an audio attachment in the timeline or a thread. Space pauses or resumes the focused player. Use Left or Right to seek five seconds, or drag the slider to a position. Opening another room stops playback.
+In a joined room, drag the slider below a voice message or audio attachment. With the playback button focused, Left and Right move five seconds and Space plays or pauses. Seeking before Play or while paused stays silent. If you're listening, playback continues from the new position.
+
+The timeline, thread, pin list and Files share the same player. Opening another room stops playback. Chatrix remembers your place in each voice message on this device, even after restart. Listening to the end clears the saved position.
 
 Choose **Play video** to watch a video attachment. This opens mpv, which must be installed on your `PATH`. Press Space to pause or resume, use the arrow keys to seek, and press Q to close. Switching rooms closes the player.
 

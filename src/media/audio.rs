@@ -112,7 +112,7 @@ pub(super) fn opus_source(bytes: Arc<[u8]>) -> Result<(impl Source + Send, Optio
 pub(super) struct Playback {
     room: String,
     event: String,
-    voice: bool,
+    file: Download,
     decoding: bool,
     duration_ms: Option<u64>,
     bytes: Option<Arc<[u8]>>,
@@ -121,6 +121,13 @@ pub(super) struct Playback {
     sink: Option<Arc<Sink>>,
     error: Option<String>,
     task: tokio::task::AbortHandle,
+}
+
+impl Playback {
+    fn matches(&self, room: &str, event: &str, file: &Download) -> bool {
+        // An edit can replace the recording without changing the event ID.
+        self.room == room && self.event == event && self.file.same_source(file)
+    }
 }
 
 #[derive(Default)]
@@ -162,13 +169,15 @@ impl VoiceClocks {
     }
 
     fn save(&mut self, playback: &Playback, finished: bool) -> Result<()> {
-        let Some(sink) = playback.sink.as_ref().filter(|_| playback.voice) else {
+        if !playback.file.voice {
             return Ok(());
-        };
-        let position = if finished || sink.empty() {
-            0
-        } else {
-            (playback.offset + sink.get_pos()).as_millis() as u64
+        }
+        let position = match &playback.sink {
+            // Replacement can invalidate a saved position before decoding finishes.
+            _ if finished => 0,
+            Some(sink) if sink.empty() => 0,
+            Some(sink) => (playback.offset + sink.get_pos()).as_millis() as u64,
+            None => return Ok(()),
         };
         if self.position(&playback.room, &playback.event) == position {
             return Ok(());
@@ -249,6 +258,18 @@ impl Media {
         }
     }
 
+    pub fn stop_replaced_audio(&self, state: &crate::backend::State) {
+        // Closing a panel can remove the row without replacing its recording.
+        let mut guard = self.session.lock().unwrap();
+        if let Some(session) = guard.as_mut()
+            && let Some(current) = &session.playback
+            && let Some(file) = state.download(&current.room, &current.event)
+            && !current.file.same_source(file)
+        {
+            session.stop_audio(true);
+        }
+    }
+
     pub fn toggle_audio(&self, room: &str, event: &str, file: &Download) -> Result<()> {
         ensure!(file.audio, "this message has no audio");
         let mut guard = self.session.lock().unwrap();
@@ -257,7 +278,7 @@ impl Media {
         if let Some(current) = session
             .playback
             .as_ref()
-            .filter(|p| p.room == room && p.event == event && p.error.is_none())
+            .filter(|p| p.error.is_none() && p.matches(room, event, file))
         {
             if let Some(sink) = &current.sink {
                 if sink.is_paused() {
@@ -298,22 +319,19 @@ impl Media {
         file: &Download,
         position: Duration,
     ) -> Result<()> {
-        ensure!(
-            file.audio && !file.voice,
-            "select an ordinary audio attachment"
-        );
+        ensure!(file.audio, "this message has no audio");
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut().context("sign in first")?;
         let current = session
             .playback
             .as_ref()
-            .filter(|p| p.room == room && p.event == event);
-        let duration = current.and_then(|p| p.duration_ms).or(file.duration_ms);
+            .filter(|p| p.matches(room, event, file));
         if current.is_some_and(|p| p.sink.is_none() && p.error.is_none()) {
             return Ok(());
         }
         let start = StartAt {
-            position: duration.map_or(position, |ms| position.min(Duration::from_millis(ms))),
+            // Clamp after decoding. The saved position can exceed the sender's duration.
+            position,
             paused: current
                 .and_then(|p| p.sink.as_ref())
                 .is_none_or(|s| s.is_paused()),
@@ -358,7 +376,7 @@ impl Media {
         session.playback = Some(Playback {
             room: room.to_owned(),
             event: event.to_owned(),
-            voice: file.voice,
+            file: file.clone(),
             decoding: false,
             duration_ms: file.duration_ms,
             bytes: None,
@@ -405,7 +423,7 @@ impl Media {
             else {
                 return Ok(());
             };
-            playback.decoding = !playback.voice;
+            playback.decoding = true;
         }
         let _ = self.changed.try_send(());
         tokio::task::spawn_blocking(move || {
@@ -433,18 +451,16 @@ impl Media {
             }
             {
                 let mut guard = media.session.lock().unwrap();
-                let Some(current) = guard
-                    .as_mut()
-                    .and_then(|s| s.playback.as_mut())
-                    .filter(|p| p.request == request)
+                let Some(session) = guard.as_mut() else {
+                    return Ok(());
+                };
+                let Some(current) = session.playback.as_mut().filter(|p| p.request == request)
                 else {
                     return Ok(());
                 };
                 current.sink = Some(sink.clone());
                 current.offset = offset;
-                if !current.voice {
-                    current.bytes = Some(bytes);
-                }
+                current.bytes = Some(bytes);
                 current.duration_ms = duration
                     .and_then(|d| d.as_millis().try_into().ok())
                     .or(current.duration_ms);
@@ -454,6 +470,11 @@ impl Media {
                         let _ = changed.try_send(());
                     }),
                 );
+                if start.paused
+                    && let Err(e) = session.voice_clocks.save(current, false)
+                {
+                    tracing::warn!("Saving voice message position: {e}");
+                }
             }
             let _ = media.changed.try_send(());
             sink.sleep_until_end();

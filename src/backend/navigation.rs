@@ -777,6 +777,7 @@ impl Actor {
         let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
         let id = message["audio"]["id"].as_str().context("message has no audio attachment")?;
         let file = self.handle.media.registered_download(id).context("audio preview unavailable")?;
+        ensure!(position.is_none() || !file.voice, "cannot seek voice messages in a public preview");
         let mut result = Err(anyhow::anyhow!("room link changed"));
         self.handle.edit(|state| {
             if state.preview_generation == generation {
