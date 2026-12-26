@@ -26,7 +26,7 @@ import { ImageViewer } from "./image-viewer.js";
 const permissionNames = {
   users_default: "Default role", events_default: "Send messages", state_default: "Change other room settings",
   invite: "Invite people", kick: "Remove users", ban: "Ban users", redact: "Remove other people's messages",
-  "notifications.room": "Notify the whole room", "m.room.avatar": "Change picture", "m.room.name": "Change name",
+  "notifications.room": "Notify everyone", "m.room.avatar": "Change picture", "m.room.name": "Change name",
   "m.room.topic": "Change topic", "m.room.canonical_alias": "Publish addresses", "m.space.child": "Manage space contents",
   "m.room.history_visibility": "Change history visibility", "m.room.power_levels": "Change permissions",
   "m.room.tombstone": "Upgrade room", "m.room.server_acl": "Change server access", "m.room.pinned_events": "Pin messages",

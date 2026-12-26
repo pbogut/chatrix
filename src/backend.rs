@@ -203,6 +203,8 @@ pub struct Room {
     pub can_vote: bool,
     #[serde(rename = "canSendMessages")]
     pub can_send_messages: bool,
+    #[serde(rename = "canNotifyRoom")]
+    pub can_notify_room: bool,
     #[serde(rename = "canRedactOwn")]
     pub can_redact_own: bool,
     #[serde(rename = "canRedactOthers")]
@@ -930,7 +932,7 @@ pub enum Command {
         body: String,
         markdown: bool,
         commands: bool,
-        mentions: bool,
+        mentions: Option<Vec<usize>>,
         confirmed_invite: Option<(String, bool)>,
     },
     SetPin(String, String, bool),
@@ -1019,7 +1021,7 @@ pub enum Command {
         target: crate::media::AttachmentTarget,
         draft: String,
         caption: String,
-        mentions: bool,
+        mentions: Option<Vec<usize>>,
     },
     Earlier(String),
     EarlierFiles(String),
@@ -2931,9 +2933,7 @@ impl Actor {
                         widgets::add(timeline.room(), &input).await?;
                     }
                     messages::ComposerAction::Send(mut content) => {
-                        if mentions {
-                            crate::mentions::apply(&mut content);
-                        }
+                        messages::apply_mentions(timeline.room(), &mut content, &body, mentions.as_deref()).await?;
                         timeline.send_with_extra_content(RoomMessageEventContent::from(content).into(),
                             self.send_timing_metadata()).await?;
                         self.reveal_after_send(&room, root.as_deref());
@@ -3478,18 +3478,20 @@ impl Actor {
                     bytes: bytes.to_vec(),
                 };
                 let mut text = TextMessageEventContent::plain(&caption);
+                let root = target.thread.as_ref().map(|id| id.as_str());
+                let timeline = self.composer_timeline(&target.room, root, true).await?;
+                let room = timeline.room();
                 let config = AttachmentConfig {
                     extra_content: self.send_timing_metadata(),
-                    mentions: if mentions {
-                        crate::mentions::format_mentions(&mut text.body, &mut text.formatted)
+                    mentions: if let Some(tokens) = mentions {
+                        let notify = messages::should_notify_room(room, &caption, &caption, &tokens).await?;
+                        Some(crate::mentions::format_mentions(&mut text.body, &mut text.formatted, room.own_user_id(), notify))
                     } else {
                         None
                     },
                     caption: (!caption.trim().is_empty()).then_some(text),
                     ..upload
                 };
-                let root = target.thread.as_ref().map(|id| id.as_str());
-                let timeline = self.composer_timeline(&target.room, root, true).await?;
                 // Building the thread reply can overflow the command handler's
                 // stack. Wait for queue acceptance before consuming the draft.
                 tokio::spawn(async move {
@@ -4412,6 +4414,7 @@ impl Actor {
             if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == id) {
                 summary.access.encrypted = room_access::RoomAccess::encryption(&room);
                 summary.can_send_messages = can_send_messages;
+                summary.can_notify_room = power.user_can_trigger_room_notification(room.own_user_id());
                 summary.can_vote = can_vote;
             }
             if let Some((people, mut draft, visibility, widgets)) = new_room {
@@ -4720,6 +4723,7 @@ impl Actor {
                     section_tags: crate::sections::room_tags(&room).await?,
                     muted: false,
                     can_send_messages: room_access::can_send_messages(&room, &power),
+                    can_notify_room: power.user_can_trigger_room_notification(room.own_user_id()),
                     can_vote: room_access::can_vote(&room, &power),
                     can_react: power.user_can_send_message(
                         room.own_user_id(),

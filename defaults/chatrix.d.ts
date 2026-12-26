@@ -110,6 +110,8 @@ declare module "chatrix" {
     canVote: boolean;
     /** Room is active and power level permits m.room.encrypted in encrypted rooms, m.room.message elsewhere. */
     canSendMessages: boolean;
+    /** Sender meets notifications.room. Rust checks the server again before queuing a room mention. */
+    canNotifyRoom: boolean;
     /** Display name for the preview prefix, including own emotes. Null for ordinary own messages. */
     previewSender: string | null;
     previewEmote: boolean;
@@ -572,8 +574,10 @@ declare module "chatrix" {
   /** Supplying a query dismisses the switcher and starts in the selected room. */
   export function showRoomSearch(open: boolean, initialQuery?: string): void;
   export function loadEarlier(roomId: string): void;
+  /** true enables explicit user links. An array also requests room mentions at selected @room token starts (UTF-16). */
+  export type MentionSelection = boolean | number[];
   /** Resolves after the SDK accepts the local echo, before server acknowledgement. */
-  export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string | null, interpretCommands?: boolean, notifyMentions?: boolean): Promise<void>;
+  export function sendText(roomId: string, body: string, markdown?: boolean, threadRoot?: string | null, interpretCommands?: boolean, notifyMentions?: MentionSelection): Promise<void>;
   /** An explicit user mention for insertion into a text draft. Only notifies when sendText opts in. */
   export function mentionMarkup(userId: string): string;
   /** UTF-16 offsets of explicit user links outside code in the draft. */
@@ -607,7 +611,7 @@ declare module "chatrix" {
   export function openForward(roomId: string, row: string): void;
   export function closeForward(): void;
   export function forwardTarget(): {room: string; row: Row} | null;
-  export function editText(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
+  export function editText(roomId: string, row: string, body: string, markdown?: boolean, notifyMentions?: MentionSelection): Promise<void>;
   /** Use the row ID from the room, open thread or open pinned messages panel. */
   export function openMessageEdits(roomId: string, row: string): void;
   export function closeMessageEdits(): void;
@@ -640,7 +644,7 @@ declare module "chatrix" {
   export function chooseAttachment(roomId: string, threadRoot?: string): Promise<MediaRef | null>;
   export function attachment(roomId: string, threadRoot?: string): AttachmentDraft | null;
   export function discardAttachment(roomId: string, id: MediaRef, threadRoot?: string): void;
-  export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: boolean, threadRoot?: string): Promise<void>;
+  export function sendAttachment(roomId: string, id: MediaRef, caption: string, notifyMentions?: MentionSelection, threadRoot?: string): Promise<void>;
   /** Open app-owned settings. linkDevice starts QR linking when supported.
    * Guests confirm before leaving their session. If registration is disabled, register offers sign-in. */
   /** "avatar" opens the app-owned file chooser and account picture preview. Requires a non-guest account. */

@@ -55,7 +55,7 @@ async fn rejected_caption_survives_mod_reload_and_new_typing() -> Result<()> {
         target: AttachmentTarget::room(room.into()),
         draft: "stale".into(),
         caption: "Caption".into(),
-        mentions: false,
+        mentions: None,
     }));
     assert_eq!(backend.state.read().unwrap().draft.as_ref().unwrap().text, "");
     backend.set_draft(room, "Next", None)?;

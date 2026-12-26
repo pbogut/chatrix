@@ -605,7 +605,7 @@ fn plain_text(room: &str, body: &str) -> Command {
         root: None,
         markdown: false,
         commands: false,
-        mentions: false,
+        mentions: None,
         confirmed_invite: None,
     }
 }
@@ -816,7 +816,7 @@ async fn check_attachment(alice: &Backend, bob: &Backend, room: &str) -> Result<
         target: target.clone(),
         draft: id.clone(),
         caption: format!("An ochre swatch for {}", crate::mentions::markup(&recipient)),
-        mentions: true,
+        mentions: Some(Vec::new()),
     };
     alice.request(send()).await?;
     ensure!(
@@ -1251,7 +1251,7 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
     ensure!(
         bob.request(action(
             b,
-            MessageAction::Edit("Someone else's edit".into(), false)
+            MessageAction::Edit("Someone else's edit".into(), false, None)
         ))
         .await
         .is_err()
@@ -1259,7 +1259,7 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
     alice
         .request(action(
             a,
-            MessageAction::Edit("Revised wording".into(), false),
+            MessageAction::Edit("Revised wording".into(), false, None),
         ))
         .await?;
     wait(bob, "edit updated original row", |s| {

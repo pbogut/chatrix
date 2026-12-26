@@ -1168,7 +1168,7 @@ pub fn chat(
                 ),
                 "forwardMessage" => MessageAction::Forward(args.string(2)?.into()),
                 "editText" => {
-                    MessageAction::Edit(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?)
+                    MessageAction::Edit(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?, mention_tokens(args.get(4))?)
                 }
                 "toggleReaction" => MessageAction::React(args.string(2)?.into()),
                 "redactMessage" => MessageAction::Remove(args.string(2)?.into()),
@@ -1530,7 +1530,7 @@ pub fn chat(
                 target: attachment_target(args, 4)?,
                 draft: args.string(1)?.into(),
                 caption: args.string(2)?.into(),
-                mentions: args.len() > 3 && args.boolean(3)?,
+                mentions: mention_tokens(args.get(3))?,
             };
             let request = upload_backend.start_request(command);
             Ok(async move { request.await.map(host).map_err(|e| HostError::new(format!("{e:#}"))) })
@@ -1595,7 +1595,7 @@ pub fn chat(
             let markdown = args.len() > 2 && args.boolean(2)?;
             let root = args.get(3).filter(|v| !v.is_null()).map(|_| args.string(3).map(str::to_owned)).transpose()?;
             let commands = args.len() > 4 && args.boolean(4)?;
-            let mentions = args.len() > 5 && args.boolean(5)?;
+            let mentions = mention_tokens(args.get(5))?;
             let backend = backend.clone();
             let frame = composer_frame.clone();
             let prompts = composer_invites.clone();
@@ -1603,7 +1603,7 @@ pub fn chat(
             let destination = room.clone();
             let send = move |confirmed_invite| backend.start_request(Command::Send {
                 room: destination.clone(), body: body.clone(), root: root.clone(),
-                markdown, commands, mentions, confirmed_invite,
+                markdown, commands, mentions: mentions.clone(), confirmed_invite,
             });
             let request = send(None);
             Ok(async move {
@@ -1700,6 +1700,18 @@ pub fn chat(
             frame.try_send(page).map_err(|_| HostError::new("window closed"))?;
             Ok(HostValue::Null)
         })
+}
+
+fn mention_tokens(value: Option<&HostValue>) -> Result<Option<Vec<usize>>, HostError> {
+    match value {
+        None | Some(HostValue::Bool(false)) => Ok(None),
+        Some(HostValue::Bool(true)) => Ok(Some(Vec::new())),
+        Some(HostValue::Array(items)) => items.iter().map(|v| {
+            v.as_number().filter(|n| n.fract() == 0. && *n >= 0. && *n <= u32::MAX as f64)
+                .map(|n| n as usize).ok_or_else(|| HostError::new("invalid room mention position"))
+        }).collect::<Result<Vec<_>, _>>().map(Some),
+        _ => Err(HostError::new("expected a mention flag or room mention positions")),
+    }
 }
 
 fn string_array(value: &HostValue) -> Result<Vec<String>, HostError> {

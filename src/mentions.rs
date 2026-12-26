@@ -8,7 +8,7 @@ use matrix_sdk::ruma::{
     matrix_uri::MatrixId,
     MatrixToUri, MatrixUri, OwnedUserId, RoomAliasId, UserId,
 };
-use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
+use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde_json::{json, Value};
 
 pub fn markup(user: &UserId) -> String {
@@ -100,27 +100,96 @@ pub fn command_user(argument: &str) -> anyhow::Result<OwnedUserId> {
     Ok(UserId::parse(text)?)
 }
 
-pub fn apply(content: &mut RoomMessageEventContentWithoutRelation) {
+/// Candidate positions in the editor's UTF-16 coordinates. Text alone never
+/// authorizes a notification: intersect these with explicit inline tokens.
+pub fn room_positions(text: &str) -> Vec<usize> {
+    if !text.contains("@room") {
+        return Vec::new();
+    }
+    let mut positions = Vec::new();
+    let mut blocked = 0;
+    let mut utf16 = 0;
+    let mut previous = 0;
+    for (event, range) in Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH)
+        .into_offset_iter()
+    {
+        match event {
+            // Raw HTML can open a code block or quotation across parser events.
+            // Don't infer room notifications in a mixed HTML draft.
+            Event::Html(_) | Event::InlineHtml(_) => return Vec::new(),
+            Event::Start(Tag::BlockQuote(_) | Tag::CodeBlock(_) | Tag::Link { .. } | Tag::Image { .. }) => blocked += 1,
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::CodeBlock | TagEnd::Link | TagEnd::Image) => blocked -= 1,
+            Event::Text(_) if blocked == 0 => {
+                for (i, _) in text[range.clone()].match_indices("@room") {
+                    let start = range.start + i;
+                    let before = text[..start].chars().next_back();
+                    let after = text[start + "@room".len()..].trim_start_matches(['*', '_', '~']);
+                    // Exclude addresses, URLs and longer localparts, including
+                    // when the user types a server after an inserted token.
+                    let word = text[start..].split_whitespace().next().unwrap();
+                    if word.split_once(':').is_some_and(|(local, server)| !server.is_empty()
+                        && local[5..].chars().all(|c| c.is_ascii_alphanumeric() || "._=/-+".contains(c)))
+                        || before.is_some_and(|c| !c.is_whitespace() && !"([\"'*_~".contains(c))
+                        || after.starts_with(':') && after[1..].starts_with(|c: char| !c.is_whitespace())
+                        || after.starts_with(|c: char| !c.is_whitespace() && !")]\"',.!?:;*_~".contains(c))
+                    {
+                        continue;
+                    }
+                    utf16 += text[previous..start].encode_utf16().count();
+                    previous = start;
+                    positions.push(utf16);
+                }
+            }
+            _ => {}
+        }
+    }
+    positions
+}
+
+pub fn intentional_room(draft: &str, body: &str, tokens: &[usize]) -> bool {
+    // A command can strip its prefix before Markdown is parsed. Check the
+    // resulting text, retaining offsets relative to the original input.
+    if tokens.is_empty() || !body.contains("@room") {
+        return false;
+    }
+    let argument = draft.trim_start().split_once(char::is_whitespace).map(|(_, arg)| arg.trim_start());
+    let shared = if draft.ends_with(body) {
+        body
+    } else if let Some(arg) = argument.filter(|arg| body.ends_with(arg)) {
+        arg
+    } else {
+        return false;
+    };
+    let draft_start = draft[..draft.len() - shared.len()].encode_utf16().count();
+    let body_start = body[..body.len() - shared.len()].encode_utf16().count();
+    room_positions(body).into_iter().any(|pos| pos >= body_start && tokens.contains(&(pos - body_start + draft_start)))
+}
+
+pub fn apply(content: &mut RoomMessageEventContentWithoutRelation, sender: &UserId, notify_room: bool) {
     let (body, formatted) = match &mut content.msgtype {
         MessageType::Text(m) => (&mut m.body, &mut m.formatted),
         MessageType::Emote(m) => (&mut m.body, &mut m.formatted),
         _ => return,
     };
-    content.mentions = format_mentions(body, formatted);
+    content.mentions = Some(format_mentions(body, formatted, sender, notify_room));
 }
 
 pub fn format_mentions(
     body: &mut String,
     formatted: &mut Option<FormattedBody>,
-) -> Option<Mentions> {
+    sender: &UserId,
+    notify_room: bool,
+) -> Mentions {
+    // Even an empty object disables the legacy text-matching push rules.
+    let mut mentions = Mentions::new();
+    mentions.room = notify_room;
     let links = links(body);
     if links.is_empty() {
-        return None;
+        return mentions;
     }
     let mut plain = String::new();
     let mut html = String::new();
     let mut end = 0;
-    let mut mentions = Mentions::new();
     let escaped = |s: &str| {
         s.replace('&', "&amp;")
             .replace('<', "&lt;")
@@ -139,7 +208,9 @@ pub fn format_mentions(
             ));
         }
         end = range.end;
-        mentions.user_ids.insert(user);
+        if user != sender {
+            mentions.user_ids.insert(user);
+        }
     }
     plain.push_str(&body[end..]);
     if formatted.is_none() {
@@ -147,7 +218,7 @@ pub fn format_mentions(
         *formatted = Some(FormattedBody::html(html));
     }
     *body = plain;
-    Some(mentions)
+    mentions
 }
 
 #[cfg(test)]
@@ -193,9 +264,43 @@ mod tests {
             } else {
                 RoomMessageEventContentWithoutRelation::text_plain(&text)
             };
-            apply(&mut msg);
+            apply(&mut msg, matrix_sdk::ruma::user_id!("@me:test"), false);
             assert_eq!(msg.msgtype.body(), text.replacen(&link, user.as_str(), 1));
             assert!(msg.mentions.unwrap().user_ids.contains(&user));
         }
+    }
+
+    #[test]
+    fn room_tokens_require_a_standalone_unquoted_match_at_the_selected_offset() {
+        for sample in [
+            "`@room`", "```\n@room\n```", "    @room", "> @room", "> nested\n@room",
+            "@room:host", "@roommate:test", "@room_bot:test", "**@room_bot:test**", "@room.bot:test", "mail@room", "https://example.org/@room",
+            "[@room](https://example.org)", "**@room**:example.org", "<code> @room </code>", "@Room", "@here",
+        ] {
+            assert!(room_positions(sample).is_empty(), "{sample}");
+        }
+        let text = "🍃 @room `@room` **@room**!";
+        assert_eq!(room_positions(text), [3, 19]);
+        assert!(!intentional_room(text, text, &[]));
+        assert!(!intentional_room(text, text, &[10]));
+        assert!(intentional_room(text, text, &[19]));
+        assert!(!intentional_room("/me > @room", "> @room", &[6]));
+        assert!(intentional_room("/me @room", "@room", &[4]));
+        assert!(intentional_room("/shrug @room", "¯\\_(ツ)_/¯ @room", &[7]));
+    }
+
+    #[test]
+    fn explicit_room_and_member_mentions_coexist_and_exclude_self() {
+        let sender = matrix_sdk::ruma::user_id!("@me:test");
+        let user = matrix_sdk::ruma::user_id!("@room:test");
+        let mut plain = RoomMessageEventContentWithoutRelation::text_plain("@room");
+        apply(&mut plain, sender, false);
+        assert_eq!(json!(plain)["m.mentions"], json!({}));
+        let mut both = RoomMessageEventContentWithoutRelation::text_plain(format!(
+            "@room {} {}", markup(user), markup(sender)
+        ));
+        apply(&mut both, sender, true);
+        assert_eq!(json!(both)["m.mentions"], json!({"user_ids":[user], "room":true}));
+        assert_eq!(both.msgtype.body(), "@room @room:test @me:test");
     }
 }

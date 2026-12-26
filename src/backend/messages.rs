@@ -252,7 +252,7 @@ pub enum MessageAction {
     Reply(String, bool),
     Thread(String, bool),
     Forward(String),
-    Edit(String, bool),
+    Edit(String, bool, Option<Vec<usize>>),
     React(String),
     Remove(String),
     Report(String),
@@ -288,6 +288,30 @@ pub(super) fn related_event(
         return None;
     }
     content.redacts.or_else(|| raw.get_field::<OwnedEventId>("redacts").ok().flatten()).map(|id| id.to_string())
+}
+
+pub(super) async fn should_notify_room(room: &matrix_sdk::Room, draft: &str, body: &str, tokens: &[usize]) -> Result<bool> {
+    if !crate::mentions::intentional_room(draft, body, tokens) {
+        return Ok(false);
+    }
+    // Permission may have changed since completion, or while sync was offline.
+    let (_, levels) = super::roles::read_levels(room).await?;
+    Ok(levels.user_can_trigger_room_notification(room.own_user_id()))
+}
+
+pub(super) async fn apply_mentions(
+    room: &matrix_sdk::Room,
+    content: &mut RoomMessageEventContentWithoutRelation,
+    draft: &str,
+    tokens: Option<&[usize]>,
+) -> Result<()> {
+    if let Some(tokens) = tokens {
+        let notify = should_notify_room(room, draft, content.msgtype.body(), tokens).await?;
+        crate::mentions::apply(content, room.own_user_id(), notify);
+    } else {
+        content.mentions = Some(Default::default());
+    }
+    Ok(())
 }
 
 pub(super) fn text_content(
@@ -740,13 +764,15 @@ impl Actor {
                     },
                     add_mentions: if thread { AddMentions::No } else { AddMentions::Yes },
                 };
+                let mut content = text_content(body, markdown)?;
+                content.mentions = Some(Default::default());
                 let message = timeline
                     .room()
-                    .make_reply_event(text_content(body, markdown)?, reply)
+                    .make_reply_event(content, reply)
                     .await?;
                 timeline.send_with_extra_content(message.into(), self.send_timing_metadata()).await?;
             }
-            MessageAction::Edit(body, markdown) => {
+            MessageAction::Edit(body, markdown, mentions) => {
                 ensure!(
                     event.is_editable()
                         && event
@@ -755,12 +781,19 @@ impl Actor {
                             .is_some_and(|m| matches!(m.msgtype(), MessageType::Text(_))),
                     "only your text messages can be edited here"
                 );
-                timeline
-                    .edit(
-                        &id,
-                        EditedContent::RoomMessage(text_content(&body, markdown)?),
-                    )
-                    .await?;
+                let mut content = text_content(&body, markdown)?;
+                apply_mentions(timeline.room(), &mut content, &body, mentions.as_deref()).await?;
+                if event.is_remote_event() {
+                    // The SDK edit helper compares against the original event.
+                    // Compare with the displayed revision so retaining a mention
+                    // introduced by an earlier edit doesn't alert twice.
+                    use matrix_sdk::ruma::events::room::message::ReplacementMetadata;
+                    let previous = event.content().as_message().and_then(|m| m.mentions()).cloned();
+                    let edit = content.make_replacement(ReplacementMetadata::new(event_id()?, previous));
+                    timeline.send(edit.into()).await?;
+                } else {
+                    timeline.edit(&id, EditedContent::RoomMessage(content)).await?;
+                }
                 if let Some(id) = event.event_id() {
                     if let Err(e) = self.finish_message_edit(room, row.starts_with("thread-"), id, &body).await {
                         self.handle.edit(|s| s.notice = format!("Message edited. Could not clear its saved edit: {e}"));
