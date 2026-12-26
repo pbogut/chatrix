@@ -1018,6 +1018,12 @@ Room, space and platform settings:
 
 `--room-settings` cancels pending General edits and reopens after Escape. Alice saves Marigold with spaces on both sides. Synapse stores the trimmed name and keeps the formatted topic. Bob can initially edit neither field. With topic permission alone he clears the text and HTML. General reopens with Marigold and an empty topic. Both account profiles, room memberships and the selected chat draft stay intact.
 
+In [Room settings > General > Moderation and safety](docs/element-controls.md#room-media-checks), `--element-previews` checked Always hide and Always show in both desktop clients. Neither radio matched inherited `private`. Both followed account `off` and `on`, then synced room choices in both directions. Chatrix restored each override after restart. Reset followed the live join rule. Alice's Sienna stayed visible. The 1120 × 740 captures went from zero Violet pixels to 4,004 in Element and 4,096 in Chatrix.
+
+Both clients drew 20 px radios. Element spaced them 34.5 px apart and AT-SPI reported 34 px in Chatrix. A proxy refused the first Hide request with HTTP 403. Always show stayed checked and Space retried the change. With sync paused, Hide, Show and reset each matched Synapse.
+
+Alice's account, her other room and Bob's separate override stayed intact. Chatrix's Use account setting removed only `media_previews`, preserving invitation avatars and a nested extension. Element replaces the event with the two resolved fields and has no room reset.
+
 `--room-alternatives` checks that Cancel and Escape discard a new room's topic. Synapse received no topic for Glasshouse and preserved the exact text submitted with Enter for Seedlings. In Fernery, saving a topic with state encryption enabled sent ciphertext. General showed the decrypted topic after restart.
 
 In `--room-alternatives`, Enter in Topic focused the missing name. Create then focused Room address. Cancelling, editing or choosing Private discarded pending address checks. A failed lookup allowed retry. Bob claimed `#sprout:chatrix.test` before Alice's request reached Synapse. Alice stayed in the form and created one listed Glasshouse with `#glasshouse:chatrix.test` in the same request. Seedlings had no local alias. The workshop kept `Bluebell`. In public Pavilion, Add a room address disappeared once Bob could resolve `#pavilion:chatrix.test`.

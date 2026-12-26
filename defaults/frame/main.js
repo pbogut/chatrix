@@ -1,5 +1,5 @@
 import { View, div, image, svg } from "gpui-kit";
-import { Button, Checkbox, Input, InputState, ScrollHandle, Textarea, TextareaState, Toggle, v_flex, h_flex } from "gpui-base";
+import { Button, Checkbox, Input, InputState, Radio, ScrollHandle, Textarea, TextareaState, Toggle, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
 import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 import { sendSourceEdit, composerInfo, leaveSearchKey, confirmDeviceFingerprint, confirmEmailInvite, sendFeedback } from "account";
@@ -89,6 +89,7 @@ export default class Account extends View {
     this.displayName = InputState.new({placeholder: "Display name"});
     this.roomName = InputState.new();
     this.topic = InputState.new();
+    this.mediaFocus = {off:cx.focus_handle(), on:cx.focus_handle()};
     cx.bind_keys([{keystroke:"escape", action:"close-room-general", context:"ChatrixRoomGeneral"}]);
     cx.bind_keys([{keystroke:"escape", action:"cancel-spaces", context:"ChatrixManageSpaces"}]);
     this.displayName.on("change", (_, cx) => cx.notify());
@@ -1188,7 +1189,7 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!(this.busy || this.discoveryPage?.loading));
-    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security || this.encryption || this.about
+    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security || this.encryption || this.about || this.editor?.savingMedia
       ? accountButton : makeButton;
     const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
@@ -1515,16 +1516,65 @@ export default class Account extends View {
       if (["requested","waiting","compare","chooseQr","showQr","confirmScan"].includes(v.phase)) panel.child(button("cancel", t("Cancel verification"), cx => this.run(cx, "cancel", v.id)));
       return panel;
     };
-    const previewControls = room => {
-      const override = room ? s.roomMediaPreviews : s.accountMediaPreviews;
-      const current = override ?? s.accountMediaPreviews ?? "on";
-      const options = [["Always hide", "off"], ...(room ? [] : [["In private rooms", "private"]]), ["Always show", "on"]];
+    const accountPreviewControls = () => {
+      const current = s.accountMediaPreviews ?? "on";
+      const options = [["Always hide", "off"], ["In private rooms", "private"], ["Always show", "on"]];
       return v_flex().gap(4).child(label("Timeline media previews"))
         .child(h_flex().flex_wrap().gap(5).children(options.map(([name, value]) =>
-          button("preview-" + value, (current === value ? "✓ " : "") + name, cx => this.run(cx, "mediaPreviews", room, value)))))
-        .when(room && !override, el => el.child(label("Using account setting: " + current)))
-        .when(!!override, el => el.child(button("reset-media", room ? "Use account setting" : "Use default media setting",
-          cx => this.run(cx, "mediaPreviews", room, ""))));
+          button("preview-" + value, (current === value ? "✓ " : "") + name, cx => this.run(cx, "mediaPreviews", "", value)))))
+        .when(!!s.accountMediaPreviews, el => el.child(button("reset-media", "Use default media setting",
+          cx => this.run(cx, "mediaPreviews", "", ""))));
+    };
+    const roomPreviewControls = () => {
+      const editor = this.editor, account = s.accountMediaPreviews ?? "on";
+      const current = s.roomMediaPreviews ?? account;
+      const disabled = !!(s.guest || this.busy);
+      const save = (cx, value) => {
+        if (s.guest || this.busy || value === current) return;
+        this.busy = editor.savingMedia = true;
+        editor.mediaError = "";
+        cx.notify();
+        cx.spawn(async cx => {
+          try { await perform("mediaPreviews", editor.id, value); }
+          catch { editor.mediaError = "Could not save this room's media setting. Try again."; }
+          this.busy = editor.savingMedia = false;
+          cx.notify();
+        });
+      };
+      const title = "Show media in timeline";
+      const group = v_flex().role("radio_group").accessibility_label(title).text_size(15 + p.fontDelta)
+        .child(div().font_medium().child(title)).child(label("You can reveal hidden media in the timeline."));
+      // Private-only has no matching room choice. Tab enters on Always hide.
+      for (const [value, name] of [["off", "Always hide"], ["on", "Always show"]]) {
+        const checked = value === current;
+        group.child(Radio.new("preview-" + value).checked(checked).accessibility_label(name)
+          .set_position(value === "off" ? 1 : 2, 2).track_focus(this.mediaFocus[value])
+          .tab_stop(value === (current === "on" ? "on" : "off")).disabled(s.guest)
+          .flex().items_center().gap(12).min_h(34.5).rounded(4)
+          .focus(row => row.bg(c.selected))
+          .when(!disabled, el => el.cursor_pointer().hover(row => row.bg(c.field))
+            .on_change((_, cx) => save(cx, value))
+            .on_key_down(({keystroke}, cx) => {
+              if (!["up", "down", "left", "right"].includes(keystroke)) return;
+              cx.stop_propagation();
+              const next = value === "on" ? "off" : "on";
+              this.mediaFocus[next].focus();
+              save(cx, next);
+            }))
+          .child(div().flex_none().w(20).h(20).rounded(10).border(checked ? 7 : 1)
+            .border_color(checked ? c.brand : c.secondaryIcon))
+          .child(name));
+      }
+      return v_flex().gap(4)
+        .child(div().text_size(20 + p.fontDelta).font_semibold().child("Moderation and safety")).child(group)
+        .when(!s.roomMediaPreviews, el => el.child(statusLabel("Using account setting: " +
+          ({private:"In private rooms", off:"Always hide", on:"Always show"})[account])))
+        .when(!!s.roomMediaPreviews, el => el.child(button("reset-media", "Use account setting", cx => {
+          this.mediaFocus[account === "on" ? "on" : "off"].focus();
+          save(cx, "");
+        }).disabled(disabled)))
+        .when(!!editor.savingMedia, el => el.child(statusLabel("Saving media setting…")))
+        .when(!!editor.mediaError, el => el.child(statusLabel(editor.mediaError).text_color(c.criticalText)));
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     const displayNavigation = (title = t("Back to settings"), back = this.openAccount) => h_flex().flex_wrap().gap(8)
@@ -2016,7 +2066,7 @@ export default class Account extends View {
       content.child(div().font_semibold().child("Moderation and safety"))
         .child(button("invite-avatars", s.hideInviteAvatars ? "Show invitation avatars" : "Hide invitation avatars",
           cx => this.run(cx, "inviteAvatars", s.hideInviteAvatars ? "on" : "off")))
-        .child(previewControls(""))
+        .child(accountPreviewControls())
         .child(s.invitesBlocked == null ? label("Invitation controls are unavailable on this homeserver.") :
           button("block-invites", s.invitesBlocked ? "Allow new invitations" : "Block new invitations",
             cx => this.run(cx, "blockInvites", !s.invitesBlocked)));
@@ -3605,7 +3655,9 @@ export default class Account extends View {
       inlineError = !this.busy && !!this.error;
       const changes = [];
       if (roomProfile) {
-        content.key_context("ChatrixRoomGeneral").on_action("close-room-general", () => closeSettings());
+        content.key_context("ChatrixRoomGeneral").on_action("close-room-general", () => {
+          if (!this.editor.savingMedia) closeSettings();
+        });
         if (f.canName && this.roomName.value() !== f.name) changes.push(["name", this.roomName.value()]);
         if (this.draft !== null && canAvatar) changes.push(["avatar", this.draft]);
         if (f.canTopic && this.topic.value() !== f.topic) changes.push(["topic", this.topic.value()]);
@@ -3668,7 +3720,7 @@ export default class Account extends View {
            .when(this.editor.target === "account", el => el.child(button("copy-username", "Copy username",
              cx => cx.write_to_clipboard(s.user)).py(0))))
          .when(!!f.manageAccount, el => el.child(button("manage-account", "Manage account", cx => cx.open_url(f.manageAccount))))
-         .when(this.editor.target === "room" && !f.space, el => el.child(previewControls(this.editor.id)))
+         .when(roomProfile && !f.space, el => el.child(roomPreviewControls()))
          .when(this.editor.target === "room" && !f.space && s.urlPreviews.available && s.urlPreviews.supported !== false, el => {
            const id = this.editor.id, value = s.urlPreviews.roomOverride ?? s.urlPreviews.enabled;
            return el.child(button("room-link-previews", "Link previews in this room on this device: " + (value ? "on" : "off"),

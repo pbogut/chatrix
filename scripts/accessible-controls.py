@@ -14,8 +14,10 @@ pid = int(sys.argv[1])
 buttons = {}
 focused = []
 tabs = []
+radios = []
 text = []
 role = {"--checked": Atspi.Role.CHECK_BOX, "--checkbox-bounds": Atspi.Role.CHECK_BOX,
+        "--press-radio": Atspi.Role.RADIO_BUTTON,
         "--press-checkbox": Atspi.Role.CHECK_BOX, "--checkbox-state": Atspi.Role.CHECK_BOX,
         "--paragraph-bounds": Atspi.Role.PARAGRAPH,
         "--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
@@ -44,6 +46,11 @@ def visit(node):
     if sys.argv[2:3] == ["--focused"] and node.get_state_set().contains(Atspi.StateType.FOCUSED):
         focused.append(node.get_name())
     actual = node.get_role()
+    if sys.argv[2:3] == ["--radios"] and actual == Atspi.Role.RADIO_BUTTON:
+        rect = node.get_extents(Atspi.CoordType.WINDOW)
+        radios.append([node.get_parent().get_name(), node.get_name(),
+                       node.get_state_set().contains(Atspi.StateType.CHECKED),
+                       rect.x, rect.y, rect.width, rect.height])
     if sys.argv[2:3] == ["--tabs"] and actual == Atspi.Role.PAGE_TAB:
         rect = node.get_extents(Atspi.CoordType.WINDOW)
         tabs.append([node.get_name(), node.get_state_set().contains(Atspi.StateType.SELECTED),
@@ -73,6 +80,8 @@ if sys.argv[2:3] == ["--text"]:
     print(json.dumps(text))
 elif sys.argv[2:3] == ["--tabs"]:
     print(json.dumps(tabs))
+elif sys.argv[2:3] == ["--radios"]:
+    print(json.dumps(radios))
 elif sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
 elif sys.argv[2:3] in (["--status"], ["--timers"]):
@@ -82,7 +91,7 @@ elif sys.argv[2:3] in (["--focus-if-present"], ["--focus-splitter"]):
     with while_present():
         if node and node.grab_focus():
             print("focused")
-elif sys.argv[2:3] in (["--press-if-present"], ["--press-checkbox"], ["--menu-item"], ["--link"]):
+elif sys.argv[2:3] in (["--press-if-present"], ["--press-checkbox"], ["--press-radio"], ["--menu-item"], ["--link"]):
     node = buttons.get(sys.argv[3])
     # A rerender can retire the node after the walk. The caller waits for
     # "pressed" and retries the lookup against the next tree if needed.

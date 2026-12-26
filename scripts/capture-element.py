@@ -1157,6 +1157,8 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         dialog.get_by_text("Always hide", exact=True).click()
                         expect(dialog.get_by_role("radio", name="In private rooms")).to_be_checked(timeout=90000)
                         print("PASS: Element received the private-room media preview choice from Chatrix.", flush=True)
+                        from room_media_journey import element
+                        element(page, shot)
                         return
                     if mode == "--sidebar":
                         compare_sidebar(page, output, server, session)

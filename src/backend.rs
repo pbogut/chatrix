@@ -432,6 +432,7 @@ pub struct State {
     filtered_rows: std::sync::OnceLock<Rows>,
     room_visibility: timeline_filter::RoomVisibility,
     pending_visibility: std::collections::HashMap<String, timeline_filter::PendingVisibility>,
+    pending_room_media: media_policy::PendingRoomMedia,
     pending_explorer_overrides: developer_tools::PendingOverrides,
     context_profiles: sender_profiles::ContextProfiles,
     pub navigation: navigation::TimelineNavigation,
@@ -1550,6 +1551,7 @@ impl Actor {
                         }
                         presence::apply(&mut s.rooms, &mut s.members, presence);
                         changed |= s.acknowledge_visibility(requested);
+                        changed |= s.pending_room_media.acknowledge(requested);
                         if s.pending_explorer_overrides.acknowledge(requested) {
                             s.room_state_revision += 1;
                         }
@@ -4012,15 +4014,15 @@ impl Actor {
             }
             Command::InviteAvatars(value) => {
                 ensure!(!account.guest, "sign in to change invitation avatars");
-                media_policy::set_invite_avatars(client, &value).await?
+                media_policy::set_invite_avatars(&self.handle, client, &value).await?
             }
             Command::MediaPreviews(room, value) => {
                 ensure!(!account.guest, "sign in to change media previews");
-                media_policy::set_previews(client, &room, &value).await?
+                media_policy::set_previews(&self.handle, client, &room, &value).await?
             }
             Command::MediaPreviewConfig(room, value) => {
                 ensure!(!account.guest, "sign in to change media previews");
-                media_policy::replace_policy(client, &room, &value).await?;
+                media_policy::replace_policy(&self.handle, client, &room, &value).await?;
             }
             Command::MediaEventOverrides(value) => {
                 let choices: Option<crate::preferences::SettingFlags> = serde_json::from_str(&value)?;
@@ -4578,6 +4580,7 @@ impl Actor {
                 }
             }
             let account_media_previews = media_policy::account_policy(client).await?;
+            let mut pending_room_media = self.handle.state.read().unwrap().pending_room_media.clone();
             let room_creation = room_creation::RoomCreationPolicy::read(client).await?;
             let joined = client.joined_rooms();
             let show_presence = presence::enabled(client, &self.deployment);
@@ -4653,7 +4656,7 @@ impl Actor {
                 }
                 let power = room.power_levels_or_default().await;
                 let (show_media_previews, media_preview_override) =
-                    media_policy::room_policy(&room, account_media_previews.media_previews.as_ref()).await?;
+                    media_policy::room_policy(&room, &account_media_previews, &mut pending_room_media).await?;
                 let topic = room.topic().unwrap_or_default();
                 let formatted_topic = if topic.is_empty() { None } else {
                     profile_editor::formatted_topic(&room).await?
@@ -4769,6 +4772,7 @@ impl Actor {
                 s.other_rooms = other_rooms;
                 s.policy_lists = policies;
                 s.account_media_previews = account_media_previews;
+                s.pending_room_media = pending_room_media;
                 s.room_state_revision += 1;
             });
             if let Some(id) = target {
