@@ -847,6 +847,12 @@ Start the settings store with the first theme or notification preference. Add th
 - [ ] Implement a typed Rust settings store with Element's effective scopes: default, deployment config, platform, device, account, room, per-account-in-room and per-device-in-room. Match precedence, inheritance/reset and locked values. Use interoperable Matrix account data, push rules and room state where Element does. Keep personal layouts intact on upgrade.
 - [ ] Build app-owned user, room and space settings navigation, including direct links from the relevant panel. Give mods typed access to effective presentation preferences. Keep credentials, exported keys, device trust, and sensitive OS or account operations in app-owned flows.
 
+Account, Keyboard and the Sessions list share [user settings tabs](docs/element-controls.md#user-settings-navigation). `--keyboard` checks All settings, Ctrl+/, keyboard and pointer switches, and Back to settings. It measures 220 × 40 px tabs at 1120 px and 40 × 40 px icons at 640 px. The Sessions list has 638 and 466 px for content at those widths.
+
+`--session-reminders` checks direct entry from new and unverified login prompts. Leaving Sessions clears the selection, filter, expanded cards, draft name and scroll position. `--keyboard` leaves during refresh and `--login-qr` leaves during Link new device. Neither reply changes the new page. QR login, verification and sign-out confirmations stay separate.
+
+Appearance, Notifications, Preferences, Sidebar, Security & Privacy, Encryption, Labs and Help & About still need persistent tabs. Element's conditional Labs and Mjolnir tabs and its Encryption recovery indicator remain open.
+
 User settings, one checkbox per in-scope Element tab:
 
 - [x] **Account:** profile, email/phone management, password change, delegated account management, deactivation and sign-out. `--windows` checks visible profile edits. `--notification-email` verifies, lists and removes an email. `--account` checks the changed password from a fresh login and both existing sessions. Address publication in Discovery has its own checks under Security & Privacy.
