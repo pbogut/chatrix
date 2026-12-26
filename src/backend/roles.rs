@@ -112,6 +112,36 @@ pub struct LevelEdit {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MemberEdit {
+    #[serde(flatten)]
+    change: LevelEdit,
+    maximum: Option<Int>,
+    assigned: bool,
+    no_admin: bool,
+}
+
+impl MemberEdit {
+    fn check(&self, content: &Value, levels: &RoomPowerLevels, own: &UserId) -> Result<()> {
+        let edit = &self.change;
+        let users = content["users"].as_object();
+        // Match Element's selector: only an explicit numeric 100 counts,
+        // regardless of the default, membership or immutable creator power.
+        let no_admin = edit.level != Int::from(100) && !users.is_some_and(|users| {
+            users.iter().any(|(id, level)| id != &edit.id && level.as_i64() == Some(100))
+        });
+        ensure!(
+            self.no_admin == no_admin
+                && self.maximum == number(levels.for_user(own))
+                && self.assigned == content["users"][&edit.id].is_i64()
+                && edit.level != edit.previous,
+            "power levels changed; review the member's role again"
+        );
+        Ok(())
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GroupEdit {
     members: Vec<(String, Int)>,
     level: Int,
@@ -119,7 +149,7 @@ pub struct GroupEdit {
 }
 
 pub enum RoleChange {
-    Member(LevelEdit),
+    Member(MemberEdit),
     AddPrivileged(GroupEdit),
 }
 
@@ -259,9 +289,14 @@ pub(super) async fn member_roles(
     ensure!(room.state() == RoomState::Joined, "join the room to view its roles");
     let own = room.own_user_id();
     let (content, levels) = if let Some(change) = change {
+        super::membership::check_current(room, own, &MembershipState::Join).await?;
         let (mut content, mut levels) = read_levels(room).await?;
         let (ids, value, default, add_privileged) = match change {
-            RoleChange::Member(edit) => (vec![(edit.id, edit.previous)], edit.level, edit.default_level, false),
+            RoleChange::Member(review) => {
+                review.check(&content, &levels, own)?;
+                let edit = review.change;
+                (vec![(edit.id, edit.previous)], edit.level, edit.default_level, false)
+            }
             RoleChange::AddPrivileged(edit) => (edit.members, edit.level, edit.default_level, true),
         };
         ensure!(!ids.is_empty(), "choose at least one member");
@@ -444,6 +479,35 @@ pub(super) async fn permissions(room: &Room, change: Option<LevelEdit>) -> Resul
 mod tests {
     use super::*;
     use matrix_sdk::ruma::{room_version_rules::AuthorizationRules, user_id};
+
+    #[test]
+    fn member_review_requires_the_same_admin_warning_before_writing() {
+        let owner = user_id!("@owner:example.org");
+        let mut content = json!({"users_default":100, "users":{
+            "@ash:example.org":125, "@fern:example.org":100, "@legacy:example.org":"100"
+        }});
+        let event: RoomPowerLevelsEventContent = serde_json::from_value(content.clone()).unwrap();
+        let levels = RoomPowerLevels::new(event.into(), &AuthorizationRules::V12, [owner.to_owned()]);
+        let mut review: MemberEdit = serde_json::from_value(json!({
+            "id":"@fern:example.org", "previous":100, "level":73, "defaultLevel":100,
+            "maximum":null, "assigned":true, "noAdmin":false
+        })).unwrap();
+        assert!(review.check(&content, &levels, owner).is_err());
+        review.no_admin = true;
+        review.check(&content, &levels, owner).unwrap();
+        content["users"]["@ivy:example.org"] = json!(100);
+        assert!(review.check(&content, &levels, owner).is_err());
+        review.no_admin = false;
+        review.check(&content, &levels, owner).unwrap();
+        content["users"].as_object_mut().unwrap().remove("@fern:example.org");
+        assert!(review.check(&content, &levels, owner).is_err());
+        review.assigned = false;
+        review.change.level = Int::from(100);
+        assert!(review.check(&content, &levels, owner).is_err());
+        review.change.previous = Int::from(5);
+        content["users"]["@ivy:example.org"] = json!(101);
+        review.check(&content, &levels, owner).unwrap();
+    }
 
     #[test]
     fn override_order_uses_integer_assignments_and_never_ranks_v12_creators() {

@@ -587,6 +587,12 @@ Changing Default role from 0 to 5 moved Charlie into Muted and took Amber out of
 
 With Alice's sync paused, `--role-order` confirmed that a pending promotion could not overwrite a new mute or a change to the default that put Charlie below it. A stale reset of Lab's default left the newer 50 intact. Revoking Bob's edit permission closed his open confirmation.
 
+[`--admin-warning`](docs/element-controls.md#reviewing-the-last-administrator) compares the member level controls in Element Desktop 1.12.25 and Chatrix. The v12 workshop and Lab each have one explicit Administrator at 100, a custom 125 and two immutable creators. Privileged and Muted each keep one change. Continue opens the review, Cancel restores the saved level, and Apply sends the reviewed number.
+
+Both clients saved Bob's 73 only on Apply. With nobody at 100, both warned when Bob edited Charlie and again when Bob lowered his own 125 to 117. Chatrix also warned when Alice changed Ash from 125 to 137.
+
+With sync paused, Rust blocked stale edits to Charlie, loss of a second 100 and revoked permission before PUT. Element overwrote Charlie's newer 25 and left Apply available after revocation. Synapse returned 403. Chatrix kept an unrelated 33 and a nested field changed before its final read. A concurrent change after that read can still be overwritten in both rooms and spaces.
+
 [`--unban-permissions`](docs/element-controls.md#unban-with-different-permissions) compares the workshop and Lab on Synapse 1.166.0. At level 50, Bob saw Unban in Element Desktop 1.12.25 with Ban users at 50 and Remove users at 75. Synapse returned 403. Reversing the thresholds hid the button and Synapse still returned 403. With both at 50, the server rejected targets at 50 and 75.
 
 Bob changed both thresholds from 50 to 0 and back in Chatrix. Alice's open settings followed all eight edits. Her changes to 75 appeared read-only on Bob's desktop. Chatrix preserved the encrypted room's level-100 encryption rule, which Element omitted on a rejected edit, and kept custom fields in both targets.

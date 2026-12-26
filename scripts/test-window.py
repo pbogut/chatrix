@@ -1595,6 +1595,10 @@ with ExitStack() as cleanup:
         from role_order_journey import chatrix
         chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
         sys.exit(0)
+    elif sys.argv[1:] == ["--admin-warning"]:
+        from admin_warning_journey import chatrix
+        chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
+        sys.exit(0)
     elif sys.argv[1:] == ["--unban-permissions"]:
         from unban_permissions_journey import chatrix
         bob = Desktop("bob", root, cleanup)
@@ -2489,10 +2493,13 @@ with ExitStack() as cleanup:
             with urlopen(Request(path, headers=headers, method="PUT" if data is not None else "GET",
                                  data=json.dumps(data).encode() if data is not None else None)) as response:
                 return json.load(response)
-        def change_role(label, cancel=False):
+        def change_role(room, label, cancel=False):
+            users = state(alice, room, kind).get("users", {})
             alice.click("bob", buttons=True)
             alice.click(label, buttons=True)
-            alice.click("Cancel" if cancel else "Confirm", buttons=True)
+            if 100 not in users.values():
+                alice.press_button("Continue")
+            alice.press_button("Cancel" if cancel else "Apply")
         kind = "m.room.power_levels"
         initial = state(alice, ROOM, kind)
         bob_id = bob.session()["session"]["user_id"]
@@ -2701,15 +2708,14 @@ with ExitStack() as cleanup:
         bob.press_button("Roles & Permissions")
         bob.press_button("Show privileged members")
         assert "Add privileged members" not in json.loads(bob.accessible_controls())
-        change_role("Moderator", cancel=True)
+        change_role(ROOM, "Moderator", cancel=True)
         assert state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test", 0) == 0
-        alice.click("Moderator", buttons=True)
-        alice.click("Confirm", buttons=True)
+        change_role(ROOM, "Moderator")
         until("moderator power on the peer", lambda: state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test") == 50)
         bob.see("Moderator")
         state(bob, ROOM, "m.room.topic", {"topic": "Calendula"})
         assert state(alice, ROOM, "m.room.topic")["topic"] == "Calendula"
-        change_role("Member")
+        change_role(ROOM, "Member")
         until("restored member level", lambda: state(bob, ROOM, "m.room.power_levels")["users"].get("@bob:chatrix.test") == 0)
         until("Bob disappeared from the privileged list", lambda: all(w["text"] != "Moderator" for w in bob.words()))
         bob.press_button("Show muted members")
@@ -2825,7 +2831,7 @@ with ExitStack() as cleanup:
         space = until("Lab selection saved", selected_lab)
         alice.space_menu("Space settings")
         alice.click("Roles")
-        change_role("Moderator")
+        change_role(space, "Moderator")
         until("space role reached the member", lambda: state(bob, space, "m.room.power_levels")["users"].get("@bob:chatrix.test") == 50)
         state(bob, space, "m.space.child", {}, ROOM)
         alice.click("chat")

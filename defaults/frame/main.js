@@ -32,6 +32,25 @@ const permissionNames = {
   "org.matrix.msc3401.call": "Start calls", "org.matrix.msc3401.call.member": "Join calls", "im.vector.modular.widgets": "Manage widgets",
 };
 
+// All is another view of the same overrides. Use the saved level, not the
+// proposed value or the current search filter, to identify the section.
+function roleSection(member, roles) {
+  if (member.overrideOrder == null || member.level === roles.defaultLevel) return "all";
+  return member.level > roles.defaultLevel ? "privileged" : "muted";
+}
+
+function noExplicitAdmin(roles, id, level) {
+  return level !== 100 && !roles.users.some(m => m.id !== id && m.overrideOrder != null && m.level === 100);
+}
+
+function currentRoleEdit(roles, target, edit) {
+  const member = roles.users.find(m => m.id === target.id);
+  return roles.editable && !!member?.editable && member.level === target.level &&
+    (member.overrideOrder != null) === (target.overrideOrder != null) &&
+    (!edit || (roles.maximum === edit.maximum && roles.defaultLevel === edit.defaultLevel &&
+      noExplicitAdmin(roles, edit.id, edit.level) === edit.noAdmin));
+}
+
 const accountNotifications = "Account notifications";
 const notificationGroups = ["Default notification level", "Activity and mentions", "Reset notification rules"];
 
@@ -981,6 +1000,15 @@ export default class Account extends View {
       }
     });
   }
+  updateMemberRoles(roles) {
+    this.roles = roles;
+    for (const [section, review] of this.pendingRoles) {
+      if (!currentRoleEdit(roles, review.member, review.edit)) {
+        this.pendingRoles.delete(section);
+        this.error = "Power levels changed. Review the current roles before trying again.";
+      }
+    }
+  }
   run(cx, action, ...args) {
     if (this.busy) return;
     this.readingNotifications = (action === "accountNotifications" && args[0] === "read")
@@ -1106,8 +1134,13 @@ export default class Account extends View {
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
         }
         if (action === "memberRoles" || action === "grantMemberRoles" || action === "permissions") {
-          if (action === "permissions") this.permissions = result;
-          else { this.roles = result; this.permissions = null; }
+          if (action === "permissions") {
+            this.permissions = result;
+            this.pendingRoles.clear();
+          } else {
+            this.updateMemberRoles(result);
+            this.permissions = null;
+          }
           if (action === "grantMemberRoles") this.roleQuery.set_value("");
           this.roleUser = null; this.confirmRole = null; this.roleGroup = null;
         }
@@ -1168,6 +1201,9 @@ export default class Account extends View {
           && (!this.readingHelp || this.about === about))
           this.error = String(err.message ?? err);
         if (action === "createRoom" && this.newRoom?.join === "public") this.newRoom.address.focus();
+        if (action === "memberRoles" && args.length > 1) {
+          this.roleUser = null; this.confirmRole = null;
+        }
         if (action === "roomAddresses" && this.aliasPage) {
           if (args[1] === "add") this.address.focus();
           if (args[1] === "advertise") this.alternativeAddress.focus();
@@ -3065,9 +3101,8 @@ export default class Account extends View {
             const latest = await perform(action, this.editor.id);
             if (!this.busy && roles === (this.permissions || this.roles)) {
               const target = this.roleUser;
-              const member = target && latest.users?.find(m => m.id === target.id);
               const changed = target && (this.permissions ? latest.fields[target.id] !== target.level :
-                !member?.editable || member.level !== target.level);
+                !currentRoleEdit(latest, target, this.confirmRole?.edit));
               // Rust rejects promotions that are no longer eligible. Also
               // stop a pending grant from silently overwriting a new mute.
               const muted = this.roleGroup && latest.users.some(m => this.roleGroup.has(m.id) &&
@@ -3078,7 +3113,7 @@ export default class Account extends View {
                 this.error = "Power levels changed. Review the current roles before trying again.";
               }
               if (this.permissions) this.permissions = latest;
-              else this.roles = latest;
+              else this.updateMemberRoles(latest);
             }
           } catch (e) { this.error = String(e); }
           finally { this.refreshingRoles = false; cx.notify(); }
@@ -3090,7 +3125,17 @@ export default class Account extends View {
           this.error = "Enter a whole power level within your permissions."; cx.notify(); return;
         }
         const edit = member.ids ? {members:[...this.roleGroup]} : {id:member.id, previous:member.level};
-        this.error = ""; this.confirmRole = {member, level:n, edit:{...edit, level:n, defaultLevel:roles.defaultLevel}}; cx.notify();
+        this.error = "";
+        const review = {member, level:n, edit:{...edit, level:n, defaultLevel:roles.defaultLevel}};
+        if (!this.permissions && !member.ids) {
+          this.pendingRoles.delete(roleSection(member, roles));
+          if (n === member.level) { this.roleUser = null; cx.notify(); return; }
+          review.edit.maximum = roles.maximum;
+          review.edit.assigned = member.overrideOrder != null;
+          review.edit.noAdmin = noExplicitAdmin(roles, member.id, n);
+          review.warning = review.edit.noAdmin;
+        }
+        this.confirmRole = review; cx.notify();
       };
       // Member edits set an explicit number. Only permission presets follow users_default.
       const base = this.permissions ? roles.defaultLevel : 0;
@@ -3102,17 +3147,33 @@ export default class Account extends View {
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Roles & Permissions"));
       if (this.confirmRole) {
-        const {member, level, edit} = this.confirmRole;
-        content.child(label(`Change ${member.ids ? member.ids.join(", ") : this.permissions ? member.name : member.id} to ${title(level)} (${level})?`))
+        const review = this.confirmRole;
+        const {member, level, edit} = review;
+        const single = !this.permissions && !member.ids;
+        const target = member.ids ? member.ids.join(", ") : this.permissions ? member.name : `${member.id} from ${member.level}`;
+        content.when(review.warning, el => el.child(div().font_semibold().child("Warning"))
+          .child(statusLabel("No one will have an explicit Administrator level of 100. Check who can still manage roles before you apply this change.")))
+          .child(statusLabel(`Change ${target} to ${title(level)} (${level})?`))
           .when(member.id === s.user || level === roles.maximum, el => el.child(label("You may not be able to undo this change.")))
-          .child(button("confirm-role", "Confirm change", cx =>
-            this.run(cx, member.ids ? "grantMemberRoles" : action, this.editor.id, JSON.stringify(edit))))
-          .child(button("cancel-role", "Cancel", cx => {
-            if (this.busy) return;
+          .when(review.warning, el => el.child(accountButton("continue-role", "Continue", cx => {
+            if (this.confirmRole === review) { review.warning = false; cx.notify(); }
+          })))
+          .when(!review.warning, el => el.child(accountButton("confirm-role", single ? "Apply" : "Confirm change", cx => {
+            if (this.confirmRole === review)
+              this.run(cx, member.ids ? "grantMemberRoles" : action, this.editor.id, JSON.stringify(edit));
+          })))
+          .child(accountButton("cancel-role", "Cancel", cx => {
+            if (this.busy || this.confirmRole !== review) return;
             this.confirmRole = null;
+            if (single) this.roleUser = null;
             if (this.roleGroup) this.roleQuery.focus();
             cx.notify();
-          }));
+          }))
+          .when(single && !review.warning, el => el.child(accountButton("keep-role", "Keep pending", cx => {
+            if (this.busy || this.confirmRole !== review) return;
+            this.pendingRoles.set(roleSection(member, roles), review);
+            this.confirmRole = null; this.roleUser = null; cx.notify();
+          })));
       } else if (roles && this.roleGroup) {
         const group = this.roleGroup, query = this.roleQuery.value().trim().toLowerCase();
         const eligible = roles.users.filter(m => m.joined && m.editable && m.level !== null && m.level <= roles.defaultLevel &&
@@ -3154,8 +3215,7 @@ export default class Account extends View {
           return {id, name: permissionNames[key] || key, level, editable:roles.editable && (roles.maximum === null || roles.maximum >= level)};
         }) : roles.users;
         const group = this.permissions ? "all" : this.roleFilter;
-        const matches = entries.filter(m => (group === "all" || (m.overrideOrder != null &&
-          (group === "privileged" ? m.level > roles.defaultLevel : m.level < roles.defaultLevel))) &&
+        const matches = entries.filter(m => (group === "all" || roleSection(m, roles) === group) &&
           (m.id + " " + m.name).toLowerCase().includes(q));
         if (group !== "all") matches.sort((a, b) => a.overrideOrder - b.overrideOrder);
         content.child(button("toggle-permissions", this.permissions ? "Member roles" : "Permission levels", cx => {
@@ -3171,12 +3231,21 @@ export default class Account extends View {
               this.roleFilter = group; cx.notify();
             })))))
           .child(field(this.permissions ? "Find permission" : "Find member", this.roleQuery))
+          .when(!this.permissions, el => el.children([...this.pendingRoles].filter(([section]) =>
+            group === "all" || group === section).map(([section, review]) =>
+            accountButton("review-" + section, `Review ${review.member.id} → ${review.level}`, cx => {
+              if (this.busy || this.pendingRoles.get(section) !== review) return;
+              this.pendingRoles.delete(section);
+              this.roleUser = review.member; this.confirmRole = review; cx.notify();
+            }))))
           .when(!matches.length, el => el.child(statusLabel("No matching " + (this.permissions ? "permissions" : "members"))))
           .children(matches.slice(0, 50).map(m => {
             const inherited = !this.permissions && m.overrideOrder == null && m.level === roles.defaultLevel && m.level !== 0;
             const text = `${m.name}${this.permissions ? "" : " · " + m.id} · ${title(m.level)}${m.level === null ? "" : " " + m.level}${inherited ? " (inherited)" : ""}`;
-            return m.editable ? button("member-" + m.id, text, cx => {
-              this.roleUser = m; this.level.set_value(String(m.level)); this.level.focus(); cx.notify();
+            const pending = this.permissions ? null : this.pendingRoles.get(roleSection(m, roles));
+            const proposed = pending?.member.id === m.id ? pending.level : null;
+            return m.editable ? accountButton("member-" + m.id, text + (proposed === null ? "" : ` → ${proposed}`), cx => {
+              this.roleUser = m; this.level.set_value(String(proposed ?? m.level)); this.level.focus(); cx.notify();
             }) : statusLabel(text);
           })).when(matches.length > 50, el => el.child(label("Type more of a name to narrow the list.")));
       }
@@ -3797,6 +3866,7 @@ export default class Account extends View {
            this.run(cx, "roomVersion", this.editor.id, "read", "");
          }))).child(button("roles", "Roles & Permissions", cx => {
            if (this.busy) return;
+           this.pendingRoles = new Map();
            this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleFilter = "all"; this.roleQuery.set_value("");
            this.run(cx, "memberRoles", this.editor.id);
          })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {

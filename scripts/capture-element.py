@@ -467,7 +467,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions") else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     if not resume_device:
@@ -638,6 +638,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     if mode == "--role-order":
                         from role_order_journey import element
                         element(page, shot)
+                        return
+                    if mode == "--admin-warning":
+                        from admin_warning_journey import element
+                        element(page, server, session, shot)
                         return
                     if mode == "--unban-permissions":
                         from unban_permissions_journey import element

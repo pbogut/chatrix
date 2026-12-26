@@ -217,7 +217,8 @@ def exercise(alice, bob, server, workshop, until, sync):
     check(alice, ["_ivy", "-ash", "charlie", "dawn", "basil"])
     alice.press_button(f"Sage · {mxid('charlie')} · Custom 25")
     alice.press_button("Member")
-    alice.press_button("Confirm change")
+    alice.press_button("Continue")
+    alice.press_button("Apply")
     check(alice, ["_ivy", "-ash", "dawn", "basil"])
     assert matrix(server, reader, path) == {**room_levels, "users": {**room_levels["users"], mxid("dawn"): 25}}
     matrix(server, owner, path, room_levels)
