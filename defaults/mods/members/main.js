@@ -719,7 +719,7 @@ export default class Members extends View {
         this.sendRevision = thread.sendRevision;
         const positions = draftRoomMentions(thread.root);
         if (previousRoot !== thread.root || this.replyRoom !== room.id || this.reply.value() !== thread.draft || !this.mentions.matches(positions)) {
-          this.mentions.restore(thread.draft, positions);
+          this.mentions.restore(thread.draft, positions, cx);
         }
         this.replyRoot = thread.root; this.replyRoom = room.id;
         const rows = thread.rows.filter(row => row.sender);

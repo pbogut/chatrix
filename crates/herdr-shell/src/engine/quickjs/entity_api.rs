@@ -82,9 +82,16 @@ pub fn install(ctx: &Ctx<'_>, module: &Object<'_>, runtime: Weak<ShellRuntime>) 
                       method: String,
                       args: super::PlainDataArguments|
                       -> JsResult<super::DataResult> {
-                    if !crate::input_tokens::METHODS
-                        .iter()
-                        .any(|(name, _, readonly)| *name == method && *readonly)
+                    // Like set_value(string), installing a complete snapshot
+                    // emits no change event. A view can restore text and tokens
+                    // together before the first keystroke. Edits still require
+                    // an event or task, and layout stays read-only.
+                    let restoring =
+                        method == "set_value" && scope::current_phase() == Some(ScopePhase::Render);
+                    if !restoring
+                        && !crate::input_tokens::METHODS
+                            .iter()
+                            .any(|(name, _, readonly)| *name == method && *readonly)
                     {
                         refuse_mutation_in_render(&ctx, &method)?;
                     }

@@ -109,7 +109,7 @@ export default class Composer extends View {
     if (this.room !== room || this.input.value() !== (draft ?? "") || !this.mentions.matches(positions)) {
       if (this.room !== room) this.error = "";
       this.room = room;
-      this.mentions.restore(draft ?? "", positions, room ? takeComposerCaret(room) : null);
+      this.mentions.restore(draft ?? "", positions, cx, room ? takeComposerCaret(room) : null);
     }
     const file = attachment(room), imagePreview = file && thumbnail(file.id);
     const ready = !!room && draft !== null;

@@ -36,6 +36,8 @@ export class MentionCompletion {
       keystroke:key, action:"mention-" + key, context:"ChatrixMention > Input",
     })));
     input.on("change", (_, cx) => {
+      this.restoreCaret?.cancel();
+      this.restoreCaret = null;
       if (input.value() !== this.restoredText) {
         this.restoredText = null;
         if (!editing && presentation().autoReplaceEmoji) replaceEmoticon(input, false);
@@ -65,11 +67,13 @@ export class MentionCompletion {
     } else {
       // Keep typing that raced a replacement, but the old tokens can no
       // longer be mapped reliably to the changed text.
-      this.restore(text, [], this.input.selected_range().end);
+      this.restore(text, [], null, this.input.selected_range().end);
     }
     setComposerDraft(room, text, thread, this.positions);
   }
-  restore(text, positions, caret = null) {
+  restore(text, positions, cx = null, caret = null) {
+    this.restoreCaret?.cancel();
+    this.restoreCaret = null;
     this.delay?.cancel();
     this.delay = null;
     this.showing = false;
@@ -86,15 +90,19 @@ export class MentionCompletion {
       }
     }
     tokens.sort((a, b) => a.range.start - b.range.start);
-    // Install the whole snapshot synchronously. A delayed token write could
-    // undo a newer selection even when the text still matches.
+    // Install the complete snapshot now. A delayed write can overwrite a
+    // selection from another mod, or lose a pill on the first keystroke.
     this.input.set_value({text, tokens});
-    if (text && !this.editing) {
+    this.dismissed = text;
+    if (!text || this.editing) return;
+    const placeCaret = () => {
+      if (this.input.value() !== text || this.positions !== positions) return;
       const offset = caret ?? text.length;
       this.input.set_selected_range({start:offset, end:offset});
       if (caret !== null) this.input.focus();
-    }
-    this.dismissed = text;
+    };
+    if (cx) this.restoreCaret = cx.timer.after(0, placeCaret);
+    else placeCaret();
   }
   query() {
     const text = this.input.value(), {start:anchor, end} = this.input.selected_range();

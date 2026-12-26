@@ -457,6 +457,50 @@ mod tests {
     use gpui::{AppContext as _, TestAppContext};
 
     #[gpui::test]
+    fn textarea_restores_tokens_with_the_text_before_the_first_edit(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        cx.update(|cx| runtime.set_global(cx));
+        let view_type = runtime
+            .load_source(
+                "restore-tokens",
+                r#"
+import { View } from "gpui-kit";
+import { TextareaState, Textarea } from "gpui-base";
+export default class Draft extends View {
+  init() { this.input = TextareaState.new(); }
+  render() {
+    if (!this.input.value()) {
+      this.input.set_value({ text:"@room\n@room tail", tokens:[
+        {range:{start:6, end:11}, token:{id:"@room", text:"@room"}}
+      ]});
+    }
+    return Textarea.new(this.input).h(80);
+  }
+}
+"#,
+            )
+            .unwrap();
+        let render_runtime = runtime.clone();
+        let (_, context) = cx.add_window_view(move |window, cx| {
+            let object = render_runtime.instantiate(&view_type, window, cx).unwrap();
+            let view = cx.new(|_| ScriptView::new(render_runtime, object));
+            crate::root::ShellRoot::new(view.into(), window, cx)
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        let input = runtime.entities().first_textarea().unwrap();
+        context.update(|window, cx| {
+            input.update(cx, |state, cx| {
+                assert_eq!(state.value().as_ref(), "@room\n@room tail");
+                state.replace("!", window, cx);
+                assert_eq!(state.value().as_ref(), "!@room\n@room tail");
+                assert_eq!(state.tokens().len(), 1);
+                assert_eq!(state.tokens()[0].range(), 7..12);
+            });
+        });
+    }
+
+    #[gpui::test]
     fn growing_textarea_keeps_pasted_caret_visible(cx: &mut TestAppContext) {
         cx.update(crate::init);
         let runtime = ShellRuntime::new_isolated().unwrap();
