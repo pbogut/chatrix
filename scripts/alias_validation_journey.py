@@ -235,7 +235,7 @@ def run(app, server, workshop, until, owner):
             app.xdo("type", "UnsavedProfile")
             app.button_bounds("Save changes")
         if target == lab:
-            app.press_button("Visibility")
+            app.press_button("Security & Privacy")
         app.press_button("Room addresses")
         app.button_bounds("Add alternative")
 
@@ -359,7 +359,7 @@ def run(app, server, workshop, until, owner):
         reject = alias
         delay_lookup(alias, 1)
         if target == lab:
-            app.press_button("Back to Visibility")
+            app.press_button("Back to Security & Privacy")
         app.press_button("Back to General")
         app.button_bounds("Save changes")
         release.set()

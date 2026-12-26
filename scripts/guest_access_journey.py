@@ -91,7 +91,7 @@ def run(alice, bob, server, room, lab, until):
         if rid == lab:
             bob.click("Lab", right=70)
             bob.space_menu("Space settings")
-            bob.press_button("Visibility")
+            bob.press_button("Security & Privacy")
         else:
             open_room(bob)
         bob.press_button("Show advanced")
@@ -219,7 +219,7 @@ def run(alice, bob, server, room, lab, until):
     assert not alice.accessible_controls("--checked", GUESTS).strip()
     alice.press_button("Back to chat")
     alice.space_menu("Space settings")
-    alice.press_button("Visibility")
+    alice.press_button("Security & Privacy")
     collapsed()
     checkbox(alice, until, PREVIEW, True)
     alice.press_button("Show advanced")

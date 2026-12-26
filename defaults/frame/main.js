@@ -10,6 +10,7 @@ import { pollCard, pollStatus } from "./poll-card.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { SettingsTabs } from "./settings-tabs.js";
+import { RoomTabs } from "./room-tabs.js";
 import { sidebarSettings } from "./sidebar.js";
 import { securitySettings } from "./security.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
@@ -123,7 +124,7 @@ export default class Account extends View {
     this.roomName = InputState.new();
     this.topic = InputState.new();
     this.mediaFocus = {off:cx.focus_handle(), on:cx.focus_handle()};
-    cx.bind_keys([{keystroke:"escape", action:"close-room-general", context:"ChatrixRoomGeneral"}]);
+    this.roomTabs = new RoomTabs(cx, (cx, name) => this.openRoomTab(cx, name));
     cx.bind_keys([{keystroke:"escape", action:"cancel-spaces", context:"ChatrixManageSpaces"}]);
     this.displayName.on("change", (_, cx) => cx.notify());
     this.displayName.on("submit", (_, cx) => {
@@ -267,6 +268,7 @@ export default class Account extends View {
           this.draft = await this.pickAvatar();
           if (!this.draft) closeSettings();
         } catch (e) { this.error = String(e); }
+        if (target === "room") this.settingsBack.focus();
         this.busy = false; cx.notify();
       });
     }
@@ -505,17 +507,16 @@ export default class Account extends View {
     this.loadingEditor = title;
     this.busy = true; this.error = ""; this.info = ""; cx.notify();
     cx.spawn(async cx => {
-      try {
-        await this.loadEditor(target, id, title, tab === "security");
+      try { await this.loadEditor(target, id, title, tab === "security"); }
+      catch (e) { this.error = String(e); }
+      // The editor can open even if the subsequent encryption check fails.
+      if (this.editor?.target === "room") {
         if (tab === "topic" && this.fields.canTopic) {
           this.editor.topicFirst = true;
           this.topic.focus();
-        } else if (target === "room" && tab === "general") {
-          if (this.fields.space && this.fields.canName) this.roomName.focus();
-          else this.settingsBack.focus();
-        }
+        } else if (tab === "general" && this.fields.space && this.fields.canName) this.roomName.focus();
+        else this.settingsBack.focus();
       }
-      catch (e) { this.error = String(e); }
       this.loadingEditor = null;
       this.busy = false; cx.notify();
     });
@@ -526,15 +527,57 @@ export default class Account extends View {
     if (target === "room") {
       this.editor.synced = {...this.fields};
       this.editor.superseded = new Set();
+      this.roomTabs.body.scroll_to_y(0);
+      this.accessPage = security;
+      this.advancedAccess = false;
+      this.addressCheck = null;
       this.roomName.set_value(this.fields.name);
       this.topic.set_value(this.fields.topic);
     } else this.displayName.set_value(this.fields.name || "");
     this.draft = null;
-    if (security) {
-      this.accessPage = true;
-      if (!this.fields.space && roomAccess(id)?.encrypted == null)
-        await perform("roomAccess", id, "read", "");
+    if (security && !this.fields.space && roomAccess(id)?.encrypted == null)
+      await perform("roomAccess", id, "read", "");
+  }
+  openRoomTab(cx, name, back = false) {
+    if (this.busy || this.editor?.target !== "room" || this.editor.savingMedia) return;
+    const id = this.editor.id;
+    // Keep the profile draft and the editor's target across page changes.
+    // Other destinations still have their own Back to General action.
+    this.accessPage = name === "Security & Privacy";
+    this.addressCheck = null;
+    this.advancedAccess = false;
+    this.error = this.info = "";
+    this.roomTabs.body.scroll_to_y(0);
+    if (back || (name !== "General" && !this.accessPage)) this.settingsBack.focus();
+    else if (name === "General" && this.fields.space && this.fields.canName) this.roomName.focus();
+    else this.roomTabs.focusPage(name, cx);
+    switch (name) {
+      case "Security & Privacy":
+        this.allowed = null;
+        this.confirmEncryption = null;
+        if (!this.fields.space && roomAccess(id)?.encrypted == null)
+          return this.run(cx, "roomAccess", id, "read", "");
+        break;
+      case "People": return this.openMembership(cx, false);
+      case "Voice & Video": this.callPage = true; break;
+      case "Roles & Permissions":
+        this.pendingRoles = new Map();
+        this.roles = this.permissions = this.roleUser = this.confirmRole = this.roleGroup = null;
+        this.rolesPage = true; this.roleFilter = "all"; this.roleQuery.set_value("");
+        return this.run(cx, "memberRoles", id);
+      case "Notifications":
+        this.roomRulesRevision = details(id).pushRulesRevision;
+        this.notificationMode = null; this.roomNotifications = true;
+        return this.run(cx, "roomNotifications", id, "read");
+      case "Bridges":
+        this.bridgePage = {revision:null, cards:null, loading:false};
+        break;
+      case "Polls": return this.openPolls(cx, id);
+      case "Advanced":
+        this.version = null; this.versionPage = true; this.confirmUpgrade = false;
+        return this.run(cx, "roomVersion", id, "read", "");
     }
+    cx.notify();
   }
   refreshProfile(cx, revision) {
     const editor = this.editor, f = this.fields;
@@ -1390,7 +1433,8 @@ export default class Account extends View {
       .child(field(t(repeat), this.repeatPassword, !!this.busy));
     const makeButton = (id, title, action) => Button.new(id).justify_start().rounded(6).p(7)
       .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
-      .when(id === "back-settings", el => el.track_focus(this.settingsBack))
+      .when(id === "back-settings" || (id === "back-general" && !this.roomNotifications),
+        el => el.track_focus(this.settingsBack))
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!(this.busy || this.discoveryPage?.loading));
@@ -1799,7 +1843,7 @@ export default class Account extends View {
       this.settingsBack.focus();
       cx.notify();
     };
-    let settingsTab;
+    let settingsTab, roomTab;
     let inlineError = false;
     const notificationPanel = () => {
       settingsTab = "Notifications";
@@ -3157,7 +3201,7 @@ export default class Account extends View {
         page.unban = null;
         this.run(cx, "membershipDecision", room, m.id, m.event, action);
       };
-      content.child(button("back", page.banned ? "Back to roles" : "Back to General", cx => {
+      content.child(button(page.banned ? "back" : "back-general", page.banned ? "Back to roles" : "Back to General", cx => {
         if (!this.busy) { this.membership = null; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child(page.banned ? "Banned users" : "People · Join requests"))
@@ -3621,7 +3665,7 @@ export default class Account extends View {
           this.aliasRemoval = {action, alias}; cx.notify();
         }).accessibility_label(title + ": " + alias);
       };
-      content.child(button("back", this.fields.space ? "Back to Visibility" : this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
+      content.child(button("back", this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
         if (!this.busy) { this.aliasPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room addresses"))
@@ -3662,7 +3706,7 @@ export default class Account extends View {
       const id = this.editor.id, access = roomAccess(id), entry = this.directoryEntry;
       const available = !this.accessPage || offersDirectory(access, this.fields.space);
       const canEdit = available && !s.guest && access?.canEditCanonicalAlias;
-      content.child(accountButton("back", this.fields.space ? "Back to Visibility" : this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
+      content.child(accountButton("back", this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
         this.directoryPage = false; this.error = ""; cx.notify();
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room directory"));
@@ -3716,14 +3760,18 @@ export default class Account extends View {
           set(cx, key, value);
         });
       };
-      const creating = !!this.newRoom && !!this.busy;
-      content.child(button("back-general", "Back to General", cx => {
-        if (this.busy) return;
-        this.accessPage = false; this.newRoom = null; this.confirmPublic = false; this.confirmEncryption = null;
-        this.info = ""; this.error = ""; cx.notify();
-      }).disabled(creating))
-        .child(button("back-chat", "Back to chat", () => { this.newRoom = null; closeSettings(); }).disabled(creating))
-        .child(div().font_semibold().child(space ? "Visibility" : "Security & Privacy"));
+      if (!this.newRoom && !this.confirmEncryption && !this.confirmPublic && !this.allowed) {
+        roomTab = "Security & Privacy";
+        content = this.roomTabs.panel(this.busy);
+      }
+      content.child(h_flex().flex_wrap().gap(8)
+        .child(accountButton("back-general", "Back to General", cx => {
+          if (this.busy) return;
+          this.newRoom = null; this.confirmPublic = false; this.confirmEncryption = null;
+          this.openRoomTab(cx, "General", true);
+        }))
+        .child(accountButton("back-chat", "Back to chat", () => closeSettings())))
+        .child(div().font_semibold().child(t("Security & Privacy")));
       if (!access) content.child(label("You are no longer in this room."));
       else if (this.newRoom) {
         const draft = this.newRoom;
@@ -3957,9 +4005,8 @@ export default class Account extends View {
       inlineError = !this.busy && !!this.error;
       if (roomProfile) {
         this.refreshProfile(cx, s.roomStateRevision);
-        content.key_context("ChatrixRoomGeneral").on_action("close-room-general", () => {
-          if (!this.editor.savingMedia) closeSettings();
-        });
+        roomTab = "General";
+        content = this.roomTabs.panel(this.busy || this.editor.savingMedia);
       }
       const roomField = (title, input, editable) => {
         if (editable && !this.busy) return field(title, input);
@@ -3977,47 +4024,28 @@ export default class Account extends View {
             this.roomName.set_value(f.name); this.topic.set_value(f.topic);
             this.draft = null; this.info = ""; this.error = ""; cx.notify();
           }).disabled(!!this.busy))));
-      content.child(button("back-settings", "Back to settings", cx => {
-        if (!this.busy) { this.editor = null; this.draft = null; this.error = ""; this.info = ""; cx.notify(); }
-       })).when(roomProfile || s.avatarSettings, el => el.child(button("back-chat",
-         s.avatarSettings && !s.room ? "Back to Home" : "Back to chat", () => closeSettings())))
-         .child(div().font_semibold().child(this.editor.target === "room" ? "General" : this.editor.title))
+      const navigation = roomProfile ? h_flex().flex_wrap().gap(8) : content;
+      const backButton = roomProfile ? accountButton : button;
+      navigation.child(backButton("back-settings", "Back to settings", cx => {
+        if (this.busy) return;
+        this.editor = null; this.draft = null; this.error = ""; this.info = "";
+        if (roomProfile) this.settingsBack.focus();
+        cx.notify();
+      })).when(roomProfile || s.avatarSettings, el => el.child(backButton("back-chat",
+         s.avatarSettings && !s.room ? "Back to Home" : "Back to chat", () => closeSettings())));
+      if (roomProfile) content.child(navigation);
+      content.child(div().font_semibold().child(roomProfile ? t("General") : this.editor.title))
          .when(lockedProfile, el => el.child(label(restriction).role("status").accessibility_label(restriction)))
          .when(this.editor.topicFirst, topicAndSave)
-         .when(this.editor.target === "room", el => el.child(h_flex().flex_wrap().gap(5).when(s.advancedSettings, d => d.child(button("advanced", "Advanced", cx => {
-           if (this.busy) return;
-           this.version = null; this.versionPage = true; this.confirmUpgrade = false;
-           this.run(cx, "roomVersion", this.editor.id, "read", "");
-         }))).child(button("roles", "Roles & Permissions", cx => {
-           if (this.busy) return;
-           this.pendingRoles = new Map();
-           this.roles = null; this.permissions = null; this.roleUser = null; this.confirmRole = null; this.rolesPage = true; this.roleFilter = "all"; this.roleQuery.set_value("");
-           this.run(cx, "memberRoles", this.editor.id);
-         })).child(button("room-privacy", f.space ? "Visibility" : "Security & Privacy", cx => {
-            this.accessPage = true; this.addressCheck = null; this.allowed = null; this.confirmEncryption = null; this.advancedAccess = false; this.error = ""; this.info = "";
-           if (!f.space && roomAccess(this.editor.id)?.encrypted == null) this.run(cx, "roomAccess", this.editor.id, "read", "");
-           else cx.notify();
-           })).when(!f.space, d => d
-             .when(roomAccess(this.editor.id)?.join === "knock" && roomAccess(this.editor.id)?.knockSupported,
-               row => row.child(button("join-requests", "People", cx => this.openMembership(cx, false))))
-            .when(roomAccess(this.editor.id)?.elementCall != null, row => row.child(button("room-calls", "Voice & Video", cx => {
-              this.callPage = true; this.error = ""; this.info = ""; cx.notify();
-            })))
-           .child(button("room-notifications", "Notifications", cx => {
-             if (this.busy) return;
-             this.roomRulesRevision = s.pushRulesRevision;
-             this.notificationMode = null; this.roomNotifications = true; this.run(cx, "roomNotifications", this.editor.id, "read");
-           }))
-           .child(button("timeline-visibility", "Timeline visibility", cx => {
+         .when(roomProfile && !f.space, el => el.child(h_flex().flex_wrap().gap(5)
+           .child(accountButton("timeline-visibility", "Timeline visibility", cx => {
              this.timelinePage = {scope:"personal", settings:null, revision:null}; cx.notify();
            }))
-           .child(button("poll-history", t("Poll history"), cx => this.openPolls(cx, this.editor.id)))
-           .when(s.bridgeState, row => row.child(button("bridge-settings", "Bridges", cx => {
-             this.bridgePage = {revision:null, cards:null, loading:false}; this.error = ""; this.info = ""; cx.notify();
-           })))
-           .child(button("directory", "Room directory", cx => this.openDirectory(cx)))
-           .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))))
-         .child(h_flex().gap(8).items_center().child(label(this.editor.id || s.user))
+           .child(accountButton("directory", "Room directory", cx => this.openDirectory(cx)))
+           .child(accountButton("addresses", "Room addresses", cx => this.openAliases(cx)))))
+         .child(roomProfile ? label(this.editor.id).truncate().tooltip(this.editor.id)
+           .role("paragraph").accessibility_label(this.editor.id)
+           : h_flex().gap(8).items_center().child(label(this.editor.id || s.user))
            .when(this.editor.target === "account", el => el.child(button("copy-username", "Copy username",
              cx => cx.write_to_clipboard(s.user)).py(0))))
          .when(!!f.manageAccount, el => el.child(button("manage-account", "Manage account", cx => cx.open_url(f.manageAccount))))
@@ -4236,6 +4264,7 @@ export default class Account extends View {
       || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked(), cx);
+    if (roomTab) return this.roomTabs.render(cx, roomTab, content, s, t, this);
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)
       .overflow_y_scrollbar().child(content);
   }

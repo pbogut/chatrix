@@ -546,7 +546,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -644,6 +644,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
+                    if mode == "--room-tabs":
+                        from room_tabs_journey import element
+                        element(page, shot)
+                        return
                     if mode == "--role-order":
                         from role_order_journey import element
                         element(page, shot)

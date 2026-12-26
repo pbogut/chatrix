@@ -188,7 +188,8 @@ def run(app, bob, api, room_data, global_data, proxy, until):
     settings()
     bounds = selection("private", True)
     print("Chatrix room media:", bounds, flush=True)
-    assert bounds[0][2] == bounds[1][2] == 420 and 34 <= bounds[1][1] - bounds[0][1] <= 35
+    assert bounds[0][0] == bounds[1][0] == 342
+    assert bounds[0][2] == bounds[1][2] == 638 and 34 <= bounds[1][1] - bounds[0][1] <= 35
     app.run("import", "-window", app.window, str(output / "chatrix-room-media-private.png"))
     element_saw("private")
     app.focus_button("Room addresses")
@@ -208,7 +209,10 @@ def run(app, bob, api, room_data, global_data, proxy, until):
     app.xdo("key", "space", "Up")
     focused(HIDE)
     until("pending room write", lambda: writes and "Saving media setting" in app.accessible_controls("--status"))
-    for action in ("Back to settings", "Back to chat", "Security & Privacy"):
+    tabs = json.loads(app.accessible_controls("--tabs"))
+    assert [name for name, active, *_ in tabs if active] == ["General"]
+    assert "Security & Privacy" in [row[0] for row in tabs]
+    for action in ("Back to settings", "Back to chat", *(row[0] for row in tabs)):
         assert app.accessible_controls("--can-press", action).strip() == "false"
     app.xdo("key", "Escape", "space")
     selection("on", True)

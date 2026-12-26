@@ -18,7 +18,7 @@ def run(alice, bob, server, get, until):
 
     def visibility(app):
         app.space_menu("Space settings")
-        app.press_button("Visibility")
+        app.press_button("Security & Privacy")
 
     drafts = {alice: "CloverDraft", bob: "BirchDraft"}
     chats = {app: selection(app)[:3] for app in drafts}
@@ -42,7 +42,7 @@ def run(alice, bob, server, get, until):
     alice.press_button("Confirm change")
     alice.button_bounds("Change topic · Member 0")
     alice.press_button("Back to General")
-    alice.press_button("Visibility")
+    alice.press_button("Security & Privacy")
     alice.button_bounds("Anyone can join")
     assert {"Room addresses", "Room directory"}.isdisjoint(buttons(alice))
     alice.press_button("Anyone can join")
@@ -119,7 +119,7 @@ def run(alice, bob, server, get, until):
     print("PASS: Bob refreshed both published addresses, lacked publishing controls and could not delete Linden. Switching, clearing and restoring the main address kept Willow published and both aliases resolvable.", flush=True)
 
     for app in drafts:
-        app.press_button("Back to Visibility")
+        app.press_button("Back to Security & Privacy")
         app.press_button("Room directory")
         status(app, "Not listed in the public directory")
     assert "Publish" not in buttons(bob)
@@ -167,12 +167,12 @@ def run(alice, bob, server, get, until):
         alice.press_button("Confirm deletion: " + alias)
         until("deleted " + alias, lambda: "Confirm deletion: " + alias not in buttons(alice))
         check(main, [], local, "public")
-    alice.press_button("Back to Visibility")
+    alice.press_button("Back to Security & Privacy")
     alice.press_button("Room addresses")
     status(alice, "Main address: None")
     alice.button_bounds("Create local address")
     assert not any(b.startswith(("Delete local address", "Set as main", "Unlist alternative")) for b in buttons(alice))
-    alice.press_button("Back to Visibility")
+    alice.press_button("Back to Security & Privacy")
     alice.press_button("Room directory")
     alice.press_button("Unpublish")
     alice.press_button("Confirm unlisting")

@@ -23,9 +23,30 @@ The [contextual settings audit](contextual-settings.md) maps all 17 room-scoped 
 | `feature_sliding_sync` | Obsolete, default false. Deployment takes priority over device. Enabling this legacy flag prevents Element from starting sync. | [MatrixClientPeg](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/MatrixClientPeg.ts#L276) throws `sliding_sync_legacy_no_longer_supported`. Chatrix has no legacy mode to migrate. The separate `feature_simplified_sliding_sync` belongs to Labs. |
 | `test_setting` | Empty string, no supported storage levels. | [Settings.tsx](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/settings/Settings.tsx#L377) defines it for tests only. |
 
-## Room and space settings > General
+## Room and space settings navigation
 
-Labels follow [Element's English strings][room-strings]. Chatrix's [settings window](../defaults/frame/main.js#L3645) opens the other pages from General. Script names refer to `scripts/test-synapse` options. A **gap** identifies an untested action or a missing control. Tests that use another route say so.
+The [room dialog][room-dialog] and [space dialog][space-dialog] use Element's [vertical tabs][room-tabs-view]. Both omit the `responsive` option that [hides user settings labels][room-tabs-style] at 1024 px. Labels follow [Element's English strings][room-strings].
+
+Chatrix's [settings window](../defaults/frame/main.js#L541) keeps the [side tabs](../defaults/frame/room-tabs.js) on General and Security & Privacy. Rooms list General, People for knock rooms with `feature_ask_to_join`, Voice & Video unless `element_call.disable` is set, Security & Privacy, Roles & Permissions, Notifications, Bridges with `feature_bridge_state`, Polls and Advanced. Spaces list General, Security & Privacy, Roles & Permissions and Advanced. Both omit Advanced when `UIFeature.advancedSettings` is off.
+
+[`--room-tabs`](../scripts/room_tabs_journey.py) measured both desktop clients at 1×. The seven default room tabs and four space tabs each measured 220 × 40 px in both windows. The tab list stayed in place on General and Security & Privacy.
+
+| Window | First tab in both clients | Panel starts at | Element scroll area | Chatrix control width |
+|---|---|---|---|---|
+| 1120 × 740 | x=62, y=140 | x=342 | 748 × 558 px | 638 px |
+| 640 × 740 | x=44, y=135 | x=324 | 304 × 558 px | 258 px |
+
+At 640 px Element keeps the wide form and shows a horizontal scrollbar. Chatrix wraps the General actions and scrolls the form vertically. Below 640 px Chatrix switches to icons with focus hints. At 600 px the icons measured 40 × 40 px and the controls measured 426 px wide at x=116. The test scrolled to Leave room, switched tabs by pointer and checked that General reopened at the top. An unsaved space name survived the same switches and Cancel restored Lab.
+
+Up and Down wrap. Home and End move focus without changing the open panel. Enter, Space and clicks select a tab. In both clients Enter kept focus on Security & Privacy. Space on General kept focus on the room tab and focused [Name in the space form][space-basic-settings].
+
+With calls and Advanced disabled, Bridges appeared before Polls. The deployment can enable Bridges even when [Labs](#labs-and-ignored-users) is hidden. Changing the DM to Ask to join added People. Restoring the previous rule while People had focus returned focus to General.
+
+In a personal layout, a replacement header called [`openRoomSettings(dm, "security")`](mods.md#the-mod-api) to open the DM's Security & Privacy while the workshop stayed selected. The test checked Enable encryption, copied the DM's ID from Advanced and went back through General to Account. Both chat drafts survived.
+
+Roles & Permissions and Advanced still open separate pages with Back to General in both dialogs. The room dialog also needs persistent tabs on People, Voice & Video, Notifications, Bridges and Polls. Room creation, managing allowed spaces and confirming public access or encryption stay outside the tab list.
+
+Script names refer to `scripts/test-synapse` options. A **gap** identifies an untested action or a missing control. Tests that use another route say so.
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
@@ -33,6 +54,8 @@ Labels follow [Element's English strings][room-strings]. Chatrix's [settings win
 | [Space menu][space-gate] > [Space settings][space-dialog] | General initially, then Security & Privacy, Roles & Permissions and optionally Advanced. | Joined members who can edit the avatar, name, topic or join rules. Other members get Leave space instead. | `--space-people` checks Lab's owner opens settings and Bay's ordinary member can cancel leaving. |
 | [Close dialog / Escape][settings-close] | Dismiss either dialog. The next normal opening starts on General. | No save on close. Already submitted changes persist. | `--room-settings` presses Escape with a pending name and topic. `--spaces` does the same with a pending description after saving a rename. Both reopen General and check the saved values and chat draft. |
 | Space menu > [Preferences > Appearance > Sections to show > People][space-prefs] | Checked by default. Chatrix adds a reset to inherit. | No edit power required. Writes `Spaces.showPeopleInSpace` immediately in your account data for this space. | Uncheck to hide members' DMs in this space. [`--space-people`](../scripts/space_people_journey.py) checks a subspace member's DM, restart and the effect of Chatrix's reset in both clients. |
+
+## Room and space settings > General
 
 ### [Room profile][room-profile] and [space profile][space-profile]
 
@@ -57,15 +80,15 @@ Each field requires permission to send its own state event. Changes stay in the 
 
 [`--element-previews`](../scripts/room_media_journey.py) opened Workshop DM as Alice in Element Desktop 1.12.25 and Chatrix on the same Synapse server. Both dialogs stayed open while the account setting changed. Neither radio matched `private`. `off` selected Always hide and `on` selected Always show. Chatrix showed Use account setting only for a room override.
 
-Both clients drew 20 × 20 px circles with a 7 px green ring when selected. Element's centers were 34.5 px apart. Chatrix exposed 420 × 34 px rows through AT-SPI, 34 px apart at 1×. Element places the group below Room address under Other. Chatrix puts it above the room picture.
+Both clients drew 20 × 20 px circles at x=342 with a 7 px green ring when selected. Element's centers were 34.5 px apart. Before the side tabs, Chatrix exposed 420 × 34 px rows through AT-SPI. With the tabs visible, the rows measured 638 × 34 px at y=360 and 394 at 1×. Element places the group below Room address under Other. Chatrix puts it above the room picture.
 
-In Chatrix, Tab entered the labelled group on Always hide for `private` and Always show for `on`. Up moved focus to Always hide. The test proxy held that write and refused it with HTTP 403. Chatrix disabled both Back buttons and ignored Escape and a second activation during the save. Synapse kept the old data, Always show stayed checked and the error appeared under the controls. Space retried the change. Enter on Use account setting returned focus to Always hide for `private`.
+In Chatrix, Tab entered the labelled group on Always hide for `private` and Always show for `on`. Up moved focus to Always hide. The test proxy held that write and refused it with HTTP 403. Chatrix disabled all seven room tabs and both Back buttons and ignored Escape and a second activation during the save. Synapse kept the old data, Always show stayed checked and the error appeared under the controls. Space retried the change. Enter on Use account setting returned focus to Always hide for `private`.
 
 Chatrix's Always hide left Alice's Sienna visible and hid Bob's Violet in both timelines. Reset brought Violet back in the invite-only DM. Changing the join rule to public hid it again. Always show restored both 64 × 64 images. Chatrix reopened with the same selection and pictures after each override. Element offers Show image on the hidden tile. Chatrix shows Media preview hidden and offers Show preview in the message menu.
 
 The dark 1120 × 740 captures at 1× contained 4,004 Sienna pixels in Element and 4,096 in Chatrix. Element rounded the image corners. Violet went from zero matching pixels in each client to the same counts as Sienna.
 
-In Element, Alice clicked the Always hide label and selected Always show with Space. After the test read each write from Synapse, it saw the corresponding radio checked in Chatrix after 0.22 s and 0.47 s respectively. Element followed the resets. Synapse kept Bob's own `off` choice and Alice's separate workshop setting. Bob still saw Violet alone. Chatrix preserved `invite_avatars` and a nested extension through both choices and reset. Element wrote the two resolved fields and dropped the extension.
+In Element, Alice clicked the Always hide label and selected Always show with Space. After the test read each write from Synapse, it saw the corresponding radio checked in Chatrix after 0.22 s and 0.46 s respectively. The earlier run measured 0.22 s and 0.47 s. Element followed the resets. Synapse kept Bob's own `off` choice and Alice's separate workshop setting. Bob still saw Violet alone. Chatrix preserved `invite_avatars` and a nested extension through both choices and reset. Element wrote the two resolved fields and dropped the extension.
 
 With sync replies paused, Chatrix accepted a click on the Hide circle, Right to Show and a reset. Each selection matched Synapse before sync resumed. The public DM hid Violet after reset. If an older sync disagrees with a successful save, [Chatrix checks the room account data](../src/backend/media_policy.rs) for a newer change from another device. If the read fails or takes over two seconds, Chatrix keeps the last confirmed choice.
 
@@ -78,9 +101,9 @@ With sync replies paused, Chatrix accepted a click on the Hide circle, Right to 
 | Room, avatar rejected | Synapse kept `Fern` and the old picture. Element still showed the preview and `Garden`, with no inline error. Save and Cancel were disabled. | Element repeated the name, upload and avatar requests, then sent the topic. |
 | Space, description rejected | Synapse kept the padded name and new picture. Element showed "Failed to save space settings." Save Changes and Cancel were enabled. | Element repeated the upload and avatar write alongside the corrected description. |
 
-Chatrix stops at the first failure. The [open form](../defaults/frame/main.js#L462) reports which fields succeeded and which remain. Save changes retries the pending fields. Cancel restores the latest saved values, including changes from another device. A successful upload stays with the current picture selection in that room and session. Choosing another file starts a new upload on Save.
+Chatrix stops at the first failure. The [open form](../defaults/frame/main.js#L647) reports which fields succeeded and which remain. Save changes retries the pending fields. Cancel restores the latest saved values, including changes from another device. A successful upload stays with the current picture selection in that room and session. Choosing another file starts a new upload on Save.
 
-In both Chatrix forms, the first save sent the name, one upload and the rejected avatar write. The room showed "Saved: name. Not saved: picture, topic." The space kept both margins around `Fern` and called the last field "description". Save changes and Cancel stayed visible, 30 px high at y = 666 in the room and y = 508 in the space.
+In both Chatrix forms, the first save sent the name, one upload and the rejected avatar write. The room showed "Saved: name. Not saved: picture, topic." The space kept both margins around `Fern` and called the last field "description". In the capture before the side tabs, Save changes and Cancel stayed visible, 30 px high at y = 666 in the room and y = 508 in the space.
 
 Retry sent the avatar with the original upload URL, then the topic. After the test rejected the topic, Bob changed the name and picture on his laptop. Correcting the text in either form sent one `m.room.topic` and kept both laptop changes. When the laptop published the pending picture itself, Chatrix skipped the duplicate avatar write even with room sync paused.
 
@@ -110,6 +133,9 @@ The pinned [General tab][room-general] has no Link previews or Timeline visibili
 
 [room-dialog]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/RoomSettingsDialog.tsx
 [space-dialog]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/SpaceSettingsDialog.tsx
+[space-basic-settings]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/spaces/SpaceBasicSettings.tsx#L131
+[room-tabs-view]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/structures/TabbedView.tsx
+[room-tabs-style]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/res/css/structures/_TabbedView.pcss
 [settings-close]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/BaseDialog.tsx#L112
 [room-strings]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/i18n/strings/en_EN.json
 [space-gate]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/utils/space.tsx#L36
@@ -130,7 +156,7 @@ The pinned [General tab][room-general] has no Link previews or Timeline visibili
 
 ## Room and space access
 
-Element labels both the [room][room-security] and [space][space-visibility] tabs **Security & Privacy**. Chatrix labels the space tab **Visibility**. The [Access radios][join-rules] read `m.room.join_rules` and require permission to change it. Selecting a rule writes shared state after any prompts. Directory visibility and guest access are separate. Only rooms offer upgrades from this screen. Spaces omit unsupported choices, except for an existing restricted rule.
+Both clients label the [room][room-security] and [space][space-visibility] tabs **Security & Privacy**. The [Access radios][join-rules] read `m.room.join_rules` and require permission to change it. Selecting a rule writes shared state after any prompts. Directory visibility and guest access are separate. Only rooms offer upgrades from this screen. Spaces omit unsupported choices, except for an existing restricted rule.
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
@@ -175,7 +201,7 @@ Both links close the warning and open a fresh form without a parent space. These
 
 ### [Room General > Room Addresses][room-general] and [public space Security & Privacy > Address][space-visibility]
 
-Rooms and public spaces share an [address editor][room-aliases]. Each change takes effect independently of profile Save. In Chatrix, choose **Room directory** beside **Room addresses** in room General or public space Visibility. For Ask to join, open **Room directory** in room Security & Privacy or space Visibility. Chatrix uses **Publish** and **Unpublish > Confirm unlisting** on both routes. Element writes as soon as you toggle the switch or checkbox.
+Rooms and public spaces share an [address editor][room-aliases]. Each change takes effect independently of profile Save. In Chatrix, choose **Room directory** beside **Room addresses** in room General or public space Security & Privacy. For Ask to join, open **Room directory** in Security & Privacy for either a room or a space. Chatrix uses **Publish** and **Unpublish > Confirm unlisting** on both routes. Element writes as soon as you toggle the switch or checkbox.
 
 `--addresses` checks the [encrypted workshop](../scripts/test-window.py#L2916) and [Lab](../scripts/space_addresses_journey.py). Neither button appeared in invite-only Lab. After Alice chose Anyone can join, Bob could open Settings because Alice had lowered the topic threshold to 0. Publishing addresses still required 50. The space test reads `m.room.canonical_alias`, the local alias list, each alias's destination, the join rule and directory visibility from Synapse as Bob.
 
@@ -378,7 +404,7 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 
 ## Room settings > People
 
-[People][room-people] appears only in rooms with `knock` and `feature_ask_to_join` enabled. Requests are `m.room.member` events keyed by user ID. Element disables both actions on that row while awaiting the result and re-enables them on error. [Chatrix](../src/backend/membership.rs) omits unavailable actions and rechecks the request event ID before acting.
+[People][room-people] appears only in rooms with `knock` and `feature_ask_to_join` enabled. Chatrix also [checks that the room version supports knocking](../src/backend/room_access.rs#L114). Requests are `m.room.member` events keyed by user ID. Element disables both actions on that row while awaiting the result and re-enables them on error. [Chatrix](../src/backend/membership.rs) omits unavailable actions and rechecks the request event ID before acting.
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
@@ -409,9 +435,9 @@ The [room notification tab](https://github.com/element-hq/element-web/blob/a2a99
 
 [room-notifs]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/RoomNotifs.ts
 
-## Room settings > Poll History
+## Room settings > Polls
 
-Element labels this tab [Polls][room-polls]. Chatrix calls it Poll history. Both use the room whose settings are open. Only voting writes an event.
+Both clients label this tab [Polls][room-polls] and use the room whose settings are open. Only voting writes an event.
 
 Element 1.12.25 uses [PollListItemEnded][poll-ended] for the list and [MPollBody][poll-vote] for detail. Both validate each person's latest response and count each selected answer. The list keeps the original option numbers and shows every answer tied for first place. With no votes, [Element's snapshot][poll-empty] shows just the question, date and "Final result based on 0 votes".
 
@@ -426,10 +452,10 @@ Element filters the timeline to poll starts. Chatrix reads pages of 40 room even
 | Past polls > Redactions | Remove a response, the end event or the question in the room. | [Rust](../src/backend/polls.rs) rebuilds the open history and the selected poll from the SDK cache after a response or end redaction. | [Bob used Back](../scripts/poll_journey.py#L361) before Alice removed the end. Trellis returned to Active and Bob's timeline hid the counts again. After a second end, removing the only response showed zero votes and no winner. Removing the question cleared the end card, closed detail and left Supper in Past. |
 | [Load more polls][poll-paging] | Search until a poll start is older than 30 days or the room history ends. Keep the whole page that crosses the cutoff. | Both tabs use the same pages. | [In Orchard](../scripts/poll_journey.py#L663), Rain was 29.5 days old and Thaw was 30.5 days old. Both appeared before the first manual page. The Rust test checks the cutoff itself and one millisecond on either side. |
 | [Load more polls on an empty tab][poll-list] | Show the number of days searched when the oldest poll is known. Each click fetches one older page. | Both tabs keep the action until history runs out, including after a page with no matches. | `empty-past-polls.png` shows no past polls in 31 days and Load more polls. Retry fetched one page of ordinary messages and left the action available. [Removing Thaw](../scripts/poll_journey.py#L857) kept the search period at 31 days. |
-| Poll history > Retry | Retry the failed search or page without changing tabs. | Chatrix keeps loaded questions visible and prevents a second request while loading. | The test proxy rejected the third request. Retry kept Rain and found Thaw. During a delayed request, Thaw moved to Past with zero votes. Removing the end returned it to Active. Both questions survived the failed page. |
+| Polls > Retry | Retry the failed search or page without changing tabs. | Chatrix keeps loaded questions visible and prevents a second request while loading. | The test proxy rejected the third request. Retry kept Rain and found Thaw. During a delayed request, Thaw moved to Past with zero votes. Removing the end returned it to Active. Both questions survived the failed page. |
 | Load more polls > End of history | Remove the action on both tabs when there are no older pages. | Closing settings stops the search. | [Switching rooms](../scripts/poll_journey.py#L838) kept Orchard's delayed error out of the empty encrypted workshop. Back in Orchard, paging reached Frost, a 60-day-old question. Its winning answer, Pear, had one vote in Past and at the highlighted end in the timeline. Back returned to the workshop. |
 | Encrypted polls | Undisclosed polls hide counts until the end. | The settings room can differ from the selected chat. | [Bob voted on Canopy](../scripts/poll_journey.py#L627) in workshop settings while viewing the DM. Synapse received three encrypted events. Bob saw one vote for Elm only after Alice ended the poll. |
-| Poll history > Who can end a poll | The creator or a moderator with permission to redact other people's events. | History checks the end before showing results, accepting a vote or choosing a link. | [Alice sent an end for Rain](../scripts/poll_journey.py#L747) as an ordinary member. She could still vote. Counts stayed hidden and Ctrl-click linked to the question. When the creator ended Rain, both votes counted. |
+| Polls > Who can end a poll | The creator or a moderator with permission to redact other people's events. | History checks the end before showing results, accepting a vote or choosing a link. | [Alice sent an end for Rain](../scripts/poll_journey.py#L747) as an ordinary member. She could still vote. Counts stayed hidden and Ctrl-click linked to the question. When the creator ended Rain, both votes counted. |
 | View poll / Back | Select a question to open detail. The heading returns to the same category. | Dialog only, no automatic vote or room switch. | `--polls` opens Supper from settings and returns to the list. The Room info route also checks Back keeps Past polls. |
 | [Choose an answer][poll-select] | Click or press Enter to vote immediately. The current choice is marked. Repeating it does nothing. | Active polls with send permission. Disclosed answer counts appear after voting or at end. Undisclosed results wait for the end. | In [Harvest](../scripts/poll_journey.py#L284), Alice clicked Apple and pressed Enter on Pear. Bob read exactly two responses referencing Harvest despite repeated activations. `history-vote.png` shows Pear selected with two votes. Removing Pear restored Apple. Removing Apple hid both answer counts. |
 | Choose an answer > Retry vote | A failed send restores the confirmed selection. Retry repeats the same Matrix transaction. | Rust checks the question, current answers, membership and permission before sending. Losing permission leaves the poll read-only. | [Rain](../scripts/poll_journey.py#L763) checks one accepted Pear after a rejected attempt. Synapse rejects the delayed Apple replacement after a permission change. Restoring permission keeps Pear marked and the counts hidden. |

@@ -789,6 +789,10 @@ with ExitStack() as cleanup:
         config = root / ("bob" if sys.argv[1:] == ["--bridges"] else "alice") / "config"
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"show_labs_settings": True}))
+    if sys.argv[1:] == ["--room-tabs"]:
+        from room_tabs_journey import run
+        run(Desktop("alice", root, cleanup), ROOM, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--help-tabs"]:
         from help_tabs_journey import run
         run(lambda: Desktop("alice", root, cleanup), root, SERVER, until, cleanup)
@@ -5308,7 +5312,7 @@ with ExitStack() as cleanup:
         alice.space_menu("Space settings")
         alice.see("General")
         alice.see("Lab")
-        alice.click("Visibility")
+        alice.click("Privacy")
         alice.button_bounds("Ask to join")
         assert "Show advanced" not in json.loads(alice.accessible_controls())
         alice.click("Ask")
@@ -5328,7 +5332,7 @@ with ExitStack() as cleanup:
         alice.press_button("Unpublish")
         alice.press_button("Confirm unlisting")
         until("ask-to-join space unlisted", lambda: listing_visibility() == "private")
-        alice.press_button("Back to Visibility")
+        alice.press_button("Back to Security & Privacy")
         alice.see("knock")
         alice.press_button("Anyone can join")
         from guest_access_journey import run as check_guest_access
@@ -5371,7 +5375,7 @@ with ExitStack() as cleanup:
         alice.space_menu("Space settings")
         alice.see("General")
         assert absent("advanced")
-        alice.click("Visibility")
+        alice.click("Privacy")
         from sidebar_journey import checkbox
         checkbox(alice, until, "Preview space", True)
         alice.press_button("Show advanced")
@@ -5395,6 +5399,7 @@ with ExitStack() as cleanup:
         assert not any(w["text"] == "Enable" for w in bob.words() if int(w["left"]) >= 440)
         alice.press_button("Enable encryption in settings")
         alice.see("Privacy")
+        assert [name for name, active, *_ in json.loads(alice.accessible_controls("--tabs")) if active] == ["Security & Privacy"]
         bob.press_button("Open room settings")
         bob.click("Privacy")
         bob.see("disabled")
@@ -5404,6 +5409,7 @@ with ExitStack() as cleanup:
         alice.click("Enable", buttons=True)
         alice.click("Continue", buttons=True)
         alice.press_button("Learn about encryption")
+        assert not json.loads(alice.accessible_controls("--tabs"))
         until("owner opened deployment encryption guide", lambda: opened_help.read_text().strip() == SERVER + "/encryption-guide")
         alice.click("Cancel", buttons=True)
         bob.see("disabled")

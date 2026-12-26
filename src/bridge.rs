@@ -2340,6 +2340,7 @@ pub fn account(
                 "invitesBlocked":s.invite_policy.blocked(),
                 "accountMediaPreviews":s.account_media_previews.media_previews,
                 "roomMediaPreviews":summary.and_then(|r| r.media_preview_override.media_previews.as_ref()),
+                "settingsRoomName":summary.map(|r| &r.name),
                 "roomAvatarFallback":summary.map(|r| crate::appearance::avatar_fallback(
                     r.dm_partner.as_deref().unwrap_or(&r.id), &r.name,
                     s.appearance.dark(s.system_dark, &s.preferences, &s.setting_defaults),

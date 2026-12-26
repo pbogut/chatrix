@@ -13,15 +13,16 @@ export class SettingsTabs {
     this.scroll.scroll_to_item(index);
     cx.notify();
   }
-  render(active, panel, state, t, busy, locked, cx) {
+  render(active, panel, state, t, busy, locked, cx, {heading, compactAt = 1024, visibleArgs = [state]} = {}) {
     const {presentation:p, missingRecoveryKey} = state;
     const {colors:c, fontDelta} = p;
-    const compact = window.viewport_size().width <= 1024;
+    const viewport = window.viewport_size().width;
+    const narrow = viewport <= 1024, compact = viewport <= compactAt;
     const width = compact ? 40 : 220;
-    // Keep handles attached to their original tabs even when a row before Help disappears.
+    // Keep focus on the same tab when rows change, or on the active tab if it disappears.
     const focused = this.items.find(item => item.handle.is_focused());
     const previous = this.visible;
-    this.visible = this.items.filter(item => !item.visible || item.visible(state));
+    this.visible = this.items.filter(item => !item.visible || item.visible(...visibleArgs));
     if (focused && previous.indexOf(focused) !== this.visible.indexOf(focused)) {
       cx.timer.after(0, cx => {
         if (!focused.handle.is_focused()) return;
@@ -30,7 +31,7 @@ export class SettingsTabs {
       });
     }
     const count = this.visible.length;
-    const tabs = v_flex().id("settings-tabs").role("tab_list").accessibility_label(t("Settings"))
+    const tabs = v_flex().id("settings-tabs").role("tab_list").accessibility_label(heading ?? t("Settings"))
       .w(width).h_full().flex_none().overflow_y_scroll().track_scroll(this.scroll)
       .key_context("ChatrixShortcuts").on_action("shortcuts-escape", () => { if (!locked) closeSettings(); })
       .on_action("shortcuts-home", (_, cx) => this.focus(0, cx))
@@ -70,10 +71,10 @@ export class SettingsTabs {
           .text_size(12 + fontDelta).child(label))) : item);
     }
     return h_flex().size_full().justify_center().bg(c.background).text_color(c.text).text_size(16 + fontDelta)
-      .child(v_flex().size_full().max_w(1060).px(compact ? 44 : 32).pt(compact ? 69 : 74).pb(32).gap(36)
+      .child(v_flex().size_full().max_w(1060).px(narrow ? 44 : 32).pt(narrow ? 69 : 74).pb(32).gap(36)
         .child(h_flex().pl(8).gap(6).text_size(24 + fontDelta).line_height("30px")
-          .child(div().font_semibold().child(t("Settings") + ":"))
-          .child(t(active === "Keyboard" ? "Keyboard shortcuts" : active)))
+          .child(div().font_semibold().when(!!heading, el => el.min_w(0).truncate()).child(heading ?? t("Settings") + ":"))
+          .when(!heading, el => el.child(t(active === "Keyboard" ? "Keyboard shortcuts" : active))))
         .child(h_flex().flex_1().min_h(0).gap(compact ? 32 : 60).child(tabs)
           .child(panel.role("tab_panel").accessibility_label(t(active)).flex_1().min_w(0).max_w(652))));
   }

@@ -141,7 +141,7 @@ def chatrix(alice, until, open_element):
         alice.xdo("key", key)
         until("space menu focus " + name, lambda: name in json.loads(alice.accessible_controls("--focused")))
     alice.xdo("key", "Return")
-    alice.button_bounds("Visibility")
+    alice.button_bounds("Security & Privacy")
     alice.button_bounds("Choose picture")
     alice.press_button("Back to chat")
     x, y, w, h = alice.button_bounds("Lab")
@@ -532,7 +532,7 @@ def chatrix(alice, until, open_element):
     alice.focus_button("Lab")
     alice.xdo("key", "shift+F10")
     alice.press_button("Space settings")
-    alice.press_button("Visibility")
+    alice.press_button("Security & Privacy")
     alice.press_button("Anyone can join")
     alice.see("public")
     assert api("rooms/" + quote(lab_id, safe="") + "/state/m.room.join_rules")["join_rule"] == "public"

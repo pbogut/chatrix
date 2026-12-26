@@ -63,9 +63,11 @@ def call_permissions(alice, bob, api, room):
     assert bob.app.wait(timeout=15) == 0
     (bob.config / "config.json").write_text(json.dumps({"element_call":{"disable":True}}))
     bob.start()
-    bob.press_button("Room info")
+    # Restart restores the open Room info panel. Toggling it would close it.
     bob.click_room_action("Room settings")
     bob.see("General")
+    assert [name for name, *_ in json.loads(bob.accessible_controls("--tabs"))] == [
+        "General", "Security & Privacy", "Roles & Permissions", "Notifications", "Polls", "Advanced"]
     assert not any(w["text"] == "Video" for w in bob.words(True, enlarged=True))
     assert api(bob, powers)["events"][member] == 0
     print("PASS: the member could send call state only at the configured levels. Public call creation required moderator power; unrelated fields survived. Disabling Element Call on one deployment hid the tab without changing the room.", flush=True)

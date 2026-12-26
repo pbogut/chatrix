@@ -11,7 +11,7 @@ def bridges(alice, bob, api, room, until):
 
     def check_bridges_hidden(app):
         app.press_button("Open room settings")
-        app.button_bounds("Poll history")
+        app.button_bounds("Polls")
         assert "Bridges" not in json.loads(app.accessible_controls())
         app.press_button("Back to chat")
 

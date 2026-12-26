@@ -137,10 +137,9 @@ def run(desktop, server, workshop, until, cleanup, owner):
     def access(target):
         if target == lab:
             app.space_menu("Space settings")
-            app.press_button("Visibility")
         else:
             app.press_button("Open room settings")
-            app.press_button("Security & Privacy")
+        app.press_button("Security & Privacy")
 
     def chat():
         app.press_button("Back to chat")
@@ -227,7 +226,7 @@ def run(desktop, server, workshop, until, cleanup, owner):
         denied("Publish", "public", "private")
         app.press_button("Publish")
         listing("public")
-        app.press_button("Back to Visibility" if target == lab else "Back to Security & Privacy")
+        app.press_button("Back to Security & Privacy")
         status("Who can join · knock")
         assert {"Anyone can join", "Invitation only"}.isdisjoint(buttons())
         chat()

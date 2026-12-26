@@ -243,6 +243,10 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/settings-tabs.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("room-tabs.js"),
+            include_bytes!("../defaults/frame/room-tabs.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("sidebar.js"),
             include_bytes!("../defaults/frame/sidebar.js"),
         )?;

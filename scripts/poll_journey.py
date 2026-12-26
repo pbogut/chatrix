@@ -31,7 +31,7 @@ def open_history(app, name="DM"):
     other = app.see(name, left=70, right=438)
     app.xdo("mousemove", "--window", app.window, int(other["left"])+4, int(other["top"])+4, "click", 3)
     app.click("settings", left=70, right=438)
-    app.press_button("Poll history")
+    app.press_button("Polls")
 
 
 def check_private(app, selected, other):
