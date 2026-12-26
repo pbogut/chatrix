@@ -32,6 +32,9 @@ const permissionNames = {
   "org.matrix.msc3401.call": "Start calls", "org.matrix.msc3401.call.member": "Join calls", "im.vector.modular.widgets": "Manage widgets",
 };
 
+const accountNotifications = "Account notifications";
+const notificationGroups = ["Default notification level", "Activity and mentions", "Reset notification rules"];
+
 const sessionFilters = {
   Verified: {
     advice:"For best security, remove any session that you don't recognize or use anymore.",
@@ -244,6 +247,15 @@ export default class Account extends View {
     const page = open => (cx, p) => {
       if (this.settingsNavigationLocked()) return;
       if (this.sessionPage) this.leaveSessions();
+      if (this.notificationsPage) {
+        this.leaveNotifications();
+        // A tab switch leaves the room editor too. Only the explicit back
+        // link returns to the room and its independent notification rule.
+        if (this.roomNotifications) {
+          this.roomNotifications = false;
+          this.editor = this.draft = null;
+        }
+      }
       if (this.appearance || this.sidebar) this.error = this.info = "";
       this.appearance = this.sidebar = this.keyboard = false;
       this.settingsBack.focus();
@@ -506,9 +518,23 @@ export default class Account extends View {
   }
   openNotifications(cx) {
     if (this.busy) return;
-    this.notificationsPage = true; this.notificationsEnabled = null;
+    this.showNotifications(cx);
+    this.notificationsEnabled = null;
     this.accountRulesRevision = details().pushRulesRevision;
     this.run(cx, "accountNotifications", "read");
+  }
+  showNotifications(cx, page = accountNotifications) {
+    if (this.settingsNavigationLocked()) return;
+    this.notificationsPage = page;
+    this.notificationTargets = null;
+    this.error = this.info = "";
+    this.settingsBack.focus();
+    cx.notify();
+  }
+  leaveNotifications() {
+    this.notificationsPage = this.notificationsEnabled = this.notificationTargets = null;
+    this.keyword.set_value("");
+    this.error = this.info = "";
   }
   openReport(endpoint, cx) {
     this.report = {endpoint, issue:InputState.new(), context:InputState.new()};
@@ -600,8 +626,9 @@ export default class Account extends View {
     this.expandedReason = null; this.unban = null; this.error = ""; cx.notify();
   }
   settingsNavigationLocked() {
-    // A list read can be abandoned. Keep saves and device actions on their originating page.
-    return !!((this.sessionPage || this.appearance || this.sidebar) && this.busy && !this.refreshingSessions);
+    // Reads can finish after a tab switch. Keep saves and device actions on their originating page.
+    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage)
+      && this.busy && !this.refreshingSessions && !this.readingNotifications);
   }
   leaveSessions() {
     this.sessionRefresh?.cancel();
@@ -666,6 +693,9 @@ export default class Account extends View {
   }
   run(cx, action, ...args) {
     if (this.busy) return;
+    this.readingNotifications = (action === "accountNotifications" && args[0] === "read")
+      || (action === "notificationTargets" && !args.length);
+    const notificationPage = this.notificationsPage;
     if (action === "listSessions") {
       this.refreshingSessions = true;
       this.sessionRefresh?.cancel();
@@ -744,11 +774,11 @@ export default class Account extends View {
         if (action === "roomTimelineSettings" && this.timelinePage) this.timelinePage.settings = result;
         if (action === "serversInRoom") this.serversInRoom = result;
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
-        if (action === "accountNotifications") this.notificationsEnabled = result;
+        if (action === "accountNotifications" && this.notificationsPage === notificationPage) this.notificationsEnabled = result;
         if (action === "testNotification") this.info = result;
         if (action === "subscribePolicy") this.policyAddress.set_value("");
         if (action === "editPersonalRule" && args[1]) this.policyPattern.set_value("");
-        if (action === "notificationTargets") this.notificationTargets = result;
+        if (action === "notificationTargets" && this.notificationsPage === notificationPage) this.notificationTargets = result;
         if (["notificationKeyword", "groupedNotification"].includes(action) && args[0] === "add") this.keyword.set_value("");
         if (action === "emailAddresses" || action === "phoneNumbers") {
           if (args[0] === "cancel") this.identifiers.pending = null;
@@ -848,7 +878,8 @@ export default class Account extends View {
           this.applySessions(await perform("listSessions"));
         }
       } catch (err) {
-        if (action !== "listSessions" || this.sessionPage) this.error = String(err.message ?? err);
+        if ((action !== "listSessions" || this.sessionPage) && (!this.readingNotifications || this.notificationsPage === notificationPage))
+          this.error = String(err.message ?? err);
         if (action === "createRoom" && this.newRoom?.join === "public") this.newRoom.address.focus();
         // A successful rename closes the editor before reloading the list.
         // A failed reload belongs to the page, not the name field.
@@ -907,6 +938,7 @@ export default class Account extends View {
         } else this.manualLink = true;
       }
       this.refreshingSessions = false;
+      this.readingNotifications = false;
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
       if (action === "changePassword" || action === "register") this.clearNewPassword();
       cx.notify();
@@ -937,7 +969,7 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!this.busy);
-    const button = this.appearance || this.sidebar ? accountButton : makeButton;
+    const button = this.appearance || this.sidebar || this.notificationsPage ? accountButton : makeButton;
     const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
       const names = {en:"English", pl:"Polski"};
@@ -1280,6 +1312,29 @@ export default class Account extends View {
       .child(makeButton("back-chat", t("Back to chat"), () => closeSettings()).disabled(this.sidebar && this.settingsNavigationLocked()));
     let inlineError = false;
     let settingsTab;
+    const notificationPanel = () => {
+      settingsTab = "Notifications";
+      inlineError = !!(this.busy || this.error);
+      const nested = this.notificationsPage !== accountNotifications;
+      const back = nested ? "Back to notifications" : this.roomNotifications ? "Back to room notifications" : t("Back to settings");
+      const locked = this.settingsNavigationLocked();
+      const goBack = cx => {
+        if (this.settingsNavigationLocked()) return;
+        if (nested) this.showNotifications(cx);
+        else if (this.roomNotifications) {
+          this.leaveNotifications();
+          this.settingsBack.focus();
+          cx.notify();
+        } else this.openAccount(cx);
+      };
+      return v_flex().id("notifications-" + this.notificationsPage).h_full().gap(8).pr(14).overflow_y_scrollbar()
+        .child(h_flex().flex_wrap().gap(8)
+          .child(makeButton("back-settings", back, goBack).disabled(locked))
+          .child(makeButton("back-chat", t("Back to chat"), () => closeSettings()).disabled(locked)))
+        .child(h_flex().gap(8).items_center().child(div().font_semibold().child(this.notificationsPage))
+          .when(!!this.busy, el => el.child(statusLabel(t("Working…")))))
+        .when(!!this.error, el => el.child(statusLabel(this.error.replace(/^`account\.perform`: /, "")).text_color(c.criticalText)));
+    };
     let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
          : this.editor?.target === "room" ? this.editor.title : t(this.sessionPage ? "Sessions" : s.user ? "Account settings" : "Sign in to Chatrix")));
@@ -1540,10 +1595,8 @@ export default class Account extends View {
           cx => this.run(cx, page, "cancel")).disabled(!!this.busy));
       }
       content.child(button("refresh-identifiers", "Refresh", cx => this.run(cx, page, "list")));
-    } else if (this.targetsPage) {
-      content.child(button("back-notifications", "Back to notifications", cx => { if (!this.busy) { this.targetsPage = false; cx.notify(); } }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Email notifications"));
+    } else if (this.notificationsPage === "Email notifications") {
+      content = notificationPanel();
       if (this.notificationTargets) {
         const { emails, targets } = this.notificationTargets;
         if (!emails.length) content.child(label("No email addresses on this account"));
@@ -1553,21 +1606,18 @@ export default class Account extends View {
         for (const target of targets) content.child(label(target.app + " · " + target.device));
       }
       content.child(button("refresh-targets", "Refresh", cx => this.run(cx, "notificationTargets")));
-    } else if (this.notificationGroup) {
+    } else if (notificationGroups.includes(this.notificationsPage)) {
       const group = s.notificationGroups;
       const prefs = group?.settings;
       const change = (cx, key, value) => this.run(cx, "groupedNotification", key, String(value));
       const toggle = (key, name) => button("group-" + key, `${name}: ${prefs[key] ? "on" : "off"}`,
         cx => change(cx, key, !prefs[key]));
-      content.child(button("back-notifications", "Back to notifications", cx => {
-        if (!this.busy) { this.notificationGroup = null; cx.notify(); }
-      })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child(this.notificationGroup));
+      content = notificationPanel();
       if (!prefs) content.child(label("Waiting for notification rules…"));
-      else if (group.pending && this.notificationGroup !== "Reset notification rules") {
+      else if (group.pending && this.notificationsPage !== "Reset notification rules") {
         content.child(label("Your account has individual push rules. Combine the message, mention, activity and keyword rules to use these settings. Room overrides stay in place."))
           .child(button("proceed", "Proceed", cx => change(cx, "proceed", "")));
-      } else if (this.notificationGroup === "Default notification level") {
+      } else if (this.notificationsPage === "Default notification level") {
         const selected = prefs.rooms ? "all" : prefs.people ? "people" : "mentions";
         for (const [key, name] of [["all","All messages"],["people","People, mentions and keywords"],["mentions","Mentions and keywords only"]]) {
           content.child(button("level-" + key, (selected === key ? "✓ " : "") + name, cx => change(cx, "level", key)));
@@ -1575,11 +1625,11 @@ export default class Account extends View {
         content.child(label("Play a sound for"))
           .child(prefs.people ? toggle("peopleSound", "People") : label("People: off (direct messages are quiet)"))
           .child(toggle("mentionSound", "Mentions and keywords")).child(toggle("callSound", "Calls"));
-      } else if (this.notificationGroup === "Activity and mentions") {
+      } else if (this.notificationsPage === "Activity and mentions") {
         content.child(toggle("invites", "Invitations")).child(toggle("activity", "Room activity"))
           .child(toggle("notices", "Bot notices")).child(toggle("userMentions", "Mentions of me"))
           .child(toggle("roomMentions", "Room mentions")).child(label("Keywords"))
-          .child(field("New keyword", this.keyword)).child(button("add-word", "Add keyword", cx => change(cx, "add", this.keyword.value())));
+          .child(field("New keyword", this.keyword, !!this.busy)).child(button("add-word", "Add keyword", cx => change(cx, "add", this.keyword.value())));
         if (prefs.words.length) content.child(toggle("keywordMentions", "Notify for keywords"));
         for (const word of prefs.words) content.child(h_flex().gap(8).items_center().child(div().child(word))
           .child(button("remove-" + word, "Remove", cx => change(cx, "remove", word))));
@@ -1587,13 +1637,11 @@ export default class Account extends View {
         content.child(label("Restore the account's default message, sound and activity rules and remove its keywords. Per-room settings stay in place."))
           .child(button("reset-rules", "Confirm reset", cx => change(cx, "reset", "")));
       }
-    } else if (this.keywordPage) {
-      content.child(button("back-notifications", "Back to notifications", cx => { this.keywordPage = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Keyword notifications"));
+    } else if (this.notificationsPage === "Keyword notifications") {
+      content = notificationPanel();
       const keywords = s.keywordSettings;
       if (keywords) {
-        content.child(field("New keyword", this.keyword))
+        content.child(field("New keyword", this.keyword, !!this.busy))
           .child(button("add-keyword", "Add keyword", cx => this.run(cx, "notificationKeyword", "add", this.keyword.value())));
         if (keywords.words.length) content.child(label("Notify for keywords: " + keywords.mode))
           .child(h_flex().gap(8).children(["Off", "On", "Noisy"].map(mode =>
@@ -1601,11 +1649,9 @@ export default class Account extends View {
         for (const word of keywords.words) content.child(h_flex().gap(8).items_center().child(div().child(word))
           .child(button("remove-" + word, "Remove", cx => this.run(cx, "notificationKeyword", "remove", word))));
       } else content.child(label("Waiting for notification rules…"));
-    } else if (this.messageRulesPage) {
-      content.child(button("back-notifications", "Back to notifications", cx => { this.messageRulesPage = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child(this.messageRulesPage));
-      const names = this.messageRulesPage === "Mentions and events"
+    } else if (this.notificationsPage === "Message notifications" || this.notificationsPage === "Mentions and events") {
+      content = notificationPanel();
+      const names = this.notificationsPage === "Mentions and events"
         ? {".m.rule.contains_user_name":"My username", ".m.rule.contains_display_name":"My display name",
            ".m.rule.roomnotif":"Room mentions", ".m.rule.invite_for_me":"Invitations", ".m.rule.call":"Incoming calls",
            ".m.rule.suppress_notices":"Bot notices", ".m.rule.tombstone":"Room upgrades"}
@@ -1620,15 +1666,11 @@ export default class Account extends View {
       if (!s.messageNotificationModes) content.child(label("Waiting for notification rules…"));
     } else if (this.notificationsPage) {
       const grouped = s.groupedNotifications;
-      const openGroup = (cx, name) => { if (!this.busy) { this.notificationGroup = name; cx.notify(); } };
       if (!this.busy && this.accountRulesRevision !== s.pushRulesRevision) {
         this.accountRulesRevision = s.pushRulesRevision;
         this.notificationsEnabled = s.syncedNotificationsEnabled;
       }
-      content.child(button("back-settings", this.roomNotifications ? "Back to room notifications" : "Back to settings", cx => {
-        if (!this.busy) { this.notificationsPage = false; this.error = ""; cx.notify(); }
-      })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Account notifications"))
+      content = notificationPanel()
         .when(this.notificationsEnabled != null && (!grouped || s.notificationGroups && !s.notificationGroups.pending), el => el.child(button("account-notifications",
           "Notifications for this account: " + (this.notificationsEnabled ? "on" : "off"),
           cx => grouped ? this.run(cx, "groupedNotification", "account", String(!this.notificationsEnabled))
@@ -1646,16 +1688,15 @@ export default class Account extends View {
             cx => this.run(cx, "desktopNotifications", "audioNotificationsEnabled", !s.desktopNotifications.audioNotificationsEnabled)))
           .child(button("notification-preview", `Message preview: ${s.desktopNotifications.notificationBodyEnabled ? "on" : "off"}`,
             cx => this.run(cx, "desktopNotifications", "notificationBodyEnabled", !s.desktopNotifications.notificationBodyEnabled))))
-        .when(grouped, el => el.children(["Default notification level", "Activity and mentions", "Reset notification rules"].map(name =>
-          button(name, name, cx => openGroup(cx, name)))))
-        .when(this.notificationsEnabled && !grouped, el => el.child(button("message-rules", "Message rules", cx => {
-          this.messageRulesPage = "Message notifications"; cx.notify();
-        })).child(button("mention-rules", "Mentions and events", cx => {
-          this.messageRulesPage = "Mentions and events"; cx.notify();
-        })).child(button("keyword-rules", "Keywords", cx => { this.keywordPage = true; cx.notify(); })))
+        .when(grouped, el => el.children(notificationGroups.map(name =>
+          button(name, name, cx => this.showNotifications(cx, name)))))
+        .when(this.notificationsEnabled && !grouped, el => el
+          .child(button("message-rules", "Message rules", cx => this.showNotifications(cx, "Message notifications")))
+          .child(button("mention-rules", "Mentions and events", cx => this.showNotifications(cx, "Mentions and events")))
+          .child(button("keyword-rules", "Keywords", cx => this.showNotifications(cx, "Keyword notifications"))))
         .when(grouped || this.notificationsEnabled, el => el.child(button("notification-targets", "Email and push targets", cx => {
           if (this.busy) return;
-          this.targetsPage = true; this.notificationTargets = null; this.run(cx, "notificationTargets");
+          this.showNotifications(cx, "Email notifications"); this.run(cx, "notificationTargets");
         })))
         .when(s.hasUnreadRooms, el => el.child(button("mark-all-read", "Mark all as read", cx => this.run(cx, "markAllRead"))))
         .child(button("list-activity", "Show all room list activity: " + (p.showRoomActivity ? "on" : "off"),
@@ -2737,7 +2778,8 @@ export default class Account extends View {
         .child(label("Current setting: " + (modes[this.notificationMode] || (this.notificationMode ? "Custom rule" : "Loading…"))))
         .children(Object.entries(modes).map(([mode, title]) => button("notifications-" + mode, title,
           cx => this.run(cx, "roomNotifications", this.editor.id, mode))))
-        .child(button("account-notification-settings", "Account notification settings", cx => this.openNotifications(cx)))
+        .child(accountButton("account-notification-settings", "Account notification settings", cx => this.openNotifications(cx))
+          .track_focus(this.settingsBack))
         .child(button("room-sound", "Notification sound", cx => {
           if (this.busy) return;
           this.roomSound = null; this.chosenSound = null; this.soundPage = true; this.run(cx, "roomSound", this.editor.id, "read");
@@ -3498,7 +3540,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)

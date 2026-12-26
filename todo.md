@@ -867,7 +867,7 @@ Start the settings store with the first theme or notification preference. Add th
 - [ ] Implement a typed Rust settings store with Element's effective scopes: default, deployment config, platform, device, account, room, per-account-in-room and per-device-in-room. Match precedence, inheritance/reset and locked values. Use interoperable Matrix account data, push rules and room state where Element does. Keep personal layouts intact on upgrade.
 - [ ] Build app-owned user, room and space settings navigation, including direct links from the relevant panel. Give mods typed access to effective presentation preferences. Keep credentials, exported keys, device trust, and sensitive OS or account operations in app-owned flows.
 
-Account, Sessions, Appearance, Keyboard and Sidebar share [user settings tabs](docs/element-controls.md#user-settings-navigation). `--keyboard` checks All settings, Ctrl+/, keyboard and pointer switches, and Back to settings. It measures 220 × 40 px tabs at 1120 px and 40 × 40 px icons at 640 px. The Sessions list has 638 and 466 px for content at those widths.
+Account, Sessions, Appearance, Notifications, Keyboard and Sidebar share [user settings tabs](docs/element-controls.md#user-settings-navigation). `--keyboard` checks All settings, Ctrl+/, keyboard and pointer switches, and Back to settings. It measures 220 × 40 px tabs at 1120 px and 40 × 40 px icons at 640 px. The Sessions list has 638 and 466 px for content at those widths.
 
 `--session-reminders` checks direct entry from new and unverified login prompts. Leaving Sessions clears the selection, filter, expanded cards, draft name and scroll position. `--keyboard` leaves during refresh and `--login-qr` leaves during Link new device. Neither reply changes the new page. QR login, verification and sign-out confirmations stay separate.
 
@@ -875,7 +875,11 @@ Account, Sessions, Appearance, Keyboard and Sidebar share [user settings tabs](d
 
 `--fonts` switched to Sidebar before Apply font and found the original empty field on return. The applied family survived restart. `--themes` checked Quick settings and palette inheritance. `--element-appearance` and `--element-sidebar` checked separate account and device choices for image size, layout and sidebar groups. `--layout` returned from Ctrl+/ to the same draft and caret.
 
-Notifications, Preferences, Security & Privacy, Encryption, Labs and Help & About still need persistent tabs. Element's conditional Labs and Mjolnir tabs and its Encryption recovery indicator remain open.
+`--notification-tabs` measured Notifications at (62, 260) in both clients at 1120 px and (44, 255) at 640 px. Chatrix kept all 11 tabs through the legacy and grouped rules, keyword editor and email targets. Enter opened Notifications, Space switched to Appearance and clicking Notifications returned to the top. Back to room notifications restored focus to the account link and kept the room's Mentions & keywords rule.
+
+Neither a late rules error nor a late push targets error appeared on Sidebar. Both Chatrix editors locked navigation during saves. Switching tabs cleared the rejected keyword Sorrel. Saving Mint and reopening showed the new rule. Element allows tab changes during saves and keeps the controls on one page. Its grouped editor needs the older mention rules for [the write comparison](docs/element-controls.md#user-settings--notifications). Synapse 1.99.0 supplied them and 1.166.0 returned 404.
+
+Preferences, Security & Privacy, Encryption, Labs and Help & About still need persistent tabs. Element's conditional Labs and Mjolnir tabs and its Encryption recovery indicator remain open.
 
 User settings, one checkbox per in-scope Element tab:
 

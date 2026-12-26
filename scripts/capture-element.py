@@ -529,7 +529,7 @@ def capture(root, output, mode):
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -558,6 +558,10 @@ def capture(root, output, mode):
                     page.evaluate("location.hash = '/home'")
                     page.locator(".mx_HomePage").wait_for()
                     shot("home")
+                    if mode == "--notification-tabs":
+                        from notification_tabs_journey import element
+                        element(page, shot)
+                        return
                     if mode == "--section-announcement":
                         later = page.get_by_role("button", name="Later", exact=True)
                         page.add_locator_handler(later, lambda: later.click())

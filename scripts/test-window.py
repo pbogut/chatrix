@@ -777,6 +777,10 @@ with ExitStack() as cleanup:
         run(Desktop("bob", root, cleanup), SERVER, ROOM, root, until, cleanup, new_session("Owner"))
         sys.exit(0)
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--notification-tabs"]:
+        from notification_tabs_journey import run
+        run(alice, SERVER, until, cleanup)
+        sys.exit(0)
     if sys.argv[1:] == ["--room-alternatives"]:
         from room_alternatives_journey import run
         run(alice, SERVER, ROOM, until)
@@ -4502,7 +4506,10 @@ with ExitStack() as cleanup:
             bob.click("Back", buttons=True)
             bob.click("Mark", buttons=True)
             bob.xdo("mousemove", "--window", bob.window, 550, 540, "click", "--repeat", 15, 5)
-            bob.see("Marked")
+            marked = until("marked four rooms as read", lambda: bob.accessible_controls(
+                "--status-bounds", "Marked 4 rooms as read").strip())
+            _, y, _, h = json.loads(marked)
+            assert 140 <= y < y + h <= 708, marked
             def read_positions():
                 sql = "select room_id,event_id from receipts_linearized where user_id='@bob:chatrix.test' and receipt_type=?"
                 def receipts(kind):
