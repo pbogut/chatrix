@@ -14,7 +14,7 @@ import { SessionFilter } from "./session-filter.js";
 import { SessionOptions } from "./session-menu.js";
 import { linkNewDevice, sessionAdvice, sessionDetails, sessionLink, sessionTrust } from "./session-details.js";
 import { sessionSelection, translator } from "./language.js";
-import { passwordStrength, sessionActivity, timezones } from "account";
+import { checkRoomAddress, passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
 import { ImageViewer } from "./image-viewer.js";
@@ -533,6 +533,48 @@ export default class Account extends View {
       this.busy = false; cx.notify();
     });
   }
+  startRoom(cx, isPublic) {
+    if (this.busy) return;
+    const draft = this.newRoom = {
+      name:InputState.new({placeholder:"Room name"}), topic:InputState.new({placeholder:"Room topic"}),
+      address:InputState.new({placeholder:"Room address"}), public:isPublic, encrypted:!isPublic,
+    };
+    for (const input of [draft.name, draft.topic, draft.address]) {
+      input.on("change", (_, cx) => {
+        if (this.newRoom === draft) this.roomEdited(cx);
+      });
+    }
+    this.confirmPublic = false; this.confirmEncryption = null;
+    draft.name.focus(); this.roomEdited(cx);
+  }
+  roomEdited(cx) {
+    this.newRoom.check = null;
+    this.error = ""; this.info = ""; cx.notify();
+  }
+  createRoom(cx, draft, encrypted) {
+    if (this.busy || draft.check || this.newRoom !== draft) return;
+    const name = draft.name.value(), topic = draft.topic.value();
+    if (!name.trim()) {
+      this.error = "Enter a room name"; draft.name.focus(); cx.notify(); return;
+    }
+    if (!draft.public) return this.run(cx, "createRoom", name, false, encrypted, topic);
+    const address = draft.address.value();
+    // The check is cancellable. Only lock the form once we send createRoom.
+    const check = draft.check = {};
+    this.error = ""; cx.notify();
+    cx.spawn(async cx => {
+      let error = null;
+      try { await checkRoomAddress(address); }
+      catch (err) { error = String(err.message ?? err); }
+      if (this.newRoom !== draft || draft.check !== check) return;
+      draft.check = null;
+      if (!roomAccess(this.editor.id)) return;
+      if (error !== null) {
+        this.error = error; draft.address.focus(); cx.notify(); return;
+      }
+      this.run(cx, "createRoom", name, true, encrypted, topic, address);
+    });
+  }
   openAliases(cx) {
     if (this.busy) return;
     this.aliases = null; this.aliasPage = true; this.aliasRemoval = null; this.localAddressesOpen = false;
@@ -798,6 +840,7 @@ export default class Account extends View {
         }
       } catch (err) {
         if (action !== "listSessions" || this.sessionPage) this.error = String(err.message ?? err);
+        if (action === "createRoom" && this.newRoom?.public) this.newRoom.address.focus();
         // A successful rename closes the editor before reloading the list.
         // A failed reload belongs to the page, not the name field.
         if (action === "renameSession" && this.sessionEdit?.id === args[0]) {
@@ -2948,15 +2991,6 @@ export default class Account extends View {
         this.version = null; this.accessUpgrade = rule; this.versionPage = true;
         this.run(cx, "roomVersion", id, "reviewAccess", rule);
       });
-      const createInstead = (isPublic, cx) => {
-        isPublic = isPublic && s.presentation.allowPublicRooms;
-        this.newRoom = {
-          name:InputState.new({placeholder:"Room name"}), topic:InputState.new({placeholder:"Room topic"}),
-          public:isPublic, encrypted:!isPublic,
-        };
-        this.confirmPublic = false; this.confirmEncryption = null;
-        this.newRoom.name.focus(); cx.notify();
-      };
       const option = (key, value, title, selected, editable) => {
         const text = (selected ? "✓ " : "") + title;
         if (!editable || selected) return label(text);
@@ -2968,38 +3002,45 @@ export default class Account extends View {
           set(cx, key, value);
         });
       };
-      content.child(button("back-general", "Back to General", cx => { if (!this.busy) { this.accessPage = false; this.newRoom = null; this.confirmPublic = false; this.confirmEncryption = null; this.info = ""; this.error = ""; cx.notify(); } }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
+      const creating = !!this.newRoom && !!this.busy;
+      content.child(button("back-general", "Back to General", cx => {
+        if (this.busy) return;
+        this.accessPage = false; this.newRoom = null; this.confirmPublic = false; this.confirmEncryption = null;
+        this.info = ""; this.error = ""; cx.notify();
+      }).disabled(creating))
+        .child(button("back-chat", "Back to chat", () => { this.newRoom = null; closeSettings(); }).disabled(creating))
         .child(div().font_semibold().child(space ? "Visibility" : "Security & Privacy"));
       if (!access) content.child(label("You are no longer in this room."));
       else if (this.newRoom) {
         const draft = this.newRoom;
         const policy = s.roomCreation[draft.public ? "public" : "private"];
         const encrypted = policy.locked ? policy.enabled : draft.encrypted ?? policy.enabled;
-        const create = cx => {
-          if (this.busy) return;
-          const name = draft.name.value();
-          if (!name.trim()) {
-            this.error = "Enter a room name"; draft.name.focus(); cx.notify(); return;
-          }
-          this.run(cx, "createRoom", name, draft.public, encrypted, draft.topic.value());
-        };
+        const create = cx => this.createRoom(cx, draft, encrypted);
         const cancel = cx => { if (!this.busy) { this.newRoom = null; this.error = ""; cx.notify(); } };
+        const suffix = s.user.slice(s.user.indexOf(":"));
+        inlineError = !!this.error;
         content.key_context("ChatrixCreateRoom")
           .on_action("create-room", (_, cx) => create(cx))
           .on_action("cancel-create-room", (_, cx) => cancel(cx))
           .child(div().font_semibold().child("Create a new room"))
-          .child(field("Name of the new room", draft.name))
-          .child(field("Topic (optional)", draft.topic))
+          .child(field("Name of the new room", draft.name, !!this.busy))
+          .child(field("Topic (optional)", draft.topic, !!this.busy))
           .child(s.presentation.allowPublicRooms ? button("new-room-access", draft.public ? "Public and listed" : "Private", cx => {
-            if (!this.busy) { draft.public = !draft.public; draft.encrypted = null; cx.notify(); }
-          }) : label("Private"))
+            if (!this.busy) { draft.public = !draft.public; draft.encrypted = null; this.roomEdited(cx); }
+          }).disabled(!!this.busy) : label("Private"))
+          .when(draft.public, el => el.child(v_flex().gap(3).child(label("Room address"))
+            .child(h_flex().items_center().gap(5).child(label("#"))
+              .child(Input.new(draft.address).accessibility_label("Room address on " + suffix.slice(1))
+                .flex_1().min_w(0).h(36).p(7).rounded(5).bg(c.field).text_color(c.text).disabled(!!this.busy))
+              .child(label(suffix).max_w(210).truncate().tooltip(suffix)))))
           .child(policy.locked ? label(encrypted ? "Encryption required by server" : "Encryption disabled by server")
             : button("new-room-encryption", encrypted ? "Encryption: on" : "Encryption: off", cx => {
-            if (!this.busy) { draft.encrypted = !encrypted; cx.notify(); }
-          }))
-          .child(button("create-room", "Create room", create))
-          .child(button("cancel-create", "Cancel", cancel));
+            if (!this.busy) { draft.encrypted = !encrypted; this.roomEdited(cx); }
+          }).disabled(!!this.busy))
+          .when(!!draft.check, el => el.child(statusLabel("Checking room address…")))
+          .when(inlineError, el => el.child(statusLabel(this.error.replace(/^`account\.\w+`: /, "")).text_color(c.criticalText)))
+          .child(button("create-room", "Create room", create).disabled(!!this.busy || !!draft.check))
+          .child(button("cancel-create", "Cancel", cancel).disabled(!!this.busy));
       }
       else if (this.confirmEncryption) {
         const publicRoom = this.confirmEncryption === "public";
@@ -3007,7 +3048,7 @@ export default class Account extends View {
           : "Encryption is permanent. Earlier messages will stay unencrypted."))
           .when(!publicRoom, el => el.child(button("encryption-help", "Learn about encryption",
             cx => cx.open_url(this.fields.encryptionHelp))))
-          .when(publicRoom, el => el.child(button("create-private", "Create a private room instead", cx => createInstead(false, cx))))
+          .when(publicRoom, el => el.child(button("create-private", "Create a private room instead", cx => this.startRoom(cx, false))))
           .child(button("confirm-encryption", publicRoom ? "Continue" : "Confirm encryption", cx => {
             if (this.busy) return;
             if (publicRoom) { this.confirmEncryption = "enable"; cx.notify(); }
@@ -3032,7 +3073,7 @@ export default class Account extends View {
           busy:!!this.busy, error:this.error, cancel, confirm:access.canJoinRule ? confirm : null,
         });
       } else if (this.confirmPublic) content.child(label("Anyone will be able to join this encrypted room."))
-        .child(button("create-public", "Create a public room instead", cx => createInstead(true, cx)))
+        .child(button("create-public", "Create a public room instead", cx => this.startRoom(cx, s.presentation.allowPublicRooms)))
         .child(button("confirm-public", "Make public", cx => { this.confirmPublic = false; set(cx, "join", "public"); }))
         .child(button("cancel", "Cancel", cx => { this.confirmPublic = false; cx.notify(); }));
       else {

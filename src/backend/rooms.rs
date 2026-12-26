@@ -339,6 +339,7 @@ pub enum RoomAction {
         public: bool,
         encrypted: bool,
         topic: Option<String>,
+        alias: Option<String>,
     },
     CreateSpace {
         name: String,
@@ -954,6 +955,7 @@ impl Actor {
                 public,
                 encrypted,
                 topic,
+                alias,
             } => {
                 ensure!(!account.guest, "sign in to create a room");
                 ensure!(!public || self.deployment.setting_defaults.allow_public_rooms != Some(false),
@@ -973,6 +975,11 @@ impl Actor {
                 });
                 if public {
                     request.visibility = Visibility::Public;
+                    if let Some(localpart) = alias {
+                        let server = client.user_id().context("sign in first")?.server_name();
+                        super::room_creation::local_address(&localpart, server)?;
+                        request.room_alias_name = Some(localpart);
+                    }
                 }
                 if encrypted {
                     request.initial_state.push(
@@ -982,7 +989,12 @@ impl Actor {
                         .to_raw_any(),
                     );
                 }
-                let room = client.create_room(request).await?;
+                // Someone may have claimed the address after the directory check.
+                let room = match client.create_room(request).await {
+                    Err(e) if matches!(e.client_api_error_kind(), Some(matrix_sdk::ruma::api::error::ErrorKind::RoomInUse)) =>
+                        anyhow::bail!(super::room_creation::ADDRESS_TAKEN),
+                    result => result?,
+                };
                 self.open_joined(&room).await?;
                 return Ok(json!(room.room_id()));
             }

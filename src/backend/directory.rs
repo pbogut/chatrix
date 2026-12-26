@@ -12,6 +12,7 @@ use super::{Backend, State};
 
 pub enum Lookup {
     People(Option<String>),
+    RoomAddress(String),
     Networks,
     Rooms {
         query: String,
@@ -37,6 +38,15 @@ impl Lookup {
         ensure!(active(), "session changed");
         match self {
             Self::People(query) => super::people::lookup(backend, client, session, query).await,
+            Self::RoomAddress(localpart) => {
+                let server = client.user_id().context("sign in first")?.server_name();
+                let alias = super::room_creation::local_address(&localpart, server)?;
+                let available = client.is_room_alias_available(&alias).await
+                    .context("Could not check the room address. Try again.")?;
+                ensure!(active(), "session changed");
+                ensure!(available, super::room_creation::ADDRESS_TAKEN);
+                Ok(Value::Null)
+            }
             Self::Networks => {
                 use matrix_sdk::ruma::api::client::thirdparty::get_protocols;
                 let response = client.send(get_protocols::v3::Request::new())

@@ -1039,6 +1039,7 @@ pub fn chat(
                     public: args.boolean(1)?,
                     encrypted: args.boolean(2)?,
                     topic: creation_topic(args, 3)?,
+                    alias: None,
                 },
                 "createRoomListSection" => RoomAction::CreateSection {
                     name: id,
@@ -1910,6 +1911,7 @@ pub fn account(
     let sound_draft = chosen_sound.clone();
     let sound_media = media.clone();
     let room_settings = state.clone();
+    let room_directory = backend.clone();
     let history = state.clone();
     let space_choices = state.clone();
     let account_home = matches!(initial_page, FramePage::Account);
@@ -2211,6 +2213,14 @@ pub fn account(
             let state = room_settings.read().unwrap();
             Ok(host(json!(state.rooms.iter().find(|r| r.id == id).map(|r| &r.access))))
         })
+        .async_function("checkRoomAddress", move |args| {
+            let backend = room_directory.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let request = Lookup::RoomAddress(args.string(0)?.to_owned());
+            Ok(async move {
+                backend.lookup(session, request).await.map(host).map_err(|e| HostError::new(e.to_string()))
+            })
+        })
         .async_function("transferRoomKeys", move |a| {
             let export = a.boolean(0)?;
             let passphrase = a.string(1)?.to_owned();
@@ -2459,6 +2469,7 @@ pub fn account(
                 "createRoom" => Command::Room(RoomAction::Create {
                     name:arg(1)?, public:args.boolean(2)?, encrypted:args.boolean(3)?,
                     topic:creation_topic(args, 4)?,
+                    alias:if args.boolean(2)? { Some(arg(5)?) } else { None },
                 }),
                 "leaveOptions" | "leaveSelection" => Command::Room(RoomAction::LeaveFromSettings {
                     room:arg(1)?,children:if args.string(0)? == "leaveSelection" { Some((2..args.len()).map(arg).collect::<Result<_,_>>()?) } else { None },

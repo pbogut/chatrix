@@ -165,7 +165,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     println!("PASS: the backend rejected guest DM creation and group invitations.");
     for (command, reason) in [
         (Command::Room(RoomAction::Create {
-            name: "Guest room".into(), public: false, encrypted: false, topic: None,
+            name: "Guest room".into(), public: false, encrypted: false, topic: None, alias: None,
         }), "create a room"),
         (Command::Room(RoomAction::CreateSpace {
             name: "Guest space".into(), public: false, alias: String::new(),
@@ -769,6 +769,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
             public: true,
             encrypted: true,
             topic: None,
+            alias: None,
         }))
         .await?
         .as_str()

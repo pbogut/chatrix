@@ -1,7 +1,22 @@
-use anyhow::Result;
-use matrix_sdk::{Client, ruma::api::SupportedVersions};
+use anyhow::{Result, ensure};
+use matrix_sdk::{Client, ruma::{OwnedRoomAliasId, RoomAliasId, ServerName, api::SupportedVersions}};
 use serde::Serialize;
 use serde_json::Value;
+
+pub(super) const ADDRESS_TAKEN: &str = "This room address is already in use.";
+
+pub(super) fn local_address(localpart: &str, server: &ServerName) -> Result<OwnedRoomAliasId> {
+    ensure!(!localpart.is_empty(), "Enter a room address.");
+    // Element's RoomAliasField accepts the characters encodeURI leaves alone,
+    // except for '#', ':' and ','. Never trim or reinterpret a pasted address.
+    ensure!(
+        localpart.bytes().all(|b| b.is_ascii_alphanumeric() || b";/?@&=+$-_.!~*'()".contains(&b)),
+        "Invalid room address. Try letters, numbers, dots, underscores or hyphens."
+    );
+    let address = format!("#{localpart}:{server}");
+    ensure!(address.len() <= 255, "The full room address must fit in 255 characters.");
+    Ok(RoomAliasId::parse(address)?)
+}
 
 #[derive(Clone, Copy, Serialize)]
 pub(crate) struct EncryptionChoice {
@@ -48,6 +63,19 @@ impl RoomCreationPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_room_address_includes_the_local_server_and_port() {
+        let server = ServerName::parse("example.org:8448").unwrap();
+        let local = "A9;/?@&=+$-_.!~*'()";
+        assert_eq!(local_address(local, &server).unwrap().as_str(), format!("#{local}:{server}"));
+        let longest = "a".repeat(255 - server.as_str().len() - 2);
+        assert!(local_address(&longest, &server).is_ok());
+        assert!(local_address(&(longest + "x"), &server).is_err());
+        for invalid in ["", " a", "a ", "a b", "a:b", "#a", "a,b", "a%b", "a[b]", "café", "a\n"] {
+            assert!(local_address(invalid, &server).is_err(), "{invalid:?}");
+        }
+    }
 
     #[test]
     fn disabling_the_default_leaves_encryption_editable() {

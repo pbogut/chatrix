@@ -777,6 +777,10 @@ with ExitStack() as cleanup:
         run(Desktop("bob", root, cleanup), SERVER, ROOM, root, until, cleanup, new_session("Owner"))
         sys.exit(0)
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--room-alternatives"]:
+        from room_alternatives_journey import run
+        run(alice, SERVER, ROOM, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--message-source"]:
         from message_source_journey import run
         run(alice, Desktop("bob", root, cleanup), until, SERVER)
@@ -7478,10 +7482,6 @@ with ExitStack() as cleanup:
         alice.press_button(dismiss)
         print("PASS: dismissal lasted until tomorrow at 08:00 on this device. A manual check cleared it. Another device, a later release and an expired deadline all allowed the banner.", flush=True)
         print("PASS: the notice opened its link. Acknowledging Orchard survived restart on only one device. The repeatable Hedgerow notice reappeared with the draft intact.", flush=True)
-        sys.exit(0)
-    if sys.argv[1:] == ["--room-alternatives"]:
-        from room_alternatives_journey import run
-        run(alice, SERVER, ROOM, until)
         sys.exit(0)
     if sys.argv[1:] == ["--recipients"]:
         from recipient_journey import recipients

@@ -969,6 +969,8 @@ Room, space and platform settings:
 
 `--room-alternatives` checks that Cancel and Escape discard a new room's topic. Synapse received no topic for Glasshouse and preserved the exact text submitted with Enter for Seedlings. In Fernery, saving a topic with state encryption enabled sent ciphertext. General showed the decrypted topic after restart.
 
+In `--room-alternatives`, Enter in Topic focused the missing name. Create then focused Room address. Cancelling, editing or choosing Private discarded pending address checks. A failed lookup allowed retry. Bob claimed `#sprout:chatrix.test` before Alice's request reached Synapse. Alice stayed in the form and created one listed Glasshouse with `#glasshouse:chatrix.test` in the same request. Seedlings had no local alias. The workshop kept `Bluebell`. In public Pavilion, Add a room address disappeared once Bob could resolve `#pavilion:chatrix.test`.
+
 In [`--room-settings`](scripts/allowed_spaces_journey.py), Manage spaces grouped Lab and its parent Orchard above an unknown ID and three other spaces. Search worked with Synapse paused. Cancel kept the original `m.room.join_rules` event ID. Confirm saved six entries while only Sage was visible. Reopening showed four names, **& 2 more** and all six checks. Revoking Bob's permission removed Confirm. He could join through Lab until Alice cleared the list and confirmed the invite-only warning. Marigold kept the draft `Unsaved`.
 
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.

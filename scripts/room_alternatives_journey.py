@@ -1,10 +1,35 @@
 import json
+import os
+from threading import Event
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
+from room_loading_journey import matrix_proxy
 
 
 def run(alice, server, original, until):
+    checks, creates = [], []
+    holds = {local: Event() for local in ("discard", "stale", "hidden")}
+    create_release = Event()
+
+    def intercept(path, body):
+        if "/directory/room/" in path:
+            alias = unquote(path.split("/directory/room/")[1])
+            checks.append(alias)
+            if release := holds.get(alias[1:].split(":", 1)[0]):
+                assert release.wait(45)
+            if alias == "#sprout:chatrix.test" and checks.count(alias) == 1:
+                return 403, {"errcode":"M_FORBIDDEN", "error":"Lookup unavailable"}
+        if path.endswith("/createRoom"):
+            request = json.loads(body)
+            creates.append(request)
+            if request.get("room_alias_name") == "sprout":
+                assert create_release.wait(45)
+
+    alice.login(server=matrix_proxy(server, alice.cleanup, intercept))
+    for release in [*holds.values(), create_release]:
+        alice.cleanup.callback(release.set)
+
     def api(path, token=None, body=None, method=None):
         req = Request(server + "/_matrix/client/v3/" + path,
                       data=None if body is None else json.dumps(body).encode(),
@@ -29,14 +54,14 @@ def run(alice, server, original, until):
     def shows_encrypted_state():
         return "state encryption enabled" in " ".join(w["text"].lower() for w in alice.words())
 
-    def create(name, previous, topic=None):
-        alice.xdo("type", name)
-        if topic is None:
-            alice.press_button("Create room")
-        else:
-            alice.xdo("key", "Tab")
-            alice.xdo("type", topic)
-            alice.xdo("key", "Return")
+    def status(text):
+        until(text, lambda: text in json.loads(alice.accessible_controls("--status")))
+
+    def replace(text):
+        alice.xdo("key", "ctrl+a")
+        alice.xdo("type", text)
+
+    def created(name, previous, topic=None):
         room = until("new room selected", lambda: alice.selected() if alice.selected() != previous else None)
         saved = state(room)
         assert saved["m.room.name"]["name"] == name
@@ -66,6 +91,11 @@ def run(alice, server, original, until):
     alice.click("Topic", 28)
     alice.xdo("type", "Discarded")
     alice.see("Discarded")
+    alice.xdo("key", "Return")
+    status("Enter a room address.")
+    alice.xdo("type", "discard")
+    alice.xdo("key", "Return")
+    until("pending check before Cancel", lambda: "#discard:chatrix.test" in checks)
     alice.press_button("Cancel")
     alice.button_bounds("Anyone can join")
     assert alice.selected() == original and state(original).get("m.room.topic") == original_topic
@@ -74,7 +104,62 @@ def run(alice, server, original, until):
     alice.press_button("Create a public room instead")
     options = json.loads(alice.accessible_controls())
     assert "Public and listed" in options and "Encryption: off" in options
-    public = create("Glasshouse", original)
+    holds["discard"].set()
+    alice.click("Topic", 28)
+    alice.xdo("key", "Return")
+    status("Enter a room name")
+    # Type without clicking after each rejection to check where focus went.
+    alice.xdo("type", "Glasshouse")
+    alice.press_button("Create room")
+    status("Enter a room address.")
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/room-address.png")
+    alice.xdo("type", "bad address")
+    alice.xdo("key", "Return")
+    invalid = "Invalid room address. Try letters, numbers, dots, underscores or hyphens."
+    status(invalid)
+    replace("a" * 242)
+    alice.xdo("key", "Return")
+    status("The full room address must fit in 255 characters.")
+    assert checks == ["#discard:chatrix.test"] and not creates
+    print("PASS: Enter in Topic focused the missing name, then Create focused the empty address. Invalid and overlong addresses never reached the directory.", flush=True)
+
+    replace("stale")
+    alice.xdo("key", "Return", "Return")
+    until("one pending check", lambda: "#stale:chatrix.test" in checks)
+    status("Checking room address…")
+    replace("sprout")
+    holds["stale"].set()
+    alice.xdo("key", "Return")
+    status("Could not check the room address. Try again.")
+    assert not creates and checks.count("#stale:chatrix.test") == 1
+    alice.xdo("key", "Return")
+    until("create after retry", lambda: creates)
+    assert creates[0]["room_alias_name"] == "sprout"
+    alice.xdo("key", "Return", "Escape")
+    alice.button_bounds("Create room")
+    # Bob claims the checked address before Synapse sees Alice's createRoom.
+    other = api("createRoom", bob, {"name":"Sprout", "room_alias_name":"sprout"})["room_id"]
+    create_release.set()
+    status("This room address is already in use.")
+    assert api("directory/room/%23sprout%3Achatrix.test", owner)["room_id"] == other
+    replace("bad#alias")
+    alice.xdo("key", "Return")
+    status(invalid)
+    replace("sprout")
+    alice.click("Topic", 28)
+    alice.press_button("Create room")
+    until("taken address checked again", lambda: checks.count("#sprout:chatrix.test") == 3)
+    status("This room address is already in use.")
+    assert len(creates) == 1 and set(api("joined_rooms", owner)["joined_rooms"]) == before
+    print("PASS: Cancel and editing invalidated held lookups. A failed check allowed retry. Bob won the address race and the next check rejected the taken address without another create.", flush=True)
+    replace("glasshouse")
+    alice.xdo("key", "Return", "Return")
+    public = created("Glasshouse", original)
+    assert len(creates) == 2 and creates[1]["room_alias_name"] == "glasshouse"
+    assert set(api("joined_rooms", owner)["joined_rooms"]) == before | {public}
+    assert state(public)["m.room.canonical_alias"]["alias"] == "#glasshouse:chatrix.test"
+    assert api("directory/room/%23glasshouse%3Achatrix.test", bob)["room_id"] == public
+    assert api("directory/list/room/" + quote(public, safe=""), bob)["visibility"] == "public"
     assert state(original).get("m.room.topic") == original_topic
     assert state(original)["m.room.join_rules"]["join_rule"] == "invite"
     assert state(original)["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
@@ -82,13 +167,6 @@ def run(alice, server, original, until):
     assert "m.room.encryption" not in state(public)
 
     open_access()
-    alice.press_button("Add a room address")
-    alice.click("Enter", 28)
-    alice.xdo("type", "glasshouse")
-    alice.press_button("Create local address")
-    alice.button_bounds("Delete local address: #glasshouse:chatrix.test")
-    assert api("directory/room/" + quote("#glasshouse:chatrix.test", safe=""), bob)["room_id"] == public
-    alice.press_button("Back to Security & Privacy")
     alice.press_button("Anyone, including guests")
     until("world-readable history saved", lambda: state(public)["m.room.history_visibility"]["history_visibility"] == "world_readable")
     alice.see("restricts")
@@ -96,7 +174,7 @@ def run(alice, server, original, until):
     alice.press_button("All members")
     until("shared history restored", lambda: state(public)["m.room.history_visibility"]["history_visibility"] == "shared")
     until("history warning removed", lambda: not any(w["text"] == "restricts" for w in alice.words()))
-    print("PASS: an unaliased public room offered to add an address. Bob resolved the new address. The history warning appeared for world-readable history and cleared when shared history was restored.", flush=True)
+    print("PASS: Enter created one listed Glasshouse with its canonical alias in the create request. Bob resolved it. The history warning appeared for world-readable history and cleared when shared history was restored.", flush=True)
     alice.press_button("Enable encryption")
     alice.press_button("Create a private room instead")
     alice.click("Topic", 28)
@@ -110,7 +188,23 @@ def run(alice, server, original, until):
     alice.press_button("Create a private room instead")
     options = json.loads(alice.accessible_controls())
     assert "Private" in options and "Encryption: on" in options
-    private = create("Seedlings", public, "  First shoots  ")
+    alice.xdo("type", "Seedlings")
+    alice.press_button("Private")
+    alice.press_button("Create room")
+    status("Enter a room address.")
+    alice.xdo("type", "hidden")
+    alice.xdo("key", "Return")
+    until("pending check before switching to private", lambda: "#hidden:chatrix.test" in checks)
+    alice.press_button("Public and listed")
+    alice.button_bounds("Private")
+    holds["hidden"].set()
+    alice.click("Topic", 28)
+    alice.xdo("type", "  First shoots  ")
+    alice.xdo("key", "Return")
+    private = created("Seedlings", public, "  First shoots  ")
+    assert len(creates) == 3 and "room_alias_name" not in creates[2]
+    assert "m.room.canonical_alias" not in state(private)
+    assert api("rooms/" + quote(private, safe="") + "/aliases", owner)["aliases"] == []
     assert state(private)["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
     assert "m.room.topic" not in state(public)
     print("PASS: Cancel and Escape discarded the topic. Synapse had no topic event for Glasshouse and kept the exact topic submitted with Enter for Seedlings.", flush=True)
@@ -162,6 +256,17 @@ def run(alice, server, original, until):
     alice.click("Pavilion", left=70, right=438)
     until("Pavilion header", lambda: "Room info: Pavilion" in json.loads(alice.accessible_controls()))
     open_access()
+    alice.press_button("Add a room address")
+    alice.press_button("Show local addresses")
+    alice.click("Enter", 28)
+    alice.xdo("type", "pavilion")
+    alice.press_button("Create local address")
+    alice.button_bounds("Delete local address: #pavilion:chatrix.test")
+    assert api("directory/room/%23pavilion%3Achatrix.test", bob)["room_id"] == pavilion
+    alice.press_button("Back to Security & Privacy")
+    alice.button_bounds("Invitation only")
+    assert "Add a room address" not in json.loads(alice.accessible_controls())
+    print("PASS: unaliased public Pavilion offered Add a room address. Bob resolved the new address and the shortcut disappeared.", flush=True)
     alice.press_button("Invitation only")
     alice.see("cannot")
     before = state(pavilion)
