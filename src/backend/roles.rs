@@ -1,6 +1,8 @@
+use crate::desktop::Language;
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Room, RoomMemberships, RoomState,
+    deserialized_responses::RawSyncOrStrippedState,
     ruma::{
         Int, UserId,
         api::{client::state::get_state_event_for_key, error::ErrorKind},
@@ -92,9 +94,26 @@ pub(super) async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)>
     Ok((content, levels))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LevelEdit {
+    id: String,
+    previous: Int,
+    level: Int,
+    default_level: Int,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupEdit {
+    members: Vec<(String, Int)>,
+    level: Int,
+    default_level: Int,
+}
+
 pub enum RoleChange {
-    Member(String, i64),
-    AddPrivileged(Vec<String>, i64),
+    Member(LevelEdit),
+    AddPrivileged(GroupEdit),
 }
 
 fn check_member_level(levels: &RoomPowerLevels, own: &UserId, target: &UserId, value: Int) -> Result<()> {
@@ -195,20 +214,54 @@ pub(super) async fn command_role(
     Ok(Value::Null)
 }
 
-pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Result<Value> {
+// Element orders the two override lists by level and then by lowercased
+// Matrix ID. Keep All and the member picker in their existing ID order.
+fn override_order<'a>(
+    levels: &'a RoomPowerLevels,
+    content: &Value,
+    language: Language,
+) -> Result<BTreeMap<&'a str, usize>> {
+    let locale = match language {
+        Language::En => icu_locale_core::locale!("en"),
+        Language::Pl => icu_locale_core::locale!("pl"),
+    };
+    let collator = icu_collator::Collator::try_new(locale.into(), Default::default())?;
+    // The SDK also accepts legacy strings and can infer creator power
+    // without an event. Only integer entries in the event are overrides.
+    let mut entries = levels
+        .users
+        .iter()
+        .filter(|(id, _)| {
+            content["users"][id.as_str()].is_i64() && number(levels.for_user(id)).is_some()
+        })
+        .map(|(id, level)| (id.as_str(), level, id.as_str().to_lowercase()))
+        .collect::<Vec<_>>();
+    entries.sort_by(|a, b| a.1.cmp(b.1).then_with(|| collator.compare(&a.2, &b.2)));
+    Ok(entries
+        .into_iter()
+        .enumerate()
+        .map(|(i, (id, _, _))| (id, i))
+        .collect())
+}
+
+pub(super) async fn member_roles(
+    room: &Room,
+    change: Option<RoleChange>,
+    language: Language,
+) -> Result<Value> {
     ensure!(room.state() == RoomState::Joined, "join the room to view its roles");
     let own = room.own_user_id();
-    let levels = if let Some(change) = change {
+    let (content, levels) = if let Some(change) = change {
         let (mut content, mut levels) = read_levels(room).await?;
-        let (ids, value, add_privileged) = match change {
-            RoleChange::Member(id, value) => (vec![id], value, false),
-            RoleChange::AddPrivileged(ids, value) => (ids, value, true),
+        let (ids, value, default, add_privileged) = match change {
+            RoleChange::Member(edit) => (vec![(edit.id, edit.previous)], edit.level, edit.default_level, false),
+            RoleChange::AddPrivileged(edit) => (edit.members, edit.level, edit.default_level, true),
         };
         ensure!(!ids.is_empty(), "choose at least one member");
-        let value = Int::try_from(value)?;
+        ensure!(levels.users_default == default, "default role changed; review the member roles again");
         // A typed reserialization would drop homeserver-specific fields.
         let users = user_overrides(&mut content)?;
-        for id in ids {
+        for (id, previous) in ids {
             let target = UserId::parse(id)?;
             check_member_level(&levels, own, &target, value)?;
             if add_privileged {
@@ -217,6 +270,10 @@ pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Res
                     "{target} already has a privileged role"
                 );
             }
+            ensure!(
+                number(levels.for_user(&target)) == Some(previous),
+                "power levels changed; review the member's role again"
+            );
             if add_privileged || !levels.users.contains_key(&target) {
                 ensure!(
                     room.get_member(&target)
@@ -229,12 +286,21 @@ pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Res
             users.insert(target.to_string(), json!(value));
             levels.users.insert(target, value);
         }
-        room.send_state_event_raw("m.room.power_levels", "", content)
+        room.send_state_event_raw("m.room.power_levels", "", &content)
             .await?;
-        levels
+        (content, levels)
+    } else if let Some(RawSyncOrStrippedState::Sync(raw)) =
+        room.get_state_event_static::<RoomPowerLevelsEventContent>().await?
+    {
+        let levels = raw.deserialize()?.power_levels(
+            &room.clone_info().room_version_rules_or_default().authorization,
+            room.creators().context("room creators unavailable")?,
+        );
+        (raw.get_field("content")?.unwrap_or_default(), levels)
     } else {
-        room.power_levels_or_default().await
+        (Value::Null, room.power_levels_or_default().await)
     };
+    let order = override_order(&levels, &content, language)?;
     let mut names = BTreeMap::new();
     for user in levels.users.keys() {
         names.insert(user.clone(), (user.localpart().to_owned(), false));
@@ -250,6 +316,7 @@ pub(super) async fn member_roles(room: &Room, change: Option<RoleChange>) -> Res
         .map(|(id, (name, joined))| {
             json!({
                 "id":id, "name":name, "joined":joined, "level":number(levels.for_user(&id)),
+                "overrideOrder":order.get(id.as_str()),
                 "editable":levels.user_can_change_user_power_level(own, &id)
             })
         })
@@ -325,14 +392,19 @@ fn thresholds(room: &Room, levels: &RoomPowerLevels) -> BTreeMap<String, Int> {
     fields
 }
 
-pub(super) async fn permissions(room: &Room, change: Option<(String, i64)>) -> Result<Value> {
+pub(super) async fn permissions(room: &Room, change: Option<LevelEdit>) -> Result<Value> {
     ensure!(room.state() == RoomState::Joined, "join the room to view its permissions");
     let user = room.own_user_id();
-    let levels = if let Some((key, n)) = change {
+    let levels = if let Some(edit) = change {
         let (mut raw, levels) = read_levels(room).await?;
-        let value = Int::try_from(n)?;
+        let key = edit.id;
+        let value = edit.level;
         let fields = thresholds(room, &levels);
         let old = fields.get(&key).context("unknown permission")?;
+        ensure!(
+            *old == edit.previous && levels.users_default == edit.default_level,
+            "power levels changed; review the permission again"
+        );
         let own = levels.for_user(user);
         ensure!(
             levels.user_can_send_state(user, StateEventType::RoomPowerLevels)
@@ -358,4 +430,34 @@ pub(super) async fn permissions(room: &Room, change: Option<(String, i64)>) -> R
         json!({"fields":thresholds(room, &levels), "editable":levels.user_can_send_state(user, StateEventType::RoomPowerLevels),
         "maximum":number(levels.for_user(user)), "defaultLevel":levels.users_default}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use matrix_sdk::ruma::{room_version_rules::AuthorizationRules, user_id};
+
+    #[test]
+    fn override_order_uses_integer_assignments_and_never_ranks_v12_creators() {
+        let creator = user_id!("@owner:example.org");
+        let content = json!({"users_default":5, "users":{
+            "@owner:example.org":100, "@legacy:example.org":"50", "@fern:example.org":5,
+            "@-ash:example.org":25, "@_ivy:example.org":25, "@Yarrow:example.org":-1, "@elm:example.org":-1
+        }});
+        let event: RoomPowerLevelsEventContent = serde_json::from_value(content.clone()).unwrap();
+        let levels =
+            RoomPowerLevels::new(event.into(), &AuthorizationRules::V12, [creator.to_owned()]);
+        let order = override_order(&levels, &content, Language::En).unwrap();
+        assert_eq!(
+            order,
+            BTreeMap::from([
+                ("@elm:example.org", 0),
+                ("@Yarrow:example.org", 1),
+                ("@fern:example.org", 2),
+                ("@_ivy:example.org", 3),
+                ("@-ash:example.org", 4),
+            ])
+        );
+        assert!(check_member_level(&levels, creator, creator, Int::from(0)).is_err());
+    }
 }

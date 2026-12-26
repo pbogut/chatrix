@@ -338,7 +338,7 @@ pub enum RoomAction {
     ConfirmOwnRole { room: String, user: String, level: Option<i64>, effective: i64 },
     Permissions {
         room: String,
-        change: Option<(String, i64)>,
+        change: Option<super::roles::LevelEdit>,
     },
     Version {
         room: String,
@@ -670,7 +670,11 @@ impl Actor {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
-                return super::roles::member_roles(&room, change).await;
+                let language = {
+                    let state = self.handle.state.read().unwrap();
+                    state.window_settings.language(state.configured_language())
+                };
+                return super::roles::member_roles(&room, change, language).await;
             }
             RoomAction::ConfirmOwnRole { room, user, level, effective } => {
                 let room = self.timeline(&room)?.room();

@@ -2479,13 +2479,17 @@ pub fn account(
                 "membershipDecision" => Command::Room(RoomAction::MembershipDecision {room:arg(1)?, user:arg(2)?, event:arg(3)?, action:arg(4)?}),
                 "roomAddresses" => Command::Room(RoomAction::Addresses {room:arg(1)?,action:arg(2)?,address:arg(3)?}),
                 "memberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,change:if args.len() > 2 {
-                    Some(crate::backend::RoleChange::Member(arg(2)?, args.integer(3)?))
+                    Some(crate::backend::RoleChange::Member(serde_json::from_str(args.string(2)?)
+                        .map_err(|_| HostError::new("invalid reviewed member"))?))
                 } else { None }}),
                 "confirmOwnRole" => Command::Room(RoomAction::ConfirmOwnRole {room:arg(1)?, user:arg(2)?, effective:args.integer(3)?,
                     level:if args.len() > 4 { Some(args.integer(4)?) } else { None }}),
                 "grantMemberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,
-                    change:Some(crate::backend::RoleChange::AddPrivileged((3..args.len()).map(arg).collect::<Result<_,_>>()?, args.integer(2)?))}),
-                "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 { Some((arg(2)?,args.integer(3)?)) } else { None }}),
+                    change:Some(crate::backend::RoleChange::AddPrivileged(
+                        serde_json::from_str(args.string(2)?).map_err(|_| HostError::new("invalid reviewed members"))?))}),
+                "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 {
+                    Some(serde_json::from_str(args.string(2)?).map_err(|_| HostError::new("invalid reviewed permission"))?)
+                } else { None }}),
                 "roomVersion" => Command::Room(RoomAction::Version {
                     room:arg(1)?, action:arg(2)?, target:arg(3)?, invite:args.len() > 4 && args.boolean(4)?,
                     creators:(5..args.len()).map(arg).collect::<Result<_,_>>()?,
