@@ -313,7 +313,7 @@ Run `scripts/test-synapse --role-order` with the [reference capture dependencies
 | Add privileged users > Power level / Apply | Starts at `users_default`. Same presets as the member selector. Element sets no maximum here. Apply requires a selection and stops accepting input during submission. | One change to `users` for all picks. Success clears picks and resets the level. Rejection keeps both. Chatrix asks for confirmation with each Matrix ID, old level and proposed number. | [`--privileged-picker`](#adding-privileged-users) checks the two members named Sage. `--roles` cancels, then catches Charlie's promotion without changing either user. Retry sets both to 50 and preserves unrelated fields. |
 | Banned users > Unban | Element lists current bans with name, ID and optional reason. Hover to see who issued the ban. It offers Unban at or above `ban`. | Element sends immediately. Chatrix shows the moderator's ID inline. Unban requires both permissions, a target below your level and explicit confirmation. | [Room and space results](#unban-with-different-permissions). `--requests` checks Snowdrops, Cancel, confirmation and Bob's next knock. |
 | Chatrix > Find member / Find permission | Empty search. Matches name or ID without regard to case. Shows up to 50 results. | Show all / privileged / muted keeps the query. Switching between members and permissions clears it. | `--role-order` finds Charlie by `sAGe`, follows his promotion with the filter open and checks the order after searching by server name. `--roles` filters permissions to topic. Gap: more than 50 matches. |
-| Chatrix > Refresh | Available on member, permission and ban lists and on People. | Reloads the open list without changing roles or membership. | `--permission-defaults` reads the new power event before sync resumes in both targets. Gap: manual refresh on the other lists. `--roles` and `--requests` check automatic updates. |
+| Chatrix > Refresh | Available on member, permission and ban lists and on People. | Both role tabs fetch power levels. In rooms, Refresh on Permission levels also checks for newly enabled encryption. Member names and membership still come from the SDK. | [`--permission-defaults`](#delayed-sync-and-permission-reviews) holds sync in both targets and switches tabs after Refresh on each role tab. `--join-requests` covers Refresh on People. Gap: manual refresh on the ban list. |
 
 ### Adding privileged users
 
@@ -434,7 +434,7 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 
 ### Inherited and explicit permissions
 
-[`scripts/test-synapse --permission-defaults`](../scripts/permission_defaults_journey.py) runs Alice's Chatrix window and Bob's Chatrix and Element Desktop 1.12.25 windows together on Synapse 1.166.0. Garden is an unencrypted room. Lab is a space. Each window uses dark mode and Noto Sans at 1120 × 740 and 1× scale. `CHATRIX_TEST_ARTIFACTS` holds `pair-defaults-room.png`, `pair-revoked-room.png` and the matching `space` pairs. Each 2240 × 740 image shows Element on the left.
+[`scripts/test-synapse --permission-defaults`](../scripts/permission_defaults_journey.py) runs Alice's Chatrix window and Bob's Chatrix and Element Desktop 1.12.25 windows together on Synapse 1.166.0. Garden starts unencrypted. Lab is a space. Each window uses dark mode and Noto Sans at 1120 × 740 and 1× scale. `CHATRIX_TEST_ARTIFACTS` holds `pair-defaults-room.png`, `pair-revoked-room.png` and the matching `space` pairs. Each 2240 × 740 image shows Element on the left.
 
 | Action | Server and desktop evidence |
 |---|---|
@@ -453,7 +453,23 @@ Element uses inline selectors and disables them for readers. Chatrix shows read-
 
 The [permission editor](../defaults/frame/main.js) shows which named actions follow **Send messages** or **Change settings** in the confirmation. The list includes the composer's event type when it inherits. Other event types without entries follow the same defaults, even if they have no selector. Neither client offers a button to delete an explicit exception.
 
-On confirmation [Rust](../src/backend/roles.rs) checks membership and fetches `m.room.power_levels` again. It checks the editor's level and authority, the old and proposed values, `users_default`, the source of the selected level and the named actions affected by a default change. It patches one field in the fresh content. A later write can still race the PUT because Matrix has no conditional update for this state event.
+#### Delayed sync and permission reviews
+
+The room list has a shared revision counter. An unrelated Lab update could trigger a cached read just after Alice saved an explicit topic level of 0. Until sync delivered the new power event, the cache showed inherited 0. The next **Change settings** review included Change topic again. Synapse already had the explicit exception, so the stale check rejected the change to 50.
+
+`--permission-defaults` held a sync response with an unrelated Lab state event. It released that response after Alice's PUT and held the next response. In both Garden and Lab, the second review left out Change topic. Synapse kept explicit 0 and saved `state_default: 50`. With the same delay after Refresh, the permission list showed custom 25 and the member list showed Bob at 51. Ivy's and Elm's pending reviews survived. A newer event restored custom 37.
+
+Both tabs now keep the power event returned by Refresh or accepted by the server for that room. Ordinary reads work locally. The SDK takes over when it sees the same event ID, a direct replacement, or a successful sync requested after the response. A batch that skips several events without identifying the replacement can take that extra poll to appear. The temporary copy lasts only for the session.
+
+Bob's proxy held a sync request before forwarding it to Synapse. Bob refreshed **Member roles**, switched to **Permission levels** and reviewed **Change settings**. Alice then raised Change permissions to 100. In both Garden and Lab, that first poll closed Bob's review and made the list read-only while the proxy still held the following request.
+
+Before confirming a permission, [Rust](../src/backend/roles.rs) checks `m.room.encryption` directly on the homeserver if the room isn't already known to be encrypted. The SDK's `latest_encryption_state` can return a cached negative answer. Rust checks membership and fetches `m.room.power_levels` last. It checks the editor's level and authority, the old and proposed values, `users_default`, the source of the selected level and the named actions affected by a default change. It patches one field in the fresh content. These reads and the PUT are separate requests. Matrix has no conditional update for this state event, so another change can still race them.
+
+After restart, Bob reviewed **Send messages** at 0 in Garden. The composer used explicit `m.room.message: 0`. While his sync was held, Alice enabled encryption without changing power levels. The composer now used `m.room.encrypted`, which inherited `events_default`. Before the encryption check, Bob's stale confirmation sent a PUT. With the check in place:
+
+- Bob's confirmation closed with a request to review again. The proxy saw no PUT and Synapse returned the same power event ID.
+- Refresh read encryption and power levels, hid Enable encryption and added `m.room.encrypted` to the affected actions. Switching to Member roles and back made no further reads of either event.
+- Raising Change permissions to 100 blocked Bob's second review at 50, again without a PUT. After Alice restored his authority, one new confirmation changed only `events_default` to 50. Returning Bob to 0 blocked the encrypted composer even though plaintext messages still had explicit 0.
 
 `cargo test --locked -p chatrix backend::roles::tests` covers missing defaults, explicit values equal to each fallback, hidden rows, the encrypted composer's event type and a change to the editor's own level. It also checks two event names that the SDK treats as aliases. Editing `org.matrix.call.sdp_stream_metadata_changed` keeps the separate `m.call.sdp_stream_metadata_changed` level, and replacing one key with the other invalidates the review.
 
