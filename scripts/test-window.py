@@ -1891,7 +1891,7 @@ with ExitStack() as cleanup:
         until("closed client's access token expired", lambda: expired(closed["access_token"]), timeout=30)
         alice.start()
         alice.see("Bluebell", left=440)
-        alice.click("Send", left=440)
+        alice.press_button("Send message")
         bob.see("Bluebell", left=440)
         restored = alice.session()["session"]
         assert restored["device_id"] == first["device_id"] and restored["access_token"] != closed["access_token"]
