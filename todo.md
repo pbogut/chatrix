@@ -72,7 +72,7 @@ Modern thread messages use the same five-minute grouping rule as the room. A thr
 
 The room and thread share the reader list. `--threads` opened Alice's receipt beside OrchardReply, dismissed the list with Escape and opened her profile from the receipt time. Resetting visibility restored her avatar while Bob's read position stayed private. `--receipts` checked room and device overrides, restart and reset.
 
-In the Hyacinth regression run, `--threads` passed its receipt checks before a Tokio worker overflowed its stack sending Chestnut.png. All 20 checks passed with `RUST_MIN_STACK=8388608`. The attachment failure on the default stack remains open.
+Sending `Chestnut.png` overflowed a Tokio worker while the SDK looked up the previous thread event. The debug build already used 1.53 MiB for the command handlers. Rust now awaits queue acceptance in a separate Tokio task. All 20 `--threads` checks passed on the default stack. Cedar received the captioned image, voice message and location pin while the room kept `Ledger` and `UnsentDraft`.
 
 The reader list now opens above or below the receipt without moving the conversation. At 1120 and 640 px, Bob's 196 × 46 px row started 63 px above the receipt. `--receipt-group` kept Mint focused when Ivy joined the list, opened Ivy's profile with Enter and returned focus to the receipt with Escape. Clicking outside dismissed the list without activating the room underneath.
 
@@ -143,6 +143,8 @@ Room, thread and pin panels share the poll card. `--polls` checked the 16 px gap
 The pin panel opens edit history without loading the surrounding messages. `--pins` opened Sunrise and its original Beginning, restored focus on Escape, reopened with Enter and dismissed the dialog on unpin. `--element-messages` checked the encrypted Birch edit and Maple original from the same panel.
 
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
+
+`--send-queue` held the thread message after `Chestnut.png` uploaded. Bob started a new draft while the image was pending. Synapse rejected the message after Alice revoked posting permission. Once she restored it, Retry delivered one image under Mulberry with the original Willow caption. Birch stayed in the thread composer and RoomQueueDraft stayed in the room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.
 

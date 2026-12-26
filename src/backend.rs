@@ -3380,11 +3380,12 @@ impl Actor {
                     ..upload
                 };
                 let root = target.thread.as_ref().map(|id| id.as_str());
-                self.composer_timeline(&target.room, root, true)
-                    .await?
-                    .send_attachment(content, mime, config)
-                    .use_send_queue()
-                    .await?;
+                let timeline = self.composer_timeline(&target.room, root, true).await?;
+                // Building the thread reply can overflow the command handler's
+                // stack. Wait for queue acceptance before consuming the draft.
+                tokio::spawn(async move {
+                    timeline.send_attachment(content, mime, config).use_send_queue().await
+                }).await??;
                 self.reveal_after_send(&target.room, root);
                 self.handle.media.discard_attachment(&target, &draft);
             }

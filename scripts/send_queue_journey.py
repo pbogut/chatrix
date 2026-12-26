@@ -256,3 +256,34 @@ def run(alice, bob, api, until, server, cleanup):
     bob.see("Willow", left=800)
     print("PASS: the peer received one thumbs up on Orchard and one on Mulberry after retrying each rejected reaction in its own menu. Both drafts survived.", flush=True)
     print("PASS: failed room and thread sends lit the rail even in a muted room. A personal rail and restart retained the error. The badge reopened the failed room; cancel and successful retry cleared it, including rejected reactions.", flush=True)
+
+    # Hold the message after upload. The thread should already have a local
+    # echo, and a retry must use its caption even after Bob resumes typing.
+    picture = bob.data.parent / "Chestnut.png"
+    subprocess.run(["magick", "-size", "64x64", "xc:#a16639", str(picture)], check=True)
+    bob.drop_file(picture, thread=True)
+    pending.clear()
+    release.clear()
+    bob.press_button("Send")
+    assert pending.wait(15)
+    status("Sending your message…", 800, 1120)
+    bob.type_message("", left=800)
+    subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=b"Birch", env=bob.env, check=True)
+    bob.xdo("key", "ctrl+v")
+    bob.see("Birch", left=800)
+    send_permission(False)
+    release.set()
+    status("Failed to send", 800, 1120)
+    read_only()
+    assert not messages("Willow")
+    send_permission(True)
+    bob.see("Birch", left=800)
+    failed_action("Willow", 800, 1120, "Retry")
+    until("retried thread image", lambda: messages("Willow"))
+    status("Your message was sent", 800, 1120)
+    bob.see("RoomQueueDraft", left=440, right=800)
+    bob.see("Birch", left=800)
+    image, = messages("Willow")
+    assert image["msgtype"] == "m.image" and image["filename"] == picture.name
+    assert image["m.relates_to"]["rel_type"] == "m.thread" and image["m.relates_to"]["event_id"] == thread
+    print("PASS: Retry delivered Chestnut.png once under Mulberry with its Willow caption. Birch and RoomQueueDraft stayed in their composers.", flush=True)
