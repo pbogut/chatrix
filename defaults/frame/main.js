@@ -3567,7 +3567,7 @@ export default class Account extends View {
           .when(!this.permissions && roles.editable, el => el.child(button("add-privileged", "Add privileged members", cx => {
             this.error = ""; this.openGrant(roles); cx.notify();
           })))
-          .child(accountButton("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id, ...(this.permissions ? ["refresh"] : []))))
+          .child(accountButton("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id, "refresh")))
           .when(!this.permissions, el => el.child(h_flex().flex_wrap().gap(4)
             .children(["all", "privileged", "muted"].map(group => button("show-" + group, "Show " + group + " members", cx => {
               this.roleFilter = group; cx.notify();

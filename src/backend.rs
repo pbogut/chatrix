@@ -1161,6 +1161,7 @@ impl Backend {
         };
         let actor = Actor {
             chat_history: navigation::ChatHistory::default(),
+            pending_levels: Default::default(),
             handle: handle.clone(),
             deployment,
             data,
@@ -1375,6 +1376,7 @@ impl Drop for ActiveRoom {
 }
 struct Actor {
     chat_history: navigation::ChatHistory,
+    pending_levels: roles::PendingLevels,
     deployment: crate::config::Deployment,
     handle: Backend,
     data: PathBuf,
@@ -1577,6 +1579,7 @@ impl Actor {
                 }
                 Event::Synced(device, mut changed, presence, requested) if self.matches(&device) => {
                     let reconnected = self.handle.state.read().unwrap().connection != "online";
+                    let levels_synced = self.pending_levels.acknowledge(requested);
                     // A recipient policy change pauses sends until a new client
                     // with that policy has been built.
                     if reconnected && !self.handle.state.read().unwrap().restart_requested {
@@ -1591,7 +1594,7 @@ impl Actor {
                         changed |= s.acknowledge_visibility(requested);
                         changed |= s.pending_room_media.acknowledge(requested);
                         s.pending_knocks.retain(|_, sent| sent.is_none_or(|sent| requested < sent));
-                        if s.pending_explorer_overrides.acknowledge(requested) {
+                        if s.pending_explorer_overrides.acknowledge(requested) || levels_synced {
                             s.room_state_revision += 1;
                         }
                     });
@@ -1754,6 +1757,7 @@ impl Actor {
         self.identity_reset = None;
         self.account = None;
         self.chat_history = Default::default();
+        self.pending_levels = Default::default();
         self.handle.edit(|s| {
             *s = State { ready: true, system_dark: s.system_dark, reduced_motion:s.reduced_motion, window_settings: s.window_settings,
                 setting_defaults: self.deployment.setting_defaults.clone(),

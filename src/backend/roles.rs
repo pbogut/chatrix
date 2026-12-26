@@ -4,7 +4,7 @@ use matrix_sdk::{
     Room, RoomMemberships, RoomState,
     deserialized_responses::RawSyncOrStrippedState,
     ruma::{
-        Int, UserId,
+        Int, OwnedEventId, OwnedRoomId, UserId,
         api::{client::state::get_state_event_for_key, error::ErrorKind},
         events::{
             StateEventType,
@@ -18,7 +18,7 @@ use matrix_sdk::{
     },
 };
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Instant};
 
 fn number(level: UserPowerLevel) -> Option<Int> {
     match level {
@@ -70,17 +70,30 @@ pub(super) async fn set_calls(room: &Room, enable: bool) -> Result<()> {
 }
 
 pub(super) async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)> {
+    let (content, levels, _) = server_levels(room, false).await?;
+    Ok((content, levels))
+}
+
+async fn server_levels(room: &Room, with_id: bool) -> Result<(Value, RoomPowerLevels, Option<OwnedEventId>)> {
     ensure!(
         room.state() == RoomState::Joined,
         "join the room to view its roles"
     );
-    let request = get_state_event_for_key::v3::Request::new(
+    let mut request = get_state_event_for_key::v3::Request::new(
         room.room_id().to_owned(),
         StateEventType::RoomPowerLevels,
         String::new(),
     );
-    let content: Value = match room.client().send(request).await {
-        Ok(r) => r.into_content().deserialize_as_unchecked()?,
+    if with_id {
+        request.format = get_state_event_for_key::v3::StateEventFormat::Event;
+    }
+    let (content, id) = match room.client().send(request).await {
+        Ok(r) if with_id => {
+            let raw = r.into_event();
+            (raw.get_field("content")?.context("missing power levels")?,
+             Some(raw.get_field("event_id")?.context("missing power event ID")?))
+        }
+        Ok(r) => (r.into_content().deserialize_as_unchecked()?, None),
         Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => {
             // Only a room without a power event uses the initial levels.
             // Never authorize a write from a cached event after a failed read.
@@ -94,12 +107,12 @@ pub(super) async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)>
                 room.creators().context("room creators unavailable")?,
             );
             let raw = serde_json::to_value(RoomPowerLevelsEventContent::try_from(initial.clone())?)?;
-            return Ok((raw, initial));
+            return Ok((raw, initial, None));
         }
         Err(e) => return Err(e.into()),
     };
     let levels = parse_levels(room, &content)?;
-    Ok((content, levels))
+    Ok((content, levels, id))
 }
 
 fn parse_levels(room: &Room, content: &Value) -> Result<RoomPowerLevels> {
@@ -111,17 +124,77 @@ fn parse_levels(room: &Room, content: &Value) -> Result<RoomPowerLevels> {
     ))
 }
 
-async fn cached_levels(room: &Room) -> Result<(Value, RoomPowerLevels)> {
-    if let Some(RawSyncOrStrippedState::Sync(raw)) =
-        room.get_state_event_static::<RoomPowerLevelsEventContent>().await?
-    {
-        let levels = raw.deserialize()?.power_levels(
-            &room.clone_info().room_version_rules_or_default().authorization,
-            room.creators().context("room creators unavailable")?,
-        );
-        Ok((raw.get_field("content")?.unwrap_or_default(), levels))
-    } else {
-        Ok((Value::Null, room.power_levels_or_default().await))
+// A room-list revision can come from another room, or from a sync already
+// in flight when the server accepted our edit. Both tabs read the last
+// server result until the SDK catches up.
+#[derive(Default)]
+pub(super) struct PendingLevels(BTreeMap<OwnedRoomId, SavedLevels>);
+
+struct SavedLevels {
+    saved: Instant,
+    id: OwnedEventId,
+    raw: Value,
+    levels: RoomPowerLevels,
+}
+
+impl SavedLevels {
+    // A long poll that started before the save can already contain our
+    // event or its replacement. Event IDs distinguish repeated equal edits.
+    fn reached(&self, id: &str, replaces: Option<&str>) -> bool {
+        self.id == id || replaces == Some(self.id.as_str())
+    }
+}
+
+impl PendingLevels {
+    pub(super) fn acknowledge(&mut self, requested: Instant) -> bool {
+        let before = self.0.len();
+        self.0.retain(|_, entry| entry.saved >= requested);
+        self.0.len() != before
+    }
+
+    fn remember(&mut self, room: &Room, id: OwnedEventId, raw: &Value, levels: &RoomPowerLevels) {
+        self.0.insert(room.room_id().to_owned(), SavedLevels {
+            saved: Instant::now(), id, raw: raw.clone(), levels: levels.clone(),
+        });
+    }
+
+    async fn read(&mut self, room: &Room, refresh: bool) -> Result<(Value, RoomPowerLevels)> {
+        let cached = room.get_state_event_static::<RoomPowerLevelsEventContent>().await?;
+        let event = match &cached {
+            Some(RawSyncOrStrippedState::Sync(raw)) => Some(raw),
+            _ => None,
+        };
+        let cached_id = event.map(|e| e.get_field::<OwnedEventId>("event_id")).transpose()?.flatten();
+        if refresh {
+            let (raw, levels, id) = server_levels(room, true).await?;
+            // If the SDK already had this exact event, even the currently
+            // open long poll can bring a new grant or revocation.
+            if id == cached_id {
+                self.0.remove(room.room_id());
+            } else if let Some(id) = id {
+                self.remember(room, id, &raw, &levels);
+            }
+            return Ok((raw, levels));
+        }
+        if let Some(entry) = self.0.get(room.room_id()) {
+            let unsigned = event.map(|e| e.get_field::<Value>("unsigned")).transpose()?.flatten();
+            let caught_up = cached_id.is_some_and(|id| entry.reached(
+                id.as_str(), unsigned.as_ref().and_then(|u| u["replaces_state"].as_str()),
+            ));
+            if !caught_up {
+                return Ok((entry.raw.clone(), entry.levels.clone()));
+            }
+            self.0.remove(room.room_id());
+        }
+        if let Some(raw) = event {
+            let levels = raw.deserialize()?.power_levels(
+                &room.clone_info().room_version_rules_or_default().authorization,
+                room.creators().context("room creators unavailable")?,
+            );
+            Ok((raw.get_field("content")?.unwrap_or_default(), levels))
+        } else {
+            Ok((Value::Null, room.power_levels_or_default().await))
+        }
     }
 }
 
@@ -309,6 +382,8 @@ fn override_order<'a>(
 pub(super) async fn member_roles(
     room: &Room,
     change: Option<RoleChange>,
+    refresh: bool,
+    pending: &mut PendingLevels,
     language: Language,
 ) -> Result<Value> {
     ensure!(room.state() == RoomState::Joined, "join the room to view its roles");
@@ -374,11 +449,12 @@ pub(super) async fn member_roles(
             users.insert(target.to_string(), json!(value));
             levels.users.insert(target, value);
         }
-        room.send_state_event_raw("m.room.power_levels", "", &content)
+        let result = room.send_state_event_raw("m.room.power_levels", "", &content)
             .await?;
+        pending.remember(room, result.event_id, &content, &levels);
         (content, levels)
     } else {
-        cached_levels(room).await?
+        pending.read(room, refresh).await?
     };
     let order = override_order(&levels, &content, language)?;
     let mut names = BTreeMap::new();
@@ -545,7 +621,12 @@ impl PermissionEdit {
     }
 }
 
-pub(super) async fn permissions(room: &Room, change: Option<PermissionEdit>, refresh: bool) -> Result<Value> {
+pub(super) async fn permissions(
+    room: &Room,
+    change: Option<PermissionEdit>,
+    refresh: bool,
+    pending: &mut PendingLevels,
+) -> Result<Value> {
     ensure!(room.state() == RoomState::Joined, "join the room to view its permissions");
     let user = room.own_user_id();
     let space = room.is_space();
@@ -557,12 +638,11 @@ pub(super) async fn permissions(room: &Room, change: Option<PermissionEdit>, ref
         // Compute the new defaults before sending. A second GET could fail
         // after a successful PUT and invite a duplicate submission.
         let updated = parse_levels(room, &raw)?;
-        room.send_state_event_raw("m.room.power_levels", "", &raw).await?;
+        let result = room.send_state_event_raw("m.room.power_levels", "", &raw).await?;
+        pending.remember(room, result.event_id, &raw, &updated);
         (raw, updated)
-    } else if refresh {
-        read_levels(room).await?
     } else {
-        cached_levels(room).await?
+        pending.read(room, refresh).await?
     };
     Ok(
         json!({"fields":thresholds(space, encrypted, &raw, &levels)?, "editable":levels.user_can_send_state(user, StateEventType::RoomPowerLevels),
@@ -578,6 +658,35 @@ mod tests {
     fn powers(raw: &Value) -> RoomPowerLevels {
         let event: RoomPowerLevelsEventContent = serde_json::from_value(raw.clone()).unwrap();
         RoomPowerLevels::new(event.into(), &AuthorizationRules::V11, [])
+    }
+
+    #[test]
+    fn sync_only_retires_levels_saved_before_the_request() {
+        use matrix_sdk::ruma::{event_id, room_id};
+        use std::time::Duration;
+
+        let room = room_id!("!garden:example.org");
+        let space = room_id!("!lab:example.org");
+        let first = Instant::now();
+        let second = first + Duration::from_secs(1);
+        let mut pending = PendingLevels::default();
+        let saved = |saved, level| {
+            let raw = json!({"state_default": level});
+            SavedLevels { saved, id: event_id!("$saved").to_owned(), levels: powers(&raw), raw }
+        };
+        pending.0.insert(room.to_owned(), saved(first, 0));
+        pending.0.insert(space.to_owned(), saved(first, 0));
+        assert!(!pending.acknowledge(first));
+        pending.0.insert(room.to_owned(), saved(second, 50));
+        assert!(pending.acknowledge(second));
+        assert!(!pending.0.contains_key(space));
+        let entry = &pending.0[room];
+        assert_eq!(entry.raw["state_default"], 50);
+        assert!(!entry.reached("$old", None));
+        assert!(entry.reached("$saved", None));
+        assert!(entry.reached("$revoked", Some("$saved")));
+        assert!(pending.acknowledge(second + Duration::from_secs(1)));
+        assert!(pending.0.is_empty());
     }
 
     #[test]

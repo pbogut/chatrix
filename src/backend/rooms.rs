@@ -334,6 +334,7 @@ pub enum RoomAction {
     MemberRoles {
         room: String,
         change: Option<super::roles::RoleChange>,
+        refresh: bool,
     },
     ConfirmOwnRole { room: String, user: String, level: Option<i64>, effective: i64 },
     Permissions {
@@ -668,9 +669,9 @@ impl Actor {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
-                return super::roles::permissions(&room, change, refresh).await;
+                return super::roles::permissions(&room, change, refresh, &mut self.pending_levels).await;
             }
-            RoomAction::MemberRoles { room, change } => {
+            RoomAction::MemberRoles { room, change, refresh } => {
                 ensure!(!account.guest || change.is_none(), "sign in to change power levels");
                 let room = client
                     .get_room(&RoomId::parse(room)?)
@@ -679,7 +680,7 @@ impl Actor {
                     let state = self.handle.state.read().unwrap();
                     state.window_settings.language(state.configured_language())
                 };
-                return super::roles::member_roles(&room, change, language).await;
+                return super::roles::member_roles(&room, change, refresh, &mut self.pending_levels, language).await;
             }
             RoomAction::ConfirmOwnRole { room, user, level, effective } => {
                 ensure!(!account.guest, "sign in to change power levels");

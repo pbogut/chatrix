@@ -554,7 +554,7 @@ async fn check_guest_moderation(
     let guest = backend.state.read().unwrap().user.clone();
     let requests = backend.request(Command::Room(RoomAction::MembershipList { room:id.clone(), banned:false })).await?;
     let bans = backend.request(Command::Room(RoomAction::MembershipList { room:id.clone(), banned:true })).await?;
-    let roles = backend.request(Command::Room(RoomAction::MemberRoles { room:id.clone(), change:None })).await?;
+    let roles = backend.request(Command::Room(RoomAction::MemberRoles { room:id.clone(), change:None, refresh:false })).await?;
     let permissions = backend.request(Command::Room(RoomAction::Permissions {
         room:id.clone(), change:None, refresh:false,
     })).await?;
@@ -579,7 +579,7 @@ async fn check_guest_moderation(
             "members":[[member, 0]], "level":50, "defaultLevel":0, "maximum":100,
         }))?),
     ] {
-        let error = backend.request(Command::Room(RoomAction::MemberRoles { room:id.clone(), change:Some(change) }))
+        let error = backend.request(Command::Room(RoomAction::MemberRoles { room:id.clone(), change:Some(change), refresh:false }))
             .await.expect_err("guest role change accepted");
         ensure!(error.to_string() == "sign in to change power levels", "{error}");
     }

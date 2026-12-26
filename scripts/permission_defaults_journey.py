@@ -1,6 +1,7 @@
 """Compare power-level changes in three live windows on the same homeserver."""
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import runpy
 from threading import Event
@@ -32,6 +33,42 @@ def row(label, level, inherited=False):
 
 def buttons(app):
     return json.loads(app.accessible_controls())
+
+
+class DelayedSync:
+    """Deliver one unrelated revision, keeping subsequent power events in flight."""
+
+    def __init__(self):
+        self.marker = None
+
+    def intercept(self, response):
+        if self.marker is None:
+            return
+        if self.ready.is_set():
+            self.next.set()
+            assert self.resume.wait(45)
+        elif any(event["type"] == "org.example.marker" and event["content"] == self.marker
+                 for room in response.get("rooms", {}).get("join", {}).values()
+                 for event in room.get("timeline", {}).get("events", [])):
+            self.ready.set()
+            assert self.release.wait(45)
+
+    @contextmanager
+    def hold(self, server, owner, lab, tag):
+        def deliver():
+            self.release.set()
+            assert self.next.wait(10), "missing held sync"
+
+        self.ready, self.release, self.next, self.resume = (Event() for _ in range(4))
+        self.marker = {"tag": tag}
+        try:
+            matrix(server, owner, state(lab) + "org.example.marker", self.marker)
+            assert self.ready.wait(10), "missing space revision"
+            yield deliver
+        finally:
+            self.marker = None
+            self.release.set()
+            self.resume.set()
 
 
 def open_roles(app, space):
@@ -124,7 +161,8 @@ def run(alice, bob, server, root, until):
     def delay_sync(_):
         assert sync.wait(45)
 
-    alice.login()
+    delayed = DelayedSync()
+    alice.login(server=matrix_proxy(server, alice.cleanup, lambda *_: None, edit_sync=delayed.intercept))
     bob.login(server=matrix_proxy(server, bob.cleanup, intercept, edit_sync=delay_sync))
     bob.cleanup.callback(sync.set)
     bob.cleanup.callback(release.set)
@@ -155,7 +193,7 @@ def run(alice, bob, server, root, until):
         version = page.evaluate("window.mxPlatformPeg.get().getAppVersion()")
         assert version.lstrip("v") == "1.12.25", version
         for kind, target in (("room", room), ("space", lab)):
-            exercise(page, kind, target, alice, bob, server, until, sync, release, writes)
+            exercise(page, kind, target, alice, bob, server, until, sync, release, writes, delayed, lab)
 
     def after_restart(page):
         for space, target in ((False, room), (True, lab)):
@@ -197,7 +235,7 @@ def run(alice, bob, server, root, until):
         raise
 
 
-def exercise(page, kind, target, alice, bob, server, until, sync, release, writes):
+def exercise(page, kind, target, alice, bob, server, until, sync, release, writes, delayed, lab):
     space = kind == "space"
     path = state(target) + POWER
     member = bob.session()["session"]
@@ -223,8 +261,13 @@ def exercise(page, kind, target, alice, bob, server, until, sync, release, write
         before = saved()
         review(alice, label, old, new, inherited)
         assert saved() == before
+        if key == "state_default":
+            includes = [s for s in json.loads(alice.accessible_controls("--status")) if s.startswith("Includes:")]
+            print("Topic on Synapse:", before["events"].get("m.room.topic", "inherited"), includes, flush=True)
         alice.press_button("Confirm change")
         alice.button_bounds(row(label, new))
+        if key == "state_default":
+            assert any(TOPIC in text for text in includes) == ("m.room.topic" not in before["events"])
         if key in before["events"] or inherited:
             before["events"][key] = new
         else:
@@ -424,8 +467,33 @@ def exercise(page, kind, target, alice, bob, server, until, sync, release, write
     assert saved() == {**newer, "events": {**newer["events"], FLOWER: 37}}
     print(f"PASS: {kind} 403 rolled back. Refresh saw revocation before sync. Retry kept the newer extension.", flush=True)
 
-    change(TOPIC, "m.room.topic", 0, 0, True)
-    change(SETTINGS, "state_default", 0, 50)
+    alice.button_bounds(row(CUSTOM, 37))
+    with delayed.hold(server, owner, lab, kind + "-write") as deliver:
+        change(TOPIC, "m.room.topic", 0, 0, True)
+        deliver()
+        change(SETTINGS, "state_default", 0, 50)
+        alice.button_bounds(row(TOPIC, 0))
+    bob.button_bounds(row(SETTINGS, 50))
+    # A refresh without a PUT must also survive a stale cache read. Change
+    # Bob's level so the member tab independently witnesses the same event.
+    written = saved()
+    refreshed = {**written, "users": {**written["users"], BOB: 51},
+                 "events": {**written["events"], FLOWER: 25}}
+    with delayed.hold(server, owner, lab, kind + "-refresh") as deliver:
+        put(refreshed)
+        alice.press_button("Refresh")
+        alice.button_bounds(row(CUSTOM, 25))
+        deliver()
+        alice.press_button("Member roles")
+        alice.button_bounds(f"bob · {BOB} · Custom 51")
+        for who, value in (("ivy", 0), ("elm", 50)):
+            alice.button_bounds(f"Review {mxid(who)} → {value}")
+        alice.press_button("Permission levels")
+        alice.button_bounds(row(CUSTOM, 25))
+        assert saved() == refreshed
+        put(written)
+    alice.button_bounds(row(CUSTOM, 37))
+    print(f"PASS: {kind} consecutive edits and Refresh survived unrelated space revisions. Newer sync replaced them.", flush=True)
     if space:
         change(CUSTOM, FLOWER, 37, 25)
     else:

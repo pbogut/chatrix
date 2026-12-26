@@ -2501,13 +2501,17 @@ pub fn account(
                 "testNotification" => Command::TestNotification,
                 "membershipDecision" => Command::Room(RoomAction::MembershipDecision {room:arg(1)?, user:arg(2)?, event:arg(3)?, action:arg(4)?}),
                 "roomAddresses" => Command::Room(RoomAction::Addresses {room:arg(1)?,action:arg(2)?,address:arg(3)?}),
-                "memberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,change:if args.len() > 2 {
-                    Some(crate::backend::RoleChange::Member(serde_json::from_str(args.string(2)?)
-                        .map_err(|_| HostError::new("invalid reviewed member"))?))
-                } else { None }}),
+                "memberRoles" => {
+                    let refresh = args.len() > 2 && args.string(2)? == "refresh";
+                    let change = if args.len() > 2 && !refresh {
+                        Some(crate::backend::RoleChange::Member(serde_json::from_str(args.string(2)?)
+                            .map_err(|_| HostError::new("invalid reviewed member"))?))
+                    } else { None };
+                    Command::Room(RoomAction::MemberRoles {room:arg(1)?, change, refresh})
+                },
                 "confirmOwnRole" => Command::Room(RoomAction::ConfirmOwnRole {room:arg(1)?, user:arg(2)?, effective:args.integer(3)?,
                     level:if args.len() > 4 { Some(args.integer(4)?) } else { None }}),
-                "grantMemberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,
+                "grantMemberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,refresh:false,
                     change:Some(crate::backend::RoleChange::AddPrivileged(
                         serde_json::from_str(args.string(2)?).map_err(|_| HostError::new("invalid reviewed members"))?))}),
                 "permissions" => {
