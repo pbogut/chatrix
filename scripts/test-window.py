@@ -5087,8 +5087,10 @@ with ExitStack() as cleanup:
               opened_help.read_text().strip() == "https://element.io/en/help#e2ee-history-sharing")
         alice.click_room_action("Room settings")
         alice.click("Privacy")
-        alice.click("Since")
-        bob.see("invited")
+        alice.press_button("Members since invited")
+        until("invited history reached the member", lambda:
+              "✓ Members since invited" in json.loads(bob.accessible_controls("--status")))
+        assert room_state()["m.room.history_visibility/"] == {"history_visibility": "invited"}
         alice.press_button("Anyone can join")
         alice.click("Cancel")
         bob.see("invite")
@@ -5182,6 +5184,8 @@ with ExitStack() as cleanup:
         alice.see("General")
         alice.see("Lab")
         alice.click("Visibility")
+        alice.button_bounds("Ask to join")
+        assert "Show advanced" not in json.loads(alice.accessible_controls())
         alice.click("Ask")
         alice.see("knock")
         space_id = json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"]
@@ -5201,21 +5205,8 @@ with ExitStack() as cleanup:
         alice.press_button("Back to Visibility")
         alice.see("knock")
         alice.press_button("Anyone can join")
-        alice.see("public")
-        if "Anyone, including guests" in json.loads(alice.accessible_controls()):
-            alice.press_button("Anyone, including guests")
-        alice.see("world_readable")
-        alice.click("advanced")
-        alice.see("Guest", buttons=True)
-        if any(w["text"] == "allowed" for w in alice.words(True, enlarged=True)):
-            alice.click("Guest")
-            alice.see("forbidden")
-        alice.click("Guest")
-        alice.see("allowed")
-        with urlopen(Request(SERVER + "/_matrix/client/v3/join/" + space_path, data=b"{}", headers=peer_headers)):
-            pass
-        with urlopen(Request(SERVER + "/_matrix/client/v3/rooms/" + space_path + "/state/m.room.guest_access", headers=peer_headers)) as response:
-            assert json.load(response)["guest_access"] == "can_join"
+        from guest_access_journey import run as check_guest_access
+        check_guest_access(alice, bob, SERVER, ROOM, space_id, until)
         def listed():
             search = {"filter": {"generic_search_term": "Lab", "room_types": ["m.space"]}}
             with urlopen(Request(SERVER + "/_matrix/client/v3/publicRooms", headers=peer_headers, data=json.dumps(search).encode())) as response:
@@ -5254,8 +5245,11 @@ with ExitStack() as cleanup:
         alice.see("General")
         assert absent("advanced")
         alice.click("Visibility")
-        alice.see("world_readable")
-        print("PASS: deployment disabled both Advanced tabs and room history controls; space history remained available.", flush=True)
+        from sidebar_journey import checkbox
+        checkbox(alice, until, "Preview space", True)
+        alice.press_button("Show advanced")
+        checkbox(alice, until, "Enable guest access", True)
+        print("PASS: deployment disabled both Advanced tabs and room history controls. Preview space and guest access remained available.", flush=True)
         warning = "Messages in this room are not end-to-end encrypted"
         for desktop in [alice, bob]:
             desktop.click("chat")

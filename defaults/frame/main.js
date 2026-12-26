@@ -3004,7 +3004,7 @@ export default class Account extends View {
       });
       const option = (key, value, title, selected, editable) => {
         const text = (selected ? "✓ " : "") + title;
-        if (!editable || selected) return label(text);
+        if (!editable || selected) return key === "history" ? statusLabel(text) : label(text);
         return button(key + "-" + value, text, cx => {
           if (this.busy) return;
           if (key === "join" && value === "public" && !space && access.encrypted !== false) {
@@ -3116,6 +3116,17 @@ export default class Account extends View {
         .child(button("cancel", "Cancel", cx => { this.confirmPublic = false; cx.notify(); }));
       else {
         const join = access.join === "restricted" && !access.allowedSpaces.length ? "invite" : access.join;
+        const accessCheckbox = (key, title, help, checked, editable, change = on => on) => {
+          const disabled = !editable || !!this.busy;
+          const color = disabled ? c.awayIcon : checked ? c.brand : c.secondaryIcon;
+          return Checkbox.new(key).checked(checked).disabled(disabled).accessibility_label(title, help)
+            .flex().items_center().gap(10).p(6).rounded(6).text_color(disabled ? c.muted : c.text)
+            .when(!disabled, el => el.cursor_pointer().hover(row => row.bg(c.field)).focus(row => row.bg(c.selected)))
+            .on_change((value, cx) => { if (!disabled && !this.busy) set(cx, key, change(value)); })
+            .child(div().w(20).h(20).flex_none().rounded(4).border(1).border_color(color)
+              .when(checked, box => box.bg(color).text_color(c.background).child(svg("shipped/icons/check.svg").w(18).h(18))))
+            .child(v_flex().flex_1().min_w(0).gap(2).child(title).child(label(help)));
+        };
         content.when(!space, el => el.child(access.encrypted === false && access.canEnableEncryption
           ? button("enable-encryption", "Enable encryption", cx => {
             this.confirmEncryption = access.join === "public" ? "public" : "enable"; cx.notify();
@@ -3156,26 +3167,31 @@ export default class Account extends View {
             return el;
           })
           .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule))
-            .when(access.join === "knock", d => d.child(button("knock-directory", "Room directory", cx => this.openDirectory(cx)))));
-        if (space || s.roomHistorySettings) {
-          content.child(label("Who can read history · " + access.history));
-          if (!space && (access.join !== "public" || access.encrypted || ["joined","invited"].includes(access.history))) {
-            content.child(option("history", "invited", "Since invitation", ["joined","invited"].includes(access.history), access.canHistory));
-          }
-          content.child(option("history", "shared", "All members", access.history === "shared", access.canHistory))
-            .when(space || access.history === "world_readable" || (access.join === "public" && access.encrypted === false),
-              el => el.child(option("history", "world_readable", "Anyone, including guests", access.history === "world_readable", access.canHistory)));
-          if (!space) content.child(button("history-help", "Learn about history sharing",
-            cx => cx.open_url("https://element.io/en/help#e2ee-history-sharing")));
-        }
-        content.when(space && access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
-            .child(button("addresses", "Room addresses", cx => this.openAliases(cx))))
+            .when(access.join === "knock", d => d.child(button("knock-directory", "Room directory", cx => this.openDirectory(cx)))))
           .when(access.join === "public", el => el.child(button("advanced", this.advancedAccess ? "Hide advanced" : "Show advanced",
             cx => { this.advancedAccess = !this.advancedAccess; cx.notify(); }))
-            .when(this.advancedAccess, d => {
-              const text = `Guest access: ${access.guests ? "allowed" : "forbidden"}`;
-              return d.child(access.canGuests ? button("guests", text, cx => set(cx, "guests", !access.guests)) : label(text));
-            }));
+            .when(this.advancedAccess, d => d.child(accessCheckbox("guests", "Enable guest access", access.canGuests
+              ? `Guests can join this ${space ? "space" : "room"} without an account.`
+              : "You do not have permission to change guest access.", access.guests, access.canGuests))));
+        if (space) {
+          content.child(accessCheckbox("history", "Preview space", access.canHistory
+            ? "Let people preview this space before joining.\nRecommended for public spaces."
+            : "You do not have permission to change history visibility.",
+            access.history === "world_readable", access.canHistory, on => on ? "world_readable" : "shared"))
+            .when(access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
+              .child(button("addresses", "Room addresses", cx => this.openAliases(cx))));
+        } else if (s.roomHistorySettings) {
+          content.child(label("Who can read history · " + access.history));
+          const sinceInvited = access.history === "invited" || access.history === "joined";
+          if (access.join !== "public" || access.encrypted || sinceInvited) {
+            content.child(option("history", "invited", "Members since invited", sinceInvited, access.canHistory));
+          }
+          content.child(option("history", "shared", "All members", access.history === "shared", access.canHistory))
+            .when(access.history === "world_readable" || (access.join === "public" && access.encrypted === false),
+              el => el.child(option("history", "world_readable", "Anyone, including guests", access.history === "world_readable", access.canHistory)))
+            .child(button("history-help", "Learn about history sharing",
+              cx => cx.open_url("https://element.io/en/help#e2ee-history-sharing")));
+        }
       }
     } else if (this.editor) {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
