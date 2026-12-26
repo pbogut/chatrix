@@ -543,7 +543,7 @@ Opening the DM clears both the icon and the counter, reduces Home's count from t
 
 With Markdown off, the same journey sends `/rainbow Gardenia` to the room and `/rainbowme sprouts!` to a thread. Element renders the second as an emote. Both have the same eight letter colors as Element's own `/rainbow Hyacinth`.
 
-`--effects` sends all six effect commands from the room composer and reads their Matrix message types from Bob's session. A party emoji triggers confetti in the DM but not in a thread. Turning off chat effects keeps the message visible. Linux reduced motion also stops an animation in progress.
+`--effects` sends all six effect commands from the room composer without selecting a mention. Bob's session confirmed the message types, bodies and empty `m.mentions` for all six and the `/snowfall` fallback emote. A party emoji triggers confetti in the DM but not in a thread. Turning off chat effects keeps the message visible. Linux reduced motion also stops an animation in progress.
 
 Chatrix reveals Element's two spoilers independently, with their reasons. Element receives `/spoiler Elderberry <Bud>` in the encrypted thread and reveals the angle brackets as literal text. `--previews` reveals Magnolia in the encrypted room while the sidebar keeps it hidden. `--room-notifications` checks the native banner contains `Petals [Spoiler]` without the concealed word.
 
@@ -655,7 +655,9 @@ Clicking an existing group picture opens the image viewer. `--visual` zooms the 
 
 `--room-mentions` compares [room-wide completion](docs/element-controls.md#room-mentions) with Element Desktop at 1120 and 640 px. **Notify everyone** changed only `notifications.room` and survived restart. With ordinary message alerts off, Alice received Bob's selected mentions at 50 and 51. A forced room flag at 49, demotion before sending, a literal `@room` and a disabled room mention rule all stayed quiet. An edit that added the mention alerted once. Matrix omits token positions, so editing a sent message with several possible matches requires selecting the intended one again.
 
-After restart the room and thread drafts kept their selected mentions. The dismissed suggestion stayed literal, including on edit, where Element converted it to a pill. In the encrypted workshop both selected mentions reached Alice's desktop after decryption. Synapse saw the thread relation and ciphertext. With generic encrypted alerts off, all three messages stayed out of the server feed.
+After restart the room and thread drafts kept their selected mentions. The dismissed suggestion stayed literal, including on edit, where Element converted it to a pill. In the encrypted workshop Alice's desktop notified her after decrypting the selected room, thread and `/confetti` mentions. Both literals stayed quiet. Synapse saw the thread relation and ciphertext. With generic encrypted alerts off, all five messages stayed out of the server feed.
+
+`--room-mentions` also changed the selected offsets without changing either draft's text. Clearing the room and thread selections kept both events out of Alice's feed, even when an old restore callback ran late. Fresh selections worked after reloading the mods. Both multiline edits kept the second-line `@room` and put the room flag only in `m.new_content.m.mentions`. Neither edit alerted Alice again. Selecting `@room` in `/confetti Congratulations @room` notified Alice at 50. A literal and a selection followed by demotion to 49 stayed quiet.
 
 The room editor starts 42 px from the left in both encrypted and unencrypted rooms. Emoji and More stay together. The paperclip moves into More when the room is at most 500 px wide or the thread is at most 400 px wide. Chatrix keeps Send and the Markdown formatting button. Its native recorder works in narrow panels, and threads can post polls. Element hides both of those actions in narrow threads.
 

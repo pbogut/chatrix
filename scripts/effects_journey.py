@@ -39,8 +39,11 @@ def run(app, server, until, new_desktop):
                                        "m.in_reply_to":{"event_id":relation}, "is_falling_back":True}
         return request(api + "send/m.room.message/" + str(time.monotonic_ns()), content, "PUT", peer)["event_id"]
     def lookup(kind, body):
-        return next((e["event_id"] for e in request(api + "messages?dir=b&limit=18", token=peer)["chunk"]
-                     if e["content"].get("msgtype") == kind and e["content"].get("body") == body), None)
+        for event in request(api + "messages?dir=b&limit=18", token=peer)["chunk"]:
+            content = event["content"]
+            if content.get("msgtype") == kind and content.get("body") == body:
+                assert content.get("m.mentions") == {}, content
+                return event["event_id"]
     def confetti(device=app):
         return device.color_area((252,83,125), "660x555+442+85") > 30
     def preferences():

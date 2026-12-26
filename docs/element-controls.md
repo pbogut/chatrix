@@ -1223,7 +1223,17 @@ Element's [edit parser](https://github.com/element-hq/element-web/blob/a2a996ae5
 
 After restart, `PlainDraft @room` kept its text and sent empty mentions. Up and Tab chose the room from `@ch` alongside matching members. That room draft and a separate thread selection both survived restart. Bob's thread picker closed at 49 and returned at 50. Alice received `ThreadDraft` under `CedarRoot` and `RoomDraft` in the room. Editing the thread reply kept its room flag inside `m.new_content`.
 
-In Encrypted workshop, Synapse stored `m.room.encrypted` events with no visible `m.mentions`. The reply retained its thread relation. With generic encrypted notifications off, none of the three event IDs appeared in Alice's server feed. After decryption her desktop delivered `SecretBell` and `SecretThread` to Dunst and skipped `HiddenPlain`.
+A personal header called `setComposerDraft` with the same text and `[]` while both composers were open. Synapse received `SilentRoom @room` in the room and `SilentThread @room` under `CedarRoot`, each with `m.mentions: {}`. Neither event appeared in Alice's feed. Moving a selection to the second `@room` kept its UTF-16 offset through the next keystroke. After the mods reloaded, clearing the thread selection left it silent and a fresh room selection reached Alice.
+
+The fixture also cleared a selection inside each Enter handler, before the next render. Both sends stayed quiet. Releasing an old restore callback after the clear moved neither caret and restored no pill. Clearing the first selection while the picker was open let Bob select the second word and notify Alice.
+
+The room and thread editors opened `Canyon` and `Brook` with `@room Meadow` on the second line. Shift+Enter added a third line. Each `m.replace` targeted the original event, kept both line breaks and carried `{"room":true}` only in `m.new_content.m.mentions`. The top-level `m.mentions` was empty. Alice's feed included both originals and neither edit.
+
+Element's [message composer](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/rooms/SendMessageComposer.tsx) attaches mentions to effect commands. Both clients sent `nic.custom.confetti` with the command prefix removed. At power 50 Bob selected `@room` in `/confetti Congratulations @room`. Synapse stored `Congratulations @room` with `m.mentions.room: true` and Alice received the alert. Escape and a demotion to 49 after selection each produced an empty `m.mentions` and no alert.
+
+`--effects` checked the other direction. Bob's client received all six effect types without a selected mention. Each carried `m.mentions: {}`, including the `m.emote` fallback for `/snowfall` without an argument.
+
+In Encrypted workshop, Synapse stored five `m.room.encrypted` events with no visible body or `m.mentions`. The reply retained its thread relation. With generic encrypted notifications off, none of the five event IDs appeared in Alice's server feed. After decryption her desktop delivered `SecretBell`, `SecretThread` and the `/confetti` message `SecretParty` to Dunst. It skipped both literals, `HiddenPlain` and `HiddenParty`.
 
 ## Audio attachment player
 

@@ -494,6 +494,13 @@ def exercise(alice, bob, server, until, open_element):
     for mod, field, target in [("composer", "input", "null"), ("members", "reply", "this.replyRoot")]:
         personal = bob.config / "mods" / ("live-" + mod)
         shutil.copytree(bob.config / "shipped/mods" / mod, personal)
+        # A label from each new instance reports the native pills independently
+        # of the header's saved positions. Old timeline text cannot match it.
+        shared = personal / "share.js"
+        shared.write_text('import { roomTokens } from "./mentions.js";\n' + shared.read_text().replace(
+            'const sendButton =', 'composerMenu.pills = JSON.stringify(roomTokens(input));\n  const sendButton ='
+        ).replace('t(thread ? "More thread reply options" : "More message options")',
+                  '(thread ? "Live thread " : "Live room ") + this.pills'))
         # Clear an existing pill in the very same Enter handler, before the
         # composer gets a render or a deferred callback can run.
         main = personal / "main.js"
@@ -502,16 +509,29 @@ def exercise(alice, bob, server, until, open_element):
         assert original.count(submit) == 1
         main.write_text('import { setComposerDraft as replaceDraft } from "chatrix";\n' + original.replace(submit, submit + f"""
           const current = this.{field}.value();
-          if (current.startsWith("BeforeSend") || current.endsWith(" @here")) {{
+          if (current.startsWith("LateRestore")) {{
+            // Hold the first callback until after an identical-text clear.
+            // Run it even if cancelled, as if it were already dispatched.
+            let resume;
+            const timer = {{after: (_, fn) => {{ resume = fn; return {{cancel() {{}}}}; }}}};
+            this.mentions.restore(current, [current.indexOf("@room")], {{timer}}, 0);
+            replaceDraft(selectedRoom(), current, {target}, []);
+            this.mentions.restore(current, []);
+            resume();
+            const caret = this.{field}.selected_range();
+            if (caret.start !== current.length || caret.end !== current.length) {{
+              throw new Error("Old restore displaced the new draft caret");
+            }}
+          }} else if (current.startsWith("BeforeSend") || current.endsWith(" @here")) {{
             replaceDraft(selectedRoom(), current, {target}, []);
           }}
         """))
         controls = controls.replace(f'"mod":"{mod}"', f'"mod":"live-{mod}"')
     layout.write_text(controls)
-    bob.see("MoveThread", left=800)
-    bob.see("MoveRoom", left=440, right=800)
+    bob.button_bounds("Live thread [17]")
+    bob.button_bounds("Live room []")
     bob.press_button("Thread [17]")
-    bob.button_bounds("Thread []")
+    bob.button_bounds("Live thread []")
     bob.type_message("", left=440)
     bob.xdo("key", "ctrl+End", "type", " @here")
     choose("Tab")
@@ -526,11 +546,13 @@ def exercise(alice, bob, server, until, open_element):
     print("PASS: both pills moved to the second word without changing text. After composer reloads, a new selection notified Alice and the cleared thread stayed quiet.", flush=True)
 
     for name, left in [("Room", 440), ("Thread", 800)]:
-        word = "BeforeSend" + name
-        bob.type_message(word + " @ro", left=left)
-        choose("Tab")
-        bob.xdo("key", "Return")
-        quiet.add(event(word, {})["event_id"])
+        for scenario in ("BeforeSend", "LateRestore"):
+            word = scenario + name
+            bob.type_message(word + " @ro", left=left)
+            choose("Tab")
+            bob.button_bounds(f"Live {name.lower()} [{len(word) + 1}]")
+            bob.xdo("key", "Return")
+            quiet.add(event(word, {})["event_id"])
         word = "BeforePick" + name
         bob.type_message(word + " @ro", left=left)
         choose("Tab")
@@ -539,7 +561,7 @@ def exercise(alice, bob, server, until, open_element):
         bob.button_bounds(f"{name} [{len(word) + 7}]")
         bob.xdo("key", "Return")
         received(event(word, everyone))
-    print("PASS: clearing a pill inside Enter suppressed the send-time alert in each composer. Clearing before completion kept just the new selection.", flush=True)
+    print("PASS: both composers stayed quiet after a clear inside Enter and after a delayed restore callback. Clearing before completion kept just the new selection.", flush=True)
 
     layout.write_text(shipped)
     bob.button_bounds("Room info")
@@ -587,9 +609,9 @@ def exercise(alice, bob, server, until, open_element):
         return [e for e in matrix(server, owner, encrypted + "messages?dir=b&limit=20")["chunk"]
                 if e["type"] == "m.room.encrypted" and e["sender"] == "@bob:chatrix.test"]
 
-    def encrypted_send(word, thread=False, notify=True):
+    def encrypted_send(word, thread=False, notify=True, command=""):
         before = {e["event_id"] for e in encrypted_events()}
-        bob.type_message(word + " @room", left=800 if thread else 440)
+        bob.type_message(command + word + " @room", left=800 if thread else 440)
         if notify:
             choose("click" if thread else "Tab")
         else:
@@ -604,10 +626,13 @@ def exercise(alice, bob, server, until, open_element):
 
     native()
     hidden = encrypted_send("HiddenPlain", notify=False)
+    literal_party = encrypted_send("HiddenParty", notify=False, command="/confetti ")
+    selected_party = encrypted_send("SecretParty", command="/confetti ")
     root = encrypted_send("SecretBell")
     open_thread("SecretBell")
     reply = encrypted_send("SecretThread", thread=True)
     assert reply["content"]["m.relates_to"]["event_id"] == root["event_id"]
-    assert "HiddenPlain" not in native()
-    assert {hidden["event_id"], root["event_id"], reply["event_id"]}.isdisjoint(feed())
-    print("PASS: Synapse stored ciphertext with a thread relation and no visible mention. The account feed stayed quiet with encrypted defaults off. Alice's Dunst history contained SecretBell and SecretThread after decryption, excluding HiddenPlain.", flush=True)
+    alerts = native()
+    assert "HiddenPlain" not in alerts and "HiddenParty" not in alerts
+    assert {e["event_id"] for e in (hidden, literal_party, selected_party, root, reply)}.isdisjoint(feed())
+    print("PASS: Synapse stored ciphertext with a thread relation and no visible mention. The account feed stayed quiet with encrypted defaults off. Alice's Dunst history contained SecretParty, SecretBell and SecretThread after decryption, excluding both literals.", flush=True)
