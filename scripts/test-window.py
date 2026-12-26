@@ -1120,7 +1120,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--effects"]:
         from effects_journey import run
-        run(alice, SERVER, until)
+        run(alice, SERVER, until, lambda: Desktop("laptop", root, cleanup))
         sys.exit(0)
     if sys.argv[1:] == ["--timezone"]:
         from timezone_journey import run
@@ -1614,7 +1614,7 @@ with ExitStack() as cleanup:
             chatrix(alice, SERVER, until, open_element)
         elif sys.argv[1:] == ["--redactions"]:
             from redaction_journey import chatrix
-            chatrix(alice, until, open_element, SERVER)
+            chatrix(alice, until, open_element, SERVER, lambda: Desktop("laptop", root, cleanup))
         elif sys.argv[1:] == ["--membership-events"]:
             from membership_journey import chatrix
             chatrix(alice, until, open_element, SERVER, lambda name: Desktop(name, root, cleanup))

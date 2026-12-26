@@ -2761,7 +2761,9 @@ export default class Account extends View {
         .child(div().font_semibold().child("Timeline visibility"));
       if (!page.settings && !page.loading) content.child(button("retry", "Retry", cx => { page.revision = null; cx.notify(); }));
       if (page.settings) {
-        const scope = page.scope === "shared" && !page.settings.canPublish ? "personal" : page.scope;
+        // Regaining permission must not turn a personal edit into a shared one.
+        if (page.scope === "shared" && !page.settings.canPublish) page.scope = "personal";
+        const scope = page.scope;
         const descriptions = {
           personal:"These choices follow your account in this room.",
           shared:"Room defaults apply to everyone without an override.",

@@ -971,6 +971,12 @@ Room, space and platform settings:
 
 In `--room-alternatives`, Enter in Topic focused the missing name. Create then focused Room address. Cancelling, editing or choosing Private discarded pending address checks. A failed lookup allowed retry. Bob claimed `#sprout:chatrix.test` before Alice's request reached Synapse. Alice stayed in the form and created one listed Glasshouse with `#glasshouse:chatrix.test` in the same request. Seedlings had no local alias. The workshop kept `Bluebell`. In public Pavilion, Add a room address disappeared once Bob could resolve `#pavilion:chatrix.test`.
 
+In Room settings > Timeline visibility, `--redactions` and `--membership-events` switched from shared to this device and back to personal without changing Matrix data. After restart, clearing device Hide restored Borage's placeholder and the name change beside Parsley on that device. Alice's laptop still followed personal Hide. Clearing each lower override restored the next choice and kept unrelated fields on Synapse.
+
+`--membership-events` caught a shared editor reopening when Bob regained permission. Chatrix now keeps personal editing selected until he chooses shared again. His next edit changed only his DM account data and kept the workshop draft. `--guest-session` confirmed that Rust rejects guest writes to account, personal room and shared room visibility settings.
+
+`--effects` sampled confetti on both devices through the same overrides, restart and resets. With personal Show saved, Linux reduced motion locked all three choices in each room editor on Alice's desktop. Both devices showed Primrose, but only the laptop animated it. Restoring motion kept the saved choice and both animated Lavender.
+
 In [`--room-settings`](scripts/allowed_spaces_journey.py), Manage spaces grouped Lab and its parent Orchard above an unknown ID and three other spaces. Search worked with Synapse paused. Cancel kept the original `m.room.join_rules` event ID. Confirm saved six entries while only Sage was visible. Reopening showed four names, **& 2 more** and all six checks. Revoking Bob's permission removed Confirm. He could join through Lab until Alice cleared the list and confirmed the invite-only warning. Marigold kept the draft `Unsaved`.
 
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.

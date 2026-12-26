@@ -4,6 +4,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
+from timeline_visibility_journey import open_dm, room_overrides
 
 
 CONTROLS = [
@@ -236,9 +237,7 @@ def chatrix(alice, until, open_element, server, new_desktop):
     local_edit("room", "Show")
     check(True, True, True, moderation=False)
     laptop = new_desktop("laptop")
-    laptop.login("alice")
-    laptop.click("Close", left=800)
-    laptop.click("DM", left=70, right=438)
+    open_dm(laptop)
     check(True, True, False, moderation=False, app=laptop)
     local_edit("device", "Hide")
     check(True, True, False, moderation=False)
@@ -254,6 +253,13 @@ def chatrix(alice, until, open_element, server, new_desktop):
     assert room_data(personal) == {"other":{"keep":True}}
     print("PASS: this device's room setting showed the picture notice while Alice's second device followed the shared room default. The device-wide override survived restart and each reset restored the next level.", flush=True)
 
+    def names(shown, synced):
+        check(True, shown, False, moderation=False)
+        check(True, synced, False, moderation=False, app=laptop)
+
+    room_overrides(alice, server, until, "Display name changes", "hideDisplaynameChanges", names)
+    alice.see("MemberDraft", left=440)
+
     bob = new_desktop("bob")
     bob.login()
     bob.type_message("WorkshopDraft", left=440)
@@ -267,11 +273,34 @@ def chatrix(alice, until, open_element, server, new_desktop):
     bob_session = bob.session()["session"]
     bob_path = f'user/{quote(bob_session["user_id"], safe="")}/rooms/{room}/account_data/{event}'
     room_data(bob_path, {"other":{"keep":"bob"}}, session=bob_session)
+    bob.press_button("Edit overrides for this room on this device")
+    bob.press_button("Edit my room overrides")
     select(bob, bob_path, "hideAvatarChanges", "Show: Profile picture changes", False, bob_session)
+    shared_before = room_data(shared)
+    levels_path = f"rooms/{room}/state/m.room.power_levels/"
+    levels = room_data(levels_path)
+    allowed = {**levels, "events":{**levels.get("events", {}), event:0}}
+    room_data(levels_path, allowed)
+    bob.press_button("Edit shared room defaults")
+    bob.button_bounds("Edit my room overrides")
+    assert "Show: Read receipts" not in json.loads(bob.accessible_controls())
+    room_data(levels_path, levels)
+    bob.button_bounds("Show: Read receipts")
+    assert "Edit my room overrides" not in json.loads(bob.accessible_controls())
+    assert "Edit shared room defaults" not in json.loads(bob.accessible_controls())
+    room_data(levels_path, allowed)
+    # Restoring permission must not redirect a personal edit to everyone.
+    editors = until("shared editing available again", lambda: {"Edit shared room defaults", "Edit my room overrides"}
+                    .intersection(json.loads(bob.accessible_controls())))
+    assert editors == {"Edit shared room defaults"}, editors
+    select(bob, bob_path, "hideDisplaynameChanges", "Hide: Display name changes", True, bob_session)
+    room_data(levels_path, levels)
     bob.press_button("Back to chat")
     bob.see("WorkshopDraft", left=440)
-    assert bob.selected() == original and room_data(shared)["hideAvatarChanges"] is True
-    print("PASS: an ordinary member set a private override for the DM from the workshop, keeping the open room, draft and shared default.", flush=True)
+    assert bob.selected() == original and room_data(shared) == shared_before
+    assert room_data(bob_path, session=bob_session) == {
+        "other":{"keep":"bob"}, "hideAvatarChanges":False, "hideDisplaynameChanges":True}
+    print("PASS: Bob returned to personal DM settings without leaving the workshop. Losing and regaining shared permission kept the next edit private and preserved his draft.", flush=True)
 
     room_data(f"rooms/{room}/send/m.room.message/ban-context", {"msgtype":"m.text", "body":"Borage"})
     target = "@briar:chatrix.test"
@@ -285,6 +314,8 @@ def chatrix(alice, until, open_element, server, new_desktop):
     alice.button_bounds("Show context: alice · Banned a user")
     assert "briar" not in alice.accessible_controls("--text").lower()
     assert not any("briar" in w["text"].lower() for w in alice.words(region=(440, 1119), enlarged=True))
+    # As in the earlier search after restart, focus the query before sending keys.
+    alice.xdo("mousemove", "--window", alice.window, 540, 98, "click", 1)
     alice.xdo("key", "Escape")
     alice.see("MemberDraft", left=440)
     print("PASS: searching Borage concealed the banned member in both the preview and accessibility tree after a timeline reveal.", flush=True)

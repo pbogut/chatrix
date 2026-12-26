@@ -1,13 +1,15 @@
 """Send Element's effect commands and sample the particles in the real timeline."""
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
+from timeline_visibility_journey import open_dm, room_overrides
 
 
-def run(app, server, until):
+def run(app, server, until, new_desktop):
     app.sign_in()
     if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
         app.press_button("Dismiss sections announcement")
@@ -39,8 +41,8 @@ def run(app, server, until):
     def lookup(kind, body):
         return next((e["event_id"] for e in request(api + "messages?dir=b&limit=18", token=peer)["chunk"]
                      if e["content"].get("msgtype") == kind and e["content"].get("body") == body), None)
-    def confetti():
-        return app.color_area((252,83,125), "660x555+442+85") > 30
+    def confetti(device=app):
+        return device.color_area((252,83,125), "660x555+442+85") > 30
     def preferences():
         app.open_settings()
         app.press_button("Preferences")
@@ -119,3 +121,54 @@ def run(app, server, until):
     settings = account_data(server, session, key)
     assert settings["gardeningFixture"] == "mint" and "showChatEffects" not in settings
     print("PASS: disabling effects kept the incoming text; reset restored animation and preserved unrelated account data. Linux reduced motion stopped a running effect and suppressed the next one. A thread emoji did not animate the room.", flush=True)
+
+    laptop = new_desktop()
+    open_dm(laptop)
+    flowers = iter("Jasmine Magnolia Tulip Violet Poppy Lily Cosmos Peony Zinnia Heather Orchid".split())
+    def check(shown, synced, body=None):
+        body = body or next(flowers)
+        devices = (app, laptop)
+        until("both timelines clear", lambda: not any(confetti(d) for d in devices))
+        post(body, kind="nic.custom.confetti")
+        # OCR can take longer than the four-second effect. Sample both screens
+        # throughout playback while checking delivery independently.
+        animated = set()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            delivered = [pool.submit(d.see, body, left=440) for d in devices]
+            end = time.monotonic() + 4
+            while time.monotonic() < end or not all(f.done() for f in delivered):
+                animated.update(d.name for d in devices if confetti(d))
+                time.sleep(0.1)
+            for delivery in delivered:
+                delivery.result()
+        assert (app.name in animated, laptop.name in animated) == (shown, synced), (body, animated)
+
+    room_overrides(app, server, until, "Chat effects", "showChatEffects", check)
+    room = app.selected()
+    personal = account_data(server, session, key, room=room)
+    shared = request(api + "state/" + key + "/")
+    app.press_button("Open room settings")
+    app.press_button("Timeline visibility")
+    app.press_button("Show: Chat effects")
+    until("personal effects enabled", lambda: account_data(server, session, key, room=room)
+          == {**personal, "showChatEffects":True})
+    motion(1)
+    for scope in (None, "Edit shared room defaults", "Edit overrides for this room on this device", "Edit my room overrides"):
+        if scope:
+            app.press_button(scope)
+        until("only effects locked by reduced motion", lambda:
+              app.accessible_controls("--can-press", "Hide: Removed messages").strip() == "true"
+              and all(app.accessible_controls("--can-press", choice + ": Chat effects").strip() == "false"
+                      for choice in ("Show", "Hide", "Inherit")))
+    app.press_button("Back to chat")
+    check(False, True, "Primrose")
+    motion(0)
+    app.press_button("Open room settings")
+    app.press_button("Timeline visibility")
+    until("effects editable again", lambda: app.accessible_controls("--can-press", "Inherit: Chat effects").strip() == "true")
+    assert app.accessible_controls("--can-press", "Show: Chat effects").strip() == "false"
+    assert account_data(server, session, key, room=room) == {**personal, "showChatEffects":True}
+    assert request(api + "state/" + key + "/") == shared
+    app.press_button("Back to chat")
+    check(True, True, "Lavender")
+    print("PASS: reduced motion locked all three room editors. Only the laptop animated Primrose. Both devices animated Lavender when motion returned with the same personal Show choice.", flush=True)

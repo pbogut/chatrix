@@ -4,6 +4,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
+from timeline_visibility_journey import open_dm, room_overrides
 
 
 LABEL = "Show a placeholder for removed messages"
@@ -37,7 +38,7 @@ def element(page):
     print("PASS: Element hid the redacted event and showed it again after Chatrix reset the account preference.", flush=True)
 
 
-def chatrix(alice, until, open_element, server):
+def chatrix(alice, until, open_element, server, new_desktop):
     alice.click("Close", left=800)
     alice.click("DM", left=70, right=438)
     alice.see("DM", left=440)
@@ -58,19 +59,19 @@ def chatrix(alice, until, open_element, server):
     alice.type_message("HerbDraft", left=440)
     peer = open_element("--redactions", CHATRIX_TEST_ROOM=alice.selected())
 
-    def hidden():
-        words = [w["text"] for w in alice.words() if int(w["left"]) > 440]
-        return "Marjoram" in words and "removed" not in words
+    def placeholder(shown=False, app=alice):
+        words = [w["text"] for w in app.words() if int(w["left"]) > 440]
+        return "Marjoram" in words and "Borage" not in words and ("removed" in words) == shown
 
-    until("Element hid Chatrix's placeholder", hidden, timeout=90)
+    until("Element hid Chatrix's placeholder", placeholder, timeout=90)
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
     alice.start()
     alice.see("HerbDraft", left=440)
-    until("hidden placeholder after restart", hidden)
+    until("hidden placeholder after restart", placeholder)
     alice.open_settings()
     alice.press_button("Preferences")
-    assert LABEL + ": off" in json.loads(alice.accessible_controls())
+    alice.button_bounds(LABEL + ": off")
     settings = "im.vector.web.settings"
     previous = account_data(server, session, settings)
     assert previous["hideRedactions"] is True
@@ -83,3 +84,12 @@ def chatrix(alice, until, open_element, server):
     alice.see("Marjoram", left=440)
     assert peer.wait(timeout=60) == 0
     print("PASS: a remote redaction replaced the message in place. Hiding it survived restart; reset restored the placeholder beside its neighbour and kept the draft.", flush=True)
+
+    laptop = new_desktop()
+    open_dm(laptop)
+    def check(shown, synced):
+        until(f"removed message beside Marjoram: {shown}", lambda: placeholder(shown))
+        until(f"laptop placeholder: {synced}", lambda: placeholder(synced, laptop))
+
+    room_overrides(alice, server, until, "Removed messages", "hideRedactions", check)
+    alice.see("HerbDraft", left=440)
