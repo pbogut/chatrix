@@ -467,7 +467,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker") else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker", "--join-requests", "--requests-off") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     if not resume_device:
@@ -487,7 +487,8 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
         **({"posthog":{"project_api_key":"fixture", "api_host":server}} if mode in ("--session-records", "--analytics", "--security-tabs") else {}),
         **({"integrations_rest_url":"https://manager.example", "integrations_ui_url":"https://manager.example/ui"} if mode == "--integration-provisioning" else {}),
         **(labs if labs is not None else {"show_labs_settings": True,
-            "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir"}}),
+            "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir",
+                         **({"feature_ask_to_join": True} if mode == "--join-requests" else {})}}),
     }))
     env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
                XDG_DATA_HOME=str(root / "data"), XDG_CACHE_HOME=str(root / "cache"))
@@ -546,7 +547,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -663,6 +664,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     if mode == "--unban-permissions":
                         from unban_permissions_journey import element
                         element(page, server, session, shot)
+                        return
+                    if mode in ("--join-requests", "--requests-off"):
+                        from join_requests_journey import element
+                        element(page, server, shot, mode == "--join-requests")
                         return
                     if mode == "--directory-visibility":
                         from directory_visibility_journey import element
@@ -1227,6 +1232,9 @@ if __name__ == "__main__":
             for labs in (HIDDEN, LOCKED):
                 capture(Path(tmp), output, mode, resume_device=device, labs=labs)
         sys.exit(0)
+    if mode == "--join-requests":
+        with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
+            capture(Path(tmp), output, "--requests-off")
     deployments = [(True, True), (False, True), (False, False)] if mode == "--room-alternatives" else [(None, True)]
     for federate, advanced in deployments:
         with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:

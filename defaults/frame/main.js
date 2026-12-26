@@ -79,8 +79,58 @@ function matchesSessionFilter(device, filter) {
   return true;
 }
 
+function offersRequests(access) {
+  return access?.join === "knock" && access.knockSupported;
+}
+
 function offersDirectory(access, space) {
-  return (access?.knockSupported && access.join === "knock") || (space && access?.join === "public");
+  return offersRequests(access) || (space && access?.join === "public");
+}
+
+function reasonPreview(reason, expanded) {
+  if (expanded || reason.length <= 120) return reason;
+  // Keep a surrogate pair that straddles the boundary in the hidden part.
+  return reason.slice(0, 120).replace(/[\uD800-\uDBFF]$/, "") + "…";
+}
+
+function requestRow(m, decide, {colors:c, fontDelta}, statusLabel) {
+  const {ui, reason, fallback} = m;
+  const photo = m.avatar && thumbnail(m.avatar);
+  const long = reason?.length > 120;
+  const toggle = ui.expanded ? "See less" : "See more";
+  const action = (name, title, icon) => {
+    const disabled = !m[name] || m.pending || !!ui.status;
+    return Button.new(name + "-" + m.event).accessibility_label(title + " " + m.id).tooltip(title)
+      .flex_none().w(32).h(32).rounded(16).border(1).border_color(c.border).text_color(c.text)
+      .when(name === "approve", el => el.border_color(c.text).bg(c.text).text_color(c.background))
+      .disabled(disabled).when(disabled, el => el.opacity(0.4))
+      .when(!disabled, el => el.cursor_pointer().hover(el => el.border(2).border_color(c.accent))
+        .focus(el => el.border(3).border_color(c.accent)))
+      .on_click((event, cx) => {
+        // A fast sync can move the next request under the second click.
+        if (event.click_count > 1) return;
+        decide(cx, m, name);
+      })
+      .child(svg(`shipped/icons/${icon}.svg`).w(18).h(18));
+  };
+  return h_flex().id("request-" + m.event).items_start().gap(16).flex_none().mb(8)
+    .role("group").accessibility_label("Join request " + m.id)
+    .child(photo ? image(photo).w(42).h(42).rounded(21).flex_none()
+      : h_flex().flex_none().w(42).h(42).rounded(21).items_center().justify_center()
+        .bg(fallback.background).text_color(fallback.foreground).font_bold().text_size(24).child(fallback.initial))
+    .child(v_flex().flex_1().min_w(0).text_size(15 + fontDelta).line_height(`${22.5 + fontDelta}px`)
+      .child(h_flex().gap(4).items_center()
+        .child(div().min_w(0).truncate().tooltip(m.name).font_semibold().child(m.name))
+        .when(!!m.time, row => row.child(statusLabel(m.time).text_size(15 + fontDelta).flex_none())))
+      .child(statusLabel(m.id).line_height(`${19.5 + fontDelta}px`))
+      .when(!!reason, el => el.child(statusLabel(reasonPreview(reason, ui.expanded))
+        .mt(12).text_size(15 + fontDelta).text_color(c.text)))
+      .when(long, el => el.child(h_flex().child(Button.new("reason-" + m.event).accessibility_label(toggle + " " + m.id)
+        .font_semibold().underline().cursor_pointer().py(4).hover(el => el.bg(c.selected)).focus(el => el.bg(c.selected))
+        .on_click((_, cx) => { ui.expanded = !ui.expanded; cx.notify(); }).child(toggle))))
+      .when(!!ui.status, el => el.child(statusLabel(ui.status)))
+      .when(!!ui.error, el => el.child(statusLabel(ui.error).text_color(c.criticalText))))
+    .child(h_flex().flex_none().gap(12).child(action("deny", "Deny", "close")).child(action("approve", "Approve", "check")));
 }
 
 function searchByNameOrAddress(entries, text) {
@@ -947,8 +997,12 @@ export default class Account extends View {
   }
   openMembership(cx, banned) {
     if (this.busy) return;
+    if (!banned && (this.fields.space || !offersRequests(roomAccess(this.editor.id)))) {
+      cx.notify();
+      return;
+    }
     this.membership = { banned, rows:[], revision:null, loading:false, unban:null };
-    this.expandedReason = null; this.error = ""; cx.notify();
+    this.error = ""; cx.notify();
   }
   settingsNavigationLocked() {
     // Reads can finish after a tab switch. Keep saves and device actions on their originating page.
@@ -1416,6 +1470,11 @@ export default class Account extends View {
       cx.timer.after(0, cx => this.settingsTabs.focus(0, cx));
     }
     const p = s.presentation, c = p.colors;
+    if (this.membership && !this.membership.banned && !offersRequests(roomAccess(id))) {
+      this.membership = null;
+      this.error = "";
+      cx.timer.after(0, cx => this.roomTabs.focusPage("General", cx));
+    }
     const language = s.scopedSettings.language;
     const t = translator(language.effective);
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
@@ -3187,7 +3246,18 @@ export default class Account extends View {
         page.revision = s.roomStateRevision; page.loading = true;
         cx.spawn(async cx => {
           try {
-            page.rows = await perform("membershipList", room, page.banned);
+            const rows = await perform("membershipList", room, page.banned);
+            if (this.membership !== page) return;
+            // A second knock can have the same sender and the same reason.
+            if (!page.banned) {
+              const previous = new Map(page.rows.map(m => [m.event, m]));
+              for (const m of rows) {
+                const old = previous.get(m.event);
+                m.ui = old && old.reason === m.reason ? old.ui : {};
+              }
+              rows.sort((a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
+            }
+            page.rows = rows;
             // Restoring permission must not revive an earlier confirmation.
             if (page.unban && !page.rows.some(m => m.unban && m.event === page.unban.event && m.reason === page.unban.reason))
               page.unban = null;
@@ -3197,37 +3267,65 @@ export default class Account extends View {
           } finally { page.loading = false; cx.notify(); }
         });
       }
-      const act = (cx, m, action) => {
-        page.unban = null;
-        this.run(cx, "membershipDecision", room, m.id, m.event, action);
+      const decide = (cx, m, action) => {
+        if (this.membership !== page || !page.rows.includes(m) || !m[action] || m.pending || m.ui.status) return;
+        if (!offersRequests(roomAccess(room))) return;
+        const ui = m.ui;
+        ui.status = action === "approve" ? "Approving…" : "Denying…";
+        ui.error = "";
+        cx.notify();
+        cx.spawn(async cx => {
+          try {
+            await perform("membershipDecision", room, m.id, m.event, action);
+            // A refresh may still contain this knock until membership updates.
+            ui.status = action === "approve" ? "Invited" : "Denied";
+          } catch (e) {
+            ui.status = null;
+            ui.error = String(e.message ?? e).replace(/^`account\.perform`: /, "");
+          }
+          if (this.membership === page) cx.notify();
+        });
       };
-      content.child(button(page.banned ? "back" : "back-general", page.banned ? "Back to roles" : "Back to General", cx => {
+      const back = button(page.banned ? "back" : "back-general", page.banned ? "Back to roles" : "Back to General", cx => {
         if (!this.busy) { this.membership = null; this.error = ""; cx.notify(); }
-      })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child(page.banned ? "Banned users" : "People · Join requests"))
-        .child(button("refresh", "Refresh", cx => { page.revision = null; cx.notify(); }))
-        .when(!page.loading && !page.rows.length, el => el.child(statusLabel(page.banned ? "No banned users" : "No pending requests")));
+      });
+      const chat = button("back-chat", "Back to chat", () => closeSettings());
+      const refresh = button("refresh", "Refresh", cx => { page.revision = null; cx.notify(); });
+      if (page.banned) {
+        content.child(back).child(chat).child(div().font_semibold().child("Banned users")).child(refresh);
+      } else {
+        const heading = title => div().role("heading").aria_level(2).accessibility_label(title)
+          .text_size(24 + p.fontDelta).line_height(`${30 + p.fontDelta}px`).font_semibold().child(title);
+        content.w(688).child(h_flex().flex_wrap().gap(8).child(back).child(chat).child(refresh))
+          .child(heading("People").mt(32)).child(heading("Asking to join").mt(8).mb(8));
+      }
+      if (!page.loading && !page.rows.length) content.child(statusLabel(page.banned ? "No banned users" : "No requests"));
       for (const m of page.rows) {
+        if (!page.banned) {
+          content.child(requestRow(m, decide, p, statusLabel));
+          continue;
+        }
         const photo = m.avatar && thumbnail(m.avatar);
-        const long = m.reason?.length > 120, expanded = this.expandedReason === m.event;
+        const long = m.reason?.length > 120, expanded = page.expandedReason === m.event;
         content.child(h_flex().gap(5).items_center().when(!!photo, el => el.child(image(photo).w(42).h(42).rounded(21)))
           .child(div().child(`${m.name} · ${m.id}`)))
           .when(!!m.timestamp, el => el.child(label(new Date(m.timestamp).toLocaleString())))
-          .when(page.banned, el => el.child(statusLabel("Banned by " + m.sender)))
-          .when(!!m.reason, el => el.child(statusLabel(long && !expanded ? m.reason.slice(0, 120) + "…" : m.reason)))
+          .child(statusLabel("Banned by " + m.sender))
+          .when(!!m.reason, el => el.child(statusLabel(reasonPreview(m.reason, expanded))))
           .when(long, el => el.child(button("reason-" + m.id, expanded ? "See less" : "See more", cx => {
-            this.expandedReason = expanded ? null : m.event; cx.notify();
+            page.expandedReason = expanded ? null : m.event; cx.notify();
           })))
-          .when(page.banned && !m.unban, el => el.child(statusLabel(m.targetHasLowerPower
+          .when(!m.unban, el => el.child(statusLabel(m.targetHasLowerPower
             ? "Unban requires both Remove users and Ban users."
             : "Your power level must be higher than this user's to unban them.")))
           .child(h_flex().gap(5)
-            .when(m.approve, el => el.child(button("approve-" + m.id, "Approve", cx => act(cx, m, "approve"))))
-            .when(m.deny, el => el.child(button("deny-" + m.id, "Deny", cx => act(cx, m, "deny"))))
             .when(m.unban && page.unban?.event !== m.event, el => el.child(button("unban-" + m.id, "Unban", cx => {
               if (!this.busy) { page.unban = m; this.error = ""; cx.notify(); }
             })))
-            .when(m.unban && page.unban?.event === m.event, el => el.child(button("confirm-unban", "Confirm unban", cx => act(cx, m, "unban")))
+            .when(m.unban && page.unban?.event === m.event, el => el.child(button("confirm-unban", "Confirm unban", cx => {
+              page.unban = null;
+              this.run(cx, "membershipDecision", room, m.id, m.event, "unban");
+            }))
               .child(button("cancel-unban", "Cancel", cx => { page.unban = null; cx.notify(); }))));
       }
     } else if (this.rolesPage && this.editor) {

@@ -45,6 +45,7 @@ pub struct RequestConfig {
     pub(crate) timeout: Option<Duration>,
     pub(crate) read_timeout: Option<Duration>,
     pub(crate) retry_limit: Option<usize>,
+    pub(crate) retry_after_refresh: bool,
     pub(crate) max_retry_time: Option<Duration>,
     pub(crate) max_concurrent_requests: Option<NonZeroUsize>,
     pub(crate) force_auth: bool,
@@ -58,6 +59,7 @@ impl Debug for RequestConfig {
             timeout,
             read_timeout,
             retry_limit,
+            retry_after_refresh,
             max_retry_time: retry_timeout,
             force_auth,
             max_concurrent_requests,
@@ -74,6 +76,9 @@ impl Debug for RequestConfig {
         if *force_auth {
             res.field("force_auth", &true);
         }
+        if !*retry_after_refresh {
+            res.field("retry_after_refresh", &false);
+        }
 
         if *skip_optional_auth {
             res.field("skip_optional_auth", &true);
@@ -89,6 +94,7 @@ impl Default for RequestConfig {
             timeout: Some(DEFAULT_REQUEST_TIMEOUT),
             read_timeout: None,
             retry_limit: Default::default(),
+            retry_after_refresh: true,
             max_retry_time: Default::default(),
             max_concurrent_requests: Default::default(),
             force_auth: false,
@@ -116,6 +122,14 @@ impl RequestConfig {
     #[must_use]
     pub fn disable_retry(mut self) -> Self {
         self.retry_limit = Some(0);
+        self
+    }
+
+    /// Refresh expired credentials as usual, but return the original request
+    /// error when the caller must revalidate state before sending again.
+    #[must_use]
+    pub fn disable_retry_after_refresh(mut self) -> Self {
+        self.retry_after_refresh = false;
         self
     }
 

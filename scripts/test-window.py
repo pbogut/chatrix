@@ -797,6 +797,19 @@ with ExitStack() as cleanup:
         from help_tabs_journey import run
         run(lambda: Desktop("alice", root, cleanup), root, SERVER, until, cleanup)
         sys.exit(0)
+    if sys.argv[1:] == ["--join-requests"]:
+        from join_requests_journey import chatrix
+        config = root / "bob" / "config"
+        config.mkdir(parents=True)
+        (config / "config.json").write_text(json.dumps({"features": {"feature_ask_to_join": True}}))
+        bob = Desktop("bob", root, cleanup)
+        try:
+            chatrix(bob, SERVER, until)
+        except Exception:
+            print(bob.accessible_controls("--text"), flush=True)
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-failure.png")
+            raise
+        sys.exit(0)
     if sys.argv[1:] == ["--directory-visibility"]:
         from directory_visibility_journey import run
         def desktop(name):
@@ -2489,17 +2502,16 @@ with ExitStack() as cleanup:
         bob.press_button("Back to General")
         assert "People" not in json.loads(bob.accessible_controls())
         api(bob, "POST", room + "/leave", {})
-        alice.see("pending")
+        until("empty request list", lambda: "No requests" in json.loads(alice.accessible_controls("--status")))
         knock = "knock/" + quote(ROOM, safe="")
         api(bob, "POST", knock, {"reason": "Please allow me to join the workshop. " * 4 + "Dandelion"})
-        alice.see("workshop")
-        alice.click("more")
+        alice.press_button("See more " + user)
         alice.see("Dandelion")
-        alice.click("Deny")
+        alice.press_button("Deny " + user)
         until("denial reached the peer", lambda: membership() == "leave")
         api(bob, "POST", knock, {"reason": "Bluebells"})
         alice.see("Bluebells")
-        alice.click("Approve")
+        alice.press_button("Approve " + user)
         until("peer invited", lambda: membership() == "invite")
         api(bob, "POST", "join/" + quote(ROOM, safe=""), {})
         alice.click("General")

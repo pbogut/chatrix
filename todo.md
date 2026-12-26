@@ -1036,6 +1036,12 @@ Room, space and platform settings:
 
 `--room-settings` cancels pending General edits and reopens after Escape. Alice saves Marigold with spaces on both sides. Synapse stores the trimmed name and keeps the formatted topic. Bob can initially edit neither field. With topic permission alone he clears the text and HTML. General reopens with Marigold and an empty topic. Both account profiles, room memberships and the selected chat draft stay intact.
 
+In [Room settings > People](docs/element-controls.md#room-settings--people), `--join-requests` opened two long reasons at once in Element Desktop 1.12.25 and Chatrix. Bob collapsed each separately. Charlie withdrew and sent the same reason again. Only Charlie's replacement collapsed in Chatrix. In the 640 × 740 captures, Element required horizontal scrolling to reach the buttons. Chatrix kept both visible in light and dark.
+
+Synapse rejected both decisions after Alice raised the thresholds while the requests were in flight. Element showed a dialog. Chatrix kept each error with its request. At level 50, Bob retried with invite power alone for Charlie and kick power alone for Fern. Synapse recorded `invite` and `leave`. Charlie joined and Fern knocked again.
+
+With sync paused, Rust blocked decisions on stale requests and revoked powers before sending. Chatrix sent one POST per decision even when the proxy returned 429 or forced token renewal with 401. Fern joined while Bob was denying the new request. The final membership read stopped the kick. `--requests` checked approval, denial and joining. `--unban-permissions` checked the separate confirmation and permission rules for bans in the workshop and Lab.
+
 In [Room settings > General > Moderation and safety](docs/element-controls.md#room-media-checks), `--element-previews` checked Always hide and Always show in both desktop clients. Neither radio matched inherited `private`. Both followed account `off` and `on`, then synced room choices in both directions. Chatrix restored each override after restart. Reset followed the live join rule. Alice's Sienna stayed visible. The 1120 × 740 captures went from zero Violet pixels to 4,004 in Element and 4,096 in Chatrix.
 
 Both clients drew 20 px radios at x=342. Element spaced them 34.5 px apart and AT-SPI reported 638 × 34 px rows in Chatrix. A proxy held the first Hide request and refused it with HTTP 403. All seven tabs and both Back buttons stayed disabled during the write. Always show stayed checked and Space retried the change. With sync paused, Hide, Show and reset each matched Synapse.

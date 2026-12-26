@@ -2155,6 +2155,18 @@ impl Room {
         user_id: &UserId,
         reason: Option<&str>,
     ) -> Result<()> {
+        self.invite_user_by_id_with_config(user_id, reason, None).await
+    }
+
+    /// Invite a Matrix user with a request policy for the invitation POST.
+    /// History sharing and member refresh follow the usual invitation flow.
+    #[instrument(skip_all)]
+    pub async fn invite_user_by_id_with_config(
+        &self,
+        user_id: &UserId,
+        reason: Option<&str>,
+        request_config: Option<RequestConfig>,
+    ) -> Result<()> {
         #[cfg(feature = "e2e-encryption")]
         if self.client.inner.enable_share_history_on_invite {
             shared_room_history::share_room_history(self, user_id.to_owned()).await?;
@@ -2164,7 +2176,7 @@ impl Room {
             InviteUserId::new(user_id.to_owned()), { reason: reason.map(ToOwned::to_owned) }
         ));
         let request = invite_user::v3::Request::new(self.room_id().to_owned(), recipient);
-        self.client.send(request).await?;
+        self.client.send(request).with_request_config(request_config).await?;
 
         // Force a future room members reload before sending any event to
         // prevent UTDs that can happen when some event is sent after a room

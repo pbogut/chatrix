@@ -140,7 +140,7 @@ where
                     }
                 }
             } else {
-                trace!("Token refresh: Refresh succeeded, retrying request.");
+                trace!("Token refresh: Refresh succeeded.");
                 Ok(RetryRequest::Yes)
             }
         }
@@ -153,6 +153,7 @@ where
 
             if let Err(e) = &res
                 && let RetryRequest::Yes = handle_unknown_token_error(e, &client).await?
+                && config.unwrap_or_else(|| client.request_config()).retry_after_refresh
             {
                 return Box::pin(client.send_inner(request, config, send_progress)).await;
             }

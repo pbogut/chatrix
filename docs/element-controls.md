@@ -404,14 +404,30 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 
 ## Room settings > People
 
-[People][room-people] appears only in rooms with `knock` and `feature_ask_to_join` enabled. Chatrix also [checks that the room version supports knocking](../src/backend/room_access.rs#L114). Requests are `m.room.member` events keyed by user ID. Element disables both actions on that row while awaiting the result and re-enables them on error. [Chatrix](../src/backend/membership.rs) omits unavailable actions and rechecks the request event ID before acting.
+The [room dialog][people-gate] offers [People][room-people] only for `knock` rooms when `feature_ask_to_join` is on. The feature defaults to off. Chatrix also [checks that the room version supports knocking](../src/backend/room_access.rs#L114).
+
+A request is the current `m.room.member` event for the requester's Matrix ID. Each row has a name, picture, ID, time, optional reason, Deny and Approve. Both clients disable actions the reviewer lacks permission to take. Today's requests show a 24-hour clock. Older requests show the month and day, plus the year if it differs.
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| Asking to join > See more / See less | No requests or live knocks with name, ID, relative time and optional reason. Reasons over 120 characters start with the first 120 and an ellipsis. | Expansion is local to each request. Chatrix shows local date and time and tracks one expanded reason. | [`--requests`](../scripts/test-window.py#L2301) checks the feature and join rule, receives a live knock and expands it to Dandelion. Gap: collapse and two long reasons. |
-| Approve | Pending request, requires invite power | Sends an invitation. The requester must still join. | `--requests` checks `m.room.member` becomes `invite` and Bob joins. Gap: invite without kick power. |
-| Deny | Pending request, requires kick power | Kicks the requester to `leave`, allowing another request. | `--requests` checks `leave` and a second knock. Gap: kick without invite power and retry after rejection. |
+| Asking to join | No requests, then one row per live knock. | Rooms only. Viewing requires neither invite nor kick power. | [`--requests`](../scripts/test-window.py#L2480) checks Chatrix with the feature on and off. `--join-requests` checks both Element deployments and changes the join rule while settings are open. |
+| See more / See less | For reasons longer than 120 UTF-16 code units, show the first 120 and an ellipsis. Chatrix ends the preview one unit earlier if the cut would split a surrogate pair. | Each reason starts collapsed. The choice lasts for this visit. | In both clients Bob expanded Charlie's and Fern's reasons together, then collapsed each separately with the keyboard and pointer. A new knock with the same reason started collapsed in Chatrix while Fern's stayed open. |
+| Approve | Check mark. Requires `invite`. | Sends an invitation. Joining is a separate step. | At power 50 with `invite` 50 and `kick` 75, Bob could only approve. Synapse recorded `invite`. `--requests` also checks the invited user's subsequent join. |
+| Deny | Cross. Requires `kick`. Chatrix also checks that the target has less power. | Sends a kick. The person can ask again. | At power 50 with `kick` 50 and `invite` 75, Bob could only deny. Synapse recorded `leave`. `--requests` also checks a second knock. |
 
+[`scripts/test-synapse --join-requests`](../scripts/join_requests_journey.py) runs Element Desktop 1.12.25 and Chatrix in the same encrypted workshop on disposable Synapse 1.166.0. For each action the test paused the POST, checked that both buttons on that row were disabled and raised the required power to 75. Synapse returned `403 M_FORBIDDEN` and kept the original knock. Element showed an error dialog. Chatrix showed the error under the reason. Charlie's controls recovered while Fern's denial was still pending. Repeated clicks and Space sent one POST per decision.
+
+With sync paused, [Chatrix](../src/backend/membership.rs) sent no POST for withdrawn or replaced knocks, revoked power or a changed join rule. Rust reads the reviewer's membership, power levels and join rule from the server, then checks the request event last. Element keys the row by user ID. Chatrix keys it by event ID, so a new knock with the same reason needs a new decision.
+
+When Bob tried to deny Fern's next knock, Alice invited Fern, who joined while Chatrix was reading the join rule. Rust caught the `join` and sent no kick. Matrix accepts a user ID on `/invite` and `/kick` without an expected event ID, so a change after the relevant read can still race the POST.
+
+The proxy returned HTTP 429 for each action, then 401 on separate attempts. Synapse renewed Bob's session after each 401. The proxy counted one POST per decision, including after renewal. A manual retry repeats the checks. The [invitation path](../vendor/matrix-sdk/ORIGIN.md) keeps the SDK's encrypted history sharing and member refresh.
+
+Reopening settings during an approval kept both actions disabled. The late error stayed out of the new visit. A successful denial stayed disabled across visits until sync removed the row.
+
+The four `pair-{dark,light}-{1120,640}-requests.png` captures in `CHATRIX_TEST_ARTIFACTS` use Noto Sans and a height of 740 px. At 1120 px the first row measured 648 × 121.5 px in Element and 648 × 120 px in Chatrix. Both use a 42 px avatar and 32 px actions with a 12 px gap. At 640 px Element's first Deny starts at x=728. Scrolling right reveals the buttons and clips the name. Chatrix uses the full settings page, keeping Deny at x=544 and Approve at x=588. Tab reaches both after See more.
+
+[people-gate]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/RoomSettingsDialog.tsx#L141
 [room-people]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/PeopleRoomSettingsTab.tsx
 
 ## Room settings > Notifications

@@ -100,9 +100,8 @@ fi
 if [[ ${1:-} == --refresh ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrefreshable_access_token_lifetime: 12s\n" >> /data/homeserver.yaml'
-elif [[ ${1:-} == --devtools || ${1:-} == --settings-explorer ]]; then
-    # These journeys compare raw account data across several app restarts.
-    # Their HTTP fixture keeps the initial token while the SDK can rotate it.
+elif [[ ${1:-} == --devtools || ${1:-} == --settings-explorer || ${1:-} == --join-requests ]]; then
+    # Allow explicit token renewal without expiring the fixture mid-journey.
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrefreshable_access_token_lifetime: 20m\n" >> /data/homeserver.yaml'
 fi
@@ -219,7 +218,7 @@ if [[ ${1:-} == --oauth || ${1:-} == --login-qr ]]; then
 fi
 users=(alice bob)
 if [[ ${1:-} == --unban-permissions ]]; then users+=(charlie); fi
-if [[ ${1:-} == --role-order || ${1:-} == --admin-warning ]]; then users+=(charlie fern); fi
+if [[ ${1:-} == --role-order || ${1:-} == --admin-warning || ${1:-} == --join-requests ]]; then users+=(charlie fern); fi
 if [[ ${1:-} == --privileged-picker ]]; then users+=(charlie fern mint iris reed rose rue); fi
 if [[ ${1:-} == --links || ${1:-} == --account || ${1:-} == --creation-policy || ${1:-} == --upgrade || ${1:-} == --roles || ${1:-} == --recent-searches ]]; then users+=(charlie); fi
 if [[ ${1:-} == --creation-policy || ${1:-} == --account ]]; then users+=(fern); fi
@@ -241,7 +240,7 @@ if [[ ${1:-} == --notification-email || ${1:-} == --registration-token || ${1:-}
 fi
 CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" alice bob chatrix-test-password "${1:-}")
 export CHATRIX_TEST_ROOM
-if [[ ${1:-} == --reference || ${1:-} == --keyboard || ${1:-} == --room-tabs || ${1:-} == --notification-tabs || ${1:-} == --security-tabs || ${1:-} == --encryption-tabs || ${1:-} == --help-tabs || ${1:-} == --conditional-tabs || ${1:-} == --visual || ${1:-} == --desktop-menus || ${1:-} == --room-order || ${1:-} == --role-order || ${1:-} == --admin-warning || ${1:-} == --privileged-picker || ${1:-} == --unban-permissions || ${1:-} == --long-list || ${1:-} == --themes || ${1:-} == --public-spaces || ${1:-} == --public-rooms || ${1:-} == --directory-visibility || ${1:-} == --alias-validation || ${1:-} == --room-alternatives || ${1:-} == --profile-retry ]]; then
+if [[ ${1:-} == --reference || ${1:-} == --keyboard || ${1:-} == --room-tabs || ${1:-} == --notification-tabs || ${1:-} == --security-tabs || ${1:-} == --encryption-tabs || ${1:-} == --help-tabs || ${1:-} == --conditional-tabs || ${1:-} == --visual || ${1:-} == --desktop-menus || ${1:-} == --room-order || ${1:-} == --role-order || ${1:-} == --admin-warning || ${1:-} == --privileged-picker || ${1:-} == --unban-permissions || ${1:-} == --join-requests || ${1:-} == --long-list || ${1:-} == --themes || ${1:-} == --public-spaces || ${1:-} == --public-rooms || ${1:-} == --directory-visibility || ${1:-} == --alias-validation || ${1:-} == --room-alternatives || ${1:-} == --profile-retry ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     if [[ $1 == --visual ]]; then
         # Opening the DM in Element clears Alice's unread mention on every

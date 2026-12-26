@@ -277,7 +277,7 @@ def run(app, room, until):
     names.insert(1, "People")
     check(SECURITY)
     app.press_button("People")
-    until("People opened the knock list", lambda: "No pending requests" in json.loads(app.accessible_controls("--status")))
+    until("People opened the knock list", lambda: "No requests" in json.loads(app.accessible_controls("--status")))
     app.press_button("Back to General")
     check(GENERAL)
     app.focus_button("People")

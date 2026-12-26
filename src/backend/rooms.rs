@@ -647,7 +647,7 @@ impl Actor {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
-                return super::membership::review(&room, banned, &self.handle.media).await;
+                return super::membership::review(&room, banned, &self.handle).await;
             }
             RoomAction::MembershipDecision {
                 room,
@@ -655,10 +655,11 @@ impl Actor {
                 event,
                 action,
             } => {
+                ensure!(action == "unban", "join requests require a reply");
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
-                super::membership::decide(&room, &user, &event, &action).await?;
+                super::membership::decide(&self.handle, &room, &user, &event, &action).await?;
             }
             RoomAction::Permissions { room, change } => {
                 let room = client

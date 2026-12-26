@@ -21,6 +21,28 @@ const PL_MONTHS: [&str; 12] = [
     "sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru",
 ];
 
+// People uses the clock only for requests received today.
+pub fn request_time(
+    millis: i64,
+    now: DateTime<Utc>,
+    zone: Option<Tz>,
+    language: Language,
+) -> Option<String> {
+    let time = local_time(DateTime::from_timestamp_millis(millis)?, zone)?;
+    let today = local_time(now, zone)?.date();
+    if time.date() == today {
+        return Some(time.format("%H:%M").to_string());
+    }
+    let mut date = match language {
+        Language::En => time.format("%b %-d").to_string(),
+        Language::Pl => format!("{} {}", PL_MONTHS[time.month0() as usize], time.day()),
+    };
+    if time.year() != today.year() {
+        date.push_str(&format!(", {}", time.year()));
+    }
+    Some(date)
+}
+
 // Element's Sessions tab uses a 24-hour clock even in 12-hour timelines.
 pub fn session_activity(
     millis: i64,
@@ -84,6 +106,25 @@ pub fn session_activity(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn request_clock_ends_at_local_midnight() {
+        let label = |stamp: &str| {
+            super::request_time(
+                stamp
+                    .parse::<chrono::DateTime<chrono::Utc>>()
+                    .unwrap()
+                    .timestamp_millis(),
+                "2026-01-03T23:15:00Z".parse().unwrap(),
+                Some(chrono_tz::Europe::Berlin),
+                super::Language::En,
+            )
+            .unwrap()
+        };
+        assert_eq!(label("2026-01-03T23:10:00Z"), "00:10");
+        assert_eq!(label("2026-01-03T22:59:00Z"), "Jan 3");
+        assert_eq!(label("2025-12-31T22:59:00Z"), "Dec 31, 2025");
+    }
+
     #[test]
     fn session_activity_uses_local_days_and_elapsed_time() {
         let activity = |stamp: &str| {

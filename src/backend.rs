@@ -373,6 +373,8 @@ pub struct State {
     url_preview_server: Option<bool>,
     account_url_previews: Option<bool>,
     pub room_state_revision: u64,
+    // Record successful responses until a sync started after the POST returns.
+    pending_knocks: std::collections::HashMap<String, Option<std::time::Instant>>,
     pub narrow_navigation: bool,
     pub room_list_page: RoomListPage,
     pub preview_update: Option<navigation::PreviewUpdate>,
@@ -1527,6 +1529,19 @@ impl Actor {
                     });
                     continue;
                 }
+                // A slow invite or kick must not block sync, another request or
+                // the next visit to People. Unban keeps its confirmation flow.
+                Event::Request(Command::Room(RoomAction::MembershipDecision { room, user, event, action }), Some(reply), None)
+                    if action == "approve" || action == "deny" =>
+                {
+                    let handle = self.handle.clone();
+                    let client = self.account.as_ref().map(|a| a.client.clone());
+                    tokio::spawn(async move {
+                        let result = membership::respond(&handle, client, room, user, event, action).await;
+                        let _ = reply.send(result);
+                    });
+                    continue;
+                }
                 Event::Request(command, reply, draft) => {
                     let before = if matches!(command, Command::NavigateHistory { .. }) { None } else {
                         navigation::ChatLocation::current(&self.handle.state.read().unwrap())
@@ -1569,6 +1584,7 @@ impl Actor {
                         presence::apply(&mut s.rooms, &mut s.members, presence);
                         changed |= s.acknowledge_visibility(requested);
                         changed |= s.pending_room_media.acknowledge(requested);
+                        s.pending_knocks.retain(|_, sent| sent.is_none_or(|sent| requested < sent));
                         if s.pending_explorer_overrides.acknowledge(requested) {
                             s.room_state_revision += 1;
                         }

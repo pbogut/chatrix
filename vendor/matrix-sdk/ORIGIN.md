@@ -20,6 +20,10 @@ Outgoing Megolm sessions and history shared on invitation both use the room's
 choice, falling back to the client's configured recipient strategy.
 `Room::invite_user_by_id_with_reason` uses the same history sharing and member
 refresh as `invite_user_by_id`, and accepts an optional invitation reason.
+`Room::invite_user_by_id_with_config` lets People disable automatic retries of
+the invitation POST. A manual retry checks the current join request again.
+`RequestConfig::disable_retry_after_refresh` keeps token renewal enabled but
+prevents the SDK from replaying a decision after renewal.
 
 Client discovery keeps the homeserver's `io.element.e2ee` policy, falling
 back to `im.vector.riot.e2ee`. The cache survives a restart by homeserver URL.

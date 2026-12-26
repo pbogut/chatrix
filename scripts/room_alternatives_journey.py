@@ -452,7 +452,7 @@ def run(alice, server, original, until):
     assert membership() == "knock"
     alice.press_button("Open room settings")
     alice.press_button("People")
-    alice.press_button("Approve")
+    alice.press_button("Approve @bob:chatrix.test")
     until("Alice admitted Bob", lambda: membership() == "invite")
     assert api("join/" + path, bob, {})["room_id"] == orangery and membership() == "join"
     alice.press_button("Back to chat")
