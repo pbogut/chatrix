@@ -3310,33 +3310,45 @@ with ExitStack() as cleanup:
         group(alice, SERVER, ROOM, until)
         sys.exit(0)
     if sys.argv[1:] == ["--receipts"]:
+        from receipt_visibility_journey import bob_receipt, highlighted, public_only, run, widget_chat
+        from session_record_journey import account_data
         bob = Desktop("bob", root, cleanup)
         bob.login()
         room_api = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="")
-        def request(desktop, url, data=None):
-            headers = {"Authorization": "Bearer " + desktop.session()["session"]["access_token"], "Content-Type": "application/json"}
-            with urlopen(Request(url, data=data, headers=headers)) as response:
-                return json.load(response)
-        def seen(body="Marigold"):
-            text = alice.see(body, left=440)
-            y = int(text["top"]) + int(text["height"])
-            # Bob's cyan avatar is 16px high on the receipt. Restrict the
-            # sample to the line under the message, excluding the members panel.
-            return alice.color_area((42, 191, 206), f"355x29+440+{y}") > 62
-        alice.send("Marigold")
-        bob.see("Marigold")
+        settings = "im.vector.web.settings"
         def latest():
-            return next(e["event_id"] for e in request(bob, room_api + "/messages?dir=b&limit=10")["chunk"]
-                        if e["type"] == "m.room.encrypted" and e["sender"] == "@alice:chatrix.test")
+            headers = {"Authorization": "Bearer " + bob.session()["session"]["access_token"]}
+            with urlopen(Request(room_api + "/messages?dir=b&limit=10", headers=headers)) as response:
+                return next(e["event_id"] for e in json.load(response)["chunk"]
+                            if e["type"] == "m.room.encrypted" and e["sender"] == "@alice:chatrix.test")
         def receipt_positions():
             query = "select receipt_type,event_id from receipts_linearized where room_id=? and user_id=?"
             return json.loads(subprocess.check_output(["docker", "exec", os.environ["CHATRIX_TEST_CONTAINER"], "python", "-c",
                 "import sqlite3,json,sys; print(json.dumps(dict(sqlite3.connect('/data/homeserver.db').execute(sys.argv[1],sys.argv[2:]))))",
                 query, ROOM, "@bob:chatrix.test"], text=True))
+        def send_covered(body, previous):
+            before = receipt_positions()
+            alice.send(body)
+            alice.see(body, left=440)
+            event = until("encrypted " + body, lambda: (e := latest()) != previous and e)
+            # Wait for Bob's window to sync past the send while Preferences
+            # still covers the room. Visibility is independent of sharing.
+            session = bob.session()["session"]
+            saved = account_data(SERVER, session, settings)
+            account_data(SERVER, session, settings, {**saved, "hideReadReceipts": True})
+            bob.button_bounds("Show read receipts: off")
+            account_data(SERVER, session, settings, saved)
+            bob.button_bounds("Show read receipts: on")
+            assert receipt_positions() == before, f"a covered timeline sent a receipt for {body}"
+            bob.press_button("Back to chat")
+            bob.see(body, left=440)
+            return event
+        alice.send("Marigold")
+        bob.see("Marigold")
         event = latest()
         until("Bob shared the read position", lambda: receipt_positions().get("m.read") == event)
         try:
-            until("Bob's read receipt rendered under Marigold", seen)
+            until("Bob's read receipt on Marigold", lambda: bob_receipt(alice, "Marigold"))
         finally:
             alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "receipt.png"))
         alice.press_button("Read by bob")
@@ -3355,32 +3367,26 @@ with ExitStack() as cleanup:
         alice.click("Preferences")
         alice.press_button("Show read receipts: on")
         alice.press_button("Back to chat")
-        until("hidden receipt", lambda: not seen())
+        until("hidden receipt", lambda: bob_receipt(alice, "Marigold", shown=False))
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         alice.start()
-        alice.see("Marigold")
-        assert not seen()
+        until("receipt still hidden after restart", lambda: bob_receipt(alice, "Marigold", shown=False))
         alice.open_settings()
         alice.click("Preferences")
         alice.press_button("Restore default receipt visibility")
         alice.press_button("Back to chat")
-        until("reset shows the existing receipt", seen)
+        until("reset shows the existing receipt", lambda: bob_receipt(alice, "Marigold"))
         print("PASS: Bob's read receipt appeared on Alice's encrypted timeline; hiding persisted after restart and resetting showed it again.", flush=True)
         bob.open_settings()
         bob.click("Preferences")
         bob.press_button("Send public receipts: on")
         until("account receipt override", lambda: "Use default receipt sharing" in json.loads(bob.accessible_controls()))
-        assert request(bob, SERVER + "/_matrix/client/v3/user/%40bob%3Achatrix.test/account_data/im.vector.web.settings")["sendReadReceipts"] is False
-        alice.send("Coriander")
-        alice.see("Coriander", left=440)
-        private = until("new encrypted event", lambda: (e := latest()) != event and e)
-        assert private not in receipt_positions().values(), "a covered timeline sent a receipt"
-        bob.click("chat")
-        bob.see("Coriander", left=440)
+        assert account_data(SERVER, bob.session()["session"], settings)["sendReadReceipts"] is False
+        private = send_covered("Coriander", event)
         until("private position advanced", lambda: receipt_positions().get("m.read.private") == private)
-        assert receipt_positions()["m.read"] == event and not seen("Coriander")
-        from receipt_visibility_journey import highlighted
+        assert receipt_positions()["m.read"] == event and bob_receipt(alice, "Marigold")
+        assert not bob_receipt(alice, "Coriander")
         alice.open_member("bob")
         alice.press_button("Jump to read receipt")
         until("only Bob's public position highlighted", lambda: highlighted(alice, "Marigold"))
@@ -3394,14 +3400,16 @@ with ExitStack() as cleanup:
         bob.open_settings()
         bob.click("Preferences")
         bob.press_button("Use default receipt sharing")
-        bob.press_button("Back to chat")
-        assert "sendReadReceipts" not in request(bob, SERVER + "/_matrix/client/v3/user/%40bob%3Achatrix.test/account_data/im.vector.web.settings")
-        alice.send("Hyacinth")
-        bob.see("Hyacinth")
-        event = latest()
-        until("restored public receipt reached the homeserver", lambda: receipt_positions().get("m.read") == event)
-        until("new receipt shown under Hyacinth", lambda: seen("Hyacinth"))
-        print("PASS: covering the room stopped read markers; disabling sharing sent a private receipt only after viewing the message. Reset restored public receipts.", flush=True)
+        bob.button_bounds("Send public receipts: on")
+        assert "sendReadReceipts" not in account_data(SERVER, bob.session()["session"], settings)
+        event = send_covered("Hyacinth", private)
+        try:
+            until("restored public receipt reached the homeserver", lambda: receipt_positions().get("m.read") == event)
+            until("Bob's public receipt on Hyacinth", lambda: bob_receipt(alice, "Hyacinth"))
+            assert receipt_positions()["m.read.private"] == private
+        finally:
+            alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "receipt-hyacinth.png"))
+        print("PASS: neither receipt advanced behind Preferences. After reset Alice saw Bob on Hyacinth. Synapse kept his private position on Coriander.", flush=True)
         bob.open_settings()
         bob.press_button("Preferences")
         bob.press_button("Send public receipts on this device: on")
@@ -3416,7 +3424,8 @@ with ExitStack() as cleanup:
         bob.see("Gentian", left=440)
         device_only = latest()
         until("device sent only a private receipt", lambda: receipt_positions().get("m.read.private") == device_only)
-        assert receipt_positions()["m.read"] == event and not seen("Gentian")
+        assert receipt_positions()["m.read"] == event and bob_receipt(alice, "Hyacinth")
+        assert not bob_receipt(alice, "Gentian")
         bob.open_settings()
         bob.press_button("Preferences")
         bob.button_bounds("Send public receipts: on")
@@ -3428,7 +3437,7 @@ with ExitStack() as cleanup:
         alice.see("Lavender", left=440)
         public = until("new event for second device", lambda: (e := latest()) != device_only and e)
         until("second device sent a public receipt", lambda: receipt_positions().get("m.read") == public)
-        until("second device receipt visible", lambda: seen("Lavender"))
+        until("second device receipt visible", lambda: bob_receipt(alice, "Lavender"))
         peer.xdo("key", "alt+F4")
         assert peer.app.wait(timeout=15) == 0
         bob.press_button("Use account receipt sharing")
@@ -3438,9 +3447,8 @@ with ExitStack() as cleanup:
         bob.see("Clover", left=440)
         restored = latest()
         until("device reset restored public delivery", lambda: receipt_positions().get("m.read") == restored)
-        until("reset receipt visible", lambda: seen("Clover"))
+        until("reset receipt visible", lambda: bob_receipt(alice, "Clover"))
         print("PASS: a device-only private receipt survived restart. Bob's laptop sent public receipts. Reset restored public delivery on the first device without losing its draft.", flush=True)
-        from receipt_visibility_journey import public_only, run, widget_chat
         widget_chat(alice, bob, SERVER, latest, receipt_positions, until)
         run(alice, bob, lambda: Desktop("laptop", root, cleanup), SERVER, until)
         public_only(lambda name: Desktop(name, root, cleanup), SERVER, root, cleanup, stop, until)

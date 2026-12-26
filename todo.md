@@ -72,6 +72,8 @@ Modern thread messages use the same five-minute grouping rule as the room. A thr
 
 The room and thread share the reader list. `--threads` opened Alice's receipt beside OrchardReply, dismissed the list with Escape and opened her profile from the receipt time. Resetting visibility restored her avatar while Bob's read position stayed private. `--receipts` checked room and device overrides, restart and reset.
 
+In the Hyacinth regression run, `--threads` passed its receipt checks before a Tokio worker overflowed its stack sending Chestnut.png. All 20 checks passed with `RUST_MIN_STACK=8388608`. The attachment failure on the default stack remains open.
+
 The reader list now opens above or below the receipt without moving the conversation. At 1120 and 640 px, Bob's 196 × 46 px row started 63 px above the receipt. `--receipt-group` kept Mint focused when Ivy joined the list, opened Ivy's profile with Enter and returned focus to the receipt with Escape. Clicking outside dismissed the list without activating the room underneath.
 
 **Reply in thread** opened Birch in the side panel before anyone replied. In `--element-messages`, typing immediately sent Branch to the encrypted thread. Element replied with Leaflet and received the forwarded Branch in the DM. In `--send-timing`, Bob received Willow with Marigold as its `m.thread` root. Orchid stayed in the room draft and became the next file's caption.
@@ -546,6 +548,10 @@ Chatrix reveals Element's two spoilers independently, with their reasons. Elemen
 `--receipts` also checks receipt-avatar visibility through device, room-device, personal-room and account overrides. Restart keeps the device choice; resetting each scope restores the next level without losing unrelated fields. A second device stays independent, and shared room state cannot control personal receipt visibility. Public/private receipt delivery remains separately tested.
 
 `--visual` checks Bob's implicit read position on his latest event in both clients. `--receipts` opens his profile from the list of readers and checks the local time. `--receipt-group` shows four overlapping pictures, then three pictures and +2 when a fifth person reads the message. The open list updates and closes when everyone reads the next message.
+
+`--receipts` timed out on Hyacinth even though Synapse had Bob's `m.read` on Hyacinth and `m.read.private` on Coriander. With People open, Alice saw Bob below Marigold at x=496. Closing his profile widened the room. In `receipt-hyacinth.png`, the 24 × 24 `Read by bob` button at (1054, 631) contained 124 cyan pixels beside Hyacinth. The old sample ended at x=794 below the text and found none. The test now checks the button's pixels and position against the named message in both layouts.
+
+All eight `--receipts` checks passed twice on fresh accounts. Bob synced Coriander and Hyacinth while Preferences covered the room. Neither receipt moved until he returned to chat. Alice saw Bob stay on Marigold for the private read and move to Hyacinth after the reset. `--receipt-group`, `--read-markers` and `--thread-activity` also passed.
 
 With **Send public receipts on this device** off, Synapse advanced only Bob's private position after restart. His laptop sent a public receipt that Alice could see. Resetting the first device restored public delivery and kept the draft. `--settings-explorer` checks `sendReadReceipts` in both directions with Element.
 

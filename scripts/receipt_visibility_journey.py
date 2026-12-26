@@ -12,6 +12,28 @@ def highlighted(app, word):
     return body and app.color_area((38, 40, 45), f"80x10+645+{body['top']}") > 700
 
 
+def bob_receipt(app, body, shown=True):
+    text = app.see(body, left=440)
+    bounds = app.accessible_controls("--bounds", "Read by bob").strip()
+    if not shown:
+        if bounds:
+            return False
+        # Hiding readers leaves the sent check on our latest message.
+        bounds = app.accessible_controls("--status-bounds", "Your message was sent").strip()
+    if not bounds:
+        return False
+    x, y, w, h = json.loads(bounds)
+    left, top, width, height = (int(text[k]) for k in ("left", "top", "width", "height"))
+    # With People open the picture sits just below the text. Closing the
+    # profile widens the room and moves it into the same row's right margin.
+    below = abs(x - left) <= 4 and 0 <= y - (top + height) <= 10
+    beside = x >= left + width and abs(y + h / 2 - (top + height / 2)) <= 6
+    if (w, h) != (24, 24) or not (below or beside):
+        return False
+    cyan = app.color_area((42, 191, 206), f"{w}x{h}+{x}+{y}")
+    return cyan > 100 if shown else cyan == 0
+
+
 def group(app, server, room, until):
     owner = app.session()["session"]["access_token"]
     def post(path, data, token=None, method="POST"):
@@ -315,19 +337,7 @@ def run(alice, bob, new_desktop, server, until):
             return json.load(response)
 
     def check(shown, app=alice):
-        def matches():
-            text = app.see("Sedge", left=440)
-            y = int(text["top"]) + int(text["height"]) // 2
-            bounds = app.accessible_controls("--bounds", "Read by bob").strip()
-            if not shown:
-                return not bounds
-            if not bounds:
-                return False
-            x, top, w, h = json.loads(bounds)
-            # Narrow timelines put the receipt below the message instead.
-            return (top <= y + 16 and top + h >= y and
-                    app.color_area((42, 191, 206), f"{w}x{h}+{x}+{top}") > 100)
-        until(f"{app.name} receipt visible={shown}", matches)
+        until(f"{app.name} receipt visible={shown}", lambda: bob_receipt(app, "Sedge", shown))
 
     def edit(scope, choice):
         if scope == "device":
