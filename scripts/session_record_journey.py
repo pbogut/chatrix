@@ -8,6 +8,9 @@ from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+RECORD = "Record the client name, version, and URL to recognise sessions more easily in session manager"
+ANALYTICS = "Send analytics data"
+
 
 def account_data(server, session, event, content=None, *, room=None):
     path = "/_matrix/client/v3/user/" + quote(session["user_id"], safe="")
@@ -234,7 +237,7 @@ def chatrix(alice, until, open_element, server):
         alice.see("RecordDraft", left=440)
     alice.type_message("RecordDraft", left=440)
     privacy()
-    assert "Record session application details: off" not in json.loads(alice.accessible_controls())
+    assert RECORD not in json.loads(alice.accessible_controls("--switches"))
     assert not account_data(server, session, record)
     alice.press_button("Back to chat")
     key = "deviceClientInformationOptIn"
@@ -252,7 +255,8 @@ def chatrix(alice, until, open_element, server):
     restart()
     privacy()
     peer = open_element("--session-records", CHATRIX_RECORD_DEVICE=session["device_id"])
-    until("Element enabled session recording", lambda: "Record session application details: on" in json.loads(alice.accessible_controls()), timeout=90)
+    alice.switch_bounds(RECORD, False)
+    alice.switch_bounds(RECORD, True, timeout=90)
     until("this session published limited application details", lambda:
           (r := account_data(server, session, record)).get("name") == "Chatrix" and set(r) == {"name","version","other"})
     alice.press_button("Back to chat")
@@ -384,7 +388,7 @@ def chatrix(alice, until, open_element, server):
     alice.button_bounds("Session notifications: on")
     alice.press_button("Back to settings")
     alice.press_button("Security & Privacy")
-    alice.button_bounds("Record session application details: on")
+    alice.switch_bounds(RECORD, True)
     print("PASS: Chatrix read Element's Linden rename and mute after restart. Willow and the restored switch survived another restart.", flush=True)
     before = account_data(server, session, setting)
     assert before["deviceClientInformationOptIn"] is True
@@ -406,8 +410,8 @@ def chatrix(alice, until, open_element, server):
           account_data(server, session, record).get("name") == "Chatrix")
     restart()
     privacy()
-    alice.button_bounds("Record session application details: on")
-    alice.button_bounds("Send analytics data: off")
+    alice.switch_bounds(RECORD, True)
+    alice.switch_bounds(ANALYTICS, False)
     alice.press_button("Back to chat")
     edit(False, "false")
     until("explicit opt-out removed the application name", lambda:
@@ -417,8 +421,18 @@ def chatrix(alice, until, open_element, server):
     settings = account_data(server, session, setting)
     assert key not in settings and settings["other"] == {"keep":True}
     privacy()
-    alice.button_bounds("Record session application details: off")
+    alice.switch_bounds(RECORD, False)
     assert "Use default session recording" not in json.loads(alice.accessible_controls())
+    alice.focus_button(RECORD)
+    alice.xdo("key", "space")
+    alice.switch_bounds(RECORD, True)
+    assert account_data(server, session, setting)[key] is True
+    until("switch published this session", lambda: account_data(server, session, record).get("name") == "Chatrix")
+    alice.switch_bounds(ANALYTICS, False)
+    alice.press_button("Use default session recording")
+    alice.switch_bounds(RECORD, False)
+    until("switch reset removed this session", lambda: account_data(server, session, record) == {"other":"keep"})
+    assert account_data(server, session, setting) == settings
     alice.press_button("Back to chat")
     alice.see("RecordDraft", left=440)
     print("PASS: the explorer locked recording without a configured service. Account opt-in survived restart with analytics off. Explicit false cleared the session details and null removed only the override.", flush=True)

@@ -11,6 +11,8 @@ from urllib.request import Request, urlopen
 
 from session_record_journey import account_data
 
+MANAGER = "Enable the integration manager"
+
 
 def interactive_manager(server, session, room):
     endpoint = server + "/_matrix/client/v3/rooms/" + quote(room, safe="") + "/joined_members"
@@ -245,12 +247,10 @@ def run(member, server, until, open_element, other_device):
     def sees_host(device, host):
         # Tesseract sometimes drops thin full stops in the settings font.
         until(f"{device.name}: {host}", lambda: any(
-            word["text"].lower().replace(".", "") == host.replace(".", "")
+            word["text"].strip("()").lower().replace(".", "") == host.replace(".", "")
             for word in device.words(enlarged=True)))
     privacy()
-    on = "Enable the integration manager: on"
-    off = "Enable the integration manager: off"
-    assert on in json.loads(member.accessible_controls())
+    member.switch_bounds(MANAGER, True)
     sees_host(member, "fern.example")
     def manager(key, ui, api):
         return {"id":key, "content":{"type":"m.integration_manager", "url":ui, "data":{"api_url":api}}}
@@ -267,12 +267,14 @@ def run(member, server, until, open_element, other_device):
         assert peer.poll() is None, "Element stopped before checking the disabled manager"
         return checked.exists()
     until("Element disabled the manager", disabled, timeout=90)
-    until("Element opt-out reached Chatrix", lambda: off in json.loads(member.accessible_controls()))
+    member.switch_bounds(MANAGER, False)
     account_data(server, session, EVENT, {"enabled":False, "garden":{"preserve":True}})
     restart()
     privacy()
     sees_host(member, "manager.example")
-    member.press_button(off)
+    x, y, _, h = member.switch_bounds(MANAGER, False)
+    member.xdo("mousemove", "--window", member.window, x + 18, y + h // 2, "click", 1)
+    member.switch_bounds(MANAGER, True)
     until("Chatrix enabled provisioning", lambda: account_data(server, session, EVENT) == {"enabled":True, "garden":{"preserve":True}})
     assert peer.wait(timeout=55) == 0
     installed = account_data(server, session, "m.widgets")["garden-picker"]
@@ -308,7 +310,7 @@ def run(member, server, until, open_element, other_device):
     config.write_text(json.dumps(deployment))
     restart()
     privacy()
-    assert {on, off}.isdisjoint(json.loads(member.accessible_controls()))
+    assert MANAGER not in json.loads(member.accessible_controls("--switches"))
     member.press_button("Back to chat")
     member.press_button("Quick settings")
     member.press_button("Developer tools")
@@ -431,10 +433,10 @@ def test_manager_window(app, server, until, owner):
             assert account_data(server, session, EVENT)["enabled"] is False and not requests
             app.press_button("Add extensions")
             app.press_button("Settings")
-            until("settings still show provisioning off", lambda:
-                  "Enable the integration manager: off" in json.loads(app.accessible_controls()))
+            app.switch_bounds(MANAGER, False)
             assert account_data(server, session, EVENT)["enabled"] is False and not requests
-            app.press_button("Enable the integration manager: off")
+            app.press_button(MANAGER)
+            app.switch_bounds(MANAGER, True)
             app.press_button("Back to chat")
             app.press_button("Add extensions")
             app.press_button("Cancel")

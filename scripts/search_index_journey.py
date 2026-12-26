@@ -178,6 +178,8 @@ def check_index(alice, bob, until):
     except AssertionError as error:
         raise AssertionError(f"baseline {messages}; now {stat('messages')}; window: " + " ".join(w["text"] for w in alice.words())) from error
     alice.press_button("Done")
+    until("refreshed count in Security & Privacy", lambda:
+          f"to store {messages + 1} messages." in alice.accessible_controls("--text"))
     alice.press_button("Manage message search")
     until("updated count on reopening", lambda: stat("messages") == messages + 1)
     alice.press_button("Done")

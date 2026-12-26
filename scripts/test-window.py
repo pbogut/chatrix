@@ -317,6 +317,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
     def checkbox_bounds(self, label):
         return json.loads(until(label, lambda: self.accessible_controls("--checkbox-bounds", label).strip()))
 
+    def switch_bounds(self, label, checked, timeout=35):
+        def find():
+            state = json.loads(self.accessible_controls("--switches")).get(label)
+            if state and state["pressed"] == checked and state["enabled"] and state["action"]:
+                return state["bounds"]
+        return until(f"{self.name}: {label} switched {'on' if checked else 'off'}", find, timeout)
+
     def edit_marker(self, left, right):
         def find():
             for label in json.loads(self.accessible_controls()):
@@ -590,6 +597,15 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.button_bounds("Quick settings")
         self.xdo("key", "ctrl+comma")
         self.button_bounds("Appearance")
+
+    def click_settings_button(self, label):
+        def visible():
+            x, y, w, h = self.button_bounds(label)
+            if 140 <= y and y + h <= 708:
+                return x + w // 2, y + h // 2
+            self.xdo("mousemove", "--window", self.window, x + 5, 490, "click", 5 if y >= 140 else 4)
+        point = until("scroll to " + label, visible)
+        self.xdo("mousemove", "--window", self.window, *point, "click", 1)
 
     def open_directory(self):
         self.press_button("Room Options")
@@ -1548,7 +1564,9 @@ with ExitStack() as cleanup:
         def open_discovery():
             alice.open_settings()
             alice.click("Privacy", buttons=True)
-            alice.click("Discovery", buttons=True)
+            until("private room encryption policy warning", lambda:
+                  "Your server admin has disabled end-to-end encryption by default" in alice.accessible_controls("--status"))
+            alice.click_settings_button("Discovery")
         open_discovery()
         alice.see("https://directory.example.org")
         alice.click("Disconnect", buttons=True)
@@ -1577,7 +1595,7 @@ with ExitStack() as cleanup:
         open_discovery()
         alice.see("connected")
         alice.click("Back", buttons=True)
-        alice.click("chat", buttons=True)
+        alice.press_button("Back to chat")
         print("PASS: Discovery followed a second device's change during confirmation. Cancelling kept the directory; disconnect wrote an explicit opt-out that survived restart and preserved unrelated account data.", flush=True)
     elif sys.argv[1:] == ["--avatar-commands"]:
         from avatar_commands_journey import run
@@ -5459,7 +5477,7 @@ with ExitStack() as cleanup:
         until("invitation thumbnail", lambda: avatar_pixels() > 400)
         alice.xdo("key", "ctrl+comma")
         alice.click("Privacy")
-        alice.click("Moderation")
+        alice.click_settings_button("Moderation and safety")
         alice.click("Hide", buttons=True)
         until("account hides invitation pictures", lambda: preview_data() == {**baseline, "invite_avatars":"off"})
         alice.click("chat")
@@ -5518,11 +5536,10 @@ with ExitStack() as cleanup:
         print("PASS: selecting an invitation displayed its room image. Hiding invitation avatars synced to the account and survived restart. A remote setting change restored the image without joining.", flush=True)
         alice.open_settings()
         alice.click("Privacy")
-        alice.see("(3)")
-        alice.click("Reject")
+        alice.click_settings_button("Reject all 3 invites")
         until("bulk rejection", lambda: all(membership(r) == "leave" for r in targets))
         assert membership(space) == "invite"
-        alice.click("Moderation")
+        alice.click_settings_button("Moderation and safety")
         with urlopen(SERVER + "/_matrix/client/versions") as response:
             versions = json.load(response)
         features = versions.get("unstable_features", {})
@@ -5537,7 +5554,7 @@ with ExitStack() as cleanup:
             alice.see("Send", left=440)
             alice.xdo("key", "ctrl+comma")
             alice.click("Privacy")
-            alice.click("Moderation")
+            alice.click_settings_button("Moderation and safety")
             alice.see("Allow")
             try:
                 api("rooms/" + quote(targets[0], safe="") + "/invite", {"user_id": invitee})
@@ -5607,11 +5624,10 @@ with ExitStack() as cleanup:
         alice.press_button("Security & Privacy")
         for room in targets:
             api("rooms/" + quote(room, safe="") + "/invite", {"user_id": invitee})
-        alice.see("(2)")
-        alice.click("Accept")
+        alice.click_settings_button("Accept all 2 invites")
         until("bulk acceptance", lambda: all(membership(r) == "join" for r in targets))
         assert membership(space) == "invite"
-        alice.click("chat")
+        alice.press_button("Back to chat")
         assert alice.selected() == ROOM
         alice.open_directory()
         alice.click("Accept")
@@ -5619,11 +5635,12 @@ with ExitStack() as cleanup:
         print("PASS: bulk rejection and acceptance changed room memberships, kept the chat open and left space invitations pending", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--privacy"]:
+        from identity_journey import scroll_settings
         from session_record_journey import account_data
         session = alice.session()["session"]
         event = "m.ignored_user_list"
         invite = "Invitation to Workshop invitation"
-        accept = "Accept all room invites (1)"
+        accept = "Accept all 1 invites"
         alice.all_rooms()
         alice.button_bounds(invite)
         alice.press_button("Room Options")
@@ -5636,7 +5653,8 @@ with ExitStack() as cleanup:
         laptop.login("alice")
         laptop.open_settings()
         laptop.click("Privacy")
-        laptop.see("anyone")
+        scroll_settings(laptop, True)
+        laptop.see("ignored")
         laptop.button_bounds(accept)
         laptop.press_button("Back to chat")
         laptop.all_rooms()
@@ -5692,7 +5710,10 @@ with ExitStack() as cleanup:
         laptop.press_button("Close")
         laptop.open_settings()
         laptop.click("Privacy")
+        scroll_settings(laptop, True)
         laptop.see("Unignore")
+        for user in ("bob", "ivy"):
+            laptop.button_bounds(f"Unignore @{user}:chatrix.test")
         print("PASS: Ignore removed Campion from the open room and thread on the laptop. The thread draft stayed visible.", flush=True)
         until("hidden invitation excluded from bulk actions", lambda: accept not in json.loads(laptop.accessible_controls()))
         account_data(SERVER, session, event, {**extra, "ignored_users": {"@bob:chatrix.test": {}}})
@@ -5715,12 +5736,13 @@ with ExitStack() as cleanup:
         bob.press_button("React with red heart")
         bob.button_bounds("Remove ❤️ reaction, 1")
         # A later encrypted send proves Alice has synced past Bob's reaction.
-        laptop.click("chat")
+        laptop.press_button("Back to chat")
         laptop.send("Nightbloom")
         alice.see("Nightbloom", left=440)
         assert "React with ❤️, 1" not in json.loads(alice.accessible_controls())
         laptop.open_settings()
         laptop.click("Privacy")
+        scroll_settings(laptop, True)
         laptop.see("Unignore")
         print("PASS: Bob reacted to Alice's own message. His heart stayed hidden after Alice synced the next message.", flush=True)
         assert not any(w["text"] == "Nightshade" for w in alice.words())
@@ -5739,12 +5761,13 @@ with ExitStack() as cleanup:
         alice.start()
         alice.open_settings()
         alice.click("Privacy")
+        scroll_settings(alice, True)
         alice.see("Unignore")
-        laptop.click("Unignore")
-        alice.see("anyone")
+        laptop.click_settings_button("Unignore @bob:chatrix.test")
+        until("empty ignored list", lambda: alice.accessible_controls("--paragraph-bounds", "You have no ignored users.").strip())
         assert account_data(SERVER, session, event) == {**extra, "ignored_users": {}}
         laptop.button_bounds(accept)
-        alice.click("chat")
+        alice.press_button("Back to chat")
         alice.button_bounds(invite)
         bob.send("Cyclamen")
         alice.see("Cyclamen", left=440)
@@ -7731,7 +7754,7 @@ with ExitStack() as cleanup:
             alice.xdo("key", "ctrl+comma")
             alice.click("Privacy", buttons=True)
             alice.see("Offline")
-            alice.click("Back", buttons=True)
+            alice.press_button("Back to settings")
             alice.click("Encryption", buttons=True)
             alice.see("active")
             print("PASS: a fresh device recovered Chamomile while both chat devices were offline. Its Megolm session was absent from backup.", flush=True)

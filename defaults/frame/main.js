@@ -11,6 +11,7 @@ import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { SettingsTabs } from "./settings-tabs.js";
 import { sidebarSettings } from "./sidebar.js";
+import { securitySettings } from "./security.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
 import { SessionFilter } from "./session-filter.js";
 import { SessionOptions } from "./session-menu.js";
@@ -1749,6 +1750,22 @@ export default class Account extends View {
     const confirmIndex = openSubpage(() => { this.confirmSearchStorage = true; });
     const cancelIndex = () => button("cancel-search-storage", "Cancel",
       openSubpage(() => { this.confirmSearchStorage = false; })).track_focus(this.settingsBack);
+    // Both the summary and Manage show the latest statistics from this visit.
+    const searchStats = () => {
+      const page = this.security.index ??= {};
+      if (page.loading || page.revision === s.searchCrawl.revision) return page;
+      page.loading = true;
+      page.revision = s.searchCrawl.revision;
+      cx.spawn(async cx => {
+        try { page.stats = await perform("searchIndexStats"); page.error = ""; }
+        catch (e) { page.error = String(e); }
+        finally {
+          page.loading = false;
+          if (this.security?.index === page) cx.notify();
+        }
+      });
+      return page;
+    };
     let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
          : this.editor?.target === "room" ? this.editor.title : t(this.sessionPage ? "Sessions" : s.user ? "Account settings" : "Sign in to Chatrix")));
@@ -2284,15 +2301,7 @@ export default class Account extends View {
         .child(button("apply-search-storage", "Apply and restart", cx => this.run(cx, "searchStorage", !remove)))
         .child(cancelIndex());
     } else if (this.security && this.manageSearch && s.persistentSearch) {
-      const progress = s.searchCrawl, page = this.manageSearch;
-      if (!page.loading && page.revision !== progress.revision) {
-        page.loading = true; page.revision = progress.revision;
-        cx.spawn(async cx => {
-          try { page.stats = await perform("searchIndexStats"); page.error = ""; }
-          catch (e) { page.error = String(e); }
-          finally { page.loading = false; if (this.manageSearch === page) cx.notify(); }
-        });
-      }
+      const progress = s.searchCrawl, page = searchStats();
       content = securitySubpage("security-search", "Done")
         .child(div().font_semibold().child("Manage message search"))
         .child(label(progress.room ? "Indexing: " + progress.room : "Indexing idle"))
@@ -2302,58 +2311,35 @@ export default class Account extends View {
           .child(label(page.stats.bytes == null ? "Disk usage unavailable" : `Disk usage: ${page.stats.bytes} bytes`)))
         .when(!!page.error, el => el.child(label(page.error)))
         .child(button("refresh-index", "Refresh index statistics", cx => { page.revision = null; cx.notify(); }))
-        .child(field("Time between history downloads (ms)", page.input, !!this.busy))
+        .child(field("Time between history downloads (ms)", this.manageSearch.input, !!this.busy))
         .child(label("Downloads wait at least 100 ms between pages."))
-        .child(button("save-delay", "Save download interval", cx => this.run(cx, "crawlerDelay", page.input.value())))
+        .child(button("save-delay", "Save download interval", cx => this.run(cx, "crawlerDelay", this.manageSearch.input.value())))
         .when(s.crawlerDelay != null, el => el.child(button("reset-delay", "Use default download interval",
           cx => this.run(cx, "crawlerDelay"))))
         .child(button("remove-index", "Remove encrypted index", confirmIndex));
     } else if (this.security) {
       settingsTab = "Security & Privacy";
-      content = displayPage("security-page")
-        .when(s.widgetsAvailable, el => el.child(div().font_semibold().child("Manage integrations"))
-          .child(label(s.managerHost ? "Integration manager: " + s.managerHost : "No integration manager configured"))
-          .when(s.managerHost && s.managerApiHost !== s.managerHost, row => row.child(label("Manager API: " + s.managerApiHost)))
-          .child(label("Integration managers can configure widgets, invite users and change room power levels on your behalf."))
-          .child(button("provisioning", "Enable the integration manager: " + (s.integrationProvisioning ? "on" : "off"),
-            cx => this.run(cx, "integrationProvisioning", String(!s.integrationProvisioning)))))
-        .when(s.analyticsAvailable, el => el.child(div().font_semibold().child("Analytics"))
-          .child(button("analytics-consent", "Send analytics data: " + (s.analyticsConsent ? "on" : "off"),
-            cx => this.run(cx, "analyticsConsent", !s.analyticsConsent, s.device)))
-          .child(button("analytics-details", "Learn more about analytics", openSubpage(() => { this.analyticsDetails = true; })))
-          .child(div().font_semibold().child("Sessions"))
-          .child(button("record-client-info", "Record session application details: " + (s.recordClientInfo ? "on" : "off"),
-            cx => this.run(cx, "accountPreference", "deviceClientInformationOptIn", String(!s.recordClientInfo))))
-          .child(label("Show the client name, version and web address, when available, in your session manager."))
-          .when(s.recordClientInfo != null, row => row.child(button("reset-client-info", "Use default session recording",
-            cx => this.run(cx, "accountPreference", "deviceClientInformationOptIn", "")))))
-        .when(s.thirdPartyId, el => el.child(button("discovery", "Discovery", openSubpage(() => { this.discoveryPage = {}; }))))
-        .when(this.security.loading, el => el.child(statusLabel(t("Working…"))))
-        .when(!!this.security.error, el => el.child(statusLabel(this.security.error)))
-        .when(!!this.security.offlineDevice, el => el.child(div().font_semibold().child("Secure backup"))
-          .child(label("Offline device receiving room keys: " + this.security.offlineDevice)))
-        .child(button("open-encryption", t("Open Encryption"), cx => {
+      if (s.persistentSearch) searchStats();
+      inlineError = !(this.busy || this.error || this.info || s.notice);
+      content = securitySettings(s, t, {
+        page:this.security, scroll:this.settingsScroll, busy:!!this.busy, locked:this.settingsNavigationLocked(),
+        backFocus:this.settingsBack, encryptionFocus:this.securityEncryption,
+        back:this.openAccount, close:() => closeSettings(), save:(cx, ...args) => this.run(cx, ...args),
+        encryption:cx => {
           if (this.busy) return;
           this.security = null;
           this.openEncryption(cx, "Security & Privacy");
-        }).track_focus(this.securityEncryption))
-        .child(button("media-safety", "Moderation and safety", openSubpage(() => { this.mediaSafetyPage = true; })))
-        .child(div().font_semibold().child("Message search"))
-        .when(s.persistentSearch, el => el.child(button("manage-index", "Manage message search", openSubpage(() => {
+        },
+        manage:openSubpage(() => {
+          this.security.index.revision = null;
           this.manageSearch = {input:InputState.new()};
           this.manageSearch.input.set_value(String(s.crawlerDelay ?? 3000));
-        }))))
-        .when(!!s.searchStorageError, el => el.child(label("Search storage unavailable: " + s.searchStorageError)))
-        .child(button("search-storage", !s.scopedSettings.enableEventIndexing.effective ? "Enable local message search"
-          : s.persistentSearch || s.searchStorageError ? "Remove encrypted index" : "Enable encrypted index", confirmIndex));
-      if (s.advancedSettings) content.child(div().child("Ignored users"))
-        .when(!s.ignoredUsers.length, el => el.child(label("You are not ignoring anyone.")))
-        .children(s.ignoredUsers.map(id => h_flex().gap(8).items_center()
-          .child(div().flex_1().child(id))
-          .child(button("unignore-" + id, "Unignore", cx => this.run(cx, "unignore", id)))))
-        .when(s.roomInvites.length > 0, el => el.child(div().font_semibold().child("Room invitations"))
-          .child(button("accept-invites", `Accept all room invites (${s.roomInvites.length})`, cx => this.run(cx, "acceptInvites", ...s.roomInvites)))
-          .child(button("reject-invites", `Reject all room invites (${s.roomInvites.length})`, cx => this.run(cx, "rejectInvites", ...s.roomInvites))));
+        }),
+        storage:confirmIndex,
+        discovery:openSubpage(() => { this.discoveryPage = {}; }),
+        analytics:openSubpage(() => { this.analyticsDetails = true; }),
+        safety:openSubpage(() => { this.mediaSafetyPage = true; }),
+      });
     } else if (this.clearTimelines) {
       content.child(div().font_semibold().child("Clear timeline cache and reload?"))
         .child(label("Chatrix will fetch room history again. Cached messages will be unavailable until it reconnects."))

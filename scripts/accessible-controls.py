@@ -15,6 +15,7 @@ buttons = {}
 focused = []
 tabs = []
 radios = []
+switches = {}
 text = []
 role = {"--checked": Atspi.Role.CHECK_BOX, "--checkbox-bounds": Atspi.Role.CHECK_BOX,
         "--press-radio": Atspi.Role.RADIO_BUTTON,
@@ -51,6 +52,14 @@ def visit(node):
         radios.append([node.get_parent().get_name(), node.get_name(),
                        node.get_state_set().contains(Atspi.StateType.CHECKED),
                        rect.x, rect.y, rect.width, rect.height])
+    # AccessKit maps Role::Switch to a toggle button with the PRESSED state on Linux.
+    if sys.argv[2:3] == ["--switches"] and actual == Atspi.Role.TOGGLE_BUTTON:
+        rect = node.get_extents(Atspi.CoordType.WINDOW)
+        states = node.get_state_set()
+        switches[node.get_name()] = {"pressed": states.contains(Atspi.StateType.PRESSED),
+                                     "enabled": states.contains(Atspi.StateType.ENABLED),
+                                     "action": bool(node.get_action_iface() and node.get_n_actions()),
+                                     "bounds": [rect.x, rect.y, rect.width, rect.height]}
     if sys.argv[2:3] == ["--tabs"] and actual == Atspi.Role.PAGE_TAB:
         rect = node.get_extents(Atspi.CoordType.WINDOW)
         tabs.append([node.get_name(), node.get_state_set().contains(Atspi.StateType.SELECTED),
@@ -82,6 +91,8 @@ elif sys.argv[2:3] == ["--tabs"]:
     print(json.dumps(tabs))
 elif sys.argv[2:3] == ["--radios"]:
     print(json.dumps(radios))
+elif sys.argv[2:3] == ["--switches"]:
+    print(json.dumps(switches))
 elif sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
 elif sys.argv[2:3] in (["--status"], ["--timers"]):

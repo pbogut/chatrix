@@ -4,7 +4,7 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
-from session_record_journey import account_data
+from session_record_journey import ANALYTICS, account_data
 
 
 def element(page):
@@ -53,6 +53,7 @@ def run(alice, server, until, open_element, new_member):
     alice.open_settings()
     alice.press_button("Security & Privacy")
     assert "Learn more about analytics" not in controls()
+    assert ANALYTICS not in json.loads(alice.accessible_controls("--switches"))
     alice.press_button("Back to chat")
     alice.enable_device_tools()
     legacy = "analyticsOptIn"
@@ -89,7 +90,10 @@ def run(alice, server, until, open_element, new_member):
         alice.press_button("Security & Privacy")
         alice.press_button("Learn more about analytics")
         alice.press_button("Back to Security & Privacy")
-        alice.press_button("Send analytics data: off")
+        alice.switch_bounds(ANALYTICS, False)
+        alice.focus_button(ANALYTICS)
+        alice.xdo("key", "space")
+        alice.switch_bounds(ANALYTICS, True)
         until("account opt-in", lambda: read().get("pseudonymousAnalyticsOptIn") is True)
         analytics_id = read()["id"]
         assert re.fullmatch("[0-9a-f]{32}", analytics_id) and read()["other"] == original["other"]
@@ -108,7 +112,7 @@ def run(alice, server, until, open_element, new_member):
         alice.open_settings()
         alice.press_button("Security & Privacy")
         peer = open_element("--analytics")
-        until("Element opt-out appeared in Chatrix", lambda: "Send analytics data: off" in controls(), timeout=100)
+        alice.switch_bounds(ANALYTICS, False, timeout=100)
         assert peer.wait(timeout=30) == 0
         assert read() == {**original, "id": analytics_id, "pseudonymousAnalyticsOptIn": False}
         count = len(visits)
@@ -175,7 +179,7 @@ def run(alice, server, until, open_element, new_member):
         # The draft is available offline, before the first sync restores consent.
         alice.open_settings()
         alice.press_button("Security & Privacy")
-        alice.button_bounds("Send analytics data: on")
+        alice.switch_bounds(ANALYTICS, True)
         alice.press_button("Back to chat")
         visit("DM")
         until("collector saw the explorer opt-in", lambda: len(visits) > count and visits[-1][1]["properties"]["distinct_id"] == opted_in["id"])

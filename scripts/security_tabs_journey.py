@@ -2,18 +2,39 @@
 import json
 import os
 import select
+import subprocess
 from pathlib import Path
 from threading import Event
 
 from room_loading_journey import matrix_proxy
-from session_record_journey import account_data
+from integration_provisioning_journey import MANAGER
+from session_record_journey import ANALYTICS, RECORD, account_data
 
 
 SECURITY = "Security & Privacy"
 BACK = "Back to " + SECURITY
-MANAGER = "Enable the integration manager: "
 PROVISIONING = "im.vector.setting.integration_provisioning"
 BOUNDS = {1120: [62, 420, 220, 40], 640: [44, 415, 40, 40]}
+HEADINGS = ("Manage integrations", "Encryption", "Message search", "Privacy", "How to find you",
+            "Identity server", "Analytics", "Sessions", "Advanced", "Ignored users", "Bulk options")
+EXPLAINER = ("Integration managers receive configuration data, and can modify widgets, "
+             "send room invites, and set power levels on your behalf.")
+
+
+def track(image, x, y, checked):
+    """Measure the track separately from its clickable label."""
+    data = subprocess.check_output(["magick", image, "-crop", f"40x26+{x-2}+{y-3}", "-depth", "8", "rgb:-"])
+    pixels = list(zip(data[::3], data[1::3], data[2::3]))
+    left, right = pixels[13*40+10], pixels[13*40+28]
+    color, thumb = (left, right) if checked else (right, left)
+    assert color != thumb, (image, x, y, color, thumb)
+    # When off, only the one-pixel border and the grey thumb are painted.
+    target, tolerance = (color, 16) if checked else (thumb, 12)
+    ink = [i for i, pixel in enumerate(pixels) if max(abs(a - b) for a, b in zip(pixel, target)) <= tolerance]
+    xs, ys = [i % 40 for i in ink], [i // 40 for i in ink]
+    box = [x - 2 + min(xs), y - 3 + min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1]
+    assert box[2:] == ([36, 20] if checked else [16, 16]), (image, box, color)
+    return box, bytes(color).hex(), bytes(thumb).hex()
 
 
 def element(page, shot):
@@ -23,7 +44,7 @@ def element(page, shot):
     tabs = dialog.locator(".mx_TabbedView_tabLabels").get_by_role("tab")
     security = tabs.filter(has_text=SECURITY)
     manager = dialog.locator(".mx_SetIntegrationManager")
-    toggle = dialog.get_by_role("switch", name="Enable the integration manager", exact=True)
+    toggle = dialog.get_by_role("switch", name=MANAGER, exact=True)
     address = dialog.get_by_role("textbox", name="Enter a new identity server")
     search = page.locator(".mx_ManageEventIndexDialog")
 
@@ -64,7 +85,33 @@ def element(page, shot):
         box = security.bounding_box()
         assert [box[k] for k in ("x", "y", "width", "height")] == [x, y + 40, w, h], box
         start = manager.bounding_box()
-        shot(f"security-tabs-{width}")
+        for theme in ("Light", "Dark"):
+            tabs.nth(2).click()
+            dialog.get_by_text(theme, exact=True).click()
+            expect(dialog.get_by_role("radio", name=theme, exact=True)).to_be_checked()
+            security.click()
+            expect(toggle).to_be_checked()
+            page.mouse.move(0, 0)
+            shot(f"security-tabs-{theme}-{width}")
+            boxes = {name: dialog.get_by_role("heading", name=name, exact=True).bounding_box()
+                     for name in HEADINGS if name != "Identity server"}
+            boxes["Identity server"] = dialog.get_by_text("Identity server", exact=True).bounding_box()
+            boxes[EXPLAINER] = dialog.get_by_text(EXPLAINER, exact=True).bounding_box()
+            boxes[MANAGER] = toggle.bounding_box()
+            boxes["Manage"] = dialog.get_by_role("button", name="Manage", exact=True).bounding_box()
+            expect(dialog.get_by_role("switch", name=ANALYTICS)).not_to_be_checked()
+            recording = dialog.get_by_role("switch", name="Record the client name")
+            expect(recording).not_to_be_checked()
+            boxes[ANALYTICS] = dialog.get_by_role("switch", name=ANALYTICS).bounding_box()
+            boxes[RECORD] = recording.bounding_box()
+            recording.scroll_into_view_if_needed()
+            shot(f"security-privacy-{theme}-{width}")
+            boxes["scrolled"] = recording.bounding_box()
+            output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
+            (output / f"element-security-{theme}-{width}.json").write_text(json.dumps(boxes))
+            tabs.nth(2).click()
+            security.click()
+            expect(manager).to_be_in_viewport()
         address.fill("fern.test")
         dialog.get_by_text("Ignored users", exact=True).scroll_into_view_if_needed()
         assert manager.bounding_box()["y"] < start["y"] and security.bounding_box() == box
@@ -104,11 +151,14 @@ def run(app, server, until, cleanup):
     started, release = Event(), Event()
     pending = None
     saves = []
+    refused = []
 
     def intercept(path, body):
         if body and path.endswith(PROVISIONING):
             saves.append(json.loads(body)["enabled"])
         if pending and path.endswith(pending) and (body or pending == "/dehydrated_device"):
+            if body:
+                refused.append(pending)
             started.set()
             assert release.wait(25)
             return 403, {"errcode":"M_FORBIDDEN", "error":"Security request refused"}
@@ -158,7 +208,7 @@ def run(app, server, until, cleanup):
         click(SECURITY)
         focus("Back to settings")
         check()
-        assert app.button_bounds(MANAGER + "on") == top
+        assert app.switch_bounds(MANAGER, True) == top
 
     def delayed_read():
         hold("/dehydrated_device")
@@ -180,24 +230,34 @@ def run(app, server, until, cleanup):
         focus("Back to settings")
         check()
 
-    def refused_save():
-        hold(PROVISIONING)
-        key("Tab", "Back to chat")
-        key("Tab", MANAGER + "on")
-        app.xdo("key", "space")
+    def refused_save(control, event):
+        before = account_data(server, session, event)
+        hold(event)
+        if control == MANAGER:
+            key("Tab", "Back to chat")
+            key("Tab", MANAGER)
+            app.xdo("key", "space")
+        else:
+            app.click_settings_button(control)
         assert started.wait(6)
-        for name in ("Appearance", "Back to settings", "Back to chat", "Discovery", MANAGER + "on"):
+        for name in ("Appearance", "Back to settings", "Back to chat", "Discovery"):
             assert app.accessible_controls("--can-press", name).strip() == "false", name
+        switches = controls("--switches")
+        for name in (MANAGER, ANALYTICS, RECORD):
+            state = switches[name]
+            assert not state["action"] and not state["enabled"] and state["pressed"] == (name == MANAGER), state
         app.xdo("key", "Return")
         click("Appearance")
         check()
         finish()
         until("refused write", lambda: "Security request refused" in app.accessible_controls("--status"))
-        assert saves == [False] and not account_data(server, session, PROVISIONING)
+        assert refused == [event] and account_data(server, session, event) == before
+        refused.clear()
+        app.switch_bounds(control, control == MANAGER)
         reopen()
         assert "Security request refused" not in app.accessible_controls("--status")
-        print("PASS: Switched during a held backup read. A pending write locked tabs and both exits. "
-              "Repeated Enter sent one request. The rejected change did not reach Synapse.", flush=True)
+        print(f"PASS: Saving {control} locked the switches, tabs and both exits. "
+              "Repeated Enter left the rejected setting unchanged on Synapse.", flush=True)
 
     def subpages():
         for action in ("Learn more about analytics", "Moderation and safety", "Discovery"):
@@ -207,7 +267,7 @@ def run(app, server, until, cleanup):
             key("shift+Tab", SECURITY)
             key("Tab", BACK)
             key("Return", "Back to settings")
-            assert app.button_bounds(MANAGER + "on") == top
+            assert app.switch_bounds(MANAGER, True) == top
             app.press_button(action)
             focus(BACK)
             if action == "Discovery":
@@ -242,8 +302,9 @@ def run(app, server, until, cleanup):
               "Switching cleared the directory draft and error. Preferences kept its own safety return.", flush=True)
 
     def manager_link():
-        app.press_button(MANAGER + "on")
-        app.button_bounds(MANAGER + "off")
+        x, y, _, h = app.switch_bounds(MANAGER, True)
+        app.xdo("mousemove", "--window", app.window, x + 68, y + h // 2, "click", 1)
+        app.switch_bounds(MANAGER, False)
         app.press_button("Back to chat")
         app.press_button("Back to room info")
         app.press_button("Extensions")
@@ -254,8 +315,10 @@ def run(app, server, until, cleanup):
         focus("Back to settings")
         check()
         assert account_data(server, session, PROVISIONING)["enabled"] is False
-        app.press_button(MANAGER + "off")
-        app.button_bounds(MANAGER + "on")
+        app.switch_bounds(MANAGER, False)
+        app.focus_button(MANAGER)
+        app.xdo("key", "Return")
+        app.switch_bounds(MANAGER, True)
         assert saves == [False, False, True] and account_data(server, session, PROVISIONING)["enabled"]
         app.press_button("Back to chat")
         app.click("Close", left=800)
@@ -312,6 +375,62 @@ def run(app, server, until, cleanup):
         print(f"PASS: At {width} px Manage message search discarded a rejected interval. "
               "Cancel returned from isolated removal to Done with the saved interval.", flush=True)
 
+    def compare():
+        for theme in ("Light", "Dark"):
+            click("Appearance")
+            app.press_button(theme)
+            app.button_bounds("✓ " + theme)
+            click(SECURITY)
+            focus("Back to settings")
+            app.xdo("mousemove", "--window", app.window, 1, 1)
+            until("index summary", lambda: "to store " in app.accessible_controls("--text"))
+            image = output / f"chatrix-security-tabs-{theme}-{width}.png"
+            app.run("import", "-window", app.window, str(image))
+            headings = {name: json.loads(app.accessible_controls("--heading-bounds", name)) for name in HEADINGS}
+            assert list(headings.values()) == sorted(headings.values(), key=lambda box: box[1]), headings
+            boxes = {**headings, EXPLAINER:json.loads(app.accessible_controls("--paragraph-bounds", EXPLAINER)),
+                     "Manage":app.button_bounds("Manage message search")}
+            reference = json.loads((output / f"element-security-{theme}-{width}.json").read_text())
+            switches = controls("--switches")
+            for name in (MANAGER, ANALYTICS, RECORD):
+                boxes[name] = switches[name]["bounds"]
+            (output / f"chatrix-security-{theme}-{width}.json").write_text(json.dumps(boxes))
+            for name, (x, y, w, h) in boxes.items():
+                expected = reference[name]
+                if name in switches:
+                    # Chatrix exposes the whole row. The track is inset one pixel from the top.
+                    assert w == reference[EXPLAINER]["width"] and h == (44 if name == RECORD else 22), (name, w, h)
+                    assert x == expected["x"] and abs(y + 1 - expected["y"]) <= 2, (name, boxes[name], expected)
+                    continue
+                assert x == expected["x"] and abs(y - expected["y"]) <= 2, (name, boxes[name], expected)
+                assert abs(h - expected["height"]) <= 1, (name, boxes[name], expected)
+                if name in (EXPLAINER, "Manage"):
+                    assert abs(w - expected["width"]) <= 1, (name, w, expected)
+            x, y, _, _ = app.switch_bounds(MANAGER, True)
+            painted = track(image, x, y + 1, True)
+            expected = reference[MANAGER]
+            original = track(output / f"element-security-tabs-{theme}-{width}.png",
+                             round(expected["x"]), round(expected["y"]), True)
+            assert painted[1:] == original[1:] and abs(painted[0][1] - original[0][1]) <= 2, (painted, original)
+            print("PASS:", theme, width, "integration track and thumb", painted, "Element", original, flush=True)
+            for name in ("Back to chat", MANAGER, "Open Encryption", "Manage message search", "Remove encrypted index",
+                         "Discovery", "Learn more about analytics", ANALYTICS, RECORD, "Accept all 1 invites"):
+                key("Tab", name)
+                if name != "Back to chat":
+                    x, y, w, h = app.button_bounds(name)
+                    assert headings["Manage integrations"][1] <= y and y + h <= 708, (name, x, y, w, h)
+            key("shift+Tab", RECORD)
+            privacy = output / f"chatrix-security-privacy-{theme}-{width}.png"
+            app.run("import", "-window", app.window, str(privacy))
+            expected = reference["scrolled"]
+            original = track(output / f"element-security-privacy-{theme}-{width}.png",
+                             round(expected["x"]), round(expected["y"]), False)
+            for name in (ANALYTICS, RECORD):
+                x, y, w, h = app.switch_bounds(name, False)
+                painted = track(privacy, x, y + 1, False)
+                assert painted[1:] == original[1:] and painted[0][0] == original[0][0], (painted, original)
+            reopen()
+
     app.login(server=matrix_proxy(server, cleanup, intercept))
     cleanup.callback(release.set)
     session = app.session()["session"]
@@ -332,13 +451,13 @@ def run(app, server, until, cleanup):
         app.press_button(SECURITY)
         focus("Back to settings")
         check()
-        assert "Accept all room invites (1)" in controls()
-        top = app.button_bounds(MANAGER + "on")
+        assert "Accept all 1 invites" in controls()
+        top = app.switch_bounds(MANAGER, True)
         x, y, w, h = top
-        assert w == (638 if width == 1120 else 466) and x + w <= width, top
+        assert w == (638 if width == 1120 else 480) and x + w <= width, top
         app.run("import", "-window", app.window, str(output / f"chatrix-security-tabs-{width}.png"))
         app.xdo("mousemove", "--window", app.window, x + 20, 480, "click", "--repeat", 10, 5)
-        assert app.button_bounds(MANAGER + "on")[1] < y
+        assert app.switch_bounds(MANAGER, True)[1] < y
         check()
         click("Sidebar")
         check("Sidebar")
@@ -349,11 +468,13 @@ def run(app, server, until, cleanup):
         check("Sidebar")
         key("Return", "Back to settings")
         check()
-        assert app.button_bounds(MANAGER + "on") == top
-        print(f"PASS: Chatrix at {width}, Security {bounds}, integration button {top}. "
+        assert app.switch_bounds(MANAGER, True) == top
+        print(f"PASS: Chatrix at {width}, Security {bounds}, integration switch {top}. "
               "The tab stayed fixed while scrolling. Enter reopened the page at the top.", flush=True)
         if width == 1120:
-            refused_save()
+            refused_save(MANAGER, PROVISIONING)
+            refused_save(ANALYTICS, "im.vector.analytics")
+            refused_save(RECORD, "im.vector.web.settings")
         subpages()
         if width == 1120:
             manager_link()
@@ -367,6 +488,7 @@ def run(app, server, until, cleanup):
             app.see("IrisDraft")
             app.open_settings()
             click(SECURITY)
+        compare()
         search()
         key("Return", "Account")
         check("Account")
@@ -400,9 +522,11 @@ def run(app, server, until, cleanup):
     app.open_settings()
     app.press_button(SECURITY)
     app.button_bounds("Manage message search")
-    assert {MANAGER + "on", MANAGER + "off", "Learn more about analytics", "Send analytics data: off",
-            "Record session application details: off", "Discovery",
-            "Accept all room invites (1)", "Reject all room invites (1)"}.isdisjoint(controls())
+    assert {MANAGER, ANALYTICS, RECORD}.isdisjoint(controls("--switches"))
+    for heading in ("Manage integrations", "Privacy", "How to find you", "Analytics", "Sessions", "Advanced"):
+        assert not app.accessible_controls("--heading-bounds", heading).strip(), heading
+    assert {"Learn more about analytics", "Discovery",
+             "Accept all 1 invites", "Reject all 1 invites"}.isdisjoint(controls())
     app.press_button("Back to chat")
     assert app.selected() == room
     print("PASS: The original room and draft kept keyboard input. Restart with widgets, discovery, "
