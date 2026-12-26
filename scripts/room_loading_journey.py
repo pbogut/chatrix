@@ -23,10 +23,13 @@ def matrix_proxy(server, cleanup, intercept, *, edit_sync=None, edit_capabilitie
                     status, reply = reply
                 else:
                     status = 401 if reply.get("errcode") == "M_UNKNOWN_TOKEN" else 400
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.end_headers()
-                self.wfile.write(json.dumps(reply).encode())
+                try:
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps(reply).encode())
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # Closing a panel can cancel a delayed request.
                 return
             upstream = HTTPConnection(urlsplit(server).netloc, timeout=40)
             try:

@@ -874,7 +874,7 @@ enum Event {
     Synced(String, bool, presence::Updates, std::time::Instant),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
     RoomRedaction(String, matrix_sdk::ruma::OwnedRoomId),
-    PollRedactions(String, matrix_sdk::ruma::OwnedRoomId, Vec<matrix_sdk::ruma::OwnedEventId>),
+    PollUpdates(String, matrix_sdk::ruma::OwnedRoomId, Vec<matrix_sdk::ruma::OwnedEventId>),
     TrustChanged(String),
     ProfileKeys(matrix_sdk::ruma::OwnedTransactionId),
     LatestRelease(String, Option<crate::updates::Update>),
@@ -1152,6 +1152,7 @@ impl Backend {
             gallery: None,
             pin_load: Default::default(),
             pin_reads: None,
+            poll_load: Default::default(),
             poll_history: None,
             thread_list: None,
             thread_timeline: None,
@@ -1323,7 +1324,6 @@ enum RowSource {
     Main(u64),
     Pins,
     Files,
-    Polls(String),
     Thread(String),
 }
 impl RowSource {
@@ -1334,11 +1334,6 @@ impl RowSource {
             }
             Self::Pins => Some(&mut s.pinned_rows),
             Self::Files => s.gallery.as_mut().map(|g| &mut g.rows),
-            Self::Polls(room) => s
-                .poll_history
-                .as_mut()
-                .filter(|h| h.room.as_str() == room)
-                .map(|h| &mut h.rows),
             Self::Thread(root) => s
                 .conversation
                 .as_mut()
@@ -1371,6 +1366,7 @@ struct Actor {
     gallery: Option<ActiveRoom>,
     pin_load: tokio::task::JoinSet<Result<Timeline>>,
     pin_reads: Option<pin_reads::PinReads>,
+    poll_load: tokio::task::JoinSet<Result<Timeline>>,
     poll_history: Option<ActiveRoom>,
     thread_list: Option<threads::ThreadList>,
     thread_timeline: Option<ActiveRoom>,
@@ -1427,8 +1423,21 @@ impl Actor {
                     result = task => Some(Event::LoginQr(result.map_err(anyhow::Error::from).and_then(|r| r))),
                     event = rx.recv() => event,
                 }
-            } else if !self.pin_load.is_empty() {
+            } else if !self.pin_load.is_empty() || !self.poll_load.is_empty() {
                 tokio::select! {
+                    Some(result) = self.poll_load.join_next() => {
+                        match result.map_err(anyhow::Error::from).and_then(|r| r) {
+                            Ok(timeline) => self.subscribe_polls(timeline).await,
+                            Err(_) => self.handle.edit(|s| {
+                                if self.poll_history.is_some() && let Some(h) = &mut s.poll_history {
+                                    h.subscription_failed();
+                                } else {
+                                    s.poll_history = None;
+                                }
+                            }),
+                        }
+                        continue;
+                    }
                     Some(result) = self.pin_load.join_next() => {
                         match result.map_err(anyhow::Error::from).and_then(|r| r) {
                             Ok(timeline) => {
@@ -1551,8 +1560,8 @@ impl Actor {
                     }
                     self.synced(changed).await
                 }
-                Event::PollRedactions(device, room, targets) if self.matches(&device) => {
-                    Box::pin(self.refresh_redacted_poll_results(room.as_str(), targets)).await
+                Event::PollUpdates(device, room, targets) if self.matches(&device) => {
+                    Box::pin(self.refresh_poll_results(room.as_str(), targets)).await
                 }
                 Event::RoomRedaction(device, id) if self.matches(&device) => {
                     // A state redaction may arrive without a state delta. Invalidate
@@ -1691,6 +1700,7 @@ impl Actor {
         self.gallery = None;
         self.pin_load = Default::default();
         self.pin_reads = None;
+        self.poll_load = Default::default();
         self.poll_history = None;
         self.thread_list = None;
         self.thread_timeline = None;
@@ -2176,7 +2186,7 @@ impl Actor {
                             set_default_key(key);
                         }
                         activity_handle.apply_search_redactions(&device, &client, &r.rooms);
-                        activity_handle.check_poll_redactions(&device, &client, &r.rooms);
+                        activity_handle.check_poll_updates(&device, &client, &r.rooms);
                         if first || r.account_data.iter().any(|e|
                             e.get_field::<String>("type").ok().flatten().as_deref() == Some(analytics::EVENT))
                         {
@@ -3236,7 +3246,7 @@ impl Actor {
             Command::OpenEvent(room, event) => self.open_event(&room, &event).await?,
             Command::OpenReadMarker(room) => self.open_read_marker(&room).await?,
             Command::DismissReadMarker(room, reveal_end) => self.dismiss_read_marker(&room, reveal_end).await?,
-            Command::OpenPollHistory(room) => self.open_poll_history(room).await?,
+            Command::OpenPollHistory(room) => self.open_poll_history(room)?,
             Command::PollPermalink(room, start) => {
                 let event = Box::pin(self.history_target(&room, &start)).await?;
                 return Ok(json!(RoomId::parse(room)?.matrix_to_event_uri(event).to_string()));
@@ -3251,11 +3261,12 @@ impl Actor {
                 });
                 self.save_selection()?;
             }
-            Command::EarlierPolls(room) => self.earlier_polls(&room).await?,
+            Command::EarlierPolls(room) => self.earlier_polls(&room)?,
             Command::VoteFromHistory(room, event, answers) => {
                 self.vote_from_history(&room, &event, answers).await?
             }
             Command::ClosePollHistory => {
+                self.poll_load = Default::default();
                 self.poll_history = None;
                 self.handle.edit(|s| s.poll_history = None);
             }
@@ -4501,7 +4512,7 @@ impl Actor {
             while let Some(batch) = updates.next().await {
                 handle.edit(|s| {
                     let debug = s.window_settings.debug_timeline_panel == Some(true);
-                    if (s.selection.room == id || matches!(source, RowSource::Polls(_)))
+                    if s.selection.room == id
                         && let Some(rows) = source.rows(s)
                     {
                         let changes = batch.len();

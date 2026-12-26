@@ -2944,8 +2944,11 @@ export default class Account extends View {
       if (poll) content.child(button("back-polls", "Back to polls", back));
       else if (this.editor) content.child(button("back-general", "Back to General", cx => this.run(cx, "closePollHistory")));
       content.child(button("back-chat", t("Back to chat"), () => closeSettings()));
-      if (!history) content.child(this.busy ? label("Loading polls…") : button("retry-polls", "Retry", cx => this.run(cx, "openPollHistory", room)));
-      else if (poll) {
+      if (!history) {
+        if (this.busy) content.child(statusLabel("Loading polls…"));
+        else content.child(statusLabel("Could not load polls").text_color(c.criticalText))
+          .child(button("retry-polls", "Retry", cx => this.run(cx, "openPollHistory", room)));
+      } else if (poll) {
         const results = poll.poll;
         content.child(label(poll.name || poll.sender))
           .child(statusLabel(results.ended ? "Poll ended" : "Active poll"));
@@ -2980,6 +2983,11 @@ export default class Account extends View {
             modifiers.control || modifiers.platform ? "pollPermalink" : "showPollInRoom", room, poll.eventId)).child(view));
       } else {
         const polls = history.items.filter(r => r.poll.ended === this.pastPolls);
+        const category = this.pastPolls ? "past" : "active";
+        const oldest = history.oldestStart;
+        const days = oldest && Math.ceil((Date.now() - oldest) / 86400000);
+        const period = history.atStart ? "in this room" : days > 0
+          ? (days === 1 ? "for the past day" : `for the past ${days} days`) : "in loaded history";
         const open = (cx, row) => {
           this.pollId = row.eventId;
           this.pollChoices = null;
@@ -2989,13 +2997,17 @@ export default class Account extends View {
           button("poll-tab-" + index, (this.pastPolls === !!index ? "✓ " : "") + name, cx => {
             this.pastPolls = !!index; this.pollId = null; cx.notify();
           }))))
-          .when(!polls.length, el => el.child(label(history.atStart ? "No polls in this category" : "No matching polls in loaded history")))
+          .when(!polls.length && !history.loading && !history.failed,
+            el => el.child(statusLabel(`There are no ${category} polls ${period}`)))
           .children(polls.map(r => r.poll.ended
             ? Button.new(r.eventId).accessibility_label(r.body).w_full().p(8).rounded(8).cursor_pointer()
               .bg(c.panel).hover(el => el.bg(c.field)).focus(el => el.border(2).border_color(c.accent))
               .on_click((_, cx) => open(cx, r)).child(pollCard(r, false, p, t, {winnersOnly:true}).w_full())
             : button(r.eventId, r.body, cx => open(cx, r))))
-          .when(!history.atStart, el => el.child(button("earlier-polls", "Load earlier polls", cx => this.run(cx, "earlierPolls", room))));
+          .when(history.loading, el => el.child(statusLabel("Loading polls…")))
+          .when(history.failed, el => el.child(statusLabel("Could not load polls").text_color(c.criticalText)))
+          .when((history.failed || !history.atStart) && !history.loading, el =>
+            el.child(button("earlier-polls", history.failed ? "Retry" : "Load more polls", cx => this.run(cx, "earlierPolls", room))));
       }
     } else if (this.versionPage) {
       const v = this.version;

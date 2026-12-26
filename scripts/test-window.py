@@ -290,7 +290,9 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.xdo("windowactivate", "--sync", self.window)
 
     def run(self, *cmd, check=True):
-        return subprocess.run(cmd, env=self.env, check=check, capture_output=True, text=True)
+        # ImageMagick can wait for a window selection if the target vanished.
+        timeout = 8 if cmd[0] == "import" else None
+        return subprocess.run(cmd, env=self.env, check=check, capture_output=True, text=True, timeout=timeout)
 
     def xdo(self, *args):
         return self.run("xdotool", *map(str, args))
@@ -505,9 +507,14 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                    for pixel in zip(pixels[::3], pixels[1::3], pixels[2::3])) >= 5
 
     def see(self, word, buttons=False, left=0, right=None):
+        visible = []
         def locate():
+            nonlocal visible
             for contrast, enlarged in ((buttons, False), (not buttons, False), (True, True)):
-                for row in self.words(contrast, enlarged=enlarged):
+                rows = self.words(contrast, enlarged=enlarged)
+                if not contrast and not enlarged:
+                    visible = rows
+                for row in rows:
                     x = int(row["left"])
                     if left <= x and (right is None or x < right) and row["text"].casefold().strip().strip("#.,:…") == word.casefold():
                         return row
@@ -520,9 +527,13 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             if self.app is not None and self.app.poll() is not None:
                 raise
             artifact = Path(os.environ.get("CHATRIX_TEST_ARTIFACTS", tempfile.gettempdir())) / f"chatrix-{self.name}-failure.png"
-            self.run("import", "-window", self.window, str(artifact))
-            print(f"Failure screenshot: {artifact}", flush=True)
-            raise AssertionError(str(error) + "; visible: " + " ".join(r["text"] for r in self.words())) from error
+            try:
+                self.run("import", "-window", self.window, str(artifact))
+                print(f"Failure screenshot: {artifact}", flush=True)
+            except (OSError, subprocess.SubprocessError) as failure:
+                print("Failure screenshot unavailable:", failure, flush=True)
+            error.add_note("Visible: " + " ".join(r["text"] for r in visible))
+            raise
 
     def click(self, word, dy=0, buttons=False, left=0, right=None):
         if (right is not None and right <= 70) or (word == "Close" and left >= 700):
@@ -1552,6 +1563,9 @@ with ExitStack() as cleanup:
     elif sys.argv[1:] == ["--integration-provisioning"]:
         from integration_provisioning_journey import discovered_login
         discovered_login(alice, SERVER)
+    elif sys.argv[1:] == ["--polls"]:
+        from poll_journey import check_paging
+        check_paging(alice, SERVER, cleanup, until)
     else:
         alice.login()
     if sys.argv[1:] == ["--section-keys"]:

@@ -2,8 +2,35 @@
 
 import json
 import os
+import subprocess
+import time
 from pathlib import Path
-from urllib.parse import quote
+from threading import Event
+from urllib.parse import quote, unquote
+from urllib.request import Request, urlopen
+
+
+def capture_failure(app, name, controls):
+    """A closed or unresponsive window must not hide the failed assertion."""
+    if app.app.poll() is not None:
+        return
+    for cmd in (
+        ["/usr/bin/python3", "scripts/accessible-controls.py", str(app.app.pid), controls],
+        ["import", "-window", app.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / name)],
+    ):
+        try:
+            result = subprocess.run(cmd, env=app.env, timeout=5, capture_output=True, check=True)
+            if result.stdout:
+                print("Visible poll controls:", result.stdout.decode(errors="replace"), flush=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            print("Poll diagnostic failed:", error, flush=True)
+
+
+def open_history(app, name="DM"):
+    other = app.see(name, left=70, right=438)
+    app.xdo("mousemove", "--window", app.window, int(other["left"])+4, int(other["top"])+4, "click", 3)
+    app.click("settings", left=70, right=438)
+    app.press_button("Poll history")
 
 
 def polls(alice, bob, api, until):
@@ -214,25 +241,23 @@ def polls(alice, bob, api, until):
         try:
             until(f"poll results {lines}", lambda: results() == list(lines))
         except AssertionError:
-            print("Visible poll controls:", json.loads(alice.accessible_controls("--text")), flush=True)
-            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-history-failure.png")
+            capture_failure(alice, "poll-history-failure.png", "--text")
             raise
         assert "Submit vote" not in buttons()
         assert alice.selected() == original
     apple = "Option 1, Apple, winning option, 1 vote"
+    morning = "Option 1, Morning, winning option, 2 votes"
+    two = "Final result based on 2 votes"
     pear = "Option 2, Pear, 0 votes"
     one = "Final result based on 1 vote"
     zero = "Final result based on 0 votes"
     private = "Results will be visible when the poll is ended"
-    def open_history(app):
-        other = app.see("DM", left=70, right=438)
-        app.xdo("mousemove", "--window", app.window, int(other["left"])+4, int(other["top"])+4, "click", 3)
-        app.click("settings", left=70, right=438)
-        app.press_button("Poll history")
     def room_history():
         open_history(alice)
         alice.button_bounds("Harvest")
         assert results() == []
+        until("DM history reached the start", lambda: "Loading polls…" not in json.loads(alice.accessible_controls("--status")))
+        assert not {"Load more polls", "Retry"}.intersection(buttons())
     def show_end(app, question):
         open_history(app)
         app.press_button("Past polls")
@@ -244,10 +269,7 @@ def polls(alice, bob, api, until):
             until(f"{question} end in the timeline", lambda: {"Poll ended: " + question, *labels}
                   <= set(json.loads(app.accessible_controls("--status"))))
         except AssertionError:
-            if app.app.poll() is not None:
-                raise
-            print("Visible status:", app.accessible_controls("--status"), flush=True)
-            app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-target-failure.png")
+            capture_failure(app, "poll-target-failure.png", "--status")
             raise
     room_history()
     alice.press_button("Harvest")
@@ -285,13 +307,13 @@ def polls(alice, bob, api, until):
     assert "Trellis" not in buttons() and results() == []
     alice.press_button("Past polls")
     alice.button_bounds("Trellis")
-    expect_results(apple, one, apple, one)
+    expect_results(apple, one, apple, one, morning, two)
     alice.press_button("Back to chat")
     assert alice.selected() == original
     alice.see("Sorrel", left=440)
     room_history()
     alice.press_button("Past polls")
-    expect_results(apple, one, apple, one)
+    expect_results(apple, one, apple, one, morning, two)
     alice.press_button("Supper")
     expect_results(apple, pear, one)
     alice.press_button("Back to polls")
@@ -304,7 +326,7 @@ def polls(alice, bob, api, until):
           lambda: private in json.loads(bob.accessible_controls("--status")))
     assert "Poll ended: Trellis" not in json.loads(bob.accessible_controls("--status"))
     bob.see("VoteDraft", left=440)
-    expect_results(apple, one)
+    expect_results(apple, one, morning, two)
     assert "Trellis" not in buttons()
     alice.press_button("Active polls")
     alice.press_button("Trellis")
@@ -314,11 +336,11 @@ def polls(alice, bob, api, until):
     alice.press_button("Back to polls")
     alice.press_button("Past polls")
     second_end = finish(trellis, "trellis-again")
-    expect_results(apple, one, apple, one)
+    expect_results(apple, one, apple, one, morning, two)
     show_end(bob, "Trellis")
     redact(vote_event["event_id"], "remove-response")
     assert responses(trellis) == []
-    expect_results(zero, apple, one)
+    expect_results(zero, apple, one, morning, two)
     alice.press_button("Trellis")
     expect_results("Option 1, Apple, 0 votes", pear, zero)
     permalink(second_end)
@@ -328,15 +350,9 @@ def polls(alice, bob, api, until):
           lambda: "Poll ended: Trellis" not in json.loads(bob.accessible_controls("--status")))
     alice.button_bounds("Supper")
     assert view not in buttons() and "Trellis" not in buttons()
-    expect_results(apple, one)
-    print("PASS: Trellis hid Alice's vote until a live end. Reopening kept Apple, redacting the response left zero votes without a winner, and removing the question returned to Past polls.", flush=True)
-    assert "Solstice" not in buttons()
-    for _ in range(4):
-        if "Solstice" in buttons(): break
-        alice.press_button("Load earlier polls")
-    morning = "Option 1, Morning, winning option, 2 votes"
-    two = "Final result based on 2 votes"
     expect_results(apple, one, morning, two)
+    print("PASS: Trellis hid Alice's vote until a live end. Reopening kept Apple, redacting the response left zero votes without a winner, and removing the question returned to Past polls. Solstice loaded automatically behind 72 messages.", flush=True)
+    assert json.loads(alice.accessible_controls("--text")).count("Solstice") == 1
     ballots = responses(solstice)
     assert len(ballots) == 3
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/past-polls.png")
@@ -383,8 +399,6 @@ def polls(alice, bob, api, until):
     bob.press_button("Room info")
     bob.press_button("Polls")
     bob.button_bounds("Past polls")
-    if "Harvest" not in json.loads(bob.accessible_controls()):
-        bob.press_button("Load earlier polls")
     bob.button_bounds("Harvest")
     assert "Back to General" not in json.loads(bob.accessible_controls())
     bob.press_button("Past polls")
@@ -465,8 +479,6 @@ def polls(alice, bob, api, until):
 
     open_history(bob)
     bob.button_bounds("Past polls")
-    if "Harvest" not in json.loads(bob.accessible_controls()):
-        bob.press_button("Load earlier polls")
     bob.press_button("Harvest")
     bob.press_button(view)
     bob.button_bounds("Option 2, Pear, selected, 1 vote", 440, 800)
@@ -552,3 +564,200 @@ def polls(alice, bob, api, until):
     assert "Poll ended: Solstice" not in json.loads(alice.accessible_controls("--status"))
     back()
     print("PASS: after the end was redacted in the background, Forward opened the live DM and Back still restored Sorrel.", flush=True)
+
+    alice.composer_menu()
+    alice.press_button("Create poll")
+    for placeholder, value in [("Question", "Canopy"), ("First", "Elm"), ("Second", "Ash")]:
+        alice.click(placeholder, left=440)
+        alice.xdo("type", value)
+    alice.press_button("Poll type: open")
+    alice.press_button("Post poll")
+    workshop = quote(original, safe="")
+    def ciphertext():
+        return [e for e in api(alice, f"rooms/{workshop}/messages?dir=b&limit=12")["chunk"]
+                if e["type"] == "m.room.encrypted"]
+    until("encrypted question reached Synapse", ciphertext)
+    bob.all_rooms()
+    open_history(bob, "Encrypted")
+    bob.press_button("Canopy")
+    bob.press_button("Elm")
+    bob.press_button("Submit vote")
+    bob.button_bounds("Selected: ✓ Elm")
+    until("encrypted ballot reached Synapse", lambda: len(ciphertext()) == 2)
+    assert private in json.loads(bob.accessible_controls("--status"))
+    assert not any(s.startswith("Final result") for s in json.loads(bob.accessible_controls("--status")))
+    question = alice.see("Canopy", left=440)
+    alice.xdo("mousemove", "--window", alice.window, int(question["left"])+4, int(question["top"])+4, "click", 3)
+    alice.press_button("End poll")
+    alice.press_button("Confirm End poll")
+    until("encrypted tally in the open settings", lambda:
+          {one, "Option 1, Elm, winning option, 1 vote"} <= set(json.loads(bob.accessible_controls("--status"))))
+    assert len(ciphertext()) == 3 and quote(bob.selected(), safe="") == dm
+    print("PASS: Canopy, its ballot and its end reached Synapse encrypted. Bob voted from the workshop's settings while in the DM and saw one Elm vote only after the end.", flush=True)
+
+
+def check_paging(app, server, cleanup, until):
+    from room_loading_journey import matrix_proxy
+
+    def api(method, path, data=None, token="directory-fixture-token"):
+        headers = {"Authorization":"Bearer " + token, "Content-Type":"application/json"}
+        request = Request(server + "/_matrix/client/v3/" + path,
+                          json.dumps(data).encode() if data is not None else None, headers, method=method)
+        with urlopen(request, timeout=15) as response:
+            return json.load(response)
+
+    # As in --timezone, Synapse accepts origin timestamps from an application service.
+    room = api("POST", "createRoom", {"name":"Orchard", "preset":"public_chat"})["room_id"]
+    path = "rooms/" + quote(room, safe="") + "/"
+    poll = "org.matrix.msc3381.poll."
+    text = "org.matrix.msc1767.text"
+    now = int(time.time() * 1000)
+    def send(kind, txn, content, days):
+        ts = now - int(days * 86400000) if days else int(time.time() * 1000)
+        return api("PUT", path + f"send/{kind}/{txn}?ts={ts}", content)["event_id"]
+    def start(question, days):
+        root = send(poll+"start", question, {text:question, poll+"start":{
+            "question":{text:question}, "kind":poll+"undisclosed", "max_selections":1,
+            "answers":[{"id":"a",text:"Apple"}, {"id":"p",text:"Pear"}]}}, days)
+        assert api("GET", path + "event/" + quote(root, safe=""))["origin_server_ts"] == now - int(days * 86400000)
+        return {"rel_type":"m.reference", "event_id":root}
+    def end(root, txn, days):
+        return send(poll+"end", txn, {text:"Closed", poll+"end":{}, "m.relates_to":root}, days)
+    def messages(count, days):
+        for i in range(count):
+            send("m.room.message", f"gap-{days}-{i}", {"msgtype":"m.text", "body":f"Branch {i}"}, days)
+    frost = start("Frost", 60)
+    send(poll+"response", "vote", {"m.relates_to":frost, poll+"response":{"answers":["p"]}}, 59)
+    end(frost, "frost-end", 58)
+    messages(100, 40)
+    thaw = start("Thaw", 30.5)
+    messages(56, 30)
+    rain = start("Rain", 29.5)
+    send(poll+"response", "rain-vote", {"m.relates_to":rain, poll+"response":{"answers":["a"]}}, 29)
+    messages(60, 2)
+
+    requests = []
+    pending, release, refused = Event(), Event(), Event()
+    hold = False
+    def intercept(url, body):
+        if not unquote(url).endswith(f"/rooms/{room}/messages"):
+            return
+        requests.append(url)
+        if hold:
+            pending.set()
+            assert release.wait(45)
+            refused.set()
+        elif len(requests) != 3:
+            return
+        return 403, {"errcode":"M_FORBIDDEN", "error":"Fixture refused this page"}
+    app.login(server=matrix_proxy(server, cleanup, intercept))
+    cleanup.callback(release.set)
+    original = app.selected()
+    token = app.session()["session"]["access_token"]
+    api("POST", path + "join", {}, token)
+    # Alice can send a reference but isn't the creator or a moderator here.
+    api("PUT", path + "send/" + poll + "end/invalid",
+        {text:"Closed", poll+"end":{}, "m.relates_to":rain}, token)
+    def buttons():
+        return json.loads(app.accessible_controls("--text"))
+    def status(label):
+        until(label, lambda: label in json.loads(app.accessible_controls("--status")))
+    more = "Load more polls"
+    empty = "There are no past polls for the past 31 days"
+    open_history(app, "Orchard")
+    app.button_bounds("Retry")
+    status("Could not load polls")
+    app.button_bounds("Rain")
+    assert buttons().count("Rain") == 1 and "Thaw" not in buttons()
+    app.press_button("Rain")
+    status("Results will be visible when the poll is ended")
+    app.press_button("Pear")
+    app.press_button("Submit vote")
+    app.button_bounds("Selected: ✓ Pear")
+    assert not any(line.startswith("Final result") for line in buttons())
+    opened = Path(app.env["CHATRIX_OPENED_URL"])
+    x, y, w, h = app.button_bounds("View poll in timeline")
+    app.xdo("mousemove", "--window", app.window, x+w//2, y+h//2, "keydown", "Control_L", "click", 1, "keyup", "Control_L")
+    assert until("Rain's start link", lambda: opened.exists() and opened.read_text().strip()) == \
+        f"https://matrix.to/#/{room}/{rain['event_id']}"
+    opened.unlink()
+    app.press_button("Back to polls")
+    print("PASS: an ordinary member's end event left Rain active. Alice voted, the tally stayed private and Ctrl-click linked to the question.", flush=True)
+    app.press_button("Retry")
+    app.button_bounds(more)
+    app.button_bounds("Thaw")
+    assert buttons().count("Rain") == buttons().count("Thaw") == 1
+    app.press_button("Past polls")
+    status(empty)
+    assert "Frost" not in buttons()
+    print("PASS: the third history request failed. Retry kept Rain at 29.5 days and reached Thaw at 30.5 days. The empty Past tab offered Load more polls.", flush=True)
+
+    hold = True
+    app.press_button(more)
+    assert pending.wait(10)
+    status("Loading polls…")
+    assert more not in buttons()
+    closed = end(thaw, "live-end", 0)
+    app.button_bounds("Thaw")
+    status("Final result based on 0 votes")
+    api("PUT", path + "redact/" + quote(closed, safe="") + "/reopen", {})
+    until("Thaw reopened during pagination", lambda: "Thaw" not in buttons())
+    release.set()
+    app.button_bounds("Retry")
+    hold = False
+    app.press_button("Active polls")
+    assert buttons().count("Rain") == buttons().count("Thaw") == 1
+    app.press_button("Past polls")
+    before = len(requests)
+    app.press_button("Retry")
+    status(empty)
+    app.button_bounds(more)
+    assert len(requests) == before + 1 and "Frost" not in buttons()
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/empty-past-polls.png")
+    print("PASS: Thaw ended and reopened during a held request. Both rows survived the failure. Retry loaded one page without matches and kept Load more polls.", flush=True)
+
+    pending.clear()
+    release.clear()
+    refused.clear()
+    hold = True
+    app.press_button(more)
+    assert pending.wait(10)
+    app.press_button("Back to chat")
+    app.press_button("Back to room info")
+    app.press_button("Polls")
+    status("There are no active polls in this room")
+    release.set()
+    assert refused.wait(10)
+    hold = False
+    app.press_button("Past polls")
+    status("There are no past polls in this room")
+    assert not {more, "Retry", "Thaw", "Rain"}.intersection(buttons())
+    app.press_button("Back to chat")
+    open_history(app, "Orchard")
+    app.button_bounds("Thaw")
+    api("PUT", path + "redact/" + quote(thaw["event_id"], safe="") + "/remove-question", {})
+    until("boundary question removed", lambda: "Thaw" not in buttons())
+    app.press_button("Past polls")
+    status(empty)
+    end(rain, "rain-end", 0)
+    app.button_bounds("Rain")
+    status("Final result based on 2 votes")
+    app.button_bounds(more)
+    print("PASS: removing Thaw preserved the 31-day search. Rain's creator ended it and both votes counted.", flush=True)
+    for _ in range(8):
+        if more not in buttons():
+            break
+        app.press_button(more)
+        until("older page finished", lambda: "Loading polls…" not in json.loads(app.accessible_controls("--status")))
+    app.button_bounds("Frost")
+    status("Option 2, Pear, winning option, 1 vote")
+    assert buttons().count("Frost") == 1 and app.selected() == original
+    assert not {more, "Retry"}.intersection(buttons())
+    app.press_button("Frost")
+    app.press_button("View poll in timeline")
+    status("Poll ended: Frost")
+    status("Option 2, Pear, winning option, 1 vote")
+    assert app.selected() == room
+    app.xdo("key", "alt+Left")
+    until("Back to the workshop", lambda: app.selected() == original)
+    print("PASS: switching to the empty encrypted workshop discarded a delayed error. Paging reached the room start, removed Load more polls and opened Frost's 58-day-old end with one Pear vote.", flush=True)

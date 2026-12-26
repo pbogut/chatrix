@@ -1,7 +1,12 @@
 use anyhow::{Context, Result, ensure};
+use futures_util::StreamExt;
+use matrix_sdk::deserialized_responses::TimelineEvent;
+use matrix_sdk::event_cache::{BackPaginationOutcome, PaginationStatus};
 use matrix_sdk::ruma::{
-    EventId, OwnedEventId, OwnedRoomId, UserId,
+    EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, OwnedTransactionId,
+    TransactionId, UserId,
     events::poll::{
+        PollResponseData, compile_unstable_poll_results,
         start::PollKind,
         unstable_end::OriginalSyncUnstablePollEndEvent,
         unstable_response::UnstablePollResponseEventContent,
@@ -14,31 +19,181 @@ use matrix_sdk::ruma::{
         AnySyncMessageLikeEvent, AnySyncTimelineEvent, SyncMessageLikeEvent, relation::RelationType,
     },
 };
-use matrix_sdk_ui::timeline::{PollResult, RoomExt};
+use matrix_sdk_ui::timeline::{EventTimelineItem, PollResult, RoomExt};
 use serde::Serialize;
 use std::{collections::BTreeSet, sync::Arc};
 
+const HISTORY_PERIOD_MS: u64 = 30 * 86_400_000;
+
+#[derive(PartialEq)]
+enum Paging {
+    Ready,
+    Loading,
+    Failed,
+    Complete,
+}
+
+#[derive(PartialEq)]
+enum Subscription {
+    Building,
+    Live,
+    Failed,
+}
+
 pub struct History {
-    pub(super) room: OwnedRoomId,
-    pub(super) rows: super::Rows,
-    at_start: bool,
+    id: OwnedTransactionId,
+    room: OwnedRoomId,
+    rows: super::Rows,
+    subscription: Subscription,
+    paging: Paging,
+    // The search depth survives redactions and changes to either tab.
+    oldest_start: Option<u64>,
+    // Keep the original cutoff through retries. After the initial search,
+    // each click advances one SDK page, even if it has no matching polls.
+    cutoff: Option<u64>,
 }
 
 impl History {
+    fn new(room: OwnedRoomId, now: u64) -> Self {
+        Self {
+            id: TransactionId::new(),
+            room,
+            rows: Default::default(),
+            subscription: Subscription::Building,
+            paging: Paging::Ready,
+            oldest_start: None,
+            cutoff: Some(now.saturating_sub(HISTORY_PERIOD_MS)),
+        }
+    }
+
+    pub(super) fn subscription_failed(&mut self) {
+        self.subscription = Subscription::Failed;
+    }
+
+    fn begin(&mut self) -> Option<(OwnedTransactionId, Option<u64>)> {
+        if matches!(self.paging, Paging::Loading | Paging::Complete) {
+            return None;
+        }
+        self.paging = Paging::Loading;
+        Some((self.id.clone(), self.cutoff))
+    }
+
+    fn finish(&mut self, id: &TransactionId, result: Result<Page>) {
+        if self.id != id {
+            return;
+        }
+        self.paging = match result {
+            Ok(page) => {
+                self.oldest_start = page.oldest_start.or(self.oldest_start);
+                self.cutoff = None;
+                if page.reached_start {
+                    Paging::Complete
+                } else {
+                    Paging::Ready
+                }
+            }
+            Err(_) => Paging::Failed,
+        };
+    }
+
     pub fn page(
         &self,
         state: &super::State,
         room: &str,
         can_vote: bool,
     ) -> Option<serde_json::Value> {
-        (room == self.room.as_str()).then(|| serde_json::json!({
-            "atStart": self.at_start,
+        if room != self.room.as_str() {
+            return None;
+        }
+        let mut seen = BTreeSet::new();
+        let mut items: Vec<_> = self
+            .rows
+            .iter()
+            .rev()
+            .filter(|r| {
+                r.poll.is_some()
+                    && !state.ignored_users.contains(&r.sender)
+                    && !state.hidden_by_policy(room, &r.sender, r.event_id.as_deref())
+                    && r.event_id.as_ref().is_some_and(|id| seen.insert(id))
+            })
+            .collect();
+        items.sort_by_key(|r| std::cmp::Reverse(r.timestamp));
+        Some(serde_json::json!({
+            "atStart": self.paging == Paging::Complete,
+            "oldestStart": self.oldest_start,
+            "loading": self.subscription == Subscription::Building || self.paging == Paging::Loading,
+            "failed": self.subscription == Subscription::Failed || self.paging == Paging::Failed,
             "canVote": can_vote,
-            "items": self.rows.iter().rev().filter(|r| r.poll.is_some() && r.event_id.is_some()
-                && !state.ignored_users.contains(&r.sender)
-                && !state.hidden_by_policy(room, &r.sender, r.event_id.as_deref())).collect::<Vec<_>>()
+            "items": items
         }))
     }
+}
+
+// Element checks a timeline filtered to poll starts. Check the decrypted
+// events locally so the same cache also has the votes, ends and jump targets.
+fn poll_start_time(event: &TimelineEvent) -> Option<u64> {
+    match event.raw().get_field::<String>("type").ok()??.as_str() {
+        "m.poll.start" | "org.matrix.msc3381.poll.start" => Some(event.timestamp()?.0.into()),
+        _ => None,
+    }
+}
+
+struct Page {
+    reached_start: bool,
+    oldest_start: Option<u64>,
+}
+
+impl Page {
+    fn extend(&mut self, page: BackPaginationOutcome) {
+        // Backward pages arrive newest first. Like Element, take the first
+        // start in room order even when timestamps are out of order.
+        self.reached_start = page.reached_start;
+        if let Some(ts) = page.events.iter().rev().find_map(poll_start_time) {
+            self.oldest_start = Some(ts);
+        }
+    }
+
+    fn search_more(&self, cutoff: Option<u64>) -> bool {
+        !self.reached_start
+            && cutoff.is_some_and(|ts| self.oldest_start.is_none_or(|oldest| oldest >= ts))
+    }
+}
+
+async fn load_history(room: &matrix_sdk::Room, cutoff: Option<u64>) -> Result<Page> {
+    let client = room.client();
+    let (cache, _handle) = client
+        .event_cache()
+        .context("poll history unavailable")?
+        .room(room.room_id())
+        .await?;
+    let pagination = cache.pagination();
+    let mut page = Page {
+        reached_start: matches!(
+            pagination.status().get(),
+            PaginationStatus::Idle {
+                hit_timeline_start: true
+            }
+        ),
+        oldest_start: None,
+    };
+    if cutoff.is_some() {
+        // Walk the in-memory cache backwards once on open or initial retry.
+        // The last start visited is the oldest already fetched.
+        cache
+            .rfind_map_event_in_memory_by(|event| {
+                if let Some(ts) = poll_start_time(event) {
+                    page.oldest_start = Some(ts);
+                }
+                None::<()>
+            })
+            .await?;
+    } else if !page.reached_start {
+        page.extend(pagination.run_backwards_once(40).await?);
+    }
+    while page.search_more(cutoff) {
+        page.extend(pagination.run_backwards_once(40).await?);
+    }
+    Ok(page)
 }
 
 // The UI SDK aggregates ends into the start and exposes only the end time.
@@ -57,13 +212,95 @@ fn poll_end(
 }
 
 // SDK 0.20 aggregates references without checking who is allowed to end
-// the poll. Only the creator or a moderator may supply a navigation target.
+// the poll. Check before showing results as well as before navigating.
 async fn may_end(room: &matrix_sdk::Room, creator: &UserId, sender: &UserId) -> bool {
     sender == creator
         || room
             .power_levels_or_default()
             .await
             .user_can_redact_event_of_other(sender)
+}
+
+async fn check_end(
+    room: &matrix_sdk::Room,
+    item: &EventTimelineItem,
+    results: &mut PollResult,
+) -> Result<Option<OriginalSyncUnstablePollEndEvent>> {
+    if results.end_time.is_none() {
+        return Ok(None);
+    }
+    let start = item.event_id().context("poll has not synced")?;
+    let client = room.client();
+    let (cache, _handle) = client
+        .event_cache()
+        .context("poll history unavailable")?
+        .room(room.room_id())
+        .await?;
+    let relations = cache
+        .find_event_relations(start, Some(vec![RelationType::Reference]))
+        .await?;
+    let mut end = None;
+    for candidate in relations
+        .iter()
+        .filter_map(|e| poll_end(e.raw().deserialize().ok()?, start))
+    {
+        if may_end(room, item.sender(), &candidate.sender).await {
+            end = Some(candidate);
+            break;
+        }
+    }
+    let time = end.as_ref().map(|e| e.origin_server_ts);
+    if time != results.end_time {
+        // An unauthorized first end makes the SDK discard later votes and
+        // ends. Apply the same Ruma counting rules with the corrected cutoff.
+        let poll = item.content().as_poll().context("poll removed")?;
+        let mut block = NewUnstablePollStartEventContent::from(poll.clone()).poll_start;
+        block.max_selections = results.max_selections.try_into()?;
+        let responses: Vec<_> = relations
+            .iter()
+            .filter_map(|event| {
+                let AnySyncTimelineEvent::MessageLike(
+                    AnySyncMessageLikeEvent::UnstablePollResponse(SyncMessageLikeEvent::Original(
+                        response,
+                    )),
+                ) = event.raw().deserialize().ok()?
+                else {
+                    return None;
+                };
+                (response.content.relates_to.event_id == start).then_some(response)
+            })
+            .collect();
+        let votes = compile_unstable_poll_results(
+            &block,
+            responses.iter().map(|r| PollResponseData {
+                sender: &r.sender,
+                origin_server_ts: r.origin_server_ts,
+                selections: &r.content.poll_response.answers,
+            }),
+            time,
+        );
+        results.votes = votes
+            .into_iter()
+            .map(|(id, voters)| {
+                (
+                    id.to_owned(),
+                    voters.into_iter().map(ToOwned::to_owned).collect(),
+                )
+            })
+            .collect();
+        results.end_time = time;
+    }
+    Ok(end)
+}
+
+async fn corrected_poll(room: &matrix_sdk::Room, event: &EventTimelineItem) -> Option<Poll> {
+    let mut results = event.content().as_poll()?.results();
+    let previous = results.end_time?;
+    if check_end(room, event, &mut results).await.is_err() {
+        // Never publish the SDK's final tally while the end is unverified.
+        results.end_time = None;
+    }
+    (results.end_time != Some(previous)).then(|| Poll::from_results(results, room.own_user_id()))
 }
 
 async fn load_start(
@@ -117,6 +354,19 @@ pub(super) struct Focus {
 pub(super) struct Watch {
     start: OwnedEventId,
     relations: BTreeSet<OwnedEventId>,
+    correction: Option<Poll>,
+}
+
+impl Watch {
+    pub(super) fn correct(&self, rows: &mut super::Rows) {
+        if let Some(poll) = &self.correction
+            && let Some(row) = rows
+                .iter_mut()
+                .find(|r| r.event_id.as_deref() == Some(self.start.as_str()) && r.poll.is_some())
+        {
+            Arc::make_mut(row).poll = Some(poll.clone());
+        }
+    }
 }
 
 struct End {
@@ -174,6 +424,7 @@ impl Focus {
         let watch = Watch {
             start: start_id.clone(),
             relations,
+            correction: corrected_poll(room, question).await,
         };
         let mut focus = Self {
             start: start.into(),
@@ -261,7 +512,7 @@ impl Focus {
 }
 
 impl super::Backend {
-    pub(super) fn check_poll_redactions(
+    pub(super) fn check_poll_updates(
         &self,
         device: &str,
         client: &matrix_sdk::Client,
@@ -287,16 +538,32 @@ impl super::Backend {
             for event in &update.timeline.events {
                 if let Some(target) = extract_redaction_target(event.raw(), &rules) {
                     targets.push(target);
-                } else if let Some(poll) = watch.as_deref_mut()
-                    && let Some((RelationType::Reference, root)) = extract_relation(event.raw())
-                    && root == poll.start
-                    && let Some(event) = event.event_id()
+                } else if let Some((RelationType::Reference, root)) = extract_relation(event.raw())
+                    && let Some(event_id) = event.event_id()
                 {
-                    poll.relations.insert(event.to_owned());
+                    let mut refresh = false;
+                    if let Some(poll) = watch.as_deref_mut().filter(|w| root == w.start) {
+                        poll.relations.insert(event_id.to_owned());
+                        refresh = poll.correction.is_some();
+                    }
+                    // The SDK emits no row diff for a second end. Recheck
+                    // the cache in case the first sender lacked permission.
+                    if refresh
+                        || (history
+                            && event
+                                .raw()
+                                .get_field::<String>("type")
+                                .ok()
+                                .flatten()
+                                .as_deref()
+                                == Some("org.matrix.msc3381.poll.end"))
+                    {
+                        targets.push(event_id.to_owned());
+                    }
                 }
             }
             if !targets.is_empty() {
-                let _ = self.tx.send(super::Event::PollRedactions(
+                let _ = self.tx.send(super::Event::PollUpdates(
                     device.into(),
                     id.clone(),
                     targets,
@@ -306,8 +573,24 @@ impl super::Backend {
     }
 }
 
+async fn poll_timeline(room: matrix_sdk::Room) -> Result<super::Timeline> {
+    Ok(room
+        .timeline_builder()
+        .event_filter(|event, rules| {
+            matches!(
+                event,
+                AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::UnstablePollStart(_))
+            ) && matrix_sdk_ui::timeline::default_event_filter(event, rules)
+        })
+        .build()
+        .await?)
+}
+
 impl super::Actor {
-    pub(super) async fn open_poll_history(&mut self, id: String) -> Result<()> {
+    pub(super) fn open_poll_history(&mut self, id: String) -> Result<()> {
+        self.poll_load = Default::default();
+        self.poll_history = None;
+        self.handle.edit(|s| s.poll_history = None);
         let client = &self.account.as_ref().context("sign in first")?.client;
         let room = client
             .get_room(&matrix_sdk::ruma::RoomId::parse(&id)?)
@@ -316,32 +599,111 @@ impl super::Actor {
             !room.is_space() && room.state() == matrix_sdk::RoomState::Joined,
             "not a joined chat room"
         );
-        let timeline = tokio::spawn(room.timeline_builder().build()).await??;
-        let at_start = timeline.paginate_backwards(40).await?;
-        self.poll_history = None;
-        self.handle.edit(|s| {
-            s.poll_history = Some(History {
-                room: room.room_id().to_owned(),
-                rows: Default::default(),
-                at_start,
-            })
-        });
-        self.poll_history = Some(
-            self.subscribe_rows(Arc::new(timeline), super::RowSource::Polls(id))
-                .await,
+        let history = History::new(
+            room.room_id().to_owned(),
+            MilliSecondsSinceUnixEpoch::now().0.into(),
         );
+        self.handle.edit(|s| s.poll_history = Some(history));
+        // The builder can request missing encryption state. Keep handling
+        // sync and allow Close to cancel it before the first page arrives.
+        self.poll_load.spawn(poll_timeline(room));
         Ok(())
+    }
+
+    pub(super) async fn subscribe_polls(&mut self, timeline: super::Timeline) {
+        let timeline = Arc::new(timeline);
+        let room = timeline.room().room_id().to_string();
+        let Some(id) = self
+            .handle
+            .state
+            .read()
+            .unwrap()
+            .poll_history
+            .as_ref()
+            .filter(|h| h.room.as_str() == room)
+            .map(|h| h.id.clone())
+        else {
+            return;
+        };
+        // Rebuilding after redaction keeps any in-flight cache page.
+        let opening = self.poll_history.is_none();
+        let mut seek = Default::default();
+        if let Some(mut history) = self.poll_history.take() {
+            history.listener.abort();
+            let _ = (&mut history.listener).await;
+            seek = std::mem::take(&mut history.seek);
+        }
+        let handle = self.handle.clone();
+        let live = timeline.clone();
+        let listener = tokio::spawn(async move {
+            // subscribe_filter_map includes the full cached history, even when
+            // the normal live timeline would skip older rows on (re)subscribe.
+            let (mut items, updates) = live
+                .subscribe_filter_map(|item| {
+                    let event = item.as_event()?;
+                    event.content().as_poll()?;
+                    Some((item, None))
+                })
+                .await;
+            let mut updates = std::pin::pin!(updates.ready_chunks(64));
+            let mut first = true;
+            loop {
+                // Cache the checked rows with their SDK items. Only new and
+                // replaced items need another lookup of the end event.
+                let mut rows = super::Rows::new();
+                for (item, checked) in items.iter_mut() {
+                    let row = if let Some(row) = checked {
+                        row
+                    } else {
+                        let room = live.room();
+                        let mut row = super::row(item, &handle.media, room.own_user_id());
+                        if row.poll.as_ref().is_some_and(|p| p.ended)
+                            && let Some(event) = item.as_event()
+                            && let Some(poll) = corrected_poll(room, event).await
+                        {
+                            Arc::make_mut(&mut row).poll = Some(poll);
+                        }
+                        checked.insert(row)
+                    };
+                    rows.push_back(row.clone());
+                }
+                handle.edit(|s| {
+                    if let Some(h) = s.poll_history.as_mut().filter(|h| h.id == id) {
+                        h.rows = rows;
+                        if first {
+                            h.subscription = Subscription::Live;
+                            first = false;
+                        }
+                    }
+                });
+                let Some(batch) = updates.next().await else {
+                    break;
+                };
+                for diff in batch {
+                    diff.apply(&mut items);
+                }
+            }
+        });
+        self.poll_history = Some(super::ActiveRoom {
+            timeline,
+            listener,
+            seek,
+        });
+        if opening && self.earlier_polls(&room).is_err() {
+            self.poll_history = None;
+            self.handle.edit(|s| s.poll_history = None);
+        }
     }
 
     // The SDK cannot undo a poll end, and a redacted response can leave
     // its local echo in the tally. Rebuild from the corrected event cache.
-    pub(super) async fn refresh_redacted_poll_results(
+    pub(super) async fn refresh_poll_results(
         &mut self,
         id: &str,
         targets: Vec<OwnedEventId>,
     ) -> Result<()> {
         let mut focused = None;
-        let mut refresh_live = false;
+        let mut refresh_live = None;
         self.handle.edit(|s| {
             let Some(watch) = s.poll_watch.as_ref().filter(|_| s.selection.room == id) else {
                 return;
@@ -361,19 +723,32 @@ impl super::Actor {
                         focused = Some((poll.start.clone(), poll.target().to_owned()));
                     }
                 } else {
-                    refresh_live = true;
+                    refresh_live = Some(watch.start.clone());
                 }
             }
         });
         if let Some((start, target)) = focused {
             Box::pin(self.open_poll(id, &start, &EventId::parse(target)?)).await?;
-        } else if refresh_live {
+        } else if let Some(start) = refresh_live {
             Box::pin(self.open_timeline(id, None)).await?;
+            // Back cleared the focus but kept the watch. Its previous
+            // correction no longer describes the rebuilt timeline.
+            let live = self.timeline(id)?;
+            let correction = match live.item_by_event_id(&start).await {
+                Some(item) => corrected_poll(live.room(), &item).await,
+                None => None,
+            };
+            self.handle.edit(|s| {
+                if let Some(watch) = &mut s.poll_watch {
+                    watch.correction = correction;
+                    s.filtered_rows.take();
+                }
+            });
         }
         let Ok(current) = self.history_timeline(id) else {
             return Ok(());
         };
-        let room = current.room();
+        let room = current.room().clone();
         let client = room.client();
         let (cache, _handle) = client
             .event_cache()
@@ -390,31 +765,20 @@ impl super::Actor {
             ) {
                 continue;
             }
-            let timeline = tokio::spawn(room.timeline_builder().build()).await??;
-            // Redacted responses can become rows of their own. Locate the
-            // oldest visible event in the rebuilt cache before subscribing.
-            let loaded = current.subscribe().await.0;
-            let oldest = loaded.iter().find_map(|item| item.as_event()?.event_id());
-            let items = timeline.items().await;
-            let depth = oldest
-                .and_then(|id| {
-                    items.iter().rev().position(|item| {
-                        item.as_event().and_then(|event| event.event_id()) == Some(id)
-                    })
-                })
-                .map_or(loaded.len().min(items.len()), |index| index + 1);
-            expose_cached_rows(&timeline, depth).await?;
-            if let Some(mut history) = self.poll_history.take() {
-                history.listener.abort();
-                let _ = (&mut history.listener).await;
-            }
-            self.poll_history = Some(
-                self.subscribe_rows(Arc::new(timeline), super::RowSource::Polls(id.into()))
-                    .await,
-            );
+            self.rebuild_polls(room);
             break;
         }
         Ok(())
+    }
+
+    fn rebuild_polls(&mut self, room: matrix_sdk::Room) {
+        self.handle.edit(|s| {
+            if let Some(history) = &mut s.poll_history {
+                history.subscription = Subscription::Building;
+            }
+        });
+        self.poll_load = Default::default();
+        self.poll_load.spawn(poll_timeline(room));
     }
 
     fn history_timeline(&self, room: &str) -> Result<&matrix_sdk_ui::Timeline> {
@@ -447,28 +811,12 @@ impl super::Actor {
             .context("poll history unavailable")?
             .room(room.room_id())
             .await?;
-        let (root, relations) = cache
-            .find_event_with_relations(&start, None)
+        let root = cache
+            .find_event(&start)
             .await?
             .context("poll no longer available")?;
         ensure!(!root.raw().deserialize()?.is_redacted(), "poll removed");
-        let end = if let Some(time) = poll.results().end_time {
-            Some(
-                relations
-                    .into_iter()
-                    .filter(|e| e.timestamp() == Some(time))
-                    .find_map(|e| poll_end(e.raw().deserialize().ok()?, &start))
-                    .context("poll end changed, try again")?,
-            )
-        } else {
-            None
-        };
-        if let Some(end) = &end {
-            ensure!(
-                may_end(room, item.sender(), &end.sender).await,
-                "invalid poll end"
-            );
-        }
+        let end = check_end(room, &item, &mut poll.results()).await?;
         let state = self.handle.state.read().unwrap();
         let visible = |sender: &UserId, event: &EventId| {
             !state.ignored_users.iter().any(|u| u == sender.as_str())
@@ -502,16 +850,48 @@ impl super::Actor {
             .item_by_event_id(&id)
             .await
             .context("poll is no longer in the history")?;
-        let results = item.content().as_poll().context("not a poll")?.results();
+        let mut results = item.content().as_poll().context("not a poll")?.results();
+        check_end(timeline.room(), &item, &mut results).await?;
         vote(timeline.room(), results, id, answers).await
     }
 
-    pub(super) async fn earlier_polls(&self, room: &str) -> Result<()> {
-        let at_start = self.history_timeline(room)?.paginate_backwards(40).await?;
+    pub(super) fn earlier_polls(&mut self, id: &str) -> Result<()> {
+        let active = self
+            .poll_history
+            .as_mut()
+            .filter(|p| p.timeline.room().room_id().as_str() == id)
+            .context("poll history is closed")?;
+        let room = active.timeline.room().clone();
+        ensure!(
+            room.state() == matrix_sdk::RoomState::Joined,
+            "join the room first"
+        );
+        if self
+            .handle
+            .state
+            .read()
+            .unwrap()
+            .poll_history
+            .as_ref()
+            .is_some_and(|h| h.subscription == Subscription::Failed)
+        {
+            self.rebuild_polls(room);
+            return Ok(());
+        }
+        let handle = self.handle.clone();
         self.handle.edit(|s| {
-            if let Some(history) = &mut s.poll_history {
-                history.at_start = at_start;
-            }
+            let Some((id, cutoff)) = s.poll_history.as_mut().and_then(History::begin) else {
+                return;
+            };
+            active.seek = Default::default();
+            active.seek.spawn(async move {
+                let result = load_history(&room, cutoff).await;
+                handle.edit(|s| {
+                    if let Some(history) = &mut s.poll_history {
+                        history.finish(&id, result);
+                    }
+                });
+            });
         });
         Ok(())
     }
@@ -664,8 +1044,154 @@ pub(super) fn end(
 mod tests {
     use super::*;
     use crate::backend::{Row, State};
-    use matrix_sdk::ruma::event_id;
+    use matrix_sdk::ruma::{event_id, room_id, serde::Raw};
     use serde_json::json;
+
+    #[test]
+    fn initial_history_crosses_thirty_days_of_poll_starts_or_stops_at_room_start() {
+        let mut history = History::new(room_id!("!garden:test").into(), 31 * 86_400_000);
+        let (_, cutoff) = history.begin().unwrap();
+        assert_eq!(cutoff, Some(86_400_000));
+        let event = |kind: &str, ts: u64| {
+            let raw = json!({"type":kind, "origin_server_ts":ts, "content":{}});
+            TimelineEvent::from_plaintext(Raw::new(&raw).unwrap().cast_unchecked())
+        };
+        let mut page = Page {
+            reached_start: false,
+            oldest_start: None,
+        };
+        let batch = |events| BackPaginationOutcome {
+            reached_start: false,
+            events,
+        };
+        page.extend(batch(vec![]));
+        assert!(page.search_more(cutoff));
+        assert!(!page.search_more(None));
+        page.extend(batch(vec![
+            event("m.poll.start", 86_399_999),
+            event("org.matrix.msc3381.poll.start", 86_400_001),
+            event("m.poll.start", 86_400_000),
+            event("m.room.message", 86_399_999),
+            event("org.matrix.msc3381.poll.end", 86_399_999),
+        ]));
+        assert_eq!(page.oldest_start, cutoff);
+        assert!(page.search_more(cutoff));
+        page.reached_start = true;
+        assert!(!page.search_more(cutoff));
+        for kind in ["org.matrix.msc3381.poll.start", "m.poll.start"] {
+            page.extend(batch(vec![event(kind, 86_399_999)]));
+            assert!(!page.search_more(cutoff));
+        }
+    }
+
+    #[test]
+    fn an_empty_page_and_removed_question_keep_the_search_period() {
+        let room = room_id!("!garden:test");
+        let mut history = History::new(room.to_owned(), HISTORY_PERIOD_MS + 10);
+        let (id, _) = history.begin().unwrap();
+        history.finish(
+            &id,
+            Ok(Page {
+                reached_start: false,
+                oldest_start: Some(9),
+            }),
+        );
+        history.begin();
+        history.finish(
+            &id,
+            Ok(Page {
+                reached_start: false,
+                oldest_start: None,
+            }),
+        );
+        let view = history
+            .page(&State::default(), room.as_str(), false)
+            .unwrap();
+        assert_eq!(view["items"], json!([]));
+        assert_eq!(view["oldestStart"], 9);
+        assert_eq!(view["atStart"], false);
+    }
+
+    #[test]
+    fn failed_pages_keep_visible_polls_and_retry_the_same_search_once() {
+        let room = room_id!("!garden:test");
+        let mut history = History::new(room.to_owned(), HISTORY_PERIOD_MS + 10);
+        history.subscription = Subscription::Live;
+        let mut state = State::default();
+        state.set_ignored_users(vec!["@ignored:test".into()]);
+        for (id, ts, sender) in [
+            ("$new", 20, "@a:test"),
+            ("$old", 9, "@b:test"),
+            ("$new", 20, "@a:test"),
+            ("$hidden", 7, "@ignored:test"),
+        ] {
+            history.rows.push_back(Arc::new(Row {
+                event_id: Some(id.into()),
+                timestamp: Some(ts),
+                sender: sender.into(),
+                poll: Some(Poll {
+                    answers: vec![],
+                    max_selections: 1,
+                    ended: false,
+                    total: None,
+                    vote_count: None,
+                }),
+                ..Default::default()
+            }));
+        }
+        let (id, cutoff) = history.begin().unwrap();
+        assert!(history.begin().is_none());
+        history.finish(&id, Err(anyhow::anyhow!("private server error")));
+        let page = history.page(&state, room.as_str(), true).unwrap();
+        assert_eq!(page["failed"], true);
+        assert_eq!(page["loading"], false);
+        assert_eq!(page["items"].as_array().unwrap().len(), 2);
+        assert_eq!(page["items"][0]["eventId"], "$new");
+        assert_eq!(page["items"][1]["eventId"], "$old");
+        assert!(!page.to_string().contains("private server error"));
+        assert_eq!(history.begin().unwrap().1, cutoff);
+        history.finish(
+            &id,
+            Ok(Page {
+                reached_start: false,
+                oldest_start: Some(9),
+            }),
+        );
+        assert_eq!(history.begin().unwrap().1, None);
+        history.finish(&id, Err(anyhow::anyhow!("page unavailable")));
+        assert_eq!(history.begin().unwrap().1, None);
+        history.finish(
+            &id,
+            Ok(Page {
+                reached_start: true,
+                oldest_start: None,
+            }),
+        );
+        assert!(history.begin().is_none());
+        let done = history.page(&state, room.as_str(), true).unwrap();
+        assert_eq!(done["atStart"], true);
+        assert_eq!(done["items"], page["items"]);
+        history.subscription_failed();
+        let failed = history.page(&state, room.as_str(), true).unwrap();
+        assert_eq!(failed["failed"], true);
+        assert_eq!(failed["items"], done["items"]);
+        assert_eq!(failed["atStart"], true);
+        assert_eq!(failed["oldestStart"], 9);
+        assert!(history.page(&state, "!other:test", true).is_none());
+        let mut reopened = History::new(room.to_owned(), HISTORY_PERIOD_MS + 11);
+        reopened.begin();
+        reopened.finish(
+            &id,
+            Ok(Page {
+                reached_start: true,
+                oldest_start: None,
+            }),
+        );
+        assert_eq!(
+            reopened.page(&state, room.as_str(), false).unwrap()["loading"],
+            true
+        );
+    }
 
     #[test]
     fn end_requires_an_original_event_referencing_this_poll() {

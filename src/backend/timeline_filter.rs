@@ -228,6 +228,9 @@ impl State {
             // Keep the SDK's diff indices intact and retain the divider even
             // when its anchor is a membership notice hidden by this account.
             let mut source = self.rows.clone();
+            if let Some(watch) = &self.poll_watch {
+                watch.correct(&mut source);
+            }
             if let Some(poll) = &self.navigation.poll {
                 poll.place_end(&mut source, self);
             }

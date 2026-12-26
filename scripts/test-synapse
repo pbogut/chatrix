@@ -66,7 +66,7 @@ if [[ ${1:-} == --directory-servers ]]; then
     docker run --rm -v "$volume:/data" -v "$PWD/scripts/directory_servers_journey.py:/fixture.py:ro" \
         --entrypoint python "$image" /fixture.py configure
 fi
-if [[ ${1:-} == --element-directory || ${1:-} == --timezone ]]; then
+if [[ ${1:-} == --element-directory || ${1:-} == --timezone || ${1:-} == --polls ]]; then
     docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
 import json
 from pathlib import Path
