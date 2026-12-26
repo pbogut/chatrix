@@ -277,13 +277,12 @@ impl Actor {
                 }
                 ProfileEdit::Avatar(Some(id)) if can_avatar => {
                     let uri = self.upload_avatar(client, &id).await?;
-                    let mut info = matrix_sdk::ruma::events::room::avatar::ImageInfo::new();
-                    info.mimetype = Some(mime::IMAGE_PNG.to_string());
-                    room.set_avatar_url(&uri, Some(info)).await?;
+                    room.set_avatar_url(&uri, None).await?;
                     return Ok(json!(self.handle.media.avatar(Some(uri))));
                 }
                 ProfileEdit::Avatar(None) if can_avatar => {
-                    room.remove_avatar().await?;
+                    // The SDK's remove_avatar serializes {"url":null}. Element clears the event with {}.
+                    room.send_state_event_raw("m.room.avatar", "", json!({})).await?;
                 }
                 ProfileEdit::AvatarUrl(uri) if can_avatar => {
                     room.set_avatar_url(&uri, None).await?;

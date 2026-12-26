@@ -981,6 +981,8 @@ In [`--room-settings`](scripts/allowed_spaces_journey.py), Manage spaces grouped
 
 In [`--addresses`](scripts/space_addresses_journey.py), Bob created `willow` in public Lab but could neither publish it nor delete Alice's `linden`. Alice published `willow` as an alternative, switched the main address twice, cleared it and restored `linden`. After restart she tested Cancel for both unlisting and deletion. Synapse still resolved `willow` after she unlisted it. Deleting the republished alternative and then the main address left Lab listed until Unpublish. Bob refreshed both lists. Both clients kept their accounts, devices, selected rooms and Lab selection. The workshop and DM composers still contained `CloverDraft` and `BirchDraft`.
 
+`--general-avatars` opens the native picker in room and space General. Cancelling the picker or losing picture permission keeps the preview and pending text. Cancel discards both. The test retries rejected uploads and removals, checks the PNG and exact `m.room.avatar` content on Synapse, then restarts Chatrix after each save. The account and membership pictures, selected space, workshop and draft stay intact.
+
 - [ ] **Conditional and desktop controls:** exercise homeserver capabilities, deployment flags, integrations, OS permissions and platform menus with each in-scope prerequisite on and off. Implement a native equivalent for browser/Electron behavior. Record any missing equivalent as an open gap; a hidden or inert control does not count as parity.
 
 ### 6. Acceptance and ongoing parity

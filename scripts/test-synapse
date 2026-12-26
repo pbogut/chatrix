@@ -277,7 +277,7 @@ elif [[ ${1:-} == --guest-session ]]; then
     audio=$(mktemp)
     echo 'pcm.!default { type null }' > "$audio"
     ALSA_CONFIG_PATH="$audio" cargo test --locked -p chatrix guest_session_reads_public_history -- --ignored --nocapture
-elif [[ ${1:-} == --guest || ${1:-} == --guest-denied || ${1:-} == --session-push ]]; then
+elif [[ ${1:-} == --guest || ${1:-} == --guest-denied || ${1:-} == --session-push || ${1:-} == --general-avatars ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

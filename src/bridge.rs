@@ -406,7 +406,7 @@ pub fn chat(
             Ok(host(json!(recalled)))
         })
         .async_function("chooseAttachment", move |args| {
-            Ok(pick_file(picker.clone(), Some(attachment_target(args, 1)?)))
+            Ok(pick_file(picker.clone(), FileTarget::Attachment(attachment_target(args, 1)?)))
         })
         .function("audioPlayback", move |args| {
             if args.is_empty() { return Ok(host(playback.media.audio_playback(None))); }
@@ -1763,14 +1763,19 @@ async fn confirm_invitation(prompts: &Sender<InvitePrompt>, message: String) -> 
     answer.await.ok().flatten().ok_or_else(|| HostError::new("Invitation cancelled"))
 }
 
+pub enum FileTarget {
+    Attachment(AttachmentTarget),
+    Avatar { check_mime: bool },
+}
+
 pub struct FilePicker {
-    pub target: Option<AttachmentTarget>,
+    pub target: FileTarget,
     pub reply: tokio::sync::oneshot::Sender<anyhow::Result<Option<String>>>,
 }
 
 async fn pick_file(
     picker: Sender<FilePicker>,
-    target: Option<AttachmentTarget>,
+    target: FileTarget,
 ) -> Result<HostValue, HostError> {
     let (reply, rx) = tokio::sync::oneshot::channel();
     picker
@@ -2240,10 +2245,14 @@ pub fn account(
         .function("thumbnail", move |a| {
             Ok(host(json!(media.thumbnail(a.string(0)?))))
         })
-        .async_function("chooseAvatar", move |_| Ok(pick_file(picker.clone(), None)))
+        .async_function("chooseAvatar", move |args| {
+            let check_mime = !args.is_empty() && args.boolean(0)?;
+            Ok(pick_file(picker.clone(), FileTarget::Avatar { check_mime }))
+        })
         .function("details", move |args| {
             let s = state.read().unwrap();
             let room = args.string(0).ok();
+            let summary = room.and_then(|id| s.rooms.iter().find(|r| r.id == id));
             #[cfg(target_os = "linux")]
             let startup = json!(s.startup);
             #[cfg(not(target_os = "linux"))]
@@ -2289,7 +2298,11 @@ pub fn account(
                 "chatEffectsInherited":s.preferences.timeline.show_chat_effects.is_none(),
                 "invitesBlocked":s.invite_policy.blocked(),
                 "accountMediaPreviews":s.account_media_previews.media_previews,
-                "roomMediaPreviews":room.and_then(|id| s.rooms.iter().find(|r| r.id == id)).and_then(|r| r.media_preview_override.media_previews.as_ref()),
+                "roomMediaPreviews":summary.and_then(|r| r.media_preview_override.media_previews.as_ref()),
+                "roomAvatarFallback":summary.map(|r| crate::appearance::avatar_fallback(
+                    r.dm_partner.as_deref().unwrap_or(&r.id), &r.name,
+                    s.appearance.dark(s.system_dark, &s.preferences, &s.setting_defaults),
+                )),
                 "roomStateRevision":s.room_state_revision,
                 "scopedSettings":s.scoped_settings(room),
                 "hasUnreadRooms":!s.thread_activity.is_empty() || s.rooms.iter().any(|r| !r.space && r.activity.is_unread()),

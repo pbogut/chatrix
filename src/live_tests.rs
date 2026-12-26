@@ -550,7 +550,7 @@ async fn login(dir: &Path, name: &str, server: &str, room: &str) -> Result<Backe
 }
 
 async fn check_profiles(alice: &Backend, bob: &Backend, room: &str) -> Result<()> {
-    use crate::backend::{EditTarget, People, ProfileEdit};
+    use crate::backend::{DeveloperTool, EditTarget, People, ProfileEdit};
     let id = alice.state.read().unwrap().user.clone();
     let session = alice.media.session_id().unwrap();
     let room_target = || EditTarget::Room(room.to_owned());
@@ -601,6 +601,13 @@ async fn check_profiles(alice: &Backend, bob: &Backend, room: &str) -> Result<()
         s.rooms.iter().any(|r| r.id == room && r.avatar.is_none())
     })
     .await?;
+    let state = bob
+        .request(Command::DeveloperTool(room.into(), DeveloperTool::State))
+        .await?;
+    ensure!(
+        state["m.room.avatar"][""]["empty"] == true,
+        "expected empty m.room.avatar content"
+    );
     alice
         .request(Command::EditProfile(
             EditTarget::Account,

@@ -548,11 +548,12 @@ impl ChatWindow {
             }
         }));
         view.tasks.push(cx.spawn_in(window, async move |this, cx| {
+            use bridge::FileTarget;
             while let Ok(request) = pick_rx.recv().await {
                 let result = async {
                     let (paths, session, backend) = this.update(cx, |this, cx| -> Result<_> {
                         let state = this.backend.state.read().unwrap();
-                        if let Some(target) = &request.target {
+                        if let FileTarget::Attachment(target) = &request.target {
                             anyhow::ensure!(
                                 target.can_post(&state),
                                 "composer is no longer available"
@@ -564,7 +565,7 @@ impl ChatWindow {
                                 directories: false,
                                 multiple: false,
                                 prompt: Some(
-                                    if request.target.is_some() {
+                                    if matches!(request.target, FileTarget::Attachment(_)) {
                                         "Attach file"
                                     } else {
                                         "Choose avatar image"
@@ -579,7 +580,7 @@ impl ChatWindow {
                     let Some(path) = paths.await??.and_then(|mut v| v.pop()) else {
                         return Ok(None);
                     };
-                    if let Some(target) = &request.target
+                    if let FileTarget::Attachment(target) = &request.target
                         && !target.can_post(&backend.state.read().unwrap())
                     {
                         return Ok(None);
@@ -588,10 +589,18 @@ impl ChatWindow {
                         .spawn(async move {
                             let (name, bytes) = crate::media::read_chosen_file(&path)?;
                             Ok(Some(match request.target {
-                                Some(target) => {
+                                FileTarget::Attachment(target) => {
                                     backend.media.prepare_attachment(&backend.state, &session, target, name, bytes)?
                                 }
-                                None => backend.media.prepare_avatar(&session, &bytes)?,
+                                FileTarget::Avatar { check_mime } => {
+                                    if check_mime {
+                                        anyhow::ensure!(
+                                            mime_guess::from_path(&name).first_or_octet_stream().type_() == mime::IMAGE,
+                                            "Choose an image file."
+                                        );
+                                    }
+                                    backend.media.prepare_avatar(&session, &bytes)?
+                                }
                             }))
                         })
                         .await

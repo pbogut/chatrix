@@ -206,7 +206,7 @@ export default class Account extends View {
         try {
           await this.loadEditor(target, id, title);
           if (!this.fields.canAvatar) throw new Error("You cannot change this picture");
-          this.draft = await chooseAvatar();
+          this.draft = await this.pickAvatar();
           if (!this.draft) closeSettings();
         } catch (e) { this.error = String(e); }
         this.busy = false; cx.notify();
@@ -389,14 +389,17 @@ export default class Account extends View {
       this.busy = false; cx.notify();
     });
   }
+  pickAvatar() {
+    return chooseAvatar(this.editor.target === "room" && !this.fields.space);
+  }
   choose(cx) {
     if (this.busy) return;
     this.busy = true; this.info = ""; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
         if (this.editor.target === "account") await perform("checkAccountAvatar");
-        this.draft = (await chooseAvatar()) || this.draft;
-      } catch (e) { this.error = String(e); }
+        this.draft = (await this.pickAvatar()) || this.draft;
+      } catch (e) { this.error = String(e.message ?? e).replace(/^`account\.chooseAvatar`: /, ""); }
       this.busy = false; cx.notify();
     });
   }
@@ -3099,19 +3102,27 @@ export default class Account extends View {
       const f = this.fields, current = f.avatar && thumbnail(f.avatar);
       const preview = this.draft && thumbnail(this.draft);
       const roomProfile = this.editor.target === "room";
-      const canAvatar = f.canAvatar && (this.editor.target !== "account" || s.canChangeAvatar);
+      const canAvatar = roomProfile ? !s.guest && !!roomAccess(this.editor.id)?.canEditAvatar
+        : f.canAvatar && (this.editor.target !== "account" || s.canChangeAvatar);
+      const blockedPicture = roomProfile && this.draft !== null && !canAvatar;
       const lockedProfile = this.editor.target === "account" && (!f.canName || !canAvatar);
       const restriction = f.capabilitiesUnavailable ? t("Could not check permissions. Reopen My profile to try again.")
         : f.manageAccount ? t("Your account provider manages some profile details.")
         : t("Your homeserver limits which profile details you can change.");
       const canRemovePicture = this.draft === null ? !!f.avatar : roomProfile && !!this.draft;
-      inlineError = !roomProfile && !this.busy && !!this.error;
+      const picture = child => f.space && canAvatar
+        ? Button.new("space-picture").w(72).h(72).flex_none().cursor_pointer()
+          .accessibility_label(t("Change space picture")).disabled(!!this.busy)
+          .focus(el => el.border(2).border_color(c.accent))
+          .on_click((_, cx) => this.choose(cx)).child(child)
+        : child;
+      inlineError = !this.busy && !!this.error;
       const changes = [];
       if (roomProfile) {
         content.key_context("ChatrixRoomGeneral").on_action("close-room-general", () => closeSettings());
         if (f.canName && this.roomName.value() !== f.name) changes.push(["name", this.roomName.value()]);
-        if (f.canTopic && this.topic.value() !== f.topic) changes.push(["topic", this.topic.value()]);
         if (this.draft !== null && canAvatar) changes.push(["avatar", this.draft]);
+        if (f.canTopic && this.topic.value() !== f.topic) changes.push(["topic", this.topic.value()]);
       }
       const roomField = (title, input, editable) => {
         if (editable && !this.busy) return field(title, input);
@@ -3121,8 +3132,8 @@ export default class Account extends View {
       };
       const topicAndSave = el => el
         .child(roomField(f.space ? "Description" : "Room Topic", this.topic, f.canTopic))
-        .when(changes.length > 0, el => el.child(h_flex().gap(6)
-          .child(button("save-profile", "Save changes", cx => this.update(cx, ...changes)))
+        .when(changes.length > 0 || blockedPicture, el => el.child(h_flex().gap(6)
+          .child(button("save-profile", "Save changes", cx => this.update(cx, ...changes)).disabled(!!this.busy || blockedPicture))
           .child(button("cancel-profile", "Cancel", cx => {
             if (this.busy) return;
             this.roomName.set_value(f.name); this.topic.set_value(f.topic);
@@ -3180,9 +3191,21 @@ export default class Account extends View {
              .when(s.urlPreviews.roomOverride != null, d => d.child(button("reset-room-link-previews", "Use my link preview preference",
                cx => this.run(cx, "roomUrlPreviews", id))));
          })
-         .when(!!current && (!roomProfile || this.draft === null), el => el.child(image(current).w(72).h(72)))
-        .when(!!preview, el => el.child(label("New picture preview")).child(image(preview).w(72).h(72)))
-        .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))
+         .when(roomProfile && (this.draft === "" || (!current && !preview)) && !!s.roomAvatarFallback, el => {
+           const fallback = s.roomAvatarFallback;
+           const title = f.space ? "Space picture placeholder" : "Room picture placeholder";
+           return el.child(picture(div().flex().flex_none().w(72).h(72).items_center().justify_center()
+             .rounded(f.space ? 18 : 36).bg(fallback.background).text_color(fallback.foreground)
+             .font_bold().text_size(41).child(fallback.initial).role("image")
+             .accessibility_label(`${title}: ${fallback.initial}`)));
+         })
+         .when(!!current && (!roomProfile || this.draft === null), el => el.child(picture(image(current).w(72).h(72))))
+         .when(!!preview, el => el.child(label("New picture preview")).child(picture(image(preview).w(72).h(72))))
+         .when(!!s.avatarUpload, el => el.child(label(`Uploading ${s.avatarUpload[0]} of ${s.avatarUpload[1]} bytes`)))
+         .when(blockedPicture, el => {
+           const message = t("You no longer have permission to change this picture.");
+           return el.child(label(message).role("status").accessibility_label(message));
+         })
         .when(canAvatar, el => el.child(button("choose-avatar", "Choose picture", cx => this.choose(cx)).disabled(!!this.busy)))
         .when(!roomProfile && !!this.draft, row => row.child(h_flex().flex_wrap().gap(6)
               .when(canAvatar, d => d.child(button("publish-avatar", "Save picture", cx => {
@@ -3194,7 +3217,7 @@ export default class Account extends View {
               }).disabled(!!this.busy))))
         .when(canAvatar && canRemovePicture, row => row.child(button("remove-avatar", "Remove picture", cx => {
               if (this.busy) return;
-              if (roomProfile) { this.draft = f.avatar ? "" : null; cx.notify(); }
+              if (roomProfile) { this.draft = f.avatar ? "" : null; this.error = ""; this.info = ""; cx.notify(); }
               else if (!this.draft) this.update(cx, ["avatar", ""]);
             })))
          .when(inlineError, el => el.child(label(this.error).role("status").accessibility_label(this.error)))
