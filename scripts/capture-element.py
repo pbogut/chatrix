@@ -357,31 +357,46 @@ def compare_preferences(page, root, output):
 
 def compare_sidebar(page, output, server, session):
     from session_record_journey import account_data
+    from sidebar_journey import ALL, OUTSIDE, VIDEO
     page.get_by_role("button", name="User menu").first.click()
     page.get_by_role("menuitem", name="All settings", exact=True).click()
     dialog = page.locator(".mx_UserSettingsDialog")
     dialog.get_by_text("Sidebar", exact=True).first.click()
-    all_rooms = dialog.get_by_role("checkbox", name=re.compile("Show all rooms"))
-    outside = dialog.get_by_role("checkbox", name=re.compile("Rooms outside of a space"))
-    video = dialog.get_by_role("checkbox", name=re.compile("Video rooms and conferences", re.I))
+    home = dialog.get_by_role("checkbox", name="Home", exact=True)
+    all_rooms = dialog.get_by_role("checkbox", name=ALL, exact=True)
+    outside = dialog.get_by_role("checkbox", name=OUTSIDE, exact=True)
+    video = dialog.get_by_role("checkbox", name=VIDEO, exact=True)
+    expect(home).to_be_checked()
+    expect(home).to_be_disabled()
+    expect(video).to_have_accessible_description(re.compile("^Group all private video rooms and conferences\\."))
     assert not all_rooms.is_checked() and not outside.is_checked()
     assert not video.is_checked()
     # Element can write initial defaults before seeing existing account data.
     # Seed the preservation check after both clients have opened the room.
     event = "im.vector.web.settings"
     account_data(server, session, event, {**account_data(server, session, event), "unrelated":"keep",
-        "Spaces.enabledMetaSpaces":{"home-space":True, "custom-space":True, "orphans-space":True}})
+        "Spaces.enabledMetaSpaces":{"home-space":False, "custom-space":True, "orphans-space":True}})
     expect(outside).to_be_checked()
-    outside.uncheck()
+    expect(home).not_to_be_checked()
+    expect(home).to_be_enabled()
+    expect(all_rooms).to_be_disabled()
+    home.press("Space")
+    expect(home).to_be_checked()
+    expect(home).to_be_disabled()
+    expect(all_rooms).to_be_enabled()
+    dialog.get_by_text(OUTSIDE, exact=True).click()
+    expect(outside).not_to_be_checked()
     expect(page.locator('.mx_SpaceButton[aria-label="Other rooms"]')).to_have_count(0)
-    # Both switches write the same account-data event. Wait for the first
-    # change to reach Element's room list before changing the next field.
-    all_rooms.check()
-    expect(page.locator('.mx_SpaceButton[aria-label="All Chats"]')).to_be_visible(timeout=30000)
+    # Both choices replace one account-data event. Wait for the new group
+    # on the rail before changing the second field.
     video.check()
-    page.get_by_role("button", name="Close dialog", exact=True).click()
     conferences = page.locator('.mx_SpaceButton[aria-label="Conferences"]')
     expect(conferences).to_be_visible()
+    all_rooms.check()
+    expect(page.locator('.mx_SpaceButton[aria-label="All Chats"]')).to_be_visible(timeout=30000)
+    saved = account_data(server, session, event)
+    assert saved["Spaces.allRoomsInHome"] and saved["Spaces.enabledMetaSpaces"]["video-rooms-space"], saved
+    page.get_by_role("button", name="Close dialog", exact=True).click()
     icon = conferences.locator(".mx_SpaceButton_icon svg").bounding_box()
     assert (icon["width"], icon["height"]) == (18, 18)
     page.get_by_role("button", name="User menu").first.click()
@@ -390,6 +405,9 @@ def compare_sidebar(page, output, server, session):
     expect(outside).to_be_checked(timeout=90000)
     expect(all_rooms).not_to_be_checked(timeout=30000)
     expect(video).not_to_be_checked(timeout=90000)
+    box = video.bounding_box()
+    assert (box["x"], box["width"], box["height"]) == (342, 20, 20) and abs(box["y"] - 445) <= 1, box
+    print("Element Sidebar video checkbox:", box, flush=True)
     page.screenshot(path=str(output / "element-sidebar.png"))
     page.get_by_role("button", name="Close dialog", exact=True).click()
     other = page.locator('.mx_SpaceButton[aria-label="Other rooms"]')
@@ -860,8 +878,8 @@ def capture(root, output, mode):
                             page.screenshot(path=output / f"element-appearance-tabs-{width}.png")
                             tabs.nth(6).click()
                             expect(tabs.nth(6)).to_have_attribute("aria-selected", "true")
-                            expect(dialog.get_by_role("checkbox", name=re.compile("Rooms outside of a space"))).to_be_visible()
-                            page.screenshot(path=output / f"element-sidebar-tabs-{width}.png")
+                            from sidebar_journey import element_sidebar
+                            element_sidebar(page, dialog, output, width)
                             keyboard.press("Space")
                             expect(keyboard).to_have_attribute("aria-selected", "true")
                             print(f"PASS: Element opened Appearance, Sidebar and Keyboard at {width} px.", flush=True)

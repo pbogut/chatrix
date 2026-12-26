@@ -6775,6 +6775,7 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] == ["--keyboard"]:
         from session_record_journey import account_data
+        from sidebar_journey import ALL, DEVICE, OUTSIDE, VIDEO, check_sidebar, checkbox
 
         alice.click("Close", left=800)
         alice.all_rooms()
@@ -6915,7 +6916,7 @@ with ExitStack() as cleanup:
             click_tab("Appearance", 1120)
             assert alice.accessible_controls("--can-press", "Light").strip() == "false"
             click_tab("Sidebar", 1120)
-            assert alice.accessible_controls("--can-press", "Show all rooms in Home: off").strip() == "false"
+            checkbox(alice, until, ALL, False, enabled=False)
             click_tab("Keyboard", 1120)
             alice.button_bounds("Back to settings")
             assert alice.accessible_controls("--can-press", "Sessions").strip() == "false"
@@ -6972,24 +6973,44 @@ with ExitStack() as cleanup:
             check_tabs("Sidebar", width)
             focus_key("shift+Tab", "Sidebar")
             focus_key("Tab", "Back to settings")
-            outside = "Rooms outside of a space: "
             enable = width == 1120
+            checkbox(alice, until, "Home", True, enabled=False)
+            checkbox(alice, until, ALL, False)
+            checkbox(alice, until, OUTSIDE, not enable)
+            checkbox(alice, until, DEVICE, not enable)
+            assert not alice.accessible_controls("--checked", VIDEO).strip()
+            alice.xdo("mousemove", "--window", alice.window, 1, 1)
+            alice.run("import", "-window", alice.window, str(output / f"chatrix-sidebar-before-{width}.png"))
+            check_sidebar(alice, output, width)
+            focus_key("Tab", "Back to chat")
+            focus_key("Tab", ALL)
+            focus_key("Tab", OUTSIDE)
             if enable:
                 subprocess.run(["docker", "pause", container], check=True)
                 try:
-                    alice.press_button(outside + "off")
+                    alice.xdo("key", "space")
                     until("pending Sidebar save", lambda: alice.accessible_controls("--can-press", "Appearance").strip() == "false")
-                    assert alice.accessible_controls("--can-press", "Back to settings").strip() == "false"
+                    for name in ("Back to settings", "Back to chat"):
+                        assert alice.accessible_controls("--can-press", name).strip() == "false"
+                    for name in (ALL, OUTSIDE, DEVICE):
+                        checkbox(alice, until, name, False, enabled=False)
+                    alice.xdo("key", "space")
                     check_tabs("Sidebar", width)
                 finally:
                     subprocess.run(["docker", "unpause", container], check=True)
             else:
-                alice.press_button(outside + "on")
-            alice.button_bounds(outside + ("on" if enable else "off"))
-            alice.press_button("Show all rooms in Home on this device: off" if enable else "Use account rooms in Home")
-            device_home = "Show all rooms in Home on this device: " + ("on" if enable else "off")
-            assert alice.button_bounds(device_home)[::2] == [x, w]
-            alice.button_bounds("Show all rooms in Home: off")
+                ox, oy, _, oh = alice.checkbox_bounds(OUTSIDE)
+                alice.xdo("mousemove", "--window", alice.window, ox + 60, oy + oh // 2, "click", 1)
+            checkbox(alice, until, OUTSIDE, enable)
+            if enable:
+                focus_key("Tab", DEVICE)
+                alice.xdo("key", "space")
+                alice.button_bounds("Use account rooms in Home")
+            else:
+                alice.press_button("Use account rooms in Home")
+            checkbox(alice, until, DEVICE, enable)
+            assert alice.checkbox_bounds(DEVICE)[::2] == [x, w]
+            checkbox(alice, until, ALL, False)
             saved = web_settings()
             assert saved[groups]["orphans-space"] is enable and saved[groups]["home-space"]
             assert saved.get(home) == original.get(home) and saved.get("theme") == original.get("theme")
@@ -7002,7 +7023,7 @@ with ExitStack() as cleanup:
             alice.button_bounds("✓ " + theme)
             focus_key("shift+Tab", "Appearance")
             click_tab("Sidebar", width)
-            alice.button_bounds(device_home)
+            checkbox(alice, until, DEVICE, enable)
             focus_key("Return", "Account")
             check_tabs("Account", width)
             alice.press_button("Back to chat")
@@ -8443,6 +8464,12 @@ with ExitStack() as cleanup:
             alice.click_room_action("Room settings")
             alice.click("Notifications", buttons=True)
         if element_sidebar:
+            from sidebar_journey import ALL, DEVICE, OUTSIDE, VIDEO, checkbox
+
+            def click_square(name):
+                x, y, _, h = alice.checkbox_bounds(name)
+                alice.xdo("mousemove", "--window", alice.window, x + 10, y + h // 2, "click", 1)
+
             def sidebar_names(device=alice):
                 controls = json.loads(device.accessible_controls())
                 names = {"Outside space":"outside", "Workshop DM":"dm", "Encrypted workshop":"encrypted", "Studio":"studio"}
@@ -8461,10 +8488,18 @@ with ExitStack() as cleanup:
             until("All rooms includes DMs and space children", lambda: {"outside", "dm", "encrypted"} <= sidebar_names())
             alice.open_settings()
             alice.click("Sidebar")
-            assert "Video" not in {r["text"] for r in alice.words()}
-            alice.click("Home")
-            alice.see("Show")
-            alice.click("chat")
+            checkbox(alice, until, "Home", False)
+            checkbox(alice, until, ALL, False, enabled=False)
+            assert not alice.accessible_controls("--checked", VIDEO).strip()
+            click_square(ALL)
+            alice.focus_button("Back to chat")
+            alice.xdo("key", "Tab")
+            until("unchecked Home gets focus", lambda: "Home" in json.loads(alice.accessible_controls("--focused")))
+            alice.xdo("key", "space")
+            checkbox(alice, until, ALL, False)
+            checkbox(alice, until, "Home", True, enabled=False)
+            click_square("Home")
+            alice.press_button("Back to chat")
             alice.press_button("Home")
             until("Home space selected", lambda:
                   json.loads((alice.data / alice.session()["store"] / "selection.json").read_text())["space"] == "home-space")
@@ -8486,6 +8521,10 @@ with ExitStack() as cleanup:
                 alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "home-list-failure.png"))
                 raise
             alice.type_message("SidebarDraft", left=440)
+            alice.open_settings()
+            alice.press_button("Sidebar")
+            checkbox(alice, until, VIDEO, False)
+            assert "Group all private video rooms and conferences." in json.loads(alice.accessible_controls("--text"))
         peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                  os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
                                  "scripts/capture-element.py", sys.argv[1].replace("--element-", "--")],
@@ -8857,6 +8896,17 @@ with ExitStack() as cleanup:
                       alice.color_area((128, 137, 148), f"18x18+{x+13}+{y+15}") > 15)
                 return x, y
 
+            checkbox(alice, until, VIDEO, True, timeout=90)
+            checkbox(alice, until, "Home", True, enabled=False)
+            checkbox(alice, until, ALL, True)
+            checkbox(alice, until, DEVICE, True)
+            checkbox(alice, until, OUTSIDE, False)
+            vx, vy, _, vh = alice.checkbox_bounds(VIDEO)
+            assert vx == 342 and vy + vh // 2 == 455
+            assert alice.color_area((18, 154, 120), "20x20+342+445") > 250
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-sidebar-video.png")
+            alice.press_button("Back to chat")
+            alice.press_button("All chats")
             try:
                 until("Home shows the space room after an Element save", lambda:
                       "encrypted" in sidebar_names() or peer.poll() is not None, timeout=90)
@@ -8893,11 +8943,12 @@ with ExitStack() as cleanup:
                 raise
             alice.press_button("Back to settings")
             alice.press_button("Sidebar")
-            until("Sidebar shows the saved Home choice", lambda:
-                  "Show all rooms in Home: off" in json.loads(alice.accessible_controls()))
-            alice.click("outside")
-            alice.click("conferences")
-            alice.click("chat")
+            checkbox(alice, until, ALL, False)
+            click_square(OUTSIDE)
+            checkbox(alice, until, OUTSIDE, True)
+            alice.press_checkbox(VIDEO)
+            checkbox(alice, until, VIDEO, False)
+            alice.press_button("Back to chat")
             group_icon("Other")
             pick_group("Rooms outside of a space", "Video rooms and conferences")
             until("outside rooms exclude DMs and space children", lambda: "outside" in sidebar_names()
@@ -8928,12 +8979,27 @@ with ExitStack() as cleanup:
                                                             "orphans-space": True, "video-rooms-space": False}
             alice.xdo("key", "alt+F4")
             assert alice.app.wait(timeout=15) == 0
-            deployment.write_text(json.dumps({"features":{"feature_video_rooms":True}, "setting_defaults":{"Spaces.allRoomsInHome":True}}))
+            deployment.write_text(json.dumps({"features":{"feature_video_rooms":True}, "setting_defaults":{"Spaces.allRoomsInHome":True},
+                                              "element_call":{"guest_spa_url":"https://guest.example/"}}))
             alice.start()
             until("account choice still hides the space child", lambda: {"outside", "dm"} <= sidebar_names() and "encrypted" not in sidebar_names())
             alice.open_settings()
             alice.press_button("Sidebar")
-            alice.press_button("Show all rooms in Home on this device: off")
+            checkbox(alice, until, DEVICE, False)
+            assert ("Group all private video rooms and conferences. In conferences you can invite people outside of matrix."
+                    in json.loads(alice.accessible_controls("--text")))
+            click_square(DEVICE)
+            checkbox(alice, until, DEVICE, True)
+            alice.button_bounds("Use account rooms in Home")
+            checkbox(alice, until, ALL, False)
+            alice.press_button("Restore default rooms in Home")
+            checkbox(alice, until, ALL, True)
+            alice.focus_button("Back to chat")
+            alice.xdo("key", "Tab")
+            until("Show all rooms focused", lambda: ALL in json.loads(alice.accessible_controls("--focused")))
+            alice.xdo("key", "space")
+            checkbox(alice, until, ALL, False)
+            checkbox(alice, until, DEVICE, True)
             alice.button_bounds("Use account rooms in Home")
             alice.press_button("Back to chat")
             until("device includes the space child", lambda: "encrypted" in sidebar_names())
@@ -9000,7 +9066,10 @@ with ExitStack() as cleanup:
             alice.open_settings()
             alice.press_button("Sidebar")
             alice.button_bounds("Use account sidebar groups")
-            alice.press_button("Rooms outside of a space: on")
+            checkbox(alice, until, "Home", True, enabled=False)
+            checkbox(alice, until, OUTSIDE, True)
+            alice.press_checkbox(OUTSIDE)
+            checkbox(alice, until, OUTSIDE, False)
             alice.press_button("Back to chat")
             until("account hides Other on laptop", lambda: rail(laptop) == {"Home"})
             assert rail(alice) == {"Other"} and stored_groups()[groups]["custom-space"]
@@ -9015,7 +9084,9 @@ with ExitStack() as cleanup:
             assert stored_groups() == {k:v for k,v in reset.items() if k != groups}
             alice.open_settings()
             alice.press_button("Sidebar")
-            alice.press_button("Home: off")
+            checkbox(alice, until, ALL, True, enabled=False)
+            click_square("Home")
+            checkbox(alice, until, ALL, True)
             alice.press_button("Back to chat")
             until("Home and inherited Video", lambda: rail(alice) == {"All chats", "Video"})
             assert stored_groups()[groups] == {"home-space":True, "video-rooms-space":True}

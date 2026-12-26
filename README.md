@@ -186,7 +186,7 @@ Use **Room Options** to sort rooms or show the latest message below each room na
 
 When the list has section headings, the button beside **Room Options** collapses or expands all sections in the current space.
 
-**Show all rooms in Home** includes rooms inside spaces. Set it for your account or just this device in **Sidebar** or **Preferences**. The Home menu changes the account choice and shows when this device has its own setting.
+In **Sidebar > Spaces to show**, check **Show all rooms** to include rooms inside spaces in Home. To change only this device, use **Show all rooms in Home on this device** under **This device**. Choose **Use account rooms in Home** to follow the account again. Preferences offers the same choices. The Home menu changes the account choice and shows when this device has its own setting.
 
 To pick different sidebar groups on one device, edit `Spaces.enabledMetaSpaces` in the settings explorer. For example, `{"orphans-space":true}` shows the Other group and hides Home. The JSON object replaces the full list at the selected scope. **Use account sidebar groups** in Sidebar removes the device override.
 

@@ -1719,8 +1719,9 @@ const ELEMENT_METHODS: &str = r#"    /**
     /**
      * What a screen reader announces. An icon-only control has no text of its
      * own and announces nothing without it.
+     * On a `Checkbox`, pass help text separately to keep the name stable.
      */
-    accessibility_label<Self extends Element>(this: Self, description: string): Self;
+    accessibility_label<Self extends Element>(this: Self, label: string, checkboxDescription?: string): Self;
     /**
      * What this element announces itself as.
      *

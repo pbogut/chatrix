@@ -362,6 +362,7 @@ struct Behavior {
     /// What a screen reader announces. An icon-only control has no text of its
     /// own, so without this it announces nothing.
     accessibility_label: Option<SharedString>,
+    checkbox_description: Option<SharedString>,
     item_action: Option<(SharedString, bool)>,
     item_hover_action: Option<(SharedString, bool)>,
     item_secondary_action: Option<(SharedString, bool)>,
@@ -1654,10 +1655,14 @@ fn materialize_checkbox(
     );
     let mut checkbox = Checkbox::new(SharedString::from(id))
         .disabled(behavior.disabled)
+        .aria_disabled(behavior.disabled)
         .checked(behavior.checked);
 
     if let Some(label) = behavior.accessibility_label.clone() {
         checkbox = checkbox.accessibility_label(label);
+    }
+    if let Some(description) = behavior.checkbox_description.clone() {
+        checkbox = checkbox.aria_description(description);
     }
 
     if let Some(focus) = tracked_focus(runtime, &behavior, "Checkbox") {
@@ -4152,6 +4157,10 @@ fn apply_behavior(behavior: &mut Behavior, name: &str, args: &[Bridged]) {
         "accessibility_label" => {
             behavior.accessibility_label = args
                 .first()
+                .and_then(|value| value.as_str().ok())
+                .map(SharedString::from);
+            behavior.checkbox_description = args
+                .get(1)
                 .and_then(|value| value.as_str().ok())
                 .map(SharedString::from);
         }

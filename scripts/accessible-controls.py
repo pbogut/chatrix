@@ -16,7 +16,8 @@ focused = []
 tabs = []
 text = []
 role = {"--checked": Atspi.Role.CHECK_BOX, "--checkbox-bounds": Atspi.Role.CHECK_BOX,
-        "--press-checkbox": Atspi.Role.CHECK_BOX,
+        "--press-checkbox": Atspi.Role.CHECK_BOX, "--checkbox-state": Atspi.Role.CHECK_BOX,
+        "--paragraph-bounds": Atspi.Role.PARAGRAPH,
         "--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
          "--status-bounds": Atspi.Role.STATUS_BAR, "--timers": Atspi.Role.TIMER, "--timer-bounds": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER,
          "--image-bounds": Atspi.Role.IMAGE, "--splitter-bounds": Atspi.Role.SEPARATOR,
@@ -88,7 +89,7 @@ elif sys.argv[2:3] in (["--press-if-present"], ["--press-checkbox"], ["--menu-it
     with while_present():
         if node and node.get_n_actions() and node.do_action(0):
             print("pressed")
-elif sys.argv[2:3] in (["--bounds"], ["--checkbox-bounds"], ["--toolbar-bounds"], ["--group-bounds"], ["--heading-bounds"], ["--splitter-bounds"], ["--slider-bounds"], ["--image-bounds"], ["--timer-bounds"], ["--status-bounds"]):
+elif sys.argv[2:3] in (["--bounds"], ["--checkbox-bounds"], ["--paragraph-bounds"], ["--toolbar-bounds"], ["--group-bounds"], ["--heading-bounds"], ["--splitter-bounds"], ["--slider-bounds"], ["--image-bounds"], ["--timer-bounds"], ["--status-bounds"]):
     node = buttons.get(sys.argv[3])
     if node:
         with while_present():
@@ -100,6 +101,15 @@ elif sys.argv[2:3] in (["--pressed"], ["--checked"]):
         with while_present():
             state = Atspi.StateType.CHECKED if sys.argv[2] == "--checked" else Atspi.StateType.PRESSED
             print(json.dumps(node.get_state_set().contains(state)))
+elif sys.argv[2:3] == ["--checkbox-state"]:
+    node = buttons.get(sys.argv[3])
+    if node:
+        with while_present():
+            states = node.get_state_set()
+            print(json.dumps({"checked": states.contains(Atspi.StateType.CHECKED),
+                              "enabled": states.contains(Atspi.StateType.ENABLED),
+                              "action": bool(node.get_action_iface() and node.get_n_actions()),
+                              "description": node.get_description()}))
 elif sys.argv[2:3] == ["--can-press"]:
     node = buttons.get(sys.argv[3])
     if node:

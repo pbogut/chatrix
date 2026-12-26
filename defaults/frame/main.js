@@ -10,6 +10,7 @@ import { pollCard, pollStatus } from "./poll-card.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { SettingsTabs } from "./settings-tabs.js";
+import { sidebarSettings } from "./sidebar.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
 import { SessionFilter } from "./session-filter.js";
 import { SessionOptions } from "./session-menu.js";
@@ -1268,10 +1269,9 @@ export default class Account extends View {
           cx => this.run(cx, "mediaPreviews", room, ""))));
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
-    const displayPage = id => v_flex().id(id).h_full().gap(8).pr(14).overflow_y_scrollbar()
-      .child(h_flex().flex_wrap().gap(8)
-        .child(makeButton("back-settings", t("Back to settings"), this.openAccount).disabled(this.settingsNavigationLocked()))
-        .child(makeButton("back-chat", t("Back to chat"), () => closeSettings())));
+    const displayNavigation = () => h_flex().flex_wrap().gap(8)
+      .child(makeButton("back-settings", t("Back to settings"), this.openAccount).disabled(this.settingsNavigationLocked()))
+      .child(makeButton("back-chat", t("Back to chat"), () => closeSettings()).disabled(this.sidebar && this.settingsNavigationLocked()));
     let inlineError = false;
     let settingsTab;
     let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
@@ -1450,7 +1450,8 @@ export default class Account extends View {
       const images = s.scopedSettings["Images.size"];
       const sizes = [9,10,11,12,13,14,15,16,17,18,20,22,24,26,28,30,32,34,36];
       settingsTab = "Appearance";
-      content = displayPage("appearance-page")
+      content = v_flex().id("appearance-page").h_full().gap(8).pr(14).overflow_y_scrollbar()
+        .child(displayNavigation())
         .child(label("Theme"))
         .child(button("system-theme", `Match system theme: ${p.theme === "system" ? "on" : "off"}`, cx => set(cx, "use_system_theme", p.theme !== "system")))
         .when(p.theme !== "system", el => el.child(h_flex().flex_wrap().gap(8).children(
@@ -2239,21 +2240,9 @@ export default class Account extends View {
       }
       content.child(overview).when(!!otherDevices.length, el => el.child(list));
     } else if (this.sidebar) {
-      const prefs = s.sidebar;
-      const groups = s.scopedSettings["Spaces.enabledMetaSpaces"];
-      const account = groups.accountEffective;
-      const toggle = (key, name, checked) => button(key, name + (checked ? ": on" : ": off"),
-        cx => this.run(cx, "accountPreference", key, String(!checked)));
       settingsTab = "Sidebar";
-      content = displayPage("sidebar-page")
-        .child(div().font_semibold().child("Spaces to show"))
-        .when(groups.device != null, el => el.child(label("This device uses a separate group list. The switches below change your account."))
-          .child(button("inherit-groups", "Use account sidebar groups", cx => this.run(cx, "appearance", "Spaces.enabledMetaSpaces", ""))))
-        .child(account["home-space"] ? label("Home: on") : toggle("home-space", "Home", false))
-        .when(!!account["home-space"], homeRoomControls)
-        .child(toggle("orphans-space", "Rooms outside of a space", !!account["orphans-space"]))
-        .when(prefs.videoRoomsAvailable, el => el.child(toggle("video-rooms-space", "Video rooms and conferences", !!account["video-rooms-space"]))
-          .child(label(prefs.guestCalls ? "Show call rooms together. Guests can join through the configured call service." : "Show call rooms together.")));
+      content = sidebarSettings(s, t, displayNavigation(), !!this.busy,
+        (cx, action, key, value) => this.run(cx, action, key, String(value)));
     } else if (this.preferences && this.zoneSearch) {
       const query = this.zoneSearch.value().trim().toLowerCase();
       const matches = this.zones.filter(zone => zone.toLowerCase().includes(query));
@@ -3460,7 +3449,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)

@@ -52,7 +52,7 @@ def check_fonts(alice, laptop, until):
     alice.xdo("type", "Unsaved")
     alice.check_focused_text("Unsaved")
     alice.press_button("Sidebar")
-    alice.button_bounds("Rooms outside of a space: off")
+    alice.checkbox_bounds("Rooms outside of a space")
     alice.press_button("Appearance")
     alice.press_button("Show advanced")
     scroll(True)

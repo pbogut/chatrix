@@ -495,7 +495,7 @@ The room menu can also create a section for a room without opening its chat. In 
 
 The explorer also edits `RoomList.CustomSectionData` and `RoomList.OrderedCustomSections` independently. Both devices showed Elm. Moving and renaming a local copy survived restart without changing Elm on the laptop. Independent resets restored the account and deployment values.
 
-All five `--element-sidebar` checks pass. A local `Spaces.enabledMetaSpaces` map kept Other selected through an account edit. Reset restored the account groups, then the deployment groups. Enabling Home kept the configured Video group on the device with video rooms enabled.
+In `--element-sidebar`, a local `Spaces.enabledMetaSpaces` map kept Other selected through an account edit. Reset restored the account groups, then the deployment groups. Enabling Home kept the configured Video group on the device with video rooms enabled.
 
 `--room-order` compares all three orders with Element, then uses the explorer to sort one device alphabetically and restore Latest activity with `null`. `--previews` checks the same reset for room-list previews. The preview showed Petals and concealed Magnolia, even after revealing the spoiler in the timeline.
 
@@ -863,7 +863,7 @@ Account, Sessions, Appearance, Keyboard and Sidebar share [user settings tabs](d
 
 `--session-reminders` checks direct entry from new and unverified login prompts. Leaving Sessions clears the selection, filter, expanded cards, draft name and scroll position. `--keyboard` leaves during refresh and `--login-qr` leaves during Link new device. Neither reply changes the new page. QR login, verification and sign-out confirmations stay separate.
 
-`--keyboard` opened Appearance and Sidebar in both clients at 1120 and 640 px. Chatrix kept all 11 tabs in place while Appearance scrolled. The controls on both pages measured 638 and 466 px wide. Enter selected Light and Dark on this device. Space opened Sidebar. Changing Other updated the account while Show all rooms in Home changed only on this device. Clicking Appearance returned to the top with the chosen theme.
+`--keyboard` opened Appearance and Sidebar in both clients at 1120 and 640 px. Chatrix kept all 11 tabs in place while Appearance scrolled. The content columns measured 638 and 466 px wide. Enter selected Light and Dark on this device. Space opened Sidebar. Changing Other updated the account while Show all rooms in Home changed only on this device. Clicking Appearance returned to the top with the chosen theme.
 
 `--fonts` switched to Sidebar before Apply font and found the original empty field on return. The applied family survived restart. `--themes` checked Quick settings and palette inheritance. `--element-appearance` and `--element-sidebar` checked separate account and device choices for image size, layout and sidebar groups. `--layout` returned from Ctrl+/ to the same draft and caret.
 
@@ -937,7 +937,14 @@ All 13 `--links` checks pass. With keyboard focus on **Close room preview**, Ctr
 
 All 48 `--guest` checks pass, including the same shortcut in a 640 px window after restoring a public preview.
 
-- [x] **Sidebar:** Home, space filters and sidebar options. `scripts/test-synapse --element-sidebar` re-enables Home, changes the all-rooms and outside-space controls, and filters the conditional video group. It checks DM, ordinary room, space child and call room membership, restart, and account-data preservation against Element Desktop.
+- [x] **Sidebar:** [Spaces to show](docs/element-controls.md#user-settings--sidebar--spaces-to-show) lists Home, Show all rooms, Rooms outside of a space and the conditional Video rooms and conferences group. `--element-sidebar` checks DM, ordinary room, space child and call room membership, restart and account data against Element Desktop.
+
+`--keyboard` measured 20 × 20 px checkboxes in both clients. At 1120 px Chatrix placed them at x=342, 366, 342 and y=259, 321, 383. At 640 px they started at x=116, 140, 116 and y=254, 316, 378. Element placed each one 0.25 px lower. Tab skipped checked Home. Space enabled Other and the device override. A click on the Other label and a device reset reversed those changes.
+
+`--element-sidebar` enabled Home with Space in both clients. Show all rooms stayed visible and disabled until then. The open Chatrix tab picked up Element's changes to Show all rooms and Video. Restoring the deployment default, then clearing Show all rooms with Space, kept the device override checked. After restart the workshop stayed in Home on that device. The laptop followed the account and excluded it.
+
+Chatrix keeps Back to settings and Back to chat beside the heading. The extra This device section separates the local Show all rooms override and group reset from the account checkboxes. The introduction is 1 px taller than Element's. The focus highlight spans the label, and the Home icon and text rendering still differ.
+
 - [x] **Security & Privacy:** `--privacy`, `--invites` and `--element-previews` check ignored messages, invitation policy and media visibility. `--widget-permissions` and `--integration-provisioning` check consent and revocation against the service. `--analytics` checks both clients and the collector after opt-out. `--search-index` removes the encrypted index and its key without losing history or drafts. See the [control checklist](docs/element-controls.md#user-settings--security--privacy).
 
 `--element-previews` checks the explorer's `showMediaEventIds` and `mediaPreviewConfig` against the images visible on two devices. The message choices stay local. Both devices follow a personal room override, then the account choice and finally the default as each scope resets.
