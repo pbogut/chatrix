@@ -342,11 +342,21 @@ impl Media {
         file: Download,
         path: std::path::PathBuf,
     ) -> Result<()> {
+        self.save_download_with_cache(session, file, path, true).await
+    }
+
+    pub async fn save_download_with_cache(
+        &self,
+        session: String,
+        file: Download,
+        path: std::path::PathBuf,
+        allow_cache: bool,
+    ) -> Result<()> {
         let client = self.session_client(&session)?;
         let media = self.clone();
         self.runtime
             .spawn(async move {
-                let use_cache = matches!(&file.source, MediaSource::Plain(_));
+                let use_cache = allow_cache && matches!(&file.source, MediaSource::Plain(_));
                 let request = MediaRequestParameters {
                     source: file.source,
                     format: MediaFormat::File,

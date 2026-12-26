@@ -34,6 +34,22 @@ def changed_bars(before, after):
     return sum(a != b for a, b in zip(bar_colors(before), bar_colors(after)))
 
 
+def voice_position(device, room, event):
+    positions = device.data / device.session()["store"] / "voice-positions.json"
+    if not positions.exists():
+        return None
+    return json.loads(positions.read_text()).get(room, {}).get(event, {}).get("position_ms")
+
+
+def drag_seek_bar(device, until, label, fraction):
+    bounds = until(label, lambda: device.accessible_controls("--slider-bounds", label).strip())
+    x, y, w, h = json.loads(bounds)
+    device.xdo("mousemove", "--window", device.window, x + 1, y + h // 2, "mousedown", 1,
+               "mousemove", "--window", device.window, x + w // 3, y + h // 2,
+               "mousemove", "--window", device.window, x + round(fraction * w), y + h // 2, "mouseup", 1)
+    return bounds
+
+
 def run(server, root, sender, bob, second_device, until):
     def select_room(device, name):
         # A tooltip can cover the room name after the list reorders.
@@ -60,21 +76,15 @@ def run(server, root, sender, bob, second_device, until):
         thread = json.load(response)["event_id"]
 
     def drag_slider(name, fraction):
-        bounds = until("seek slider for " + name, lambda: bob.accessible_controls("--slider-bounds", "Seek " + name).strip())
-        x, y, w, h = json.loads(bounds)
-        bob.xdo("mousemove", "--window", bob.window, x + 1, y + h // 2, "mousedown", 1,
-                "mousemove", "--window", bob.window, x + w // 3, y + h // 2,
-                "mousemove", "--window", bob.window, x + round(fraction * w), y + h // 2, "mouseup", 1)
-        return bounds
+        return drag_seek_bar(bob, until, "Seek " + name, fraction)
 
     def paused_at(seconds):
         until(f"voice paused at {seconds} seconds", lambda:
               f"0:0{seconds} / 0:09" in json.loads(bob.accessible_controls("--timers"))
               and "Resume voice message: Two tones.ogg" in json.loads(bob.accessible_controls()))
 
-    positions = bob.data / bob.session()["store"] / "voice-positions.json"
     def saved_position():
-        return json.loads(positions.read_text()).get(room, {}).get(thread)
+        return voice_position(bob, room, thread)
 
     bob.button_bounds("Play voice message: Two tones.ogg")
     assert "0:00 / 0:09" in json.loads(bob.accessible_controls("--timers"))

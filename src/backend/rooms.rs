@@ -372,8 +372,8 @@ pub enum RoomAction {
     PreviewLinkedRoomFile { room: String, event: String },
     PreviewLinkedRoomAudio { room: String, event: String },
     PreviewLinkedRoomVideo { room: String, event: String },
-    TogglePreviewAudio { room: String, event: String },
-    SeekPreviewAudio { room: String, event: String, position: u64 },
+    TogglePreviewAudio(super::PreviewAudioTarget),
+    SeekPreviewAudio { target: super::PreviewAudioTarget, position: u64 },
     RoomInvitations {
         accept: bool,
         rooms: Vec<String>,
@@ -1141,8 +1141,8 @@ impl Actor {
             RoomAction::PreviewLinkedRoomFile { room, event } => return self.preview_linked_room_file(&room, &event).await,
             RoomAction::PreviewLinkedRoomAudio { room, event } => return self.preview_linked_room_audio(&room, &event).await,
             RoomAction::PreviewLinkedRoomVideo { room, event } => return self.preview_linked_room_video(&room, &event).await,
-            RoomAction::TogglePreviewAudio { room, event } => return self.preview_audio_action(&room, &event, None).await,
-            RoomAction::SeekPreviewAudio { room, event, position } => return self.preview_audio_action(&room, &event, Some(position)).await,
+            RoomAction::TogglePreviewAudio(target) => return self.preview_audio_action(target, None).await,
+            RoomAction::SeekPreviewAudio { target, position } => return self.preview_audio_action(target, Some(position)).await,
             RoomAction::Join(id, via) => {
                 let room = client
                     .join_room_by_id_or_alias(&RoomOrAliasId::parse(id.trim())?, via.as_slice())

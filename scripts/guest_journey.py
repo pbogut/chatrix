@@ -4,11 +4,12 @@ import shutil
 import subprocess
 import wave
 from pathlib import Path
+from urllib.parse import unquote
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from gif_journey import check_playback, colors_in
-from voice_position_journey import changed_bars, waveform_heights, waveform_pixels
+from voice_position_journey import changed_bars, drag_seek_bar, voice_position, waveform_heights, waveform_pixels
 
 
 def denied(app, server):
@@ -37,6 +38,17 @@ def run(app, server, until, stop):
         with urlopen(Request(server + "/_matrix/client/v3/" + path,
                              data=None if data is None else json.dumps(data).encode(), headers=headers, method=method)) as response:
             return json.load(response)
+
+    def listener_requests():
+        user = app.session()["session"]["user_id"]
+        log = subprocess.check_output(["docker", "logs", os.environ["CHATRIX_TEST_CONTAINER"]],
+                                      text=True, stderr=subprocess.STDOUT)
+        return [unquote(line.split('"', 1)[1].split(' HTTP/', 1)[0]) for line in log.splitlines()
+                if "{" + user + "} Processed request:" in line and '"' in line]
+
+    def downloads(requests, uri):
+        return sum("/download/" + uri.removeprefix("mxc://") in path for path in requests)
+
     owner = api("login", {"type": "m.login.password", "identifier": {
         "type": "m.id.user", "user": "alice"}, "password": "chatrix-test-password"})["access_token"]
     room = api("createRoom", {"name": "GuestGarden", "room_alias_name": "guestgarden", "topic": "GardenTopic", "preset": "public_chat", "visibility": "public",
@@ -545,6 +557,7 @@ def run(app, server, until, stop):
         raise
     app.button_bounds("Resume preview audio: PreviewChime.wav")
     paused_clock = json.loads(app.accessible_controls("--timers"))
+    before_saves = len(listener_requests())
     audio_saved = artifacts / "preview-original.wav"
     app.press_button("Download preview audio: PreviewChime.wav")
     app.pick_file(audio_saved, save=True)
@@ -559,6 +572,7 @@ def run(app, server, until, stop):
     app.press_button("Download preview audio: PreviewChime.wav")
     app.pick_file(personal_audio, save=True)
     until("personal preview saved original audio bytes", lambda: personal_audio.exists() and personal_audio.read_bytes() == audio_bytes)
+    assert downloads(listener_requests()[before_saves:], audio_uri) == 2, "second Save reused cached preview audio"
     app.button_bounds("Resume preview audio: PreviewChime.wav")
     assert json.loads(app.accessible_controls("--timers")) == paused_clock
     print("PASS: preview audio downloads cancelled without starting playback, saved original bytes through shipped and personal timelines, and preserved the paused position.", flush=True)
@@ -593,9 +607,18 @@ def run(app, server, until, stop):
     until("redaction stopped preview audio output", capture_complete)
     print("PASS: an unjoined audio preview stayed silent until Play, played the uploaded tone, paused and resumed across a personal-mod replacement, stopped on preview closure, and stopped again on live redaction.", flush=True)
     print("PASS: redacting preview audio while Save was open prevented the write and removed its download action.", flush=True)
+    def check_voice_reads(start, room_id, event_id):
+        requests = listener_requests()[start:]
+        assert any(f"/rooms/{room_id}/messages?" in path and "limit=1" in path for path in requests), requests
+        assert any(f"/rooms/{room_id}/context/{event_id}" in path for path in requests), requests
+        # A seek and a subsequent resume each need current media permission.
+        assert downloads(requests, voice_uri) >= 2, requests
+        writes = [path for path in requests if not path.startswith("GET ")]
+        assert not writes, writes
+
     voice_sample = artifacts / "preview-voice.ogg"
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=455:duration=1",
-        "-f", "lavfi", "-i", "sine=frequency=870:duration=8", "-filter_complex",
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=455:duration=4",
+        "-f", "lavfi", "-i", "sine=frequency=870:duration=5", "-filter_complex",
         "[0:a][1:a]concat=n=2:v=0:a=1", "-c:a", "libopus", "-y", str(voice_sample)], check=True)
     voice_bytes = voice_sample.read_bytes()
     with urlopen(Request(server + "/_matrix/media/v3/upload", voice_bytes, {
@@ -610,26 +633,46 @@ def run(app, server, until, stop):
     }
     voice_event = api(f"rooms/{gallery}/send/m.room.message/preview-voice", voice_content, owner, "PUT")["event_id"]
     app.button_bounds("Play preview voice message: PreviewVoice.ogg")
-    assert not app.accessible_controls("--slider-bounds", "Seek preview audio: PreviewVoice.ogg").strip()
     def preview_waveform():
         return waveform_pixels(app, until, voice_content["body"])
+    def paused_at(seconds):
+        until(f"voice preview paused at {seconds} seconds", lambda:
+              f"0:0{seconds} / 0:09" in json.loads(app.accessible_controls("--timers"))
+              and "Resume preview voice message: PreviewVoice.ogg" in json.loads(app.accessible_controls()))
     idle_waveform = preview_waveform()
     heights = waveform_heights(idle_waveform)
     assert all(abs(height - (4, 15, 30)[index % 3]) <= 2 for index, height in enumerate(heights)), heights
     app.audio_capture.unlink(missing_ok=True)
-    app.press_button("Play preview voice message: PreviewVoice.ogg")
+    start = len(listener_requests())
+    app.focus_button("Play preview voice message: PreviewVoice.ogg")
+    for key, seconds in [("Right", 5), ("Right", 9), ("Left", 4), ("Left", 0)]:
+        app.xdo("key", key)
+        paused_at(seconds)
+        saved = voice_position(app, gallery, voice_event) or 0
+        assert abs(saved - seconds * 1000) <= 7, (key, seconds, saved)
+        assert abs(changed_bars(idle_waveform, preview_waveform()) - seconds * 39 / 9) <= 1
+    assert not any(recorded_tone(app.audio_capture, hz) for hz in (455, 870))
+    app.xdo("key", "space")
     app.button_bounds("Pause preview voice message: PreviewVoice.ogg")
-    until("preview voice reached its second tone", lambda: recorded_tone(app.audio_capture, 870))
-    until("voice preview clock advanced during playback", lambda: any(
-        clock in (f"0:0{seconds} / 0:09" for seconds in range(1, 8)) for clock in json.loads(app.accessible_controls("--timers"))))
-    app.press_button("Pause preview voice message: PreviewVoice.ogg")
+    until("voice preview advanced in the first tone", lambda: 4 < changed_bars(idle_waveform, preview_waveform()) < 16)
+    app.xdo("key", "Right")
+    until("Right kept the voice preview playing", lambda:
+          changed_bars(idle_waveform, preview_waveform()) >= 31
+          and "Pause preview voice message: PreviewVoice.ogg" in json.loads(app.accessible_controls()))
+    app.xdo("key", "space")
     app.button_bounds("Resume preview voice message: PreviewVoice.ogg")
-    voice_positions = app.data / app.session()["store"] / "voice-positions.json"
-    until("preview voice position saved on this device", voice_positions.exists)
-    saved_position = json.loads(voice_positions.read_text())[gallery][voice_event]
-    assert 1000 < saved_position < 9000, saved_position
+    until("playing seek emitted the second tone", lambda: recorded_tone(app.audio_capture, 870))
+    assert not recorded_tone(app.audio_capture, 455)
+    app.xdo("key", "Left")
+    until("paused seek moved back into the first tone", lambda: 0 < changed_bars(idle_waveform, preview_waveform()) < 18)
+    drag_seek_bar(app, until, "Seek preview audio: PreviewVoice.ogg", .72)
+    paused_at(6)
+    saved_position = voice_position(app, gallery, voice_event)
+    assert 6000 <= saved_position < 7000, saved_position
     paused_waveform = preview_waveform()
-    assert 0 < changed_bars(idle_waveform, paused_waveform) < 39
+    assert 26 <= changed_bars(idle_waveform, paused_waveform) <= 31
+    check_voice_reads(start, gallery, voice_event)
+    print("PASS: guest arrows stopped at both ends before Play. Right while playing emitted only the second tone. Dragging while paused moved the waveform to six seconds with no Matrix writes.", flush=True)
     layout_file.write_text(original_layout.replace('"mod":"timeline"', '"mod":"live-preview-timeline"'))
     app.see("Personal", left=440)
     app.button_bounds("Resume preview voice message: PreviewVoice.ogg")
@@ -637,7 +680,7 @@ def run(app, server, until, stop):
     app.run("import", "-window", app.window, str(artifacts / "voice-waveform-paused.png"))
     app.press_button("Close room preview")
     until("closed voice output finished", capture_complete)
-    closed_position = json.loads(voice_positions.read_text())[gallery][voice_event]
+    closed_position = voice_position(app, gallery, voice_event)
     # Rodio applies Pause on its next 5 ms audio update; closure saves that final position.
     assert saved_position <= closed_position <= saved_position + 10, (saved_position, closed_position)
     app.press_button("Explore Public Rooms")
@@ -648,7 +691,8 @@ def run(app, server, until, stop):
     app.start()
     app.button_bounds("Resume preview voice message: PreviewVoice.ogg")
     assert json.loads(app.accessible_controls("--timers")) == paused_voice_clock
-    assert json.loads(voice_positions.read_text())[gallery][voice_event] == closed_position
+    assert voice_position(app, gallery, voice_event) == closed_position
+    assert changed_bars(paused_waveform, preview_waveform()) <= 1
     app.run("import", "-window", app.window, str(artifacts / "voice-preview-resume.png"))
     app.audio_capture.unlink(missing_ok=True)
     app.press_button("Resume preview voice message: PreviewVoice.ogg")
@@ -656,7 +700,7 @@ def run(app, server, until, stop):
     app.button_bounds("Play preview voice message: PreviewVoice.ogg")
     until("resumed voice emitted the second tone", lambda: recorded_tone(app.audio_capture, 870))
     assert not recorded_tone(app.audio_capture, 455)
-    assert voice_event not in json.loads(voice_positions.read_text()).get(gallery, {})
+    assert voice_position(app, gallery, voice_event) is None
     voice_saved = artifacts / "voice-original.ogg"
     app.press_button("Download preview audio: PreviewVoice.ogg")
     app.pick_file(voice_saved, save=True)
@@ -670,10 +714,31 @@ def run(app, server, until, stop):
         "m.relates_to": {"rel_type": "m.replace", "event_id": voice_event},
     }, owner, "PUT")
     until("missing waveform rendered a neutral baseline", lambda: max(waveform_heights(preview_waveform())) <= 2)
+    app.focus_button("Play preview voice message: PreviewVoice.ogg")
+    app.xdo("key", "Right")
+    paused_at(5)
+    assert voice_position(app, gallery, voice_event) == 5000
+    replacement = {**without_waveform, "body": "EditedVoice.wav", "url": audio_uri,
+                   "info": {"mimetype": "audio/wav", "duration": 3000}}
+    api(f"rooms/{gallery}/send/m.room.message/preview-voice-replacement", {
+        **replacement, "m.new_content": replacement,
+        "m.relates_to": {"rel_type": "m.replace", "event_id": voice_event},
+    }, owner, "PUT")
+    app.focus_button("Play preview voice message: EditedVoice.wav")
+    assert voice_position(app, gallery, voice_event) is None
+    app.audio_capture.unlink(missing_ok=True)
+    app.xdo("key", "Right")
+    until("replacement used its decoded duration", lambda: "0:05 / 1:00" in json.loads(app.accessible_controls("--timers"))
+          and "Resume preview voice message: EditedVoice.wav" in json.loads(app.accessible_controls()))
+    app.xdo("key", "space")
+    until("replacement played the new voice source", lambda: recorded_tone(app.audio_capture, 725))
     api(f"rooms/{gallery}/redact/{voice_event}/preview-voice-waveform-redaction", {}, owner, "PUT")
-    until("redaction removed voice waveform", lambda: not app.accessible_controls("--image-bounds", "Voice waveform: PreviewVoice.ogg").strip())
+    until("redaction removed voice waveform", lambda: not app.accessible_controls("--image-bounds", "Voice waveform: EditedVoice.wav").strip())
+    until("redaction stopped voice output", capture_complete)
+    assert voice_position(app, gallery, voice_event) is None
+    assert not app.accessible_controls("--slider-bounds", "Seek preview audio: EditedVoice.wav").strip()
     layout_file.write_text(original_layout)
-    print("PASS: voice previews rendered 39 amplitude bars, advanced the clock and waveform during playback, retained progress across a personal mod and restart, reset on completion, and updated after waveform removal and redaction.", flush=True)
+    print("PASS: removing waveform data flattened all 39 bars. Replacing the recording cleared Resume, seeking used the new minute of audio, and redaction stopped output and cleared the position.", flush=True)
     video_sample = artifacts / "preview-video.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=320x180:r=12:d=6",
         "-f", "lavfi", "-i", "color=c=yellow:s=320x180:r=12:d=24",
@@ -1028,6 +1093,23 @@ def run(app, server, until, stop):
     app.xdo("type", "https://matrix.to/#/" + unjoined)
     app.press_button("Open Matrix link")
     app.see("PreviewSorrel", left=440)
+    signed_voice = api(f"rooms/{unjoined}/send/m.room.message/authenticated-voice", voice_content, bob, "PUT")["event_id"]
+    app.button_bounds("Play preview voice message: PreviewVoice.ogg")
+    app.audio_capture.unlink(missing_ok=True)
+    start = len(listener_requests())
+    drag_seek_bar(app, until, "Seek preview audio: PreviewVoice.ogg", .72)
+    paused_at(6)
+    assert 6000 <= voice_position(app, unjoined, signed_voice) < 7000
+    app.press_button("Resume preview voice message: PreviewVoice.ogg")
+    app.button_bounds("Pause preview voice message: PreviewVoice.ogg")
+    app.button_bounds("Play preview voice message: PreviewVoice.ogg")
+    until("signed-in voice played the sought tone", lambda: recorded_tone(app.audio_capture, 870))
+    assert not recorded_tone(app.audio_capture, 455)
+    app.focus_button("Play preview voice message: PreviewVoice.ogg")
+    app.xdo("key", "Right")
+    paused_at(5)
+    check_voice_reads(start, unjoined, signed_voice)
+    print("PASS: signed-in preview slider and arrow seeks played only the remaining tone and sent no Matrix writes.", flush=True)
     api(f"rooms/{unjoined}/send/m.room.message/authenticated-image",
         {**image_content, "body": "AuthenticatedPicture"}, bob, "PUT")
     app.see("AuthenticatedPicture", left=440)
@@ -1046,6 +1128,8 @@ def run(app, server, until, stop):
     for policy in ("off", "private", "on"):
         api(policy_path, {**original_policy, "media_previews": policy}, owner, "PUT")
         if policy == "on":
+            app.button_bounds("Play preview voice message: PreviewVoice.ogg")
+            assert voice_position(app, unjoined, signed_voice) is None
             until("account enabled public preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") > 5000)
             until("account enabled public video thumbnail", lambda: app.color_area((179, 79, 194), "680x740+440+0") > 5000)
         else:
@@ -1053,7 +1137,11 @@ def run(app, server, until, stop):
             until("account hid public preview image", lambda: app.color_area((54, 162, 107), "680x740+440+0") == 0)
             until("account hid public video thumbnail", lambda: app.color_area((179, 79, 194), "680x740+440+0") == 0)
             assert "Play preview video thumbnail: AuthenticatedClip.mp4" not in json.loads(app.accessible_controls())
+            assert not app.accessible_controls("--slider-bounds", "Seek preview audio: PreviewVoice.ogg").strip()
+            assert voice_position(app, unjoined, signed_voice) is None
     api(policy_path, original_policy, owner, "PUT")
+    api(f"rooms/{unjoined}/redact/{signed_voice}/signed-voice-redaction", {}, bob, "PUT")
+    until("signed-in voice removed", lambda: "Play preview voice message: PreviewVoice.ogg" not in json.loads(app.accessible_controls()))
     print("PASS: authenticated public previews respected account Off, Private-only and On media choices while keeping the open preview.", flush=True)
     def inline_decoders():
         return app.run("pgrep", "-x", "-P", str(app.app.pid), "ffmpeg", check=False).stdout.strip().splitlines()

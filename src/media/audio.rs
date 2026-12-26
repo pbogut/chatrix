@@ -2,6 +2,7 @@ use super::{Download, Media, MediaFormat, MediaRequestParameters, MediaSource};
 use anyhow::{Context, Result, ensure};
 use rodio::{Decoder, OutputStreamBuilder, Sink, Source};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     io::Cursor,
@@ -135,11 +136,29 @@ struct StartAt {
     position: Duration,
     paused: bool,
     bytes: Option<Arc<[u8]>>,
+    preview: bool,
+}
+
+enum AudioFile<'a> {
+    Joined(&'a Download),
+    Preview { id: &'a str, was_playing: bool },
 }
 
 pub(super) struct VoiceClocks {
     file: PathBuf,
-    rooms: BTreeMap<String, BTreeMap<String, u64>>,
+    rooms: BTreeMap<String, BTreeMap<String, VoicePosition>>,
+}
+
+#[derive(Clone, serde::Deserialize, serde::Serialize, PartialEq)]
+#[serde(untagged)]
+enum VoicePosition {
+    Recording { position_ms: u64, source: String },
+    Legacy(u64),
+}
+
+fn source_hash(file: &Download) -> String {
+    // The opaque download ID changes on restart. Never persist an encryption descriptor.
+    hex::encode(Sha256::digest(serde_json::to_vec(&file.source).unwrap()))
 }
 
 impl VoiceClocks {
@@ -160,12 +179,34 @@ impl VoiceClocks {
         Self { file, rooms }
     }
 
-    fn position(&self, room: &str, event: &str) -> u64 {
-        self.rooms
-            .get(room)
-            .and_then(|events| events.get(event))
-            .copied()
-            .unwrap_or(0)
+    fn get(&self, room: &str, event: &str) -> Option<&VoicePosition> {
+        self.rooms.get(room)?.get(event)
+    }
+
+    fn position(&self, room: &str, event: &str, file: &Download) -> u64 {
+        if !file.voice {
+            return 0;
+        }
+        match self.get(room, event) {
+            Some(VoicePosition::Recording {
+                position_ms,
+                source,
+            }) if *source == source_hash(file) => *position_ms,
+            Some(VoicePosition::Legacy(ms)) => *ms,
+            _ => 0,
+        }
+    }
+
+    fn check_preview(&mut self, room: &str, event: &str, file: Option<&Download>) -> Result<()> {
+        // Old numeric positions lack a source. They cannot establish that a
+        // recording in a reopened preview is the one the listener paused.
+        if let Some(position) = self.get(room, event)
+            && !matches!(position, VoicePosition::Recording { source, .. }
+                if file.is_some_and(|f| f.voice && *source == source_hash(f)))
+        {
+            self.set(room, event, None)?;
+        }
+        Ok(())
     }
 
     fn save(&mut self, playback: &Playback, finished: bool) -> Result<()> {
@@ -179,21 +220,36 @@ impl VoiceClocks {
             Some(sink) => (playback.offset + sink.get_pos()).as_millis() as u64,
             None => return Ok(()),
         };
-        if self.position(&playback.room, &playback.event) == position {
+        let value = (position != 0).then(|| VoicePosition::Recording {
+            position_ms: position,
+            source: source_hash(&playback.file),
+        });
+        self.set(&playback.room, &playback.event, value)
+    }
+
+    fn set(&mut self, room: &str, event: &str, value: Option<VoicePosition>) -> Result<()> {
+        if self.get(room, event) == value.as_ref() {
             return Ok(());
         }
         let mut rooms = self.rooms.clone();
-        let events = rooms.entry(playback.room.clone()).or_default();
-        if position == 0 {
-            events.remove(&playback.event);
-            if events.is_empty() {
-                rooms.remove(&playback.room);
-            }
+        let events = rooms.entry(room.to_owned()).or_default();
+        if let Some(position) = value {
+            events.insert(event.to_owned(), position);
         } else {
-            events.insert(playback.event.clone(), position);
+            events.remove(event);
+            if events.is_empty() {
+                rooms.remove(room);
+            }
         }
         crate::config::write_file(&self.file, &serde_json::to_vec(&rooms)?)?;
         self.rooms = rooms;
+        Ok(())
+    }
+
+    fn forget_room(&mut self, room: &str) -> Result<()> {
+        if self.rooms.remove(room).is_some() {
+            crate::config::write_file(&self.file, &serde_json::to_vec(&self.rooms)?)?;
+        }
         Ok(())
     }
 }
@@ -218,7 +274,19 @@ impl Drop for Playback {
 }
 
 impl Media {
-    pub fn audio_playback(&self, target: Option<(&str, &str)>) -> Value {
+    pub fn access_denied(error: &anyhow::Error) -> bool {
+        error
+            .downcast_ref::<matrix_sdk::HttpError>()
+            .and_then(|e| e.as_client_api_error())
+            .or_else(|| {
+                error
+                    .downcast_ref::<matrix_sdk::Error>()?
+                    .as_client_api_error()
+            })
+            .is_some_and(|e| matches!(e.status_code.as_u16(), 401 | 403 | 404 | 410))
+    }
+
+    pub fn audio_playback(&self, target: Option<(&str, &str, &Download)>) -> Value {
         let guard = self.session.lock().unwrap();
         let Some(session) = guard.as_ref() else {
             return Value::Null;
@@ -226,10 +294,10 @@ impl Media {
         let Some(playback) = session
             .playback
             .as_ref()
-            .filter(|p| target.is_none_or(|(room, event)| p.room == room && p.event == event))
+            .filter(|p| target.is_none_or(|(room, event, file)| p.matches(room, event, file)))
         else {
-            if let Some((room, event)) = target {
-                let position = session.voice_clocks.position(room, event);
+            if let Some((room, event, file)) = target {
+                let position = session.voice_clocks.position(room, event, file);
                 if position > 0 {
                     return json!({"event":event, "status":"paused", "decoding":false, "error":null, "positionMs":position, "durationMs":null});
                 }
@@ -258,6 +326,38 @@ impl Media {
         }
     }
 
+    pub fn check_preview_audio(&self, room: &str, event: &str, id: Option<&str>) {
+        let mut guard = self.session.lock().unwrap();
+        let Some(session) = guard.as_mut() else {
+            return;
+        };
+        let file = id.and_then(|id| session.downloads.get(id));
+        if session.playback.as_ref().is_some_and(|p| {
+            p.room == room
+                && p.event == event
+                && file.is_none_or(|f| !p.file.same_source(f) || p.file.voice != f.voice)
+        }) {
+            session.playback = None;
+        }
+        if let Err(e) = session.voice_clocks.check_preview(room, event, file) {
+            tracing::warn!("Clearing preview voice position: {e}");
+        }
+    }
+
+    pub fn deny_preview_room(&self, room: &str) {
+        let mut guard = self.session.lock().unwrap();
+        let Some(session) = guard.as_mut() else {
+            return;
+        };
+        if session.playback.as_ref().is_some_and(|p| p.room == room) {
+            session.playback = None;
+        }
+        // A denied refresh can arrive before any events have loaded on reopen.
+        if let Err(e) = session.voice_clocks.forget_room(room) {
+            tracing::warn!("Clearing inaccessible room voice positions: {e}");
+        }
+    }
+
     pub fn stop_replaced_audio(&self, state: &crate::backend::State) {
         // Closing a panel can remove the row without replacing its recording.
         let mut guard = self.session.lock().unwrap();
@@ -271,15 +371,89 @@ impl Media {
     }
 
     pub fn toggle_audio(&self, room: &str, event: &str, file: &Download) -> Result<()> {
-        ensure!(file.audio, "this message has no audio");
+        self.audio_action(room, event, AudioFile::Joined(file), None)
+    }
+
+    pub fn seek_audio(
+        &self,
+        room: &str,
+        event: &str,
+        file: &Download,
+        position: Duration,
+    ) -> Result<()> {
+        self.audio_action(room, event, AudioFile::Joined(file), Some(position))
+    }
+
+    pub fn preview_audio(
+        &self,
+        room: &str,
+        event: &str,
+        id: &str,
+        position: Option<Duration>,
+        was_playing: bool,
+    ) -> Result<()> {
+        self.audio_action(
+            room,
+            event,
+            AudioFile::Preview { id, was_playing },
+            position,
+        )
+    }
+
+    fn audio_action(
+        &self,
+        room: &str,
+        event: &str,
+        source: AudioFile<'_>,
+        position: Option<Duration>,
+    ) -> Result<()> {
         let mut guard = self.session.lock().unwrap();
         let session = guard.as_mut().context("sign in first")?;
-        session.video = None;
-        if let Some(current) = session
+        // Resolve the session-scoped handle under the same lock as playback.
+        let preview_file;
+        let (file, preview, was_playing) = match source {
+            AudioFile::Joined(file) => (file, false, false),
+            AudioFile::Preview { id, was_playing } => {
+                preview_file = session
+                    .downloads
+                    .get(id)
+                    .context("audio preview changed")?
+                    .clone();
+                (&preview_file, true, was_playing)
+            }
+        };
+        ensure!(file.audio, "this message has no audio");
+        let current = session
             .playback
             .as_ref()
-            .filter(|p| p.error.is_none() && p.matches(room, event, file))
+            .filter(|p| p.matches(room, event, file));
+        let start = if let Some(position) = position {
+            if current.is_some_and(|p| p.sink.is_none() && p.error.is_none()) {
+                return Ok(());
+            }
+            StartAt {
+                // Clamp after decoding. The saved position can exceed the sender's duration.
+                position,
+                paused: current
+                    .and_then(|p| p.sink.as_ref())
+                    .map_or(!was_playing, |s| s.is_paused()),
+                bytes: current.and_then(|p| p.bytes.clone()),
+                preview,
+            }
+        } else if preview
+            && let Some(current) = current
+            && let Some(sink) = &current.sink
+            && sink.is_paused()
         {
+            // A readable event can outlive permission to download its media.
+            // Reopen the recording before letting a paused preview emit sound.
+            StartAt {
+                position: current.offset + sink.get_pos(),
+                preview,
+                ..Default::default()
+            }
+        } else if let Some(current) = current.filter(|p| p.error.is_none()) {
+            session.video = None;
             if let Some(sink) = &current.sink {
                 if sink.is_paused() {
                     sink.play();
@@ -292,50 +466,12 @@ impl Media {
             }
             let _ = self.changed.try_send(());
             return Ok(());
-        }
-
-        let offset = Duration::from_millis(if file.voice {
-            session.voice_clocks.position(room, event)
         } else {
-            0
-        });
-        self.start_audio(
-            session,
-            room,
-            event,
-            file,
             StartAt {
-                position: offset,
+                position: Duration::from_millis(session.voice_clocks.position(room, event, file)),
+                preview,
                 ..Default::default()
-            },
-        );
-        Ok(())
-    }
-
-    pub fn seek_audio(
-        &self,
-        room: &str,
-        event: &str,
-        file: &Download,
-        position: Duration,
-    ) -> Result<()> {
-        ensure!(file.audio, "this message has no audio");
-        let mut guard = self.session.lock().unwrap();
-        let session = guard.as_mut().context("sign in first")?;
-        let current = session
-            .playback
-            .as_ref()
-            .filter(|p| p.matches(room, event, file));
-        if current.is_some_and(|p| p.sink.is_none() && p.error.is_none()) {
-            return Ok(());
-        }
-        let start = StartAt {
-            // Clamp after decoding. The saved position can exceed the sender's duration.
-            position,
-            paused: current
-                .and_then(|p| p.sink.as_ref())
-                .is_none_or(|s| s.is_paused()),
-            bytes: current.and_then(|p| p.bytes.clone()),
+            }
         };
         session.video = None;
         self.start_audio(session, room, event, file, start);
@@ -358,6 +494,7 @@ impl Media {
         let source = file.source.clone();
         let media = self.clone();
         let worker = request.clone();
+        let preview = start.preview;
         let task = self.runtime.spawn(async move {
             let result = media
                 .play_audio(client, source, &worker, start, advertised_duration)
@@ -368,7 +505,15 @@ impl Media {
             {
                 match result {
                     Ok(()) => session.stop_audio(true),
-                    Err(e) => current.error = Some(format!("{e:#}")),
+                    Err(e) => {
+                        if preview && Self::access_denied(&e) {
+                            current.offset = Duration::ZERO;
+                            if let Err(e) = session.voice_clocks.save(current, true) {
+                                tracing::warn!("Clearing inaccessible voice position: {e}");
+                            }
+                        }
+                        current.error = Some(format!("{e:#}"));
+                    }
                 }
                 let _ = media.changed.try_send(());
             }
@@ -397,7 +542,8 @@ impl Media {
         start: StartAt,
         advertised_duration: Option<Duration>,
     ) -> Result<()> {
-        let cache = matches!(source, MediaSource::Plain(_));
+        // A preview must still have download permission on seek and resume.
+        let cache = !start.preview && matches!(source, MediaSource::Plain(_));
         let bytes = match start.bytes {
             Some(bytes) => bytes,
             None => client
@@ -460,7 +606,7 @@ impl Media {
                 };
                 current.sink = Some(sink.clone());
                 current.offset = offset;
-                current.bytes = Some(bytes);
+                current.bytes = (!start.preview).then_some(bytes);
                 current.duration_ms = duration
                     .and_then(|d| d.as_millis().try_into().ok())
                     .or(current.duration_ms);
@@ -481,5 +627,78 @@ impl Media {
             Ok(())
         })
         .await?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn voice_file() -> Result<Download> {
+        Download::from_message(&serde_json::from_value(json!({
+            "msgtype":"m.audio", "body":"Voice.ogg", "url":"mxc://example.org/original",
+            "org.matrix.msc1767.audio":{"duration":9000}, "org.matrix.msc3245.voice":{}
+        }))?)
+        .context("missing voice fixture")
+    }
+
+    #[test]
+    fn preview_resume_requires_the_same_recording_after_restart() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let room = "!gallery:example.org";
+        let event = "$voice";
+        let mut file = voice_file()?;
+        let mut clocks = VoiceClocks::load(dir.path());
+        clocks.set(
+            room,
+            event,
+            Some(VoicePosition::Recording {
+                position_ms: 5000,
+                source: source_hash(&file),
+            }),
+        )?;
+        assert!(!std::fs::read_to_string(&clocks.file)?.contains("mxc://"));
+        let mut clocks = VoiceClocks::load(dir.path());
+        file.duration_ms = Some(3000);
+        clocks.check_preview(room, event, Some(&file))?;
+        assert_eq!(clocks.position(room, event, &file), 5000);
+        file.source = MediaSource::Plain("mxc://example.org/replacement".into());
+        assert_eq!(clocks.position(room, event, &file), 0);
+        clocks.check_preview(room, event, Some(&file))?;
+        assert!(VoiceClocks::load(dir.path()).get(room, event).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn preview_drops_unverifiable_progress_only_for_the_affected_event() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let room = "!gallery:example.org";
+        let file = voice_file()?;
+        let mut clocks = VoiceClocks::load(dir.path());
+        clocks.set(room, "$legacy", Some(VoicePosition::Legacy(4000)))?;
+        let saved = VoicePosition::Recording {
+            position_ms: 5000,
+            source: source_hash(&file),
+        };
+        clocks.set(room, "$hidden", Some(saved.clone()))?;
+        clocks.set(room, "$other", Some(saved))?;
+        let mut clocks = VoiceClocks::load(dir.path());
+        assert_eq!(clocks.position(room, "$legacy", &file), 4000);
+        clocks.check_preview(room, "$legacy", Some(&file))?;
+        clocks.check_preview(room, "$hidden", None)?;
+        let mut clocks = VoiceClocks::load(dir.path());
+        assert!(clocks.get(room, "$legacy").is_none());
+        assert!(clocks.get(room, "$hidden").is_none());
+        assert_eq!(clocks.position(room, "$other", &file), 5000);
+        clocks.set(
+            "!other:example.org",
+            "$voice",
+            Some(VoicePosition::Legacy(2)),
+        )?;
+        clocks.forget_room(room)?;
+        let clocks = VoiceClocks::load(dir.path());
+        assert!(clocks.get(room, "$other").is_none());
+        assert_eq!(clocks.position("!other:example.org", "$voice", &file), 2);
+        Ok(())
     }
 }

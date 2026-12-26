@@ -7,6 +7,7 @@ use matrix_sdk::{
     },
 };
 use serde::Serialize;
+use serde_json::Value;
 
 use super::{Actor, Backend, People, RoomListPage, State};
 
@@ -16,6 +17,107 @@ pub struct PreviewUpdate {
     pub page: Option<serde_json::Value>,
     pub error: Option<String>,
     pub history: Vec<serde_json::Value>,
+}
+
+pub(super) struct PreviewTrack {
+    id: String,
+    sender: String,
+    changed: bool,
+    available: bool,
+}
+
+#[derive(Clone)]
+pub struct PreviewAudioTarget {
+    pub room: String,
+    pub event: String,
+    pub id: String,
+    pub generation: u64,
+}
+
+impl State {
+    fn preview_audio_visible(&self, room: &str, event: &str, sender: &str) -> bool {
+        !self.hidden_preview_sender(room, sender) && self.preview_visible(room, sender, Some(event))
+    }
+
+    pub(crate) fn preview_track(&self, room: &str, event: &str) -> Option<&str> {
+        let track = self.preview_tracks.get(event)?;
+        (track.available
+            && matches!(&self.room_list_page, RoomListPage::LinkedRoom(link) if link.room.as_str() == room)
+            && self.preview_audio_visible(room, event, &track.sender))
+            .then_some(&track.id)
+    }
+
+    pub(crate) fn preview_audio_target(&self, room: &str, event: &str, expected: Option<&str>) -> Option<PreviewAudioTarget> {
+        let id = self.preview_track(room, event)?;
+        // Older mods only sent the event ID. Once edited, the event alone
+        // can't tell us which recording their controls refer to.
+        if expected.map_or(self.preview_tracks[event].changed, |shown| shown != id) {
+            return None;
+        }
+        Some(PreviewAudioTarget {
+            room: room.into(), event: event.into(),
+            id: id.into(),
+            generation: self.preview_generation,
+        })
+    }
+
+    pub(super) fn stop_hidden_preview_audio(&mut self, media: &crate::media::Media) {
+        let RoomListPage::LinkedRoom(link) = &self.room_list_page else { return };
+        let room = link.room.as_str();
+        // A policy change can also hide a paused recording restored from disk.
+        for (event, track) in &self.preview_tracks {
+            if !self.preview_audio_visible(room, event, &track.sender) {
+                media.check_preview_audio(room, event, None);
+            }
+        }
+        if self.preview_audio.as_ref().is_some_and(|event| self.preview_track(room, event).is_none()) {
+            self.preview_audio = None;
+        }
+    }
+
+    fn update_preview_page(&mut self, media: &crate::media::Media, room: &str, page: &Value) {
+        for message in page["messages"].as_array().into_iter().flatten() {
+            self.update_preview_track(media, room, message);
+        }
+    }
+
+    fn update_preview_track(&mut self, media: &crate::media::Media, room: &str, message: &Value) {
+        let Some(event) = message["eventId"].as_str() else { return };
+        if let (Some(id), Some(sender)) = (message["audio"]["id"].as_str(), message["sender"].as_str()) {
+            let previous = self.preview_tracks.get(event);
+            if previous.is_some_and(|track| track.available && track.id == id && track.sender == sender) {
+                return;
+            }
+            let changed = previous.is_some_and(|track| track.changed || track.id != id || track.sender != sender);
+            self.preview_tracks.insert(event.into(), PreviewTrack {
+                id: id.into(), sender: sender.into(), changed, available: true,
+            });
+        } else if let Some(track) = self.preview_tracks.get_mut(event) {
+            track.available = false;
+            track.changed = true;
+        }
+        media.check_preview_audio(room, event, self.preview_track(room, event));
+    }
+
+    fn preview_audio_error(&mut self, media: &crate::media::Media, room: &str, event: Option<&str>, error: &anyhow::Error) {
+        if !matches!(&self.room_list_page, RoomListPage::LinkedRoom(link) if link.room.as_str() == room) { return; }
+        let denied = crate::media::Media::access_denied(error);
+        if self.preview_audio.as_deref().is_some_and(|active| event.is_none_or(|id| id == active)) {
+            self.preview_audio = None;
+            if !denied { media.stop_playback(); }
+        }
+        // A timeout leaves the controls available for a fresh /context check.
+        // Missing or unreadable event content also invalidates that one clock.
+        if let Some(event) = event {
+            if denied || !error.is::<matrix_sdk::HttpError>() {
+                if let Some(track) = self.preview_tracks.get_mut(event) { track.available = false; }
+                media.check_preview_audio(room, event, None);
+            }
+        } else if denied {
+            for track in self.preview_tracks.values_mut() { track.available = false; }
+            media.deny_preview_room(room);
+        }
+    }
 }
 
 async fn preview_messages(client: &Client, media: &crate::media::Media, room: OwnedRoomId, before: Option<String>) -> Result<(serde_json::Value, String)> {
@@ -52,7 +154,7 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
     let mut cursor = None;
     let mut reads = Default::default();
     let mut context_event = None;
-    let mut image_events = Vec::new();
+    let mut media_events = Vec::new();
     let mut history = Vec::new();
     loop {
         let target = {
@@ -61,17 +163,18 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                 RoomListPage::LinkedRoom(link) if state.device == device && state.connection == "online" =>
                     Some((link.room.clone(), state.preview_generation, state.preview_pages.clone(), state.preview_event.clone(),
                          state.preview_images.keys().cloned()
-                            .chain(state.preview_audio.as_ref().and_then(|message| message["eventId"].as_str()).map(str::to_owned))
+                            .chain(state.preview_audio.clone())
                             .chain(state.preview_video.as_ref().and_then(|message| message["eventId"].as_str()).map(str::to_owned))
                             .collect::<Vec<_>>())),
                 _ => None,
             }
         };
-        if let Some((room, generation, pages, event, images)) = target {
+        if let Some((room, generation, pages, event, media_ids)) = target {
             if active_generation != Some(generation) {
                 active_generation = Some(generation);
-                cursor = None; reads = Default::default(); context_event = None; history.clear(); image_events.clear();
+                cursor = None; reads = Default::default(); context_event = None; history.clear(); media_events.clear();
             }
+            let mut failed_context = None;
             let result: Result<_> = async {
                 let mut request = Request::new(room.clone());
                 request.from = cursor.clone();
@@ -81,8 +184,8 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                     let Ok(event) = raw.deserialize_as_unchecked::<serde_json::Value>() else { return false; };
                     event["type"] == "m.room.redaction" || event["content"]["m.relates_to"]["rel_type"] == "m.replace"
                 });
-                let mut refreshed = history.clone();
-                if changed || pages != reads || event != context_event || images != image_events {
+                let mut refreshed = None;
+                if changed || pages != reads || event != context_event || media_ids != media_events {
                     let mut messages = std::collections::BTreeMap::new();
                     let mut add = |page: serde_json::Value| {
                         for message in page["messages"].as_array().into_iter().flatten() {
@@ -94,41 +197,43 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                     for before in &pages {
                         add(preview_messages(&client, &handle.media, room.clone(), Some(before.clone())).await?.0);
                     }
-                    if let Some(event) = &event {
-                        add(preview_context(&client, &handle.media, room.clone(), event.clone()).await?);
+                    for id in event.iter().map(|e| e.as_str()).chain(media_ids.iter().map(String::as_str)) {
+                        add(preview_context(&client, &handle.media, room.clone(), EventId::parse(id)?)
+                            .await.inspect_err(|_| failed_context = Some(id.to_owned()))?);
                     }
-                    for image in &images {
-                        add(preview_context(&client, &handle.media, room.clone(), EventId::parse(image)?).await?);
-                    }
-                    refreshed = messages.into_values().collect();
+                    refreshed = Some(messages.into_values().collect());
                 }
-                let page = preview_messages(&client, &handle.media, room, None).await?.0;
+                let page = preview_messages(&client, &handle.media, room.clone(), None).await?.0;
                 Ok((page, stream.end.context("missing public stream cursor")?, refreshed))
             }.await;
-            let (page, error) = match result {
+            let (page, failure, fresh_history) = match result {
                 Ok((page, next, refreshed)) => {
-                    cursor = Some(next); reads = pages; context_event = event; history = refreshed; image_events = images;
-                    (Some(page), None)
+                    cursor = Some(next); reads = pages; context_event = event; media_events = media_ids;
+                    let fresh = refreshed.is_some();
+                    if let Some(messages) = refreshed { history = messages; }
+                    (Some(page), None, fresh)
                 }
-                Err(error) => (None, Some(error.to_string())),
+                Err(error) => {
+                    reads.clear(); context_event = None; media_events.clear();
+                    (None, Some(error), false)
+                }
             };
             handle.edit(|state| {
                 if state.device != device || state.preview_generation != generation { return; }
-                if error.is_some() {
+                if let Some(error) = &failure {
                     state.preview_images.clear();
-                    let audio = state.preview_audio.take();
-                    let video = state.preview_video.take();
-                    if audio.is_some() || video.is_some() { handle.media.stop_playback(); }
+                    // A missing image or linked event says nothing about other recordings.
+                    state.preview_audio_error(&handle.media, room.as_str(), failed_context.as_deref(), error);
+                    if state.preview_audio.take().is_some() { handle.media.stop_playback(); }
+                    if state.preview_video.take().is_some() { handle.media.stop_playback(); }
                 } else {
-                    for message in history.iter().chain(page.as_ref().and_then(|p| p["messages"].as_array()).into_iter().flatten()) {
+                    // A cached older page must not undo newer checks of the same recording.
+                    let older = history.iter().filter(|_| fresh_history);
+                    for message in older.chain(page.as_ref().and_then(|p| p["messages"].as_array()).into_iter().flatten()) {
                         if let Some(cached) = message["eventId"].as_str().and_then(|id| state.preview_images.get_mut(id)) {
                             *cached = message.clone();
                         }
-                        if state.preview_audio.as_ref().is_some_and(|audio|
-                            audio["eventId"] == message["eventId"] && audio["audio"]["id"] != message["audio"]["id"]) {
-                            state.preview_audio = None;
-                            handle.media.stop_playback();
-                        }
+                        state.update_preview_track(&handle.media, room.as_str(), message);
                         if state.preview_video.as_ref().is_some_and(|video|
                             video["eventId"] == message["eventId"] && video["video"]["id"] != message["video"]["id"]) {
                             state.preview_video = None;
@@ -136,6 +241,7 @@ pub(super) async fn watch_preview(client: Client, handle: Backend, device: Strin
                         }
                     }
                 }
+                let error = failure.map(|error| error.to_string());
                 if state.preview_update.as_ref().is_some_and(|update| update.page == page && update.error == error && update.history == history) {
                     return;
                 }
@@ -189,6 +295,7 @@ fn preview_message_with_spoilers(media: &crate::media::Media, event: serde_json:
                 "size":content.info.as_ref().and_then(|info| info.size)}))
         });
     let audio = message.as_ref().and_then(|message| {
+        if !event["unsigned"]["redacted_because"].is_null() { return None; }
         let matrix_sdk::ruma::events::room::message::MessageType::Audio(_) = message else { return None; };
         let mut file = crate::media::Download::from_message(message)?;
         let (name, voice, duration) = (file.name.clone(), file.voice, file.duration_ms);
@@ -714,6 +821,16 @@ impl Actor {
         }))
     }
 
+    fn preview_read<T>(&self, generation: u64, room: &str, event: Option<&str>, result: Result<T>) -> Result<T> {
+        result.inspect_err(|error| {
+            self.handle.edit(|state| {
+                if state.preview_generation == generation {
+                    state.preview_audio_error(&self.handle.media, room, event, error);
+                }
+            });
+        })
+    }
+
     pub(super) async fn preview_linked_room_messages(
         &self, expected: &str, before: Option<String>,
     ) -> Result<serde_json::Value> {
@@ -722,9 +839,13 @@ impl Actor {
         ensure!(link.room.as_str() == expected, "room link changed");
         let client = &self.account.as_ref().context("sign in first")?.client;
         let generation = self.handle.state.read().unwrap().preview_generation;
-        let (page, start) = preview_messages(client, &self.handle.media, link.room, before).await?;
+        let result = preview_messages(client, &self.handle.media, link.room, before).await;
+        let (page, start) = self.preview_read(generation, expected, None, result)?;
         self.handle.edit(|s| {
-            if s.preview_generation == generation { s.preview_pages.insert(start); }
+            if s.preview_generation == generation {
+                s.preview_pages.insert(start);
+                s.update_preview_page(&self.handle.media, expected, &page);
+            }
         });
         Ok(page)
     }
@@ -739,9 +860,13 @@ impl Actor {
         ensure!(event.as_str() == expected_event, "event link changed");
         let client = &self.account.as_ref().context("sign in first")?.client;
         let generation = self.handle.state.read().unwrap().preview_generation;
-        let page = preview_context(client, &self.handle.media, link.room, event.clone()).await?;
+        let result = preview_context(client, &self.handle.media, link.room, event.clone()).await;
+        let page = self.preview_read(generation, expected, Some(expected_event), result)?;
         self.handle.edit(|s| {
-            if s.preview_generation == generation { s.preview_event = Some(event); }
+            if s.preview_generation == generation {
+                s.preview_event = Some(event);
+                s.update_preview_page(&self.handle.media, expected, &page);
+            }
         });
         Ok(page)
     }
@@ -760,9 +885,39 @@ impl Actor {
         Ok(message)
     }
 
+    async fn readable_preview_audio(&self, room: &str, event: &str, generation: u64) -> Result<Value> {
+        use matrix_sdk::ruma::api::client::message::get_message_events::v3::Request;
+        {
+            let state = self.handle.state.read().unwrap();
+            ensure!(state.preview_generation == generation
+                && matches!(&state.room_list_page, RoomListPage::LinkedRoom(link) if link.room.as_str() == room),
+                "room link changed");
+        }
+        // /context can still serve an old, formerly public event after the
+        // room becomes private. Verify access at the live end of history too.
+        let client = &self.account.as_ref().context("sign in first")?.client;
+        let mut request = Request::backward(RoomId::parse(room)?);
+        request.limit = 1u32.into();
+        let read = client.send(request).with_request_config(client.request_config().disable_retry()).await;
+        self.preview_read(generation, room, None, read.map_err(Into::into))?;
+        ensure!(self.handle.state.read().unwrap().preview_generation == generation, "room link changed");
+        let result = self.preview_linked_room_message(room, event, Vec::new()).await;
+        self.preview_read(generation, room, Some(event), result)
+    }
+
     pub(super) async fn preview_linked_room_audio(&self, expected: &str, event: &str) -> Result<serde_json::Value> {
-        let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
+        let generation = self.handle.state.read().unwrap().preview_generation;
+        let message = self.readable_preview_audio(expected, event, generation).await?;
+        ensure!(message["eventId"] == event, "audio event changed");
+        self.handle.edit(|state| {
+            if state.preview_generation == generation {
+                state.update_preview_track(&self.handle.media, expected, &message);
+            }
+        });
         ensure!(message["audio"]["id"].is_string(), "message has no audio attachment");
+        let state = self.handle.state.read().unwrap();
+        ensure!(state.preview_generation == generation
+            && state.preview_track(expected, event) == message["audio"]["id"].as_str(), "audio preview hidden");
         Ok(message)
     }
 
@@ -772,28 +927,38 @@ impl Actor {
         Ok(message)
     }
 
-    pub(super) async fn preview_audio_action(&self, expected: &str, event: &str, position: Option<u64>) -> Result<serde_json::Value> {
-        let generation = self.handle.state.read().unwrap().preview_generation;
-        let message = self.preview_linked_room_message(expected, event, Vec::new()).await?;
-        let id = message["audio"]["id"].as_str().context("message has no audio attachment")?;
-        let file = self.handle.media.registered_download(id).context("audio preview unavailable")?;
-        ensure!(position.is_none() || !file.voice, "cannot seek voice messages in a public preview");
-        let mut result = Err(anyhow::anyhow!("room link changed"));
+    pub(super) async fn preview_audio_action(&self, target: PreviewAudioTarget, position: Option<u64>) -> Result<Value> {
+        let PreviewAudioTarget { room, event, id, generation } = target;
+        let media = &self.handle.media;
+        let session = media.session_id().context("sign in first")?;
+        let current = |state: &State| state.preview_generation == generation
+            && state.preview_track(&room, &event) == Some(id.as_str())
+            && media.session_id().as_ref() == Some(&session);
+        ensure!(current(&self.handle.state.read().unwrap()), "audio preview changed");
+        // The last seconds can finish while /context is in flight.
+        let was_playing = position.is_some() && media.registered_download(&id).is_some_and(|file|
+            media.audio_playback(Some((&room, &event, &file)))["status"] == "playing");
+        let message = self.readable_preview_audio(&room, &event, generation).await?;
+        let mut result = Err(anyhow::anyhow!("audio preview changed"));
         self.handle.edit(|state| {
-            if state.preview_generation == generation {
-                result = if let Some(position) = position {
-                    self.handle.media.seek_audio(expected, event, &file, std::time::Duration::from_millis(position))
-                } else {
-                    self.handle.media.toggle_audio(expected, event, &file)
-                };
-                if result.is_ok() {
-                    state.preview_audio = Some(message);
-                    state.preview_video = None;
-                }
+            if !current(state) { return; }
+            if message["eventId"] != event || message["sender"] != state.preview_tracks[&event].sender {
+                state.preview_audio_error(media, &room, Some(&event), &anyhow::anyhow!("preview event changed"));
+                return;
+            }
+            if message["audio"]["id"] != id {
+                state.update_preview_track(media, &room, &message);
+                return;
+            }
+            let continue_playing = was_playing && state.preview_audio.as_deref() == Some(event.as_str());
+            result = media.preview_audio(&room, &event, &id, position.map(std::time::Duration::from_millis), continue_playing);
+            if result.is_ok() {
+                state.preview_audio = Some(event.clone());
+                state.preview_video = None;
             }
         });
         result?;
-        Ok(serde_json::Value::Null)
+        Ok(Value::Null)
     }
 
     async fn preview_linked_room_message(
@@ -949,4 +1114,47 @@ impl Actor {
         self.handle.edit(|s| s.navigation.at_end = at_end);
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn preview_audio_retry_keeps_the_original_target_until_rechecked() {
+    use matrix_sdk::ruma::api::{
+        client::uiaa::UiaaResponse,
+        error::{ErrorBody, FromHttpResponseError},
+    };
+    use reqwest::StatusCode;
+
+    let response = |status| {
+        let error = ErrorBody::Json(Value::Null).into_error(status);
+        matrix_sdk::HttpError::Api(Box::new(FromHttpResponseError::Server(
+            UiaaResponse::MatrixError(error),
+        )))
+    };
+    let room = "!gallery:example.org";
+    let event = "$voice";
+    let media = crate::media::Media::new(tokio::runtime::Handle::current(), async_channel::bounded(1).0);
+    let mut state = State {
+        room_list_page: RoomListPage::LinkedRoom(LinkedRoom {
+            room: RoomId::parse(room).unwrap(), event: None, via: Vec::new(),
+        }),
+        ..Default::default()
+    };
+    let message = |id: &str| serde_json::json!({
+        "eventId": event, "sender": "@speaker:example.org", "audio": {"id": id}
+    });
+    state.update_preview_track(&media, room, &message("original"));
+    state.preview_audio = Some(event.into());
+    state.preview_audio_error(&media, room, Some(event), &response(StatusCode::TOO_MANY_REQUESTS).into());
+    assert!(state.preview_audio.is_none());
+    assert_eq!(state.preview_audio_target(room, event, None).unwrap().id, "original");
+
+    state.update_preview_track(&media, room, &message("replacement"));
+    assert!(state.preview_audio_target(room, event, Some("original")).is_none());
+    assert!(state.preview_audio_target(room, event, None).is_none());
+    assert_eq!(state.preview_track(room, event), Some("replacement"));
+    state.preview_audio_error(&media, room, None, &response(StatusCode::SERVICE_UNAVAILABLE).into());
+    assert_eq!(state.preview_track(room, event), Some("replacement"));
+    state.preview_audio_error(&media, room, None, &response(StatusCode::FORBIDDEN).into());
+    assert!(state.preview_track(room, event).is_none());
 }

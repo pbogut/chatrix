@@ -3,7 +3,7 @@ import { v_flex, h_flex, Button, TextView } from "gpui-base";
 import { plainMessage } from "./spoilers.js";
 import { pictureAsset } from "./picture.js";
 import { audioTime, voiceWaveform } from "./audio.js";
-import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, downloadPreviewVideo, togglePreviewAudio, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo, VideoPreview } from "chatrix";
+import { previewLinkedRoomMessages, previewLinkedRoomEvent, previewLinkedRoomSpoilers, linkedRoomPreviewUpdate, roomListPage, showRoomListPage, formatTimestamp, openMatrixLink, thumbnail, mediaPreviewVisible, openPreviewImage, downloadPreviewImage, downloadPreviewFile, downloadPreviewAudio, downloadPreviewVideo, togglePreviewAudio, previewAudioAvailable, previewAudioPlayback, seekPreviewAudio, AudioSeekBar, playPreviewVideo, VideoPreview } from "chatrix";
 
 const previewDownloads = {
   "download-preview-image": downloadPreviewImage,
@@ -107,7 +107,9 @@ export class RoomPreview {
             this.spoilers.set(message.eventId, spoiler);
           }
           const shown = spoiler.result;
-          const playback = message.audio && previewAudioPlayback(this.room, message.eventId);
+          const visibleAudio = message.audio && previewAudioAvailable(this.room, message.eventId, message.audio.id);
+          const audioTarget = visibleAudio && JSON.stringify([message.eventId, message.audio.id]);
+          const playback = visibleAudio && previewAudioPlayback(this.room, message.eventId);
           const audioAction = playback?.decoding ? "Decoding" : {loading:"Cancel loading", playing:"Pause", paused:"Resume", failed:"Retry"}[playback?.status] || "Play";
           const audioDuration = playback?.durationMs ?? message.audio?.durationMs;
           const audioClock = audioTime(playback?.positionMs) + (audioDuration == null ? "" : " / " + audioTime(audioDuration));
@@ -148,22 +150,22 @@ export class RoomPreview {
               .child(Button.new("download-preview-file:" + message.eventId).item_action("download-preview-file:" + message.eventId)
                 .accessibility_label("Download preview file: " + message.file.name).cursor_pointer()
                 .disabled(!!this.downloading).px(8).py(5).child("Download file")))
-            .when(!!message.audio, el => el
-              .child(Button.new("preview-audio:" + message.eventId).item_action("preview-audio:" + message.eventId)
-                .when(!message.audio.voice, button => button
-                  .item_key_action("left", "preview-audio-back:" + message.eventId)
-                  .item_key_action("right", "preview-audio-forward:" + message.eventId))
+            .when(!!message.audio && !visibleAudio, el => el.child(div().text_color(colors.muted).child("Media preview hidden")))
+            .when(!!visibleAudio, el => el
+              .child(Button.new("preview-audio:" + message.eventId).item_action("preview-audio:" + audioTarget)
+                .item_key_action("left", "preview-audio-back:" + audioTarget)
+                .item_key_action("right", "preview-audio-forward:" + audioTarget)
                 .accessibility_label(audioAction + (message.audio.voice ? " preview voice message: " : " preview audio: ") + message.audio.name)
                 .cursor_pointer().disabled(!!playback?.decoding || this.audioBusy === message.eventId)
                 .px(8).py(5).child(audioAction + (message.audio.voice ? " voice message" : " audio")))
               .when(message.audio.voice, box => box.child(voiceWaveform(message.audio, playback?.positionMs, audioDuration, colors)))
               .child(div().role("timer").accessibility_label(audioClock).text_color(colors.muted).child(audioClock))
-              .when(!message.audio.voice, box => box.child(AudioSeekBar.new("preview-seek-" + message.eventId, {
-                roomId:this.room, eventId:message.eventId, preview:true, durationMs:audioDuration,
+              .child(AudioSeekBar.new("preview-seek-" + message.eventId, {
+                roomId:this.room, eventId:message.eventId, audioId:message.audio.id, preview:true, durationMs:audioDuration,
                 label:"Seek preview audio: " + message.audio.name,
                 percent:audioDuration > 0 && playback?.status !== "loading" ? Math.round((playback?.positionMs || 0) * 100 / audioDuration) : null,
                 accent:colors.accent, track:colors.muted,
-              })))
+              }))
               .child(Button.new("download-preview-audio:" + message.eventId).item_action("download-preview-audio:" + message.eventId)
                 .accessibility_label("Download preview audio: " + message.audio.name).cursor_pointer()
                 .disabled(!!this.downloading).px(8).py(5).child("Download audio"))
@@ -217,14 +219,17 @@ export class RoomPreview {
           }
           if (id.startsWith("preview-audio:") || id.startsWith("preview-audio-back:") || id.startsWith("preview-audio-forward:")) {
             if (this.audioBusy) return;
-            this.audioBusy = id.slice(id.indexOf(":") + 1); this.error = ""; cx.notify();
+            const [event, audioId] = JSON.parse(id.slice(id.indexOf(":") + 1));
+            if (!previewAudioAvailable(this.room, event, audioId)) return;
             const seek = !id.startsWith("preview-audio:");
-            const position = (previewAudioPlayback(this.room, this.audioBusy)?.positionMs || 0)
-              + (id.startsWith("preview-audio-forward:") ? 5000 : -5000);
+            const playback = previewAudioPlayback(this.room, event);
+            if (seek && playback?.status === "loading") return;
+            const position = (playback?.positionMs || 0) + (id.startsWith("preview-audio-forward:") ? 5000 : -5000);
+            this.audioBusy = event; this.error = ""; cx.notify();
             cx.spawn(async cx => {
               try {
-                if (seek) await seekPreviewAudio(this.room, this.audioBusy, Math.max(0, position));
-                else await togglePreviewAudio(this.room, this.audioBusy);
+                if (seek) await seekPreviewAudio(this.room, event, Math.max(0, position), audioId);
+                else await togglePreviewAudio(this.room, event, audioId);
               }
               catch (error) { this.error = String(error); }
               finally { this.audioBusy = null; cx.notify(); }

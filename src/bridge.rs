@@ -413,19 +413,19 @@ pub fn chat(
             let room = args.string(0)?;
             let event = args.string(1)?;
             let state = playback.state.read().unwrap();
-            if !state.download(room, event).is_some_and(|file| file.audio) {
+            let Some(file) = state.download(room, event).filter(|file| file.audio) else {
                 return Ok(HostValue::Null);
-            }
-            Ok(host(playback.media.audio_playback(Some((room, event)))))
+            };
+            Ok(host(playback.media.audio_playback(Some((room, event, file)))))
         })
         .function("previewAudioPlayback", move |args| {
             let room = args.string(0)?;
             let event = args.string(1)?;
             let state = preview_playback.state.read().unwrap();
-            if !matches!(&state.room_list_page, crate::backend::RoomListPage::LinkedRoom(link) if link.room.as_str() == room) {
+            let Some(file) = state.preview_track(room, event).and_then(|id| preview_playback.media.registered_download(id)) else {
                 return Ok(HostValue::Null);
-            }
-            Ok(host(preview_playback.media.audio_playback(Some((room, event)))))
+            };
+            Ok(host(preview_playback.media.audio_playback(Some((room, event, &file)))))
         })
         .function("openVoiceRecorder", move |args| {
             recorder.try_send(FramePage::Voice(attachment_target(args, 1)?))
@@ -702,6 +702,7 @@ pub fn chat(
         "deviceSearchEnabled",
         "roomListPage",
         "linkedRoomPreviewUpdate",
+        "previewAudioAvailable",
         "roomCreationPolicy",
         "directoryServers",
         "roomListSections",
@@ -780,6 +781,7 @@ pub fn chat(
                 "deviceSearchEnabled" => json!(s.event_indexing.unwrap_or(true)),
                 "roomListPage" => json!(s.room_list_page),
                 "linkedRoomPreviewUpdate" => json!(s.preview_update),
+                "previewAudioAvailable" => json!(s.preview_track(args.string(0)?, args.string(1)?) == Some(args.string(2)?)),
                 "roomCreationPolicy" => json!(s.room_creation),
                 "roomListSections" => json!(s.appearance.room_sections.ordered(
                     &s.preferences.room_sections, &s.setting_defaults.room_sections)),
@@ -1095,10 +1097,17 @@ pub fn chat(
                 "previewLinkedRoomEvent" => RoomAction::PreviewLinkedRoomEvent {
                     room: id, event: args.string(1)?.into(),
                 },
-                "togglePreviewAudio" => RoomAction::TogglePreviewAudio { room: id, event: args.string(1)?.into() },
-                "seekPreviewAudio" => RoomAction::SeekPreviewAudio {
-                    room: id, event: args.string(1)?.into(), position: args.integer(2)?.max(0) as u64,
-                },
+                "togglePreviewAudio" | "seekPreviewAudio" => {
+                    let index = if name == "seekPreviewAudio" { 3 } else { 2 };
+                    let expected = args.get(index).filter(|v| !v.is_null()).map(|_| args.string(index)).transpose()?;
+                    let target = backend.state.read().unwrap().preview_audio_target(&id, args.string(1)?, expected)
+                        .ok_or_else(|| HostError::new("audio preview unavailable"))?;
+                    if name == "seekPreviewAudio" {
+                        RoomAction::SeekPreviewAudio { target, position: args.integer(2)?.max(0) as u64 }
+                    } else {
+                        RoomAction::TogglePreviewAudio(target)
+                    }
+                }
                 "previewLinkedRoomSpoilers" => RoomAction::PreviewLinkedRoomSpoilers {
                     room: id, event: args.string(1)?.into(), version: args.string(2)?.into(),
                     revealed: string_array(args.value(3)?)?,
@@ -1850,7 +1859,19 @@ async fn save_preview_attachment(backend: Backend, picker: Sender<NativeFilePick
         || backend.media.session_id().as_ref() != Some(&session) || current[kind]["id"] != id {
         return Err(HostError::new("attachment preview changed"));
     }
-    backend.media.save_download(session, file, path).await.map_err(|error| HostError::new(format!("{error:#}")))?;
+    // Saving a preview recording must also notice revoked download permission.
+    let audio = matches!(target, PreviewDownload::Audio);
+    if let Err(error) = backend.media.save_download_with_cache(session.clone(), file, path, !audio).await {
+        if audio && crate::media::Media::access_denied(&error) {
+            let state = backend.state.read().unwrap();
+            if state.preview_generation == generation && state.preview_track(&room, &event) == Some(id)
+                && backend.media.session_id().as_ref() == Some(&session)
+            {
+                backend.media.check_preview_audio(&room, &event, None);
+            }
+        }
+        return Err(HostError::new(format!("{error:#}")));
+    }
     Ok(HostValue::Bool(true))
 }
 

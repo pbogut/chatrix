@@ -171,9 +171,10 @@ declare module "chatrix" {
   /** Seek audio or a voice message in the open room. Idle and paused audio stay paused.
    * Voice positions are saved on this device until playback finishes. */
   export function seekAudio(roomId: string, eventId: string, positionMs: number): void;
-  /** Percentage slider for audio and voice messages in the room, threads, pins and Files.
-   * Set preview only for ordinary audio in a public preview. */
-  export const AudioSeekBar: { new: (id: string, props: {roomId: string; eventId: string; label?: string; percent: number | null; accent?: string; track?: string; preview?: boolean; durationMs?: number | null}) => import("gpui-kit").NativeElement };
+  /** Percentage slider for audio and voice messages. Pass null for percent while loading or if duration is unknown.
+   * In public history set preview: true and pass message.audio.id as audioId, plus durationMs.
+   * Release rechecks the recording and access. */
+  export const AudioSeekBar: { new: (id: string, props: {roomId: string; eventId: string; label?: string; percent: number | null; accent?: string; track?: string; preview?: boolean; audioId?: string; durationMs?: number | null}) => import("gpui-kit").NativeElement };
   /** Play, pause or resume this audio message. Toggling while loading cancels. */
   export function toggleAudio(roomId: string, eventId: string): void;
   export function playVideo(roomId: string, eventId: string): Promise<void>;
@@ -307,13 +308,19 @@ declare module "chatrix" {
    * Rust owns playback across mod reloads; preview closure, replacement and redaction stop it.
    * Resolves when the player closes. */
   export function playPreviewVideo(roomId: string, eventId: string): Promise<void>;
-  /** Start/pause/resume audio in the current preview. Refetches the event; playback stays in Rust across mod reloads.
-   * Closing/changing the preview stops it. Streamed redaction or replacement also stops it. */
-  export function togglePreviewAudio(roomId: string, eventId: string): Promise<void>;
+  /** Check message.audio.id against the current preview, media visibility and moderation rules. */
+  export function previewAudioAvailable(roomId: string, eventId: string, audioId: string): boolean;
+  /** Refetch and toggle audio or a voice message in the current preview. Playback survives mod reloads.
+   * Pass message.audio.id from the rendered row. Required after the recording changes.
+   * Closing the preview, losing access, redacting or replacing the recording stops playback. */
+  export function togglePreviewAudio(roomId: string, eventId: string, audioId?: string): Promise<void>;
+  /** Includes a paused position saved on this device for the same accessible voice recording. */
   export function previewAudioPlayback(roomId: string, eventId: string): AudioPlayback | null;
-  /** Seek an ordinary preview audio attachment in milliseconds, preserving paused/playing state.
-   * Seeking before Play loads the attachment paused at that position. Voice messages are rejected. */
-  export function seekPreviewAudio(roomId: string, eventId: string, positionMs: number): Promise<void>;
+  /** Seek a visible audio attachment or voice message in public history without joining.
+   * Idle and paused messages stay paused. Playing messages continue at the new position.
+   * Pass message.audio.id from the rendered row. Required after the recording changes.
+   * Rust rechecks the event and rejects stale requests. Voice positions stay on this device. */
+  export function seekPreviewAudio(roomId: string, eventId: string, positionMs: number, audioId?: string): Promise<void>;
   /** Latest page polled by Rust every five seconds while online and a preview is open.
    * History contains refreshed previously read pages after streamed edits/redactions.
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */

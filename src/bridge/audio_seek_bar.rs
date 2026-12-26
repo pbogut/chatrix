@@ -1,8 +1,8 @@
-use crate::backend::{Backend, Command, RoomAction};
+use crate::backend::{Backend, Command, PreviewAudioTarget, RoomAction};
 use gpui::{prelude::*, *};
 use gpui_base::{
-    slider::{SliderEvent, SliderState},
     Slider, SliderIndicator, SliderThumb, SliderTrack,
+    slider::{SliderEvent, SliderState},
 };
 use herdr_shell::{ComponentArgs, HostValue};
 use std::time::Duration;
@@ -18,15 +18,37 @@ pub(super) fn build(args: ComponentArgs<'_>, backend: &Backend) -> AnyElement {
             .unwrap_or(fallback)
     };
     let percent = args.props().get("percent").and_then(HostValue::as_number);
-    let preview = args.props().get("preview").and_then(HostValue::as_bool).unwrap_or(false);
+    let preview = if args.props().get("preview").and_then(HostValue::as_bool) == Some(true) {
+        let Some(target) =
+            backend
+                .state
+                .read()
+                .unwrap()
+                .preview_audio_target(room, event, text("audioId"))
+        else {
+            return div().into_any_element();
+        };
+        Some(target)
+    } else {
+        None
+    };
+    // Key the release handler by the route and recording captured at render time.
+    let key = preview
+        .as_ref()
+        .map(|t| format!("{}:{}", t.generation, t.id))
+        .unwrap_or_default();
     AudioSeekBar {
-        id: format!("{}:{room}:{event}:{preview}", args.id()).into(),
+        id: format!("{}:{room}:{event}:{key}", args.id()).into(),
         room: room.to_owned(),
         event: event.to_owned(),
         backend: backend.clone(),
         preview,
-        duration_ms: args.props().get("durationMs").and_then(HostValue::as_number)
-            .filter(|value| value.is_finite() && *value >= 0.).map(|value| value as u64),
+        duration_ms: args
+            .props()
+            .get("durationMs")
+            .and_then(HostValue::as_number)
+            .filter(|value| value.is_finite() && *value >= 0.)
+            .map(|value| value as u64),
         percent: percent
             .filter(|n| n.is_finite())
             .map(|n| n.clamp(0., 100.) as f32),
@@ -43,7 +65,7 @@ struct AudioSeekBar {
     room: String,
     event: String,
     backend: Backend,
-    preview: bool,
+    preview: Option<PreviewAudioTarget>,
     duration_ms: Option<u64>,
     percent: Option<f32>,
     label: String,
@@ -70,13 +92,18 @@ impl RenderOnce for AudioSeekBar {
         let slider = window.use_keyed_state(id.clone(), cx, |_, cx: &mut Context<SliderState>| {
             cx.subscribe(&cx.entity(), move |_, _, change, _| {
                 if let SliderEvent::Release(value) = change {
-                    if preview {
-                        let playback = backend.media.audio_playback(Some((&room, &event)));
+                    if let Some(target) = &preview {
+                        let Some(file) = backend.media.registered_download(&target.id) else {
+                            return;
+                        };
+                        let playback = backend.media.audio_playback(Some((&room, &event, &file)));
                         if playback["status"] != "loading"
-                            && let Some(duration) = playback["durationMs"].as_u64().or(duration_ms) {
+                            && let Some(duration) = playback["durationMs"].as_u64().or(duration_ms)
+                        {
                             backend.dispatch(Command::Room(RoomAction::SeekPreviewAudio {
-                                room:room.clone(), event:event.clone(),
-                                position:(f64::from(value.end()) * duration as f64 / 100.).round() as u64,
+                                target: target.clone(),
+                                position: (f64::from(value.end()) * duration as f64 / 100.).round()
+                                    as u64,
                             }));
                         }
                         return;
@@ -85,7 +112,7 @@ impl RenderOnce for AudioSeekBar {
                     let Some(file) = state.download(&room, &event) else {
                         return;
                     };
-                    let playback = backend.media.audio_playback(Some((&room, &event)));
+                    let playback = backend.media.audio_playback(Some((&room, &event, file)));
                     if playback["status"] == "loading" {
                         return;
                     }

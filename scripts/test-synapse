@@ -8,12 +8,14 @@ visual_volume=
 container=
 mailbox=
 peer=
+audio=
 cleanup() {
     if [[ -n $mailbox ]]; then docker rm -f "$mailbox" >/dev/null; fi
     if [[ -n $container ]]; then docker rm -f "$container" >/dev/null; fi
     docker volume rm "$volume" >/dev/null
     if [[ -n $visual_volume ]]; then docker volume rm "$visual_volume" >/dev/null; fi
     if [[ -n $peer ]]; then rm -rf -- "$peer"; fi
+    if [[ -n $audio ]]; then rm -f -- "$audio"; fi
 }
 trap cleanup EXIT
 docker run --rm -v "$volume:/data" -e SYNAPSE_SERVER_NAME=chatrix.test \
@@ -272,7 +274,9 @@ elif [[ ${1:-} == --section-keys || ${1:-} == --language || ${1:-} == --debug-se
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
 elif [[ ${1:-} == --guest-session ]]; then
-    cargo test --locked -p chatrix guest_session_reads_public_history -- --ignored --nocapture
+    audio=$(mktemp)
+    echo 'pcm.!default { type null }' > "$audio"
+    ALSA_CONFIG_PATH="$audio" cargo test --locked -p chatrix guest_session_reads_public_history -- --ignored --nocapture
 elif [[ ${1:-} == --guest || ${1:-} == --guest-denied || ${1:-} == --session-push ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix

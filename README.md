@@ -90,11 +90,11 @@ GIFs stay still by default. Hover over a GIF or give it keyboard focus to play i
 
 File attachments show their filename, type, byte size and caption. **Download file** opens the same native Save dialog. Rust rechecks the file after selection and saves its original bytes.
 
-Audio attachments offer Play, Pause and Resume with elapsed time. For ordinary audio, drag the seek bar or focus the playback button and use Left or Right to move five seconds. Seeking before Play leaves it paused. Playback stays in Rust when the timeline mod is replaced. Closing or changing the preview stops it, as does a streamed redaction or attachment replacement.
+Guests and signed-in people can seek through audio attachments and voice messages in public history without joining. Drag the slider or focus the playback button and press Left or Right to move five seconds. Seeking before Play or while paused stays silent. During playback the recording continues from the new position.
 
 **Download audio** saves the original attachment through the native Save dialog without changing playback or the paused position. Chatrix rechecks the event after file selection.
 
-In public previews you can play, pause and resume voice messages. Join the room to seek through them. Closing and reopening the preview, or restarting Chatrix, restores **Resume voice message** on this device. Finishing the recording clears that saved position.
+Replacing the timeline mod keeps audio playing. Closing the preview stops playback. Reopen it, even after restarting Chatrix, to **Resume voice message** on this device. Finishing the recording clears the saved position. If the recording changes, disappears or becomes inaccessible, Chatrix stops playback and drops the old position. Older versions saved only the playback time, so those previews start over once after upgrading.
 
 Voice messages in rooms, threads and public previews draw 39 amplitude bars and mark the portion already played. The clock and progress update during playback. Pausing keeps them in place. Missing waveform data shows a flat baseline. Focus the playback button and press Space to play or pause.
 
@@ -578,7 +578,7 @@ Use `scripts/test-synapse --visual` for side-by-side screenshots of Home, the DM
 
 `scripts/test-synapse --attachments` drives the native file picker, sends an image with a caption, and checks its color on the recipient's screen. The test starts a private D-Bus session with a GTK file chooser portal, or `xdg-desktop-portal-termfilechooser` and YAD on distributions where the GTK portal lacks a file chooser.
 
-`scripts/test-synapse --guest` checks public previews, including GIF frames, video, audio and downloads. Set `CHATRIX_TEST_ARTIFACTS` to an empty directory to keep the screenshots and downloads. Run file-picker journeys one at a time when the termfilechooser portal uses a shared `/tmp/termfilechooser.portal` file.
+`scripts/test-synapse --guest` checks public previews, including GIF frames, video, audio and downloads. It records the sound after voice seeks and checks Synapse for writes by guest and signed-in listeners. `--guest-session` tests the backend with valid and stale requests. Set `CHATRIX_TEST_ARTIFACTS` to an empty directory to keep the screenshots and downloads. Run file-picker journeys one at a time when the termfilechooser portal uses a shared `/tmp/termfilechooser.portal` file.
 
 `scripts/test-synapse --element-media` exchanges two images between Chatrix and Element Desktop in the encrypted workshop. It uses the file chooser and Playwright dependencies above. The test checks the received pixel colors and saves `chatrix-received-indigo.png` and `element-received-ochre.png` in `CHATRIX_TEST_ARTIFACTS`.
 

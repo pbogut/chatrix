@@ -32,6 +32,7 @@ mod messages;
 mod pin_reads;
 mod mjolnir;
 mod navigation;
+pub(crate) use navigation::PreviewAudioTarget;
 mod notifications;
 pub(crate) use notifications::{
     grouped_settings, keyword_settings, message_notification_modes, room_notification_mode,
@@ -369,7 +370,8 @@ pub struct State {
     pub preview_update: Option<navigation::PreviewUpdate>,
     pub(crate) preview_generation: u64,
     pub(crate) preview_images: std::collections::BTreeMap<String, Value>,
-    pub(crate) preview_audio: Option<Value>,
+    preview_tracks: std::collections::BTreeMap<String, navigation::PreviewTrack>,
+    pub(crate) preview_audio: Option<String>,
     pub(crate) preview_video: Option<Value>,
     preview_revision: u64,
     preview_pages: std::collections::BTreeSet<String>,
@@ -1278,8 +1280,11 @@ impl Backend {
             state.preview_pages.clear();
             state.preview_event = None;
             state.preview_images.clear();
+            state.preview_tracks.clear();
             state.preview_audio = None;
             state.preview_video = None;
+        } else if !state.preview_tracks.is_empty() || state.preview_audio.is_some() {
+            state.stop_hidden_preview_audio(&self.media);
         }
         drop(state);
         let _ = self.wake.try_send(());

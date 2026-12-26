@@ -355,8 +355,10 @@ async fn guest_session_reads_public_history() -> Result<()> {
     wait(&backend, "unjoined video thumbnail", |_| backend.media.thumbnail(thumbnail).is_some()).await?;
     println!("PASS: an unjoined guest fetched a video thumbnail through an opaque handle without fetching its video source.");
     let waveform: Vec<u32> = [0, 512, 2048].into_iter().flat_map(|amplitude| [amplitude; 39]).collect();
+    let recording = crate::media::voice::Clip::encode(vec![0.; 9 * 48000], 48000)?;
+    let upload = owner.client.media().upload(&"audio/ogg".parse()?, recording.bytes.to_vec(), None).await?;
     let voice_content = serde_json::json!({
-        "msgtype":"m.audio", "body":"PreviewVoice.ogg", "url":"mxc://chatrix.test/unfetched-voice",
+        "msgtype":"m.audio", "body":"PreviewVoice.ogg", "url":upload.content_uri,
         "org.matrix.msc1767.audio":{"duration":9000,"waveform":waveform}, "org.matrix.msc3245.voice":{},
     });
     let voice = public.send_raw("m.room.message", voice_content.clone()).await?;
@@ -370,9 +372,31 @@ async fn guest_session_reads_public_history() -> Result<()> {
     ensure!(message["audio"]["durationMs"] == 9000 && message["audio"]["voice"] == true,
         "voice fallback duration missing");
     ensure!(!message.to_string().contains("mxc://"), "voice waveform exposed its source");
-    backend.request(Command::Room(RoomAction::SeekPreviewAudio {
-        room:public.room_id().to_string(), event:voice.response.event_id.to_string(), position:5000,
-    })).await.expect_err("an unjoined guest could seek a preview voice message");
+    let voice_id = voice.response.event_id.as_str();
+    let target = |id: Option<&str>| backend.state.read().unwrap().preview_audio_target(public.room_id().as_str(), voice_id, id)
+        .context("missing preview audio target");
+    let original = target(message["audio"]["id"].as_str())?;
+    let seek = |target| Command::Room(RoomAction::SeekPreviewAudio { target, position: 5000 });
+    backend.request(seek(original.clone())).await?;
+    wait(&backend, "paused guest voice seek", |_| backend.media.audio_playback(None)["status"] == "paused").await?;
+    ensure!(backend.media.audio_playback(None)["positionMs"] == 5000, "wrong guest seek position");
+    let mut stale = original.clone();
+    stale.generation = stale.generation.wrapping_sub(1);
+    backend.request(seek(stale)).await.expect_err("stale preview generation accepted");
+    let mut stale = original.clone();
+    stale.id = "different-session".into();
+    backend.request(seek(stale)).await.expect_err("stale preview media handle accepted");
+    ensure!(backend.media.audio_playback(None)["positionMs"] == 5000, "stale request changed valid playback");
+    backend.request(Command::MediaEventOverrides(serde_json::json!({voice_id:false}).to_string())).await?;
+    backend.request(seek(original.clone())).await.expect_err("hidden audio accepted");
+    ensure!(backend.media.audio_playback(None).is_null(), "hidden preview remained active");
+    backend.request(Command::MediaEventOverrides("null".into())).await?;
+    let file = backend.media.registered_download(&original.id).context("missing preview audio")?;
+    ensure!(backend.media.audio_playback(Some((&original.room, voice_id, &file))).is_null(),
+        "restoring visibility brought back a hidden voice position");
+    backend.state.write().unwrap().ignored_users.push(message["sender"].as_str().unwrap().into());
+    backend.request(seek(original.clone())).await.expect_err("ignored sender accepted");
+    backend.state.write().unwrap().ignored_users.clear();
     let mut without_waveform = voice_content;
     without_waveform["org.matrix.msc1767.audio"] = serde_json::json!({"duration":9000});
     public.send_raw("m.room.message", serde_json::json!({
@@ -382,6 +406,31 @@ async fn guest_session_reads_public_history() -> Result<()> {
     })).await?;
     ensure!(backend.request(fetch_voice()).await?["audio"]["waveform"] == serde_json::json!([]),
         "edited voice retained its old waveform");
+    backend.request(seek(original.clone())).await?;
+    let mut replacement = without_waveform.clone();
+    replacement["url"] = serde_json::json!("mxc://chatrix.test/replacement-voice");
+    public.send_raw("m.room.message", serde_json::json!({
+        "msgtype":"m.audio", "body":"* PreviewVoice.ogg", "m.new_content":replacement,
+        "m.relates_to":{"rel_type":"m.replace", "event_id":voice_id},
+    })).await?;
+    backend.request(seek(original.clone())).await.expect_err("replaced preview source accepted");
+    ensure!(backend.media.audio_playback(None).is_null(), "old audio remained active after replacement");
+    let updated = backend.request(fetch_voice()).await?;
+    ensure!(target(Some(&original.id)).is_err() && target(None).is_err(), "stale mod control retargeted to replacement");
+    let edited = target(updated["audio"]["id"].as_str())?;
+    ensure!(edited.id != original.id, "replacement retained the old handle");
+    // The edit points to a missing MXC, but the event itself remains readable.
+    backend.request(seek(edited.clone())).await?;
+    wait(&backend, "missing preview media", |_| backend.media.audio_playback(None)["status"] == "failed").await?;
+    ensure!(backend.media.audio_playback(None)["positionMs"] == 0, "missing media retained the seek offset");
+    backend.media.stop_playback();
+    let missing = backend.media.registered_download(&edited.id).context("missing edited audio handle")?;
+    ensure!(backend.media.audio_playback(Some((&edited.room, voice_id, &missing))).is_null(),
+        "failed media download left Resume available");
+    public.redact(&voice.response.event_id, None, None).await?;
+    backend.request(seek(edited.clone())).await.expect_err("redacted preview seek accepted");
+    backend.request(Command::Room(RoomAction::TogglePreviewAudio(edited))).await.expect_err("redacted preview resumed");
+    println!("PASS: an unjoined guest sought to five seconds. Stale routes, hidden media, ignored senders, replacements and redactions blocked playback.");
     println!("PASS: preview voice metadata normalized 117 amplitudes into 39 bounded bars, used the voice duration fallback, concealed the source and removed an edited waveform.");
     public.redact(&picture.response.event_id, None, None).await?;
     wait(&backend, "redacted preview viewer target", |state| state.preview_images.get(picture.response.event_id.as_str())
@@ -411,7 +460,24 @@ async fn guest_session_reads_public_history() -> Result<()> {
         update.page.as_ref().is_some_and(|page| page["messages"].as_array().is_some_and(|messages|
             messages.iter().any(|message| message["eventId"] == live.response.event_id.as_str()
                 && message["body"] == "Removed message"))))).await?;
+    let last = public.send_raw("m.room.message", without_waveform).await?;
+    let last_id = last.response.event_id.as_str();
+    let last_message = backend.request(Command::Room(RoomAction::PreviewLinkedRoomAudio {
+        room:original.room.clone(), event:last_id.into(),
+    })).await?;
+    let last_target = backend.state.read().unwrap().preview_audio_target(
+        &original.room, last_id, last_message["audio"]["id"].as_str(),
+    ).context("missing last preview target")?;
+    backend.request(seek(last_target.clone())).await?;
+    wait(&backend, "paused before losing history access", |_| backend.media.audio_playback(None)["status"] == "paused").await?;
+    public.send_state_event_raw("m.room.history_visibility", "", serde_json::json!({"history_visibility":"joined"})).await?;
+    backend.request(seek(last_target.clone())).await.expect_err("seek accepted after history access was lost");
+    backend.request(Command::Room(RoomAction::TogglePreviewAudio(last_target))).await.expect_err("inaccessible audio resumed");
+    ensure!(backend.media.audio_playback(Some((&original.room, last_id, &file))).is_null(),
+        "lost history access retained a voice position");
+    println!("PASS: losing access to public history blocked seeking and cleared the paused recording.");
     backend.request(Command::ShowRoomListPage(crate::backend::RoomListPage::Rooms)).await?;
+    backend.request(seek(original)).await.expect_err("seek accepted after closing the preview");
     public.send(RoomMessageEventContent::text_plain("AfterPreviewClosed")).await?;
     tokio::time::sleep(Duration::from_secs(6)).await;
     ensure!(backend.state.read().unwrap().preview_update.is_none(), "closed preview received an update");
