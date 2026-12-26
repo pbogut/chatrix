@@ -262,6 +262,11 @@ if [[ ${1:-} == --reference || ${1:-} == --keyboard || ${1:-} == --room-tabs || 
     fi
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
+elif [[ ${1:-} == --permission-defaults ]]; then
+    export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
+    cargo build --locked -p chatrix
+    CHATRIX_TEST_CONTAINER="$container" xvfb-run -a -s "-screen 0 1280x900x24 -nolisten tcp" \
+        "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py "$1"
 elif [[ ${1:-} == --sso ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     # The room seed uses password login. Expose only SSO for the client journey.
