@@ -463,7 +463,7 @@ def compare_policies(page):
     print("PASS: Element hid the message revealed only in Chatrix, read its personal rule, published a server rule and saw Chatrix remove it.", flush=True)
 
 
-def capture(root, output, mode, resume_device=None, *, federate=None, advanced=True):
+def capture(root, output, mode, resume_device=None, *, federate=None, advanced=True, labs=None):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
@@ -480,13 +480,14 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
         **({"default_federate":federate} if federate is not None else {}),
         "force_verification": False, "default_theme": "dark", "disable_guests": True,
         **({"bug_report_endpoint_url":"local"} if mode == "--help-tabs" else {}),
-        "show_labs_settings": True, "setting_defaults": {"analyticsOptIn": False,
+        "setting_defaults": {"analyticsOptIn": False,
             **({"UIFeature.advancedSettings":advanced} if mode == "--room-alternatives" else {}),
             **({"UIFeature.allowCreatingPublicSpaces":False} if mode == "--public-spaces" else {}),
             **({"UIFeature.allowCreatingPublicRooms":False} if mode == "--public-rooms" else {})},
         **({"posthog":{"project_api_key":"fixture", "api_host":server}} if mode in ("--session-records", "--analytics", "--security-tabs") else {}),
         **({"integrations_rest_url":"https://manager.example", "integrations_ui_url":"https://manager.example/ui"} if mode == "--integration-provisioning" else {}),
-        "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir"},
+        **(labs if labs is not None else {"show_labs_settings": True,
+            "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir"}}),
     }))
     env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
                XDG_DATA_HOME=str(root / "data"), XDG_CACHE_HOME=str(root / "cache"))
@@ -527,9 +528,13 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                 else:
                     page.set_viewport_size({"width": 1120, "height": 740})
                 if resume_device:
-                    from recovery_indicator_journey import element
                     page.locator(".mx_LeftPanel").wait_for(timeout=45000)
                     assert page.evaluate("window.mxMatrixClientPeg.get().getDeviceId()") == resume_device
+                    if mode == "--conditional-tabs":
+                        from conditional_tabs_journey import element_restart
+                        element_restart(page, labs)
+                        return
+                    from recovery_indicator_journey import element
                     element(page, output, restarted=True)
                     return
                 # Same session keys as Element's own Playwright login fixture.
@@ -541,7 +546,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--recovery-indicator", "--profile-retry")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -570,6 +575,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     page.evaluate("location.hash = '/home'")
                     page.locator(".mx_HomePage").wait_for()
                     shot("home")
+                    if mode == "--conditional-tabs":
+                        from conditional_tabs_journey import element
+                        element(page, shot)
+                        return session["device_id"]
                     if mode == "--help-tabs":
                         from help_tabs_journey import element
                         element(page, shot)
@@ -1203,6 +1212,13 @@ if __name__ == "__main__":
     output.mkdir(parents=True, exist_ok=True)
     print("Reference output:", output, flush=True)
     mode = next(iter(sys.argv[1:]), None)
+    if mode == "--conditional-tabs":
+        from conditional_tabs_journey import HIDDEN, LOCKED
+        with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
+            device = capture(Path(tmp), output, mode, labs={})
+            for labs in (HIDDEN, LOCKED):
+                capture(Path(tmp), output, mode, resume_device=device, labs=labs)
+        sys.exit(0)
     deployments = [(True, True), (False, True), (False, False)] if mode == "--room-alternatives" else [(None, True)]
     for federate, advanced in deployments:
         with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:

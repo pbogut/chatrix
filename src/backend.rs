@@ -353,7 +353,9 @@ pub struct State {
     pub identity_server: Option<String>,
     dehydration_envelope: Option<Value>,
     dehydration_error: String,
-    pub grouped_notifications_default: bool,
+    show_labs_settings: bool,
+    video_rooms_config: Option<bool>,
+    grouped_notifications_default: Option<bool>,
     pub bridge_state_config: Option<bool>,
     pub mjolnir_config: Option<bool>,
     pub policy_lists: mjolnir::Lists,
@@ -609,8 +611,22 @@ impl State {
         order
     }
 
+    pub fn labs_flags_visible(&self) -> bool {
+        self.show_labs_settings || self.appearance.developer_mode(&self.preferences, &self.setting_defaults)
+    }
+
+    // Element demotes an explicitly disabled beta to an experimental flag.
+    // Its device override still takes precedence over the deployment default.
+    pub fn notification_lab_visible(&self) -> bool {
+        self.grouped_notifications_default != Some(false) || self.labs_flags_visible()
+    }
+
+    pub fn labs_visible(&self) -> bool {
+        !self.guest && (self.video_rooms_config != Some(false) || self.notification_lab_visible())
+    }
+
     pub fn mjolnir_enabled(&self) -> bool {
-        self.mjolnir_config
+        !self.guest && self.mjolnir_config
             .or(self.appearance.mjolnir)
             .unwrap_or(false)
     }
@@ -654,7 +670,8 @@ impl State {
     pub fn grouped_notifications(&self) -> bool {
         self.desktop_settings
             .grouped
-            .unwrap_or(self.grouped_notifications_default)
+            .or(self.grouped_notifications_default)
+            .unwrap_or(false)
     }
     pub fn showing_live_chat(&self) -> bool {
         !matches!(self.room_list_page, RoomListPage::LinkedRoom(_))
@@ -1942,9 +1959,9 @@ impl Actor {
             s.event_indexing = account.event_indexing;
             s.search_storage_error.clone_from(&account.search_error);
             s.push_rules = stored_rules.map(|content| content.global);
-            s.grouped_notifications_default = self
-                .deployment
-                .feature_enabled("feature_notification_settings2");
+            s.show_labs_settings = self.deployment.show_labs_settings;
+            s.video_rooms_config = self.deployment.feature_override("feature_video_rooms");
+            s.grouped_notifications_default = self.deployment.feature_override("feature_notification_settings2");
             s.report_notice = self.deployment.report_event.notice();
             s.user_notice = user_notice;
             s.configured_directories.clone_from(&self.deployment.room_directory.servers);
@@ -3016,11 +3033,12 @@ impl Actor {
                     ensure!(!account.guest && timezone_profile::supported(client).await?,
                         "your homeserver does not allow publishing a timezone");
                 }
-                ensure!(
-                    !matches!(key.as_str(), "feature_bridge_state" | "feature_mjolnir")
-                        || self.deployment.feature_override(&key).is_none(),
-                    "this feature is controlled by the deployment"
-                );
+                if matches!(key.as_str(), "feature_bridge_state" | "feature_mjolnir") {
+                    ensure!(!account.guest && self.handle.state.read().unwrap().labs_flags_visible(),
+                        "experimental settings are unavailable");
+                    ensure!(self.deployment.feature_override(&key).is_none(),
+                        "this feature is controlled by the deployment");
+                }
                 let settings =
                     crate::appearance::Appearance::change(&account.directory, &key, &value)?;
                 if key == "lowBandwidth" {
@@ -3506,6 +3524,10 @@ impl Actor {
                 }
             }
             Command::DesktopNotifications(key, value) => {
+                if key == "feature_notification_settings2" {
+                    ensure!(!account.guest && self.handle.state.read().unwrap().notification_lab_visible(),
+                        "notification settings beta is unavailable");
+                }
                 let settings =
                     crate::desktop::NotificationSettings::change(&account.directory, &key, value)?;
                 self.handle.edit(|s| s.desktop_settings = settings);
@@ -4854,6 +4876,31 @@ impl Actor {
             s.dm_trust = None;
         });
     }
+}
+
+#[test]
+fn labs_visibility_and_feature_precedence() {
+    let mut s = State::default();
+    assert!(s.labs_visible() && s.notification_lab_visible());
+    assert!(!s.labs_flags_visible() && !s.grouped_notifications() && !s.mjolnir_enabled());
+    s.grouped_notifications_default = Some(false);
+    s.desktop_settings.grouped = Some(true);
+    assert!(s.grouped_notifications() && !s.notification_lab_visible() && s.labs_visible());
+    s.video_rooms_config = Some(false);
+    s.appearance.mjolnir = Some(true);
+    assert!(!s.labs_visible() && s.mjolnir_enabled());
+    s.preferences.developer_mode = Some(true);
+    assert!(s.labs_visible() && s.notification_lab_visible());
+    s.appearance.developer_mode = Some(false);
+    assert!(!s.labs_visible());
+    s.show_labs_settings = true;
+    s.mjolnir_config = Some(false);
+    s.bridge_state_config = Some(true);
+    s.appearance.bridge_state = Some(false);
+    assert!(s.labs_visible() && !s.mjolnir_enabled() && s.bridge_state_enabled());
+    s.guest = true;
+    s.mjolnir_config = Some(true);
+    assert!(!s.labs_visible() && !s.mjolnir_enabled());
 }
 
 type RoomPeople = (Vec<RoomMember>, Vec<Member>, Vec<third_party_invites::Invitation>);

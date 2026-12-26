@@ -5,36 +5,48 @@ import { closeSettings } from "account";
 export class SettingsTabs {
   constructor(cx, tabs) {
     this.items = tabs.map(tab => ({...tab, handle:cx.focus_handle()}));
+    this.visible = this.items;
     this.scroll = ScrollHandle.new();
   }
   focus(index, cx) {
-    this.items[index].handle.focus();
+    this.visible[index].handle.focus();
     this.scroll.scroll_to_item(index);
     cx.notify();
   }
-  render(active, panel, {presentation:p, missingRecoveryKey}, t, busy, locked = false) {
+  render(active, panel, state, t, busy, locked, cx) {
+    const {presentation:p, missingRecoveryKey} = state;
     const {colors:c, fontDelta} = p;
     const compact = window.viewport_size().width <= 1024;
     const width = compact ? 40 : 220;
-    const focused = this.items.find(item => item.handle.is_focused())?.name;
-    const count = this.items.length;
+    // Keep handles attached to their original tabs even when a row before Help disappears.
+    const focused = this.items.find(item => item.handle.is_focused());
+    const previous = this.visible;
+    this.visible = this.items.filter(item => !item.visible || item.visible(state));
+    if (focused && previous.indexOf(focused) !== this.visible.indexOf(focused)) {
+      cx.timer.after(0, cx => {
+        if (!focused.handle.is_focused()) return;
+        const index = this.visible.indexOf(focused);
+        this.focus(index < 0 ? this.visible.findIndex(item => item.name === active) : index, cx);
+      });
+    }
+    const count = this.visible.length;
     const tabs = v_flex().id("settings-tabs").role("tab_list").accessibility_label(t("Settings"))
       .w(width).h_full().flex_none().overflow_y_scroll().track_scroll(this.scroll)
       .key_context("ChatrixShortcuts").on_action("shortcuts-escape", () => { if (!locked) closeSettings(); })
       .on_action("shortcuts-home", (_, cx) => this.focus(0, cx))
       .on_action("shortcuts-end", (_, cx) => this.focus(count - 1, cx));
-    for (const [i, {name, icon, open, request, handle}] of this.items.entries()) {
+    for (const [i, {name, icon, open, request, handle}] of this.visible.entries()) {
       const label = t(name), selected = active === name;
       const disabled = !!(locked || (request && busy && !selected));
-      const hint = compact && name === focused;
+      const hint = compact && name === focused?.name;
       const background = selected ? c.field : c.background;
       // GPUI activates focused click targets on Enter and Space. Keep arrow
       // movement separate so browsing tabs never changes the open panel.
       const tab = h_flex().id("settings-" + icon).role("tab").aria_selected(selected)
-        .accessibility_label(label).track_focus(handle).tab_stop(name === (focused ?? active))
+        .accessibility_label(label).track_focus(handle).tab_stop(name === (focused?.name ?? active))
         .on_action("shortcuts-up", (_, cx) => this.focus((i + count - 1) % count, cx))
         .on_action("shortcuts-down", (_, cx) => this.focus((i + 1) % count, cx))
-        .disabled(disabled).on_click((_, cx) => { if (!selected) open(cx, p); })
+        .disabled(disabled).on_click((_, cx) => { if (!disabled && !selected) open(cx, p); })
         .w(width).h(40).flex_none().items_center().rounded(20)
         .text_size(15 + fontDelta).font_medium().text_color(selected ? c.text : c.muted)
         .bg(background).border(2).border_color(background).focus(el => el.border_color(c.text))

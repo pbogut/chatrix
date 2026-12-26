@@ -1138,8 +1138,8 @@ The [settings dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d
 
 | Control | Choices and default | Scope and availability | Effect and test |
 |---|---|---|---|
-| All settings | Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption, Help & About | In Element, Voice & Video follows `UIFeature.voip`. Labs appears for exposed flags or beta features. Mjolnir follows `feature_mjolnir`. | `--keyboard` opens Account from All settings and Keyboard with Ctrl+/. Chatrix keeps these ten tabs plus Labs visible on all ten pages. Back to settings returns to Account. |
-| Tab focus | Up and Down wrap. Home and End focus the first and last tabs. Enter, Space or a click opens a page. | Moving focus leaves the open page intact. Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption and Help & About focus the back button on entry. Shift+Tab returns to the selected tab. | `--keyboard` opens Help & About with Enter in both clients. In Chatrix, Enter opens Sessions, Space switches to Keyboard and clicks return to Sessions and Account. |
+| All settings | Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption, then any available [Labs and Ignored users tabs](#labs-and-ignored-users), then Help & About | In Element, Voice & Video follows `UIFeature.voip`. | `--keyboard` opens Account from All settings and Keyboard with Ctrl+/. Back to settings returns to Account. |
+| Tab focus | Up and Down wrap. Home and End focus the first and last tabs. Enter, Space or a click opens a page. | Moving focus leaves the open page intact. Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption, Labs, Ignored users and Help & About focus the back button on entry. Shift+Tab returns to the selected tab. | `--keyboard` opens Help & About with Enter in both clients. In Chatrix, Enter opens Sessions, Space switches to Keyboard and clicks return to Sessions and Account. |
 | Tab labels | Text and icon above 1024 px. Icons only at 1024 px or less. | Follows the window width. The accessible name stays available. | `--keyboard` measures 220 × 40 px tabs at 1120 px and 40 × 40 px at 640 px. `--sessions` checks 638 and 466 px of usable list width respectively. |
 | Encryption > [recovery indicator](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/UserSettingsDialog.tsx#L106-L123) | Show a dot when the account has no default secret storage key. Hide it while the answer is unknown. | Account data `m.secret_storage.default_key`. Device verification, possession of secrets and the backup version are separate. | `--recovery-indicator` compares the [dot](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/res/css/views/dialogs/_SettingsDialog.pcss#L34-L55) in both themes. It leaves the tab's accessible name as Encryption and adds no focus target. |
 | Appearance | Open with the saved theme and the size choices collapsed. | Choosing a theme saves it immediately on this device. Moving focus through the tabs keeps the size choices open. Switching pages closes them. | At 1120 and 640 px, `--keyboard` opened Appearance with Enter in both clients. Chatrix kept focus on Light at 1120 and Dark at 640. Scrolling to Reset device appearance kept the tabs in place. Clicking Appearance from Sidebar returned to the top with the chosen theme. |
@@ -1181,7 +1181,41 @@ Rust reads the raw default key event because deleting the key writes `{}`, which
 
 Chatrix kept the last confirmed state when sync failed. After an offline restart it hid the dot until the server confirmed the key was missing. Signing out cleared the result. The next account saw no dot until its own first sync. Guest sign-in and restart made no default key or backup requests.
 
-Chatrix still needs persistent tabs on Labs and the conditional Mjolnir page. It always lists Labs and opens Ignored users from Account when Mjolnir is enabled. Voice & Video is outside the chat milestone.
+Chatrix keeps the available tabs visible on every primary user settings page, including Security & Privacy, Labs and Ignored users. Voice & Video is outside the chat milestone.
+
+### Labs and Ignored users
+
+The [Labs page](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/user/LabsUserSettingsTab.tsx) separates betas from experimental flags. [SettingsStore](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/settings/SettingsStore.ts) checks the deployment value when it classifies a beta. Under `features`, [Element accepts](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/settings/handlers/ConfigSettingsHandler.ts) `true` or `"enable"`, `false` or `"disable"`. `"labs"` leaves the deployment value unset.
+
+| Control | Default and visibility | Scope and effect |
+|---|---|---|
+| Labs tab | Visible if `show_labs_settings` or `developerMode` is on, or either beta is available. | The pinned betas are `feature_notification_settings2` and `feature_video_rooms`. Explicit `false` or `"disable"` removes a beta from this count. Chatrix counts both and omits the video control. |
+| New notification settings | Off by default. When the deployment sets `false`, the switch moves to the experimental group. | Device overrides deployment. [Grouped notifications](#user-settings--notifications) still work if the switch is hidden. Use deployment default removes the device override. |
+| Bridge information / New ways to ignore people | Both default to off. Show only with `show_labs_settings` or `developerMode`. | `show_labs_settings` is a top-level deployment option. Developer mode follows device, account, then deployment. An explicit deployment value for `feature_bridge_state` or `feature_mjolnir` overrides the device and locks the switch. |
+| [Ignored users](#user-settings--mjolnir) tab | Visible whenever `feature_mjolnir` is on, even with Labs hidden. | Disabling it keeps the personal list and subscriptions. Chatrix keeps the tab selected on Personal ban list and View rules. Back to lists and Close return to the subscriptions. |
+
+Both betas default to off in [Settings.tsx](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/settings/Settings.tsx). The [desktop release config](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/desktop/element.io/release/config.json#L51-L54) enables video rooms. With no fixture overrides, Element Desktop 1.12.25 offered Leave the beta for Video rooms and Join the beta for Notification Settings. Chatrix leaves both off by default. Both clients showed Labs and hid the experimental controls.
+
+`--conditional-tabs` measured both tabs on the same Synapse server. Each pair of coordinates gives the top left of a tab in pixels. Element includes Voice & Video above Security & Privacy, so both tabs sit one row lower there.
+
+| Window | Tab size | Element Labs | Element Ignored users | Chatrix Labs | Chatrix Ignored users |
+|---|---|---|---|---|---|
+| 1120 × 740 | 220 × 40 | (62, 540) | (62, 580) | (62, 500) | (62, 540) |
+| 640 × 740 | 40 × 40 | (44, 535) | (44, 575) | (44, 495) | (44, 535) |
+
+The panels started at x = 342 and 116 in both clients. Element's scroll area measured 748 and 512 px wide. Chatrix's notification and personal list buttons measured 638 and 466 px wide. Element shows beta cards and disabled switches for locked features. Chatrix keeps its existing buttons and labels locked values as set by the deployment.
+
+In both clients End focused Help, Up focused Labs and Enter selected it. Enabling New ways to ignore people added Ignored users before Help. Down focused it and Space opened it. Switching tabs discarded the unsaved list address. On the personal list in Chatrix, Shift+Tab from Back to lists returned to Ignored users. Leaving the tab discarded the rule draft too.
+
+After restart with both betas disabled, both clients hid Labs and kept Ignored users from the device setting. With `show_labs_settings` on, the deployment locked Mjolnir off and bridge information on. Labs returned, Ignored users disappeared and the notification beta stayed on and editable.
+
+Changing Developer mode through Synapse while Chatrix settings were open moved Help without losing focus. Hiding a focused switch returned focus to Back to settings. When Labs itself disappeared, Chatrix selected Account if Labs was open, or returned focus to the selected tab if Labs only had focus. A mod opening a hidden tab also reached Account. In Element, disabling Mjolnir through the settings store while Ignored users was selected left no selected tab and an empty panel.
+
+Element shows personal rules inline and opens shared rules in a dialog. Chatrix keeps both under Ignored users. At both widths the tabs stayed fixed while shared rules scrolled. Removing the open list through account data returned to the top of the subscriptions with Ignored users still selected.
+
+While Chatrix waited for notification rules, the test opened Labs and Ignored users. Both Back buttons stayed enabled, writes stayed disabled and the late read error stayed off Ignored users. A pending subscription blocked navigation until the server refused it. Switching to Labs then cleared the error.
+
+Guests stay on the guest account screen. `--guest-session` enabled `show_labs_settings` and `feature_mjolnir` in the deployment. Rust rejected the guest's attempts to change bridge and notification settings, subscribe to a list or add a personal rule.
 
 ## User settings > Keyboard
 
@@ -1412,7 +1446,7 @@ Element calls this tab **Ignored users** when the **New ways to ignore people** 
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
-| New ways to ignore people | Off by default | Device, subject to deployment `feature_mjolnir` | Enable on one device. Check that the tab appears, then disable it. Existing subscriptions and list-room memberships should survive. |
+| New ways to ignore people | Off by default | Device, subject to deployment `feature_mjolnir` | `--conditional-tabs` checks [tab visibility and order](#labs-and-ignored-users). `--mjolnir` resets the device switch and checks that the account still subscribes to the same room. |
 | Server or user ID to ignore / Ignore | Empty text field; accepts a Matrix user ID or server pattern with `*` | State in the personal list room. First use creates the private room “My Ban List” and records it in the account's `mjolnirPersonalRoom` and `mjolnirRooms` settings. | Add a user rule and a server wildcard. Send matching and nonmatching messages. Check that only matching bodies are hidden, including on another device that enabled the feature. |
 | Remove | One per personal rule | Requires permission to update list-room state | Remove one rule. Check that messages hidden only by that rule reappear, the other rule remains, and no sender was kicked or banned from the chat. |
 | Room ID or address of ban list / Subscribe | Empty field | Joins the shared room and records its ID in the account's `mjolnirRooms` | Subscribe by alias, then change a user rule from the publisher's account. Check the subscriber's chat. Try an inaccessible list and verify it is not recorded as subscribed. |

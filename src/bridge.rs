@@ -128,6 +128,8 @@ pub enum FramePage {
     FocusComposer { target: AttachmentTarget, session: String },
     Account,
     AccountAvatar,
+    Labs,
+    Mjolnir,
     Keyboard,
     Analytics,
     Sessions,
@@ -1684,6 +1686,8 @@ pub fn chat(
                     }
                     "security" => FramePage::Security,
                     "sessions" => FramePage::Sessions,
+                    "labs" => FramePage::Labs,
+                    "mjolnir" => FramePage::Mjolnir,
                     "linkDevice" => FramePage::LinkDevice,
                     "feedback" if feedback_enabled => FramePage::Feedback,
                     "feedback" => return Err(HostError::new("feedback is disabled")),
@@ -1917,7 +1921,9 @@ pub fn account(
     let knock_support = backend.clone();
     let history = state.clone();
     let space_choices = state.clone();
-    let account_home = matches!(initial_page, FramePage::Account);
+    let account_home = matches!(initial_page, FramePage::Account | FramePage::Labs | FramePage::Mjolnir);
+    let labs = matches!(initial_page, FramePage::Labs);
+    let mjolnir = matches!(initial_page, FramePage::Mjolnir);
     let keyboard = matches!(initial_page, FramePage::Keyboard);
     let analytics_prompt = matches!(initial_page, FramePage::Analytics);
     let sessions = matches!(initial_page, FramePage::Sessions | FramePage::LinkDevice);
@@ -2347,17 +2353,20 @@ pub fn account(
                 "keywordSettings":s.push_rules.as_ref().map(crate::backend::keyword_settings),
                 "groupedNotifications":s.grouped_notifications(),
                 "groupedOverride":s.desktop_settings.grouped.is_some(),
+                "labsVisible":s.labs_visible(), "labsFlags":s.labs_flags_visible(),
+                "notificationLab":s.notification_lab_visible(),
                 "notificationGroups":s.push_rules.as_ref().filter(|_| s.grouped_notifications() && args.len() > 1).map(crate::backend::grouped_settings),
                 "syncedRoomMode":room.zip(s.push_rules.as_ref()).map(|(id,rules)| crate::backend::room_notification_mode(rules,id)),
                 "settingsRoom":initial_room.as_ref().and_then(|(id, tab)| s.rooms.iter().find(|r| &r.id == id)
                     .map(|r| json!({"id":r.id,"space":r.space,"tab":tab}))),
                 "accountSettings":account_home, "keyboardSettings":keyboard, "sessionSettings":sessions, "securitySettings":security, "linkDeviceSettings":link_device,
+                "labsSettings":labs, "mjolnirSettings":mjolnir,
                 "feedbackSettings":feedback, "manageAccountSettings":manage_account, "avatarSettings":account_avatar,
                 "shortcutModifier":SHORTCUT_MODIFIER,
                 "advancedSettings":s.setting_defaults.advanced_settings.unwrap_or(true),
                 "bridgeState":s.bridge_state_enabled(), "bridgeStateLocked":s.bridge_state_config.is_some(), "bridgeStateInherited":s.appearance.bridge_state.is_none(),
                 "mjolnir":s.mjolnir_enabled(), "mjolnirLocked":s.mjolnir_config.is_some(), "mjolnirInherited":s.appearance.mjolnir.is_none(),
-                "policyLists":(args.string(1).ok() == Some("policies")).then_some(&s.policy_lists),
+                "policyLists":(s.mjolnir_enabled() && args.string(1).ok() == Some("policies")).then_some(&s.policy_lists),
                 "thirdPartyId":s.setting_defaults.third_party_id.unwrap_or(true),
                 "analyticsAvailable":!s.guest && s.analytics_host.is_some(),
                 "analyticsConsent":s.analytics.as_ref().and_then(|c| c.enabled),

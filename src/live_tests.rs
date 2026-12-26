@@ -121,8 +121,11 @@ async fn guest_session_reads_public_history() -> Result<()> {
     println!("PASS: a guest joined a public room, restored the same guest session and read its history.");
     drop(joined);
     drop(restored);
+    let deployment = serde_json::from_value(serde_json::json!({
+        "show_labs_settings":true, "features":{"feature_mjolnir":true}
+    }))?;
     let (backend, _) = Backend::start(
-        guest_data.path().to_owned(), Default::default(), &tokio::runtime::Handle::current(),
+        guest_data.path().to_owned(), deployment, &tokio::runtime::Handle::current(),
     );
     wait(&backend, "restored guest room", |s| s.rooms.iter().any(|r| r.id == room.room_id().as_str())).await?;
     backend.request(Command::SelectRoom(room.room_id().to_string())).await?;
@@ -204,6 +207,16 @@ async fn guest_session_reads_public_history() -> Result<()> {
         let error = backend.request(command).await.expect_err("guest write accepted");
         ensure!(error.to_string() == format!("sign in to {reason}"), "{error}");
     }
+    for (command, reason) in [
+        (Command::SubscribePolicy(room.room_id().to_string(), true), "moderation lists are disabled"),
+        (Command::EditPersonalRule("@bot:*".into(), true), "moderation lists are disabled"),
+        (Command::Appearance("feature_bridge_state".into(), "true".into()), "experimental settings are unavailable"),
+        (Command::DesktopNotifications("feature_notification_settings2".into(), Some(true)), "notification settings beta is unavailable"),
+    ] {
+        let error = backend.request(command).await.expect_err("guest changed Labs settings");
+        ensure!(error.to_string() == reason, "{error}");
+    }
+    println!("PASS: guests could not write Labs settings or moderation lists even when the deployment enabled Mjolnir.");
     for scope in ["personal", "shared"] {
         let error = backend.request(Command::RoomTimelineSettings {
             room:room.room_id().to_string(), scope:scope.into(), key:"hideJoinLeaves".into(), value:"true".into(),

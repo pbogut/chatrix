@@ -512,7 +512,9 @@ To keep your own reading position private, turn off **Preferences > Send public 
 
 Choose **Edit overrides for this room on this device** to keep a choice local. **Preferences > Device timeline overrides** applies to all rooms on this device and takes priority over room-specific choices. **Inherit** removes only the choice at the level you are editing.
 
-Turn on **Labs > New ways to ignore people** to open **Ignored users** in settings. Add Matrix user or server patterns to your personal list, or subscribe to someone else's list by room ID or alias. Following a shared list joins its room; unsubscribing leaves it. Click **Reveal message** to show one matching message on this device.
+To see experimental switches in **Labs**, enable **Developer mode** or set `"show_labs_settings": true` in `config.json`. Turn on **New ways to ignore people** to add **Ignored users** before **Help & About**. The tab stays available when you turn Developer mode off. A deployment can set `features.feature_mjolnir` to `true` or `false` to lock that choice.
+
+In **Ignored users**, add Matrix user or server patterns to your personal list, or subscribe to someone else's list by room ID or alias. Following a shared list joins its room; unsubscribing leaves it. Click **Reveal message** to show one matching message on this device.
 
 The globe beside a room name means anyone can join. In encrypted rooms, a clock means new members can see history and a person icon means anyone can see history. Hover over an icon to read its label.
 

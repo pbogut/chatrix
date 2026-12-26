@@ -18,6 +18,7 @@ pub struct Deployment {
     pub disable_login_language_selector: bool,
     pub enable_presence_by_hs_url: BTreeMap<String, bool>,
     pub room_directory: RoomDirectory,
+    pub show_labs_settings: bool,
     pub features: BTreeMap<String, serde_json::Value>,
     pub element_call: ElementCall,
     pub default_server_config: Option<ServerConfig>,

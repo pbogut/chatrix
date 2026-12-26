@@ -67,6 +67,7 @@ const polish = {
   "Account settings":"Ustawienia konta",
   "Account":"Konto",
   "Labs":"Laboratorium",
+  "Ignored users":"Ignorowani użytkownicy",
   "Back":"Wstecz",
   "Back to chat":"Wróć do czatu",
   "Back to settings":"Wróć do ustawień",

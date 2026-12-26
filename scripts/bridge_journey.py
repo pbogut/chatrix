@@ -102,7 +102,8 @@ def bridges(alice, bob, api, room, until):
     check_bridges_hidden(bob)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
-    (bob.config / "config.json").write_text(json.dumps({"features":{"feature_bridge_state":"enable"}}))
+    (bob.config / "config.json").write_text(json.dumps({
+        "show_labs_settings": True, "features":{"feature_bridge_state":"enable"}}))
     bob.start()
     bob.see("Send", left=440)
     labs()

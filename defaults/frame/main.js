@@ -187,8 +187,6 @@ export default class Account extends View {
       else this.confirmIdentifier(cx);
     });
     this.keyword = InputState.new({placeholder: "New keyword"});
-    this.policyAddress = InputState.new({placeholder: "#list:server"});
-    this.policyPattern = InputState.new({placeholder: "@bot:* or example.org"});
     this.selectedDevices = new Set();
     this.sessionsScroll = ScrollHandle.new();
     this.filterMenu = new SessionFilter(cx);
@@ -279,6 +277,8 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.settingsBack = cx.focus_handle();
+    this.labControls = new Map(["new-notification-settings", "reset-notification-lab", "bridge-lab",
+      "reset-bridge-lab", "mjolnir-lab", "reset-mjolnir"].map(id => [id, cx.focus_handle()]));
     this.settingsScroll = ScrollHandle.new();
     this.securityEncryption = cx.focus_handle();
     this.shortcuts = new KeyboardPage();
@@ -292,6 +292,7 @@ export default class Account extends View {
       }
       if (this.sessionPage) this.leaveSessions();
       if (this.about) this.leaveHelp();
+      if (this.labs || this.policyPage) this.leaveConditionalTab();
       if (this.notificationsPage) {
         this.leaveNotifications();
         // A tab switch leaves the room editor too. Only the explicit back
@@ -348,6 +349,18 @@ export default class Account extends View {
         if (this.security === security) cx.notify();
       });
     });
+    const labs = page(cx => {
+      this.labs = ScrollHandle.new();
+      cx.notify();
+    });
+    const policies = page(cx => {
+      this.policyPage = {
+        address:InputState.new({placeholder:"#list:server"}),
+        pattern:InputState.new({placeholder:"@bot:* or example.org"}),
+        scroll:ScrollHandle.new(),
+      };
+      cx.notify();
+    });
     this.settingsTabs = new SettingsTabs(cx, [
       {name:"Account", icon:"account", open:this.openAccount},
       {name:"Sessions", icon:"devices", request:true, open:sessions},
@@ -361,14 +374,19 @@ export default class Account extends View {
       {name:"Sidebar", icon:"sidebar", open:page(cx => { this.sidebar = true; cx.notify(); })},
       {name:"Security & Privacy", icon:"lock", open:this.openSecurity},
       {name:"Encryption", icon:"key", request:true, open:page(cx => this.openEncryption(cx))},
-      {name:"Labs", icon:"labs", open:page(cx => { this.labs = true; cx.notify(); })},
+      {name:"Labs", icon:"labs", visible:s => s.labsVisible, open:labs},
+      {name:"Ignored users", icon:"ban", visible:s => s.mjolnir, open:policies},
       {name:"Help & About", icon:"help", request:true, open:page(cx => {
         this.about = {scroll:ScrollHandle.new()};
         this.run(cx, "about");
       })},
     ]);
     if (initial.keyboardSettings) this.openKeyboard(cx);
-    else if (initial.accountSettings && initial.user && !initial.guest) this.openAccount(cx);
+    else if (initial.accountSettings && initial.user && !initial.guest) {
+      if (initial.labsSettings && initial.labsVisible) labs(cx);
+      else if (initial.mjolnirSettings && initial.mjolnir) policies(cx);
+      else this.openAccount(cx);
+    }
     this.managerPage = initial.managerPage;
     this.stickersPage = initial.stickersPage;
     if (initial.sessionSettings && !initial.guest) {
@@ -738,6 +756,14 @@ export default class Account extends View {
     this.keyword.set_value("");
     this.error = this.info = "";
   }
+  leaveConditionalTab() {
+    this.labs?.release();
+    this.policyPage?.address.release();
+    this.policyPage?.pattern.release();
+    this.policyPage?.scroll.release();
+    this.labs = this.policyPage = null;
+    this.error = this.info = "";
+  }
   leaveHelp() {
     // An update check can still hold the old page after navigation.
     delete this.about.token;
@@ -864,7 +890,8 @@ export default class Account extends View {
   }
   settingsNavigationLocked() {
     // Reads can finish after a tab switch. Keep saves and device actions on their originating page.
-    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security || this.encryption || this.about)
+    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences
+      || this.security || this.encryption || this.about || this.labs || this.policyPage)
       && this.busy && !this.refreshingSessions && !this.readingNotifications && !this.readingEncryption && !this.readingHelp);
   }
   openEncryption(cx, from = "Account") {
@@ -1098,8 +1125,8 @@ export default class Account extends View {
         if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
         if (action === "accountNotifications" && this.notificationsPage === notificationPage) this.notificationsEnabled = result;
         if (action === "testNotification") this.info = result;
-        if (action === "subscribePolicy") this.policyAddress.set_value("");
-        if (action === "editPersonalRule" && args[1]) this.policyPattern.set_value("");
+        if (action === "subscribePolicy") this.policyPage?.address.set_value("");
+        if (action === "editPersonalRule" && args[1]) this.policyPage?.pattern.set_value("");
         if (action === "notificationTargets" && this.notificationsPage === notificationPage) this.notificationTargets = result;
         if (["notificationKeyword", "groupedNotification"].includes(action) && args[0] === "add") this.keyword.set_value("");
         if (action === "emailAddresses" || action === "phoneNumbers") {
@@ -1287,6 +1314,12 @@ export default class Account extends View {
   render(cx) {
     const id = this.settingsExplorer?.room || this.editor?.id || "";
     const s = this.notificationsPage ? details(id, true) : this.policyPage ? details(id, "policies") : details(id), v = s.verification ?? {};
+    if ((this.labs && !s.labsVisible) || (this.policyPage && !s.mjolnir)) {
+      // Developer mode can change on another device. Discard the hidden page
+      // now and move focus after GPUI has mounted the Account panel.
+      this.leaveConditionalTab();
+      cx.timer.after(0, cx => this.settingsTabs.focus(0, cx));
+    }
     const p = s.presentation, c = p.colors;
     const language = s.scopedSettings.language;
     const t = translator(language.effective);
@@ -1309,7 +1342,8 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!(this.busy || this.discoveryPage?.loading));
-    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security || this.encryption || this.about || this.editor?.savingMedia
+    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security
+      || this.encryption || this.about || this.labs || this.policyPage || this.editor?.savingMedia
       ? accountButton : makeButton;
     const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
@@ -1700,7 +1734,7 @@ export default class Account extends View {
     const displayNavigation = (title = t("Back to settings"), back = this.openAccount) => h_flex().flex_wrap().gap(8)
       .child(makeButton("back-settings", title, back).disabled(this.settingsNavigationLocked()))
       .child(makeButton("back-chat", t("Back to chat"), () => closeSettings())
-        .disabled(!!(this.sidebar || this.preferences || this.security || this.about) && this.settingsNavigationLocked()));
+        .disabled(!!(this.sidebar || this.preferences || this.security || this.about || this.labs || this.policyPage) && this.settingsNavigationLocked()));
     const displayPage = (id, title, back) => v_flex()
       .id(id).h_full().gap(8).pr(14).overflow_y_scrollbar()
       .when(!!(this.preferences || this.security), el => el.track_scroll(this.settingsScroll))
@@ -2136,23 +2170,36 @@ export default class Account extends View {
           cx => this.run(cx, "appearance", "Notifications.tac_only_notifications", ""))))
         .child(button("refresh-account-notifications", "Refresh", cx => this.run(cx, "accountNotifications", "read")))
         .child(button("test-notification", "Test notification on this device", cx => this.run(cx, "testNotification")));
-    } else if (this.policyPage && s.mjolnir) {
-      const viewed = s.policyLists.find(list => list.id === this.viewPolicy);
-      if (this.personalRules) {
+    } else if (this.policyPage) {
+      settingsTab = "Ignored users";
+      const page = this.policyPage;
+      const viewed = s.policyLists.find(list => !list.personal && list.id === page.view);
+      if (page.view && !viewed) {
+        page.view = null;
+        page.scroll.scroll_to_item(0);
+      }
+      const show = (cx, personal = false, view = null) => {
+        if (this.settingsNavigationLocked()) return;
+        this.error = this.info = "";
+        page.personal = personal;
+        page.view = view;
+        page.scroll.scroll_to_y(0);
+        this.settingsBack.focus();
+        cx.notify();
+      };
+      if (page.personal) {
         const rules = s.policyLists.find(list => list.personal)?.rules || [];
-        content.child(h_flex().gap(8)
-          .child(button("back-lists", "Back to lists", cx => { this.personalRules = false; cx.notify(); }))
-          .child(button("back-chat", "Back to chat", () => closeSettings())))
+        content = displayPage("personal-list", "Back to lists", show)
           .child(div().font_semibold().child("Personal ban list"))
           .child(label("The first rule creates a private room called My Ban List. Stay in the room to keep using its rules."))
-          .child(field("Server or user ID to ignore", this.policyPattern))
-          .child(button("add-rule", "Ignore", cx => this.run(cx, "editPersonalRule", this.policyPattern.value(), true)))
+          .child(field("Server or user ID to ignore", page.pattern, !!this.busy))
+          .child(button("add-rule", "Ignore", cx => this.run(cx, "editPersonalRule", page.pattern.value(), true)))
           .when(!rules.length, el => el.child(label("Your list has no rules.")))
           .children(rules.map(r => h_flex().items_center().gap(8)
             .child(label(r.entity)).child(button("remove-" + r.event, "Remove", cx => this.run(cx, "editPersonalRule", r.event, false)))));
       } else if (viewed) {
-        content.child(div().font_semibold().child("Ban list rules: " + viewed.name))
-          .child(button("close-rules", "Close", cx => { this.viewPolicy = null; cx.notify(); }));
+        content = displayPage("list-rules", "Close", show)
+          .child(div().font_semibold().child("Ban list rules: " + viewed.name));
         for (const kind of ["server", "user"]) {
           const rules = viewed.rules.filter(r => r.kind === kind);
           content.child(div().font_semibold().child(kind === "server" ? "Server rules" : "User rules"))
@@ -2161,42 +2208,53 @@ export default class Account extends View {
         }
       } else {
         const shared = s.policyLists.filter(list => !list.personal);
-        content.child(h_flex().gap(8)
-          .child(button("back-settings", "Back to settings", cx => { this.policyPage = false; cx.notify(); }))
-          .child(button("back-chat", "Back to chat", () => closeSettings())))
-          .child(div().font_semibold().child("Ignored users"))
-          .child(button("personal", "Personal ban list", cx => { this.personalRules = true; cx.notify(); }))
+        content = displayPage("ignored-users")
+          .child(button("personal", "Personal ban list", cx => show(cx, true)))
           .child(div().child("Subscribed lists"))
           .child(label("Subscribing joins the list room and hides messages that match its rules. Unsubscribing leaves the room."))
-          .child(field("Room ID or address of ban list", this.policyAddress))
-          .child(button("subscribe", "Subscribe", cx => this.run(cx, "subscribePolicy", this.policyAddress.value(), true)))
+          .child(field("Room ID or address of ban list", page.address, !!this.busy))
+          .child(button("subscribe", "Subscribe", cx => this.run(cx, "subscribePolicy", page.address.value(), true)))
           .when(!shared.length, el => el.child(label("You are not subscribed to any lists.")));
         for (const list of shared) {
           content.child(div().font_semibold().child(list.name)).child(label(list.id))
             .child(h_flex().gap(8)
-              .child(button("rules-" + list.id, "View rules", cx => { this.viewPolicy = list.id; cx.notify(); }))
+              .child(button("rules-" + list.id, "View rules", cx => show(cx, false, list.id)))
               .child(button("stop-" + list.id, "Unsubscribe", cx => this.run(cx, "subscribePolicy", list.id, false))));
         }
       }
+      content.track_scroll(page.scroll);
     } else if (this.labs) {
-      content.child(button("back-settings", "Back to settings", cx => { this.labs = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Labs"))
+      settingsTab = "Labs";
+      content = displayPage("labs-page").track_scroll(this.labs);
+      // Developer mode can hide a focused switch while a beta keeps Labs open.
+      const visible = new Set();
+      const labButton = (id, name, action) => {
+        visible.add(id);
+        return button(id, name, action).track_focus(this.labControls.get(id));
+      };
+      if (s.notificationLab) content
         .child(label("Use grouped controls for direct messages, mentions, keywords and other notifications on this device."))
-        .child(button("new-notification-settings", "New notification settings: " + (s.groupedNotifications ? "on" : "off"),
+        .child(labButton("new-notification-settings", "New notification settings: " + (s.groupedNotifications ? "on" : "off"),
           cx => this.run(cx, "desktopNotifications", "feature_notification_settings2", !s.groupedNotifications)))
-        .when(s.groupedOverride, el => el.child(button("reset-notification-lab", "Use deployment default",
-          cx => this.run(cx, "desktopNotifications", "feature_notification_settings2"))))
+        .when(s.groupedOverride, el => el.child(labButton("reset-notification-lab", "Use deployment default",
+          cx => this.run(cx, "desktopNotifications", "feature_notification_settings2"))));
+      else content.child(label("No beta settings are available in this version of Chatrix."));
+      if (s.labsFlags) content
         .child(s.bridgeStateLocked ? label("Bridge information: " + (s.bridgeState ? "on" : "off") + " (set by deployment)") :
-          button("bridge-lab", "Bridge information: " + (s.bridgeState ? "on" : "off"),
+          labButton("bridge-lab", "Bridge information: " + (s.bridgeState ? "on" : "off"),
             cx => this.run(cx, "appearance", "feature_bridge_state", String(!s.bridgeState))))
-        .when(!s.bridgeStateLocked && !s.bridgeStateInherited, el => el.child(button("reset-bridge-lab", "Reset bridge information",
+        .when(!s.bridgeStateLocked && !s.bridgeStateInherited, el => el.child(labButton("reset-bridge-lab", "Reset bridge information",
           cx => this.run(cx, "appearance", "feature_bridge_state", ""))))
         .child(s.mjolnirLocked ? label("New ways to ignore people: " + (s.mjolnir ? "on" : "off") + " (set by deployment)") :
-          button("mjolnir-lab", "New ways to ignore people: " + (s.mjolnir ? "on" : "off"), cx =>
+          labButton("mjolnir-lab", "New ways to ignore people: " + (s.mjolnir ? "on" : "off"), cx =>
             this.run(cx, "appearance", "feature_mjolnir", String(!s.mjolnir))))
-        .when(!s.mjolnirLocked && !s.mjolnirInherited, el => el.child(button("reset-mjolnir", "Reset moderation feature",
+        .when(!s.mjolnirLocked && !s.mjolnirInherited, el => el.child(labButton("reset-mjolnir", "Reset moderation feature",
           cx => this.run(cx, "appearance", "feature_mjolnir", ""))));
+      for (const [id, handle] of this.labControls) {
+        if (!visible.has(id) && handle.is_focused()) cx.timer.after(0, cx => {
+          if (this.labs && handle.is_focused()) { this.settingsBack.focus(); cx.notify(); }
+        });
+      }
     } else if (this.mediaSafetyPage) {
       content = this.preferences ? preferenceSubpage("preferences-safety") : securitySubpage("security-safety");
       content.child(div().font_semibold().child("Moderation and safety"))
@@ -4085,7 +4143,6 @@ export default class Account extends View {
         .child(label(s.user + " · " + s.device + (s.verified ? " · Verified" : " · Unverified")))
         .child(button("back", t(s.avatarSettings && !s.room ? "Back to Home" : "Back to chat"), () => closeSettings())
           .track_focus(this.settingsBack))
-        .when(s.mjolnir, el => el.child(button("policy-lists", "Ignored users", cx => { this.policyPage = true; this.viewPolicy = null; cx.notify(); })))
         .child(accountButton("my-profile", t("My profile"), cx => this.edit(cx, "account", "", t("My profile"))))
         .when(!!s.room, el => el.child(accountButton("room-profile", t("My room profile"), cx => this.edit(cx, "member", s.room, t("My room profile"))))
           .child(accountButton("room-settings", t("Room settings"), cx => this.edit(cx, "room", s.room, t("Room settings")))))
@@ -4094,9 +4151,11 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy || this.discoveryPage?.loading ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.membership || this.rolesPage || this.sessionPage || this.sidebar || this.notificationsPage || this.preferences || this.security || this.about || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.membership || this.rolesPage || this.sessionPage
+      || this.sidebar || this.notificationsPage || this.preferences || this.security || this.about || this.labs || this.policyPage
+      || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
-    if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked());
+    if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked(), cx);
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)
       .overflow_y_scrollbar().child(content);
   }

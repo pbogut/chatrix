@@ -785,6 +785,10 @@ with ExitStack() as cleanup:
     BINARY = Path(binary_dir) / "chatrix"
     BINARY.hardlink_to(BUILD_BINARY)
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
+    if sys.argv[1:] in (["--mjolnir"], ["--element-mjolnir"], ["--bridges"]):
+        config = root / ("bob" if sys.argv[1:] == ["--bridges"] else "alice") / "config"
+        config.mkdir(parents=True)
+        (config / "config.json").write_text(json.dumps({"show_labs_settings": True}))
     if sys.argv[1:] == ["--help-tabs"]:
         from help_tabs_journey import run
         run(lambda: Desktop("alice", root, cleanup), root, SERVER, until, cleanup)
@@ -831,6 +835,10 @@ with ExitStack() as cleanup:
     alice = Desktop("alice", root, cleanup)
     if sys.argv[1:] == ["--security-tabs"]:
         from security_tabs_journey import run
+        run(alice, SERVER, until, cleanup)
+        sys.exit(0)
+    if sys.argv[1:] == ["--conditional-tabs"]:
+        from conditional_tabs_journey import run
         run(alice, SERVER, until, cleanup)
         sys.exit(0)
     if sys.argv[1:] == ["--encryption-tabs"]:
