@@ -467,7 +467,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning") else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     if not resume_device:
@@ -546,7 +546,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -650,6 +650,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         return
                     if mode == "--admin-warning":
                         from admin_warning_journey import element
+                        element(page, server, session, shot)
+                        return
+                    if mode == "--privileged-picker":
+                        from privileged_picker_journey import element
                         element(page, server, session, shot)
                         return
                     if mode == "--unban-permissions":

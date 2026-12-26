@@ -69,7 +69,7 @@ version = {}
 if sys.argv[5:] == ["--upgrade"]:
     versions = api("GET", "capabilities", token=tokens[0])["capabilities"]["m.room_versions"]["available"]
     version["room_version"] = next(v for v in versions if versions[v] == "unstable" and v.startswith("org.matrix.msc3757."))
-if sys.argv[5:] in (["--role-order"], ["--admin-warning"]):
+if sys.argv[5:] in (["--role-order"], ["--admin-warning"], ["--privileged-picker"]):
     version = {"room_version": "12", "creation_content": {"additional_creators": ["@fern:chatrix.test"]}}
 if sys.argv[5:] == ["--unban-permissions"]:
     version = {"room_version": "12"}
@@ -90,6 +90,9 @@ space = api("POST", "createRoom", {**version, "name": "Lab", "creation_content":
     **version.get("creation_content", {}), "type": "m.space"}}, tokens[0])["room_id"]
 if sys.argv[5:] == ["--admin-warning"]:
     from admin_warning_journey import seed
+    seed(room, space, api, login, a, b)
+if sys.argv[5:] == ["--privileged-picker"]:
+    from privileged_picker_journey import seed
     seed(room, space, api, login, a, b)
 if sys.argv[5:] == ["--role-order"]:
     from role_order_journey import seed

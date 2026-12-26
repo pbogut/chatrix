@@ -587,6 +587,10 @@ Changing Default role from 0 to 5 moved Charlie into Muted and took Amber out of
 
 With Alice's sync paused, `--role-order` confirmed that a pending promotion could not overwrite a new mute or a change to the default that put Charlie below it. A stale reset of Lab's default left the newer 50 intact. Revoking Bob's edit permission closed his open confirmation.
 
+[`--privileged-picker`](docs/element-controls.md#adding-privileged-users) compared Add privileged users in Element Desktop 1.12.25 and Chatrix in the v12 workshop and Lab space. Both suggested Charlie and Mint under the same name, Sage. Chatrix selected by keyboard and pointer, removed a hidden pick and kept both IDs and the proposed 37 after a rejected write. One confirmed grant set both levels to 37, preserved a newer nested field and reset the open form to 5. Ivy's and Elm's pending edits survived.
+
+With sync paused, Rust blocked the whole grant after Charlie left or changed level and after Bob's own level or permission changed. Revocation in flight returned 403. Element's inline picker includes invited users and relies on the server to reject excessive levels. Chatrix requires joined members, limits the proposed value and keeps a separate confirmation. With Noto Sans at 1120 × 740, Mint's row measured 636 × 38.5 px in Element and 420 × 39 px in Chatrix. The broader settings and layout checks stay open.
+
 [`--admin-warning`](docs/element-controls.md#reviewing-the-last-administrator) compares the member level controls in Element Desktop 1.12.25 and Chatrix. The v12 workshop and Lab each have one explicit Administrator at 100, a custom 125 and two immutable creators. Privileged and Muted each keep one change. Continue opens the review, Cancel restores the saved level, and Apply sends the reviewed number.
 
 Both clients saved Bob's 73 only on Apply. With nobody at 100, both warned when Bob edited Charlie and again when Bob lowered his own 125 to 117. Chatrix also warned when Alice changed Ash from 125 to 137.

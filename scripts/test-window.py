@@ -630,7 +630,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Password", 30)
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
-        if sys.argv[1:] == ["--unban-permissions"]:
+        if sys.argv[1:] in (["--unban-permissions"], ["--privileged-picker"]):
             # The sections announcement can obscure the workshop title.
             self.button_bounds("Room info: Encrypted workshop")
         else:
@@ -1623,6 +1623,10 @@ with ExitStack() as cleanup:
         sys.exit(0)
     elif sys.argv[1:] == ["--admin-warning"]:
         from admin_warning_journey import chatrix
+        chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
+        sys.exit(0)
+    elif sys.argv[1:] == ["--privileged-picker"]:
+        from privileged_picker_journey import chatrix
         chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
         sys.exit(0)
     elif sys.argv[1:] == ["--unban-permissions"]:
@@ -2778,70 +2782,81 @@ with ExitStack() as cleanup:
         charlie_id = "@charlie:chatrix.test"
         remove_bob = f"Remove {bob_id} from selection"
         remove_charlie = f"Remove {charlie_id} from selection"
+        pick_bob, pick_charlie = "bob · " + bob_id, "charlie · " + charlie_id
         def role_buttons():
             return set(json.loads(alice.accessible_controls()))
+        def can_apply():
+            return alice.accessible_controls("--can-press", "Apply role").strip() == "true"
         levels = state(bob, ROOM, kind)
         alice.press_button("Add privileged members")
-        alice.button_bounds(charlie_id)
-        assert "Apply role" not in role_buttons()
+        alice.button_bounds("Apply role")
+        assert not can_apply() and {pick_bob, pick_charlie}.isdisjoint(role_buttons())
         alice.xdo("type", "bob")
-        until("search focused on open", lambda: charlie_id not in role_buttons())
+        alice.button_bounds(pick_bob)
+        assert pick_charlie not in role_buttons()
         alice.xdo("key", "Tab", "Return")
         alice.button_bounds(remove_bob)
         alice.xdo("type", "charlie")
-        until("selected Bob outside the filter", lambda: "✓ " + bob_id not in role_buttons())
-        assert {remove_bob, charlie_id} <= role_buttons()
-        alice.press_button(charlie_id)
+        alice.button_bounds(pick_charlie)
+        assert remove_bob in role_buttons() and pick_bob not in role_buttons()
+        alice.press_button(pick_charlie)
         alice.press_button("Moderator")
         alice.press_button("Apply role")
         alice.press_button("Cancel")
         alice.button_bounds(remove_charlie)
         assert state(bob, ROOM, kind) == levels
         alice.xdo("type", "z")
-        until("no matching members", lambda: {"✓ " + bob_id, "✓ " + charlie_id}.isdisjoint(role_buttons()))
+        until("no matching members", lambda: "No matching members" in json.loads(alice.accessible_controls("--status")))
         assert {remove_bob, remove_charlie} <= role_buttons()
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/role-selection.png")
         alice.focus_button(remove_bob)
         alice.xdo("key", "Return")
         until("only Bob removed", lambda: remove_bob not in role_buttons())
-        assert remove_charlie in role_buttons() and bob_id not in role_buttons()
+        assert remove_charlie in role_buttons() and pick_bob not in role_buttons()
         alice.xdo("key", "BackSpace")
-        alice.button_bounds(bob_id)
+        alice.xdo("type", "bob")
+        alice.button_bounds(pick_bob)
         assert remove_charlie in role_buttons()
-        alice.press_button(bob_id)
+        alice.press_button(pick_bob)
         alice.button_bounds(remove_bob)
-        alice.xdo("key", "shift+BackSpace", "BackSpace")
-        alice.button_bounds(bob_id)
+        alice.xdo("key", "shift+BackSpace")
+        assert remove_bob in role_buttons()
+        alice.xdo("key", "BackSpace")
+        until("removed last pick", lambda: remove_bob not in role_buttons())
         assert remove_charlie in role_buttons() and remove_bob not in role_buttons()
         assert state(bob, ROOM, kind) == levels
         alice.press_button("Apply role")
         alice.press_button("Confirm change")
         expected = {**levels, "users":{**levels["users"], charlie_id:50}}
         until("only Charlie promoted to Moderator", lambda: state(bob, ROOM, kind) == expected)
+        alice.press_button("Back to members")
         alice.button_bounds(f"charlie · {charlie_id} · Moderator 50")
         state(alice, ROOM, kind, levels)
         alice.button_bounds(f"charlie · {charlie_id} · Member 0")
         print("PASS: typing filtered members on open and after selection. Enter removed Bob outside the filter. Backspace edited the query, then removed the last pick after reselection. Only Charlie received level 50 on confirmation.", flush=True)
         alice.press_button("Add privileged members")
-        alice.press_button(bob_id)
+        alice.xdo("type", "bob")
+        alice.press_button(pick_bob)
         alice.button_bounds(remove_bob)
         alice.xdo("key", "BackSpace")
-        alice.button_bounds(bob_id)
-        assert {remove_bob, "Apply role"}.isdisjoint(role_buttons())
-        for user in [bob_id, charlie_id]:
-            alice.press_button(user)
+        until("selection empty", lambda: remove_bob not in role_buttons())
+        assert not can_apply()
+        for user in ("bob", "charlie"):
+            alice.xdo("type", user)
+            alice.press_button(user + " · @" + user + ":chatrix.test")
         alice.press_button("Moderator")
         alice.press_button("Apply role")
         alice.press_button("Cancel")
+        until("cancelled grant ready to review again", can_apply)
         assert state(bob, ROOM, kind) == levels
         levels["users"][charlie_id] = 25
         state(alice, ROOM, "m.room.power_levels", levels)
-        alice.press_button("Apply role")
-        alice.press_button("Confirm change")
-        alice.see("already")
+        until("stale selection disabled Apply", lambda: not can_apply())
+        assert {remove_bob, remove_charlie} <= role_buttons()
         assert state(alice, ROOM, "m.room.power_levels")["users"] == levels["users"]
         levels["users"][charlie_id] = 0
         state(alice, ROOM, "m.room.power_levels", levels)
+        alice.press_button("Apply role")
         alice.press_button("Confirm change")
         def promoted_group():
             saved = state(bob, ROOM, "m.room.power_levels")

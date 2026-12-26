@@ -82,20 +82,33 @@ function offersDirectory(access, space) {
   return (access?.knockSupported && access.join === "knock") || (space && access?.join === "public");
 }
 
-function matchingLeaveChildren(children, text) {
-  if (!text.trim()) return children;
+function searchByNameOrAddress(entries, text) {
+  if (!text.trim()) return entries;
   const query = leaveSearchKey(text);
   if (!query) return [];
   const matches = [];
-  for (const room of children) {
-    room.searchKeys.forEach((value, field) => {
+  for (const entry of entries) {
+    entry.searchKeys.forEach((value, field) => {
       const offset = value.indexOf(query);
-      if (offset >= 0) matches.push({room, offset, field});
+      if (offset >= 0) matches.push({entry, offset, field});
     });
   }
-  // Prefer earlier matches, then the name over an address. Show each child once.
+  // Prefer earlier matches, then the name over an address. Show each result once.
   matches.sort((a, b) => a.offset - b.offset || a.field - b.field);
-  return [...new Set(matches.map(match => match.room))];
+  return [...new Set(matches.map(match => match.entry))];
+}
+
+function eligibleMember(roles, own, m) {
+  return roles.editable && m?.joined && m.id !== own && m.editable && m.level !== null && m.level <= roles.defaultLevel;
+}
+
+function stalePick(roles, own, group) {
+  if (!group.size) return;
+  const members = new Map(roles.users.map(m => [m.id, m]));
+  for (const [id, previous] of group) {
+    const m = members.get(id);
+    if (!eligibleMember(roles, own, m) || m.level !== previous) return id;
+  }
 }
 
 export default class Account extends View {
@@ -134,6 +147,12 @@ export default class Account extends View {
     this.alternativeAddress.on("submit", (_, cx) => this.addAddress(cx, false));
     this.roleQuery = InputState.new({placeholder: "Filter by name"});
     this.roleQuery.on("change", (_, cx) => cx.notify());
+    this.grantQuery = InputState.new({placeholder: "Name or Matrix ID"});
+    this.grantQuery.on("change", (_, cx) => { this.suggestion = null; cx.notify(); });
+    this.grantQuery.on("submit", (_, cx) => this.pickSuggestion(cx));
+    cx.bind_keys(["up", "down", "escape"].map(key => ({
+      keystroke:key, action:"grant-" + key, context:"ChatrixGrantSearch",
+    })));
     this.leaveQuery = InputState.new();
     this.leaveQuery.on("change", (_, cx) => cx.notify());
     this.level = InputState.new({placeholder: "Power level"});
@@ -1028,6 +1047,36 @@ export default class Account extends View {
       }
     });
   }
+  openGrant(roles) {
+    this.grantOwn = details().user;
+    this.roleGroup = new Map();
+    this.suggestion = null;
+    this.level.set_value(String(roles.defaultLevel));
+    this.grantQuery.set_value("");
+    this.grantQuery.focus();
+  }
+  grantMatches() {
+    const query = this.grantQuery.value().trim().replace(/^@/, "");
+    if (!query) return [];
+    // A display name can be another member's ID. Never let it displace
+    // an exact ID or substitute for a member who cannot be selected.
+    const eligible = this.roles.users.filter(m => eligibleMember(this.roles, this.grantOwn, m));
+    if (query.includes(":")) {
+      const exact = eligible.find(m => m.id === "@" + query);
+      return exact ? [exact] : [];
+    }
+    for (const m of eligible) m.searchKeys ??= [leaveSearchKey(m.name), leaveSearchKey(m.id.slice(1))];
+    return searchByNameOrAddress(eligible, query).slice(0, 5);
+  }
+  pickSuggestion(cx, id = this.suggestion) {
+    if (!this.roleGroup || this.confirmRole || this.busy) return;
+    const matches = this.grantMatches();
+    const m = id == null ? matches[0] : matches.find(m => m.id === id);
+    if (!m) return;
+    if (!this.roleGroup.delete(m.id)) this.roleGroup.set(m.id, m.level);
+    this.error = "";
+    this.grantQuery.set_value(""); this.grantQuery.focus(); cx.notify();
+  }
   updateMemberRoles(roles) {
     this.roles = roles;
     for (const [section, review] of this.pendingRoles) {
@@ -1169,8 +1218,8 @@ export default class Account extends View {
             this.updateMemberRoles(result);
             this.permissions = null;
           }
-          if (action === "grantMemberRoles") this.roleQuery.set_value("");
           this.roleUser = null; this.confirmRole = null; this.roleGroup = null;
+          if (action === "grantMemberRoles") this.openGrant(result);
         }
         if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "closePollHistory") this.pollsPage = false;
@@ -1231,6 +1280,9 @@ export default class Account extends View {
         if (action === "createRoom" && this.newRoom?.join === "public") this.newRoom.address.focus();
         if (action === "memberRoles" && args.length > 1) {
           this.roleUser = null; this.confirmRole = null;
+        }
+        if (action === "grantMemberRoles") {
+          this.confirmRole = null; this.grantQuery.focus();
         }
         if (action === "roomAddresses" && this.aliasPage) {
           if (args[1] === "add") this.address.focus();
@@ -3075,7 +3127,7 @@ export default class Account extends View {
             this.leave = null; this.error = ""; cx.notify();
           })));
       if (this.pickChildren) {
-        const matches = matchingLeaveChildren(entry.children, this.leaveQuery.value());
+        const matches = searchByNameOrAddress(entry.children, this.leaveQuery.value());
         content.child(h_flex().gap(5)
           .child(Input.new(this.leaveQuery).accessibility_label(search).flex_1().min_w(0).h(36).p(7)
             .rounded(5).bg(c.field).text_color(c.text).disabled(!!this.busy))
@@ -3147,13 +3199,11 @@ export default class Account extends View {
               const target = this.roleUser;
               const changed = target && (this.permissions ? latest.fields[target.id] !== target.level :
                 !currentRoleEdit(latest, target, this.confirmRole?.edit));
-              // Rust rejects promotions that are no longer eligible. Also
-              // stop a pending grant from silently overwriting a new mute.
-              const muted = this.roleGroup && latest.users.some(m => this.roleGroup.has(m.id) &&
-                m.level < latest.defaultLevel && m.level !== this.roleGroup.get(m.id));
-              if ((target || this.roleGroup) && (changed || muted || !latest.editable ||
+              // Invalidate a stale review, but keep the picks and proposed level.
+              const stale = this.roleGroup && stalePick(latest, s.user, this.roleGroup);
+              if ((target || this.roleGroup && this.confirmRole) && (changed || stale || !latest.editable ||
                   latest.maximum !== roles.maximum || latest.defaultLevel !== roles.defaultLevel)) {
-                this.roleUser = null; this.confirmRole = null; this.roleGroup = null;
+                this.roleUser = null; this.confirmRole = null;
                 this.error = "Power levels changed. Review the current roles before trying again.";
               }
               if (this.permissions) this.permissions = latest;
@@ -3168,7 +3218,7 @@ export default class Account extends View {
         if (!String(level).trim() || !Number.isSafeInteger(n) || (roles.maximum !== null && n > roles.maximum)) {
           this.error = "Enter a whole power level within your permissions."; cx.notify(); return;
         }
-        const edit = member.ids ? {members:[...this.roleGroup]} : {id:member.id, previous:member.level};
+        const edit = member.ids ? {members:[...this.roleGroup], maximum:roles.maximum} : {id:member.id, previous:member.level};
         this.error = "";
         const review = {member, level:n, edit:{...edit, level:n, defaultLevel:roles.defaultLevel}};
         if (!this.permissions && !member.ids) {
@@ -3194,7 +3244,8 @@ export default class Account extends View {
         const review = this.confirmRole;
         const {member, level, edit} = review;
         const single = !this.permissions && !member.ids;
-        const target = member.ids ? member.ids.join(", ") : this.permissions ? member.name : `${member.id} from ${member.level}`;
+        const target = member.ids ? edit.members.map(([id, old]) => `${id} from ${old}`).join(", ") :
+          this.permissions ? member.name : `${member.id} from ${member.level}`;
         content.when(review.warning, el => el.child(div().font_semibold().child("Warning"))
           .child(statusLabel("No one will have an explicit Administrator level of 100. Check who can still manage roles before you apply this change.")))
           .child(statusLabel(`Change ${target} to ${title(level)} (${level})?`))
@@ -3210,7 +3261,7 @@ export default class Account extends View {
             if (this.busy || this.confirmRole !== review) return;
             this.confirmRole = null;
             if (single) this.roleUser = null;
-            if (this.roleGroup) this.roleQuery.focus();
+            if (this.roleGroup) this.grantQuery.focus();
             cx.notify();
           }))
           .when(single && !review.warning, el => el.child(accountButton("keep-role", "Keep pending", cx => {
@@ -3219,30 +3270,60 @@ export default class Account extends View {
             this.confirmRole = null; this.roleUser = null; cx.notify();
           })));
       } else if (roles && this.roleGroup) {
-        const group = this.roleGroup, query = this.roleQuery.value().trim().toLowerCase();
-        const eligible = roles.users.filter(m => m.joined && m.editable && m.level !== null && m.level <= roles.defaultLevel &&
-          (m.id + " " + m.name).toLowerCase().includes(query));
-        const remove = (cx, id) => {
-          group.delete(id);
-          this.roleQuery.focus(); cx.notify();
+        const group = this.roleGroup, search = "Search users in this room";
+        const matches = this.grantMatches(), hidden = this.suggestion === false;
+        const active = this.suggestion == null ? matches[0] : matches.find(m => m.id === this.suggestion);
+        const move = (cx, delta) => {
+          if (!matches.length) return;
+          const i = this.suggestion == null ? 0 : matches.findIndex(m => m.id === this.suggestion);
+          const next = i < 0 ? (delta > 0 ? 0 : matches.length - 1) : (i + delta + matches.length) % matches.length;
+          this.suggestion = matches[next].id;
+          cx.notify();
         };
-        content.child(label("Add privileged members")).child(label(`${group.size} selected`))
+        const stale = stalePick(roles, s.user, group);
+        const disabled = !group.size || !roles.editable || !!stale;
+        const remove = (cx, id) => {
+          group.delete(id); this.error = "";
+          this.grantQuery.focus(); cx.notify();
+        };
+        content.child(div().role("heading").aria_level(2).accessibility_label("Add privileged users")
+          .font_semibold().text_size(20 + p.fontDelta).child("Add privileged users")).child(statusLabel(`${group.size} selected`))
           .when(group.size > 0, el => el.child(h_flex().flex_wrap().gap(5).children([...group.keys()].map(id =>
             button("remove-role-" + id, id + " ×", cx => remove(cx, id)).accessibility_label(`Remove ${id} from selection`)))))
-          .child(field("Find member", this.roleQuery).on_key_down(({keystroke}, cx) => {
-            if (keystroke !== "backspace" || this.roleQuery.value() || !group.size) return;
-            remove(cx, [...group.keys()].at(-1));
-            cx.stop_propagation();
-          }))
-          .children(eligible.slice(0, 50).map(m => button("select-" + m.id, (group.has(m.id) ? "✓ " : "") + m.id, cx => {
-            if (!group.delete(m.id)) group.set(m.id, m.level);
-            this.roleQuery.set_value(""); this.roleQuery.focus(); cx.notify();
-          })))
-          .child(h_flex().gap(5).children(presets()
-            .map(n => button("group-level-" + n, title(n), cx => { this.level.set_value(String(n)); cx.notify(); }))))
-          .child(field("Power level", this.level))
-          .when(group.size > 0, el => el.child(button("apply-group-role", "Apply role", cx => choose(cx, {ids:[...group.keys()]}, this.level.value()))))
-          .child(button("cancel-group-role", "Back to members", cx => { this.roleGroup = null; this.roleQuery.set_value(""); cx.notify(); }));
+          .child(v_flex().gap(3).key_context("ChatrixGrantSearch")
+            .on_action("grant-up", (_, cx) => move(cx, -1)).on_action("grant-down", (_, cx) => move(cx, 1))
+            .on_action("grant-escape", (_, cx) => { this.suggestion = false; cx.notify(); })
+            .on_key_down(({keystroke}, cx) => {
+              if (keystroke !== "backspace" || this.grantQuery.value() || !group.size) return;
+              remove(cx, [...group.keys()].at(-1));
+              cx.stop_propagation();
+            })
+            .child(label(search))
+            .child(Input.new(this.grantQuery).accessibility_label(search).w_full().h(36).p(7)
+              .rounded(5).bg(c.field).text_color(c.text).disabled(!roles.editable)))
+          .when(!hidden && roles.editable && !!this.grantQuery.value().trim(), el => el
+            .child(statusLabel(matches.length ? "Use Up and Down to choose. Enter toggles a member." : "No matching members")
+              .when(!!active, row => row.accessibility_label(`${matches.indexOf(active) + 1} of ${matches.length}: ${active.name} · ${active.id}`)))
+            .children(matches.map(m => Toggle.new("select-" + m.id).pressed(group.has(m.id))
+              .accessibility_label(`${m.name} · ${m.id}`).w_full().min_h(39).px(8).gap(8).rounded(5)
+              .justify_start().items_center().cursor_pointer().bg(active === m ? c.selected : c.field)
+              .border(1).border_color(active === m ? c.brand : c.field)
+              .hover(row => row.bg(c.selected)).focus(row => row.border_color(c.text))
+              .on_change((_, cx) => this.pickSuggestion(cx, m.id))
+              .child(div().w(14).child(group.has(m.id) ? "✓" : ""))
+              .child(div().min_w(0).font_medium().truncate().child(m.name)).child(label(m.id).flex_none()))))
+          .child(h_flex().gap(5).flex_wrap().when(!roles.editable, row => row.opacity(0.5)).children(presets()
+            .map(n => button("group-level-" + n, title(n), cx => {
+              this.level.set_value(String(n)); this.error = ""; cx.notify();
+            }).disabled(!roles.editable))))
+          .child(v_flex().gap(3).child(label("Power level"))
+            .child(Input.new(this.level).accessibility_label("Power level").w_full().h(36).p(7)
+              .rounded(5).bg(c.field).text_color(c.text).disabled(!roles.editable)))
+          .when(!roles.editable, el => el.child(statusLabel("You no longer have permission to change roles.")))
+          .when(roles.editable && !!stale, el => el.child(statusLabel(`Remove ${stale} and review their current role before applying.`)))
+          .child(button("apply-group-role", "Apply role", cx => choose(cx, {ids:[...group.keys()]}, this.level.value()))
+            .disabled(disabled).when(disabled, el => el.opacity(0.5)))
+          .child(button("cancel-group-role", "Back to members", cx => { this.roleGroup = null; this.error = ""; cx.notify(); }));
       } else if (roles && this.roleUser) {
         const m = this.roleUser;
         content.child(label(this.permissions ? m.name : m.id)).child(label("Current level: " + title(m.level) + " " + m.level))
@@ -3266,8 +3347,7 @@ export default class Account extends View {
           this.roleQuery.set_value(""); this.run(cx, this.permissions ? "memberRoles" : "permissions", this.editor.id);
          })).when(!this.permissions, el => el.child(button("bans", "Banned users", cx => this.openMembership(cx, true))))
           .when(!this.permissions && roles.editable, el => el.child(button("add-privileged", "Add privileged members", cx => {
-            this.roleGroup = new Map(); this.level.set_value(String(roles.defaultLevel));
-            this.roleQuery.set_value(""); this.roleQuery.focus(); cx.notify();
+            this.error = ""; this.openGrant(roles); cx.notify();
           })))
           .child(button("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id)))
           .when(!this.permissions, el => el.child(h_flex().flex_wrap().gap(4)

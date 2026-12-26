@@ -146,6 +146,7 @@ pub struct GroupEdit {
     members: Vec<(String, Int)>,
     level: Int,
     default_level: Int,
+    maximum: Option<Int>,
 }
 
 pub enum RoleChange {
@@ -288,7 +289,21 @@ pub(super) async fn member_roles(
 ) -> Result<Value> {
     ensure!(room.state() == RoomState::Joined, "join the room to view its roles");
     let own = room.own_user_id();
+    // Load display data before a write. A failed list refresh must not make
+    // an accepted grant look like a rejection and invite a second submission.
+    let members = room.members(RoomMemberships::JOIN).await?;
     let (content, levels) = if let Some(change) = change {
+        if let RoleChange::AddPrivileged(edit) = &change {
+            // Sync may still list a member who has left. Finish all network
+            // checks before reading the power event we will patch.
+            for (id, _) in &edit.members {
+                let target = UserId::parse(id)?;
+                ensure!(target != own, "use your member role to change your own level");
+                super::membership::check_current(room, &target, &MembershipState::Join)
+                    .await
+                    .with_context(|| format!("review membership for {target}"))?;
+            }
+        }
         super::membership::check_current(room, own, &MembershipState::Join).await?;
         let (mut content, mut levels) = read_levels(room).await?;
         let (ids, value, default, add_privileged) = match change {
@@ -297,7 +312,14 @@ pub(super) async fn member_roles(
                 let edit = review.change;
                 (vec![(edit.id, edit.previous)], edit.level, edit.default_level, false)
             }
-            RoleChange::AddPrivileged(edit) => (edit.members, edit.level, edit.default_level, true),
+            RoleChange::AddPrivileged(edit) => {
+                // Granting your own level changes the warning in the review.
+                ensure!(
+                    edit.maximum == number(levels.for_user(own)),
+                    "your power level changed; review the member roles again"
+                );
+                (edit.members, edit.level, edit.default_level, true)
+            }
         };
         ensure!(!ids.is_empty(), "choose at least one member");
         ensure!(levels.users_default == default, "default role changed; review the member roles again");
@@ -316,7 +338,7 @@ pub(super) async fn member_roles(
                 number(levels.for_user(&target)) == Some(previous),
                 "power levels changed; review the member's role again"
             );
-            if add_privileged || !levels.users.contains_key(&target) {
+            if !add_privileged && !levels.users.contains_key(&target) {
                 ensure!(
                     room.get_member(&target)
                         .await?
@@ -347,7 +369,7 @@ pub(super) async fn member_roles(
     for user in levels.users.keys() {
         names.insert(user.clone(), (user.localpart().to_owned(), false));
     }
-    for member in room.members(RoomMemberships::JOIN).await? {
+    for member in members {
         names.insert(
             member.user_id().to_owned(),
             (member.name().to_owned(), true),

@@ -226,26 +226,32 @@ def exercise(alice, bob, server, workshop, until, sync):
     print("PASS: a name filter followed Sage's live promotion. Searching by ID kept the tie order. Member wrote explicit zero at default 5.", flush=True)
 
     alice.press_button("Add privileged members")
-    alice.button_bounds(mxid("bob"))
-    assert {mxid("alice"), mxid("fern")}.isdisjoint(buttons(alice))
-    alice.press_button(mxid("bob"))
+    alice.xdo("type", "chatrix.test")
+    alice.button_bounds("bob · " + mxid("bob"))
+    assert not any(mxid(name) in s for s in buttons(alice) for name in ("alice", "fern"))
+    alice.press_button("bob · " + mxid("bob"))
     alice.press_button("Moderator")
     alice.press_button("Apply role")
     muted = {**room_levels, "users": {**room_levels["users"], mxid("bob"): -1}}
     stale_confirmation(path, muted)
+    alice.button_bounds("Remove " + mxid("bob") + " from selection")
+    until("Bob's reviewed level changed", lambda: alice.accessible_controls("--can-press", "Apply role").strip() == "false")
+    alice.press_button("Back to members")
     alice.press_button("Show muted members")
     check(alice, [*MUTED, "bob", "charlie"])
     assert matrix(server, reader, path) == muted
-    print("PASS: neither creator could be selected. Rust rejected the stale promotion with sync held. The mute closed the review on release.", flush=True)
+    print("PASS: neither creator could be selected. Rust rejected the stale promotion with sync held. On release the mute disabled Apply and kept Bob selected.", flush=True)
 
     assigned = {**room_levels, "users": {**room_levels["users"], mxid("charlie"): 5}}
     matrix(server, owner, path, assigned)
     check(alice, MUTED)
     alice.press_button("Add privileged members")
-    alice.press_button(mxid("charlie"))
+    alice.xdo("type", "charlie")
+    alice.press_button("Sage · " + mxid("charlie"))
     alice.press_button("Moderator")
     alice.press_button("Apply role")
     stale_confirmation(path, {**assigned, "users_default": 10})
+    alice.press_button("Back to members")
     check(alice, [*MUTED, "amber", "charlie"])
     print("PASS: raising the default to 10 protected Charlie's explicit 5 from an earlier grant before sync.", flush=True)
 
