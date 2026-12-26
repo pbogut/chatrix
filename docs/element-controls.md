@@ -27,7 +27,7 @@ The [contextual settings audit](contextual-settings.md) maps all 17 room-scoped 
 
 The [room dialog][room-dialog] and [space dialog][space-dialog] use Element's [vertical tabs][room-tabs-view]. Both omit the `responsive` option that [hides user settings labels][room-tabs-style] at 1024 px. Labels follow [Element's English strings][room-strings].
 
-Chatrix's [settings window](../defaults/frame/main.js#L541) keeps the [side tabs](../defaults/frame/room-tabs.js) on General and Security & Privacy. Rooms list General, People for knock rooms with `feature_ask_to_join`, Voice & Video unless `element_call.disable` is set, Security & Privacy, Roles & Permissions, Notifications, Bridges with `feature_bridge_state`, Polls and Advanced. Spaces list General, Security & Privacy, Roles & Permissions and Advanced. Both omit Advanced when `UIFeature.advancedSettings` is off.
+Chatrix's [settings window](../defaults/frame/main.js) keeps the [side tabs](../defaults/frame/room-tabs.js) on General, [People](#room-settings--people) and Security & Privacy. Rooms list General, People for eligible Ask to join rooms, Voice & Video unless `element_call.disable` is set, Security & Privacy, Roles & Permissions, Notifications, Bridges with `feature_bridge_state`, Polls and Advanced. Spaces list General, Security & Privacy, Roles & Permissions and Advanced. Both omit Advanced when `UIFeature.advancedSettings` is off.
 
 [`--room-tabs`](../scripts/room_tabs_journey.py) measured both desktop clients at 1×. The seven default room tabs and four space tabs each measured 220 × 40 px in both windows. The tab list stayed in place on General and Security & Privacy.
 
@@ -40,11 +40,11 @@ At 640 px Element keeps the wide form and shows a horizontal scrollbar. Chatrix 
 
 Up and Down wrap. Home and End move focus without changing the open panel. Enter, Space and clicks select a tab. In both clients Enter kept focus on Security & Privacy. Space on General kept focus on the room tab and focused [Name in the space form][space-basic-settings].
 
-With calls and Advanced disabled, Bridges appeared before Polls. The deployment can enable Bridges even when [Labs](#labs-and-ignored-users) is hidden. Changing the DM to Ask to join added People. Restoring the previous rule while People had focus returned focus to General.
+With calls and Advanced disabled, Bridges appeared before Polls. The deployment can enable Bridges even when [Labs](#labs-and-ignored-users) is hidden. Changing the DM to Ask to join added People. In `--room-tabs`, Up from Security & Privacy focused People. Enter opened the empty list. Tab reached Back to General and Shift+Tab returned to People. Activating Back to General focused Back to settings. Restoring the previous rule while People had focus returned focus to General.
 
 In a personal layout, a replacement header called [`openRoomSettings(dm, "security")`](mods.md#the-mod-api) to open the DM's Security & Privacy while the workshop stayed selected. The test checked Enable encryption, copied the DM's ID from Advanced and went back through General to Account. Both chat drafts survived.
 
-Roles & Permissions and Advanced still open separate pages with Back to General in both dialogs. The room dialog also needs persistent tabs on People, Voice & Video, Notifications, Bridges and Polls. Room creation, managing allowed spaces and confirming public access or encryption stay outside the tab list.
+Roles & Permissions and Advanced still open separate pages with Back to General in both dialogs. The room dialog also needs persistent tabs on Voice & Video, Notifications, Bridges and Polls. Room creation, managing allowed spaces and confirming public access or encryption stay outside the tab list.
 
 Script names refer to `scripts/test-synapse` options. A **gap** identifies an untested action or a missing control. Tests that use another route say so.
 
@@ -448,7 +448,9 @@ On confirmation [Rust](../src/backend/roles.rs) checks membership and fetches `m
 
 ## Room settings > People
 
-The [room dialog][people-gate] offers [People][room-people] only for `knock` rooms when `feature_ask_to_join` is on. The feature defaults to off. Chatrix also [checks that the room version supports knocking](../src/backend/room_access.rs#L114).
+The [room dialog][people-gate] lists [People][room-people] after General only for `knock` rooms when `feature_ask_to_join` is on. The feature defaults to off. Chatrix also [checks that the room version supports knocking](../src/backend/room_access.rs#L114). Spaces have no People tab. In `--room-settings`, Bob knocked on Lab while Alice had Security & Privacy selected. Lab still offered Room directory and omitted People. Banned users opens from Roles & Permissions and has its own Back to roles button.
+
+Chatrix keeps the [room tabs](#room-and-space-settings-navigation) beside the requests. Select a tab to switch panels, use Back to General to focus Back to settings, or press Escape to return to chat. Refresh rereads the list without leaving People. If the room stops accepting knocks, Chatrix removes People and returns selection and focus to General.
 
 A request is the current `m.room.member` event for the requester's Matrix ID. Each row has a name, picture, ID, time, optional reason, Deny and Approve. Both clients disable actions the reviewer lacks permission to take. Today's requests show a 24-hour clock. Older requests show the month and day, plus the year if it differs.
 
@@ -456,7 +458,7 @@ A request is the current `m.room.member` event for the requester's Matrix ID. Ea
 |---|---|---|---|
 | Asking to join | No requests, then one row per live knock. | Rooms only. Viewing requires neither invite nor kick power. | [`--requests`](../scripts/test-window.py#L2480) checks Chatrix with the feature on and off. `--join-requests` checks both Element deployments and changes the join rule while settings are open. |
 | See more / See less | For reasons longer than 120 UTF-16 code units, show the first 120 and an ellipsis. Chatrix ends the preview one unit earlier if the cut would split a surrogate pair. | Each reason starts collapsed. The choice lasts for this visit. | In both clients Bob expanded Charlie's and Fern's reasons together, then collapsed each separately with the keyboard and pointer. A new knock with the same reason started collapsed in Chatrix while Fern's stayed open. |
-| Approve | Check mark. Requires `invite`. | Sends an invitation. Joining is a separate step. | At power 50 with `invite` 50 and `kick` 75, Bob could only approve. Synapse recorded `invite`. `--requests` also checks the invited user's subsequent join. |
+| Approve | Check mark. Requires `invite`. | Sends an invitation. Joining is a separate step. | At power 50 with `invite` 50 and `kick` 75, Bob could only approve. Synapse recorded `invite`. In [`--room-alternatives`](../scripts/room_alternatives_journey.py#L451), Alice approved Bob on Orangery's People tab. Synapse recorded `knock`, `invite`, then `join` in the encrypted v7 room. |
 | Deny | Cross. Requires `kick`. Chatrix also checks that the target has less power. | Sends a kick. The person can ask again. | At power 50 with `kick` 50 and `invite` 75, Bob could only deny. Synapse recorded `leave`. `--requests` also checks a second knock. |
 
 [`scripts/test-synapse --join-requests`](../scripts/join_requests_journey.py) runs Element Desktop 1.12.25 and Chatrix in the same encrypted workshop on disposable Synapse 1.166.0. For each action the test paused the POST, checked that both buttons on that row were disabled and raised the required power to 75. Synapse returned `403 M_FORBIDDEN` and kept the original knock. Element showed an error dialog. Chatrix showed the error under the reason. Charlie's controls recovered while Fern's denial was still pending. Repeated clicks and Space sent one POST per decision.
@@ -467,9 +469,23 @@ When Bob tried to deny Fern's next knock, Alice invited Fern, who joined while C
 
 The proxy returned HTTP 429 for each action, then 401 on separate attempts. Synapse renewed Bob's session after each 401. The proxy counted one POST per decision, including after renewal. A manual retry repeats the checks. The [invitation path](../vendor/matrix-sdk/ORIGIN.md) keeps the SDK's encrypted history sharing and member refresh.
 
-Reopening settings during an approval kept both actions disabled. The late error stayed out of the new visit. A successful denial stayed disabled across visits until sync removed the row.
+Chatrix keeps pending decisions in Rust. Bob switched to Security & Privacy and back, then closed and reopened settings during Fern's approval. Both actions stayed disabled for Fern. Her late rejection stayed out of the new visit. A successful denial stayed disabled across visits until sync removed the row.
 
-The four `pair-{dark,light}-{1120,640}-requests.png` captures in `CHATRIX_TEST_ARTIFACTS` use Noto Sans and a height of 740 px. At 1120 px the first row measured 648 × 121.5 px in Element and 648 × 120 px in Chatrix. Both use a 42 px avatar and 32 px actions with a 12 px gap. At 640 px Element's first Deny starts at x=728. Scrolling right reveals the buttons and clips the name. Chatrix uses the full settings page, keeping Deny at x=544 and Approve at x=588. Tab reaches both after See more.
+After inviting Charlie, the proxy held the `/members` response until Bob switched tabs and reopened People. It returned different 403 errors for the old and new reads. Only the new error appeared. Refresh cleared it and showed Fern alone, with People still selected.
+
+The six `pair-{dark,light}-{1120,640,600}-requests.png` captures in `CHATRIX_TEST_ARTIFACTS` use Noto Sans at 1× and a height of 740 px. Both clients used a 42 px avatar and 32 px actions with a 12 px gap. The first request measured:
+
+| Window width | Element row | Chatrix row | Deny / Approve x in Element | Deny / Approve x in Chatrix |
+|---|---|---|---|---|
+| 1120 px | 648 × 121.5 px | 638 × 120 px | 914 / 958 | 904 / 948 |
+| 640 px | 480 × 144 px | 258 × 174 px | 728 / 772 | 506 / 550 |
+| 600 px | 480 × 144 px | 426 × 152 px | 728 / 772 | 466 / 510 |
+
+Element kept its labels at 600 px. At both narrower widths, scrolling right revealed the buttons and clipped the name. Chatrix switched to icons at 600 px. Below 840 px it put the decisions on their own line with See more. Chatrix puts See more above the reason so a multiline preview cannot push the button off screen. Element puts it below.
+
+At 560 px tall, Tab and Shift+Tab revealed the controls and wheel scrolling left the tabs in place. At 640 × 560 px, Fern's 254-character display name wrapped across most of the panel. Chatrix moved the controls above the name so Tab kept them in view. Page Down reached the rest of the name, the expanded reason and the 429 error.
+
+Switching tabs reset the panel scroll position and preserved the unsaved room name Orchard. Synapse still had Encrypted workshop. Escape returned to the chat draft. Restart restored the same device, room, draft and knock, with no replay or stale error.
 
 [people-gate]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/RoomSettingsDialog.tsx#L141
 [room-people]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/PeopleRoomSettingsTab.tsx

@@ -1,13 +1,21 @@
 import { ScrollHandle, v_flex } from "gpui-base";
-import { closeSettings, roomAccess } from "account";
+import { closeSettings } from "account";
 import { SettingsTabs } from "./settings-tabs.js";
+
+export function askToJoin(access) {
+  return access?.join === "knock" && access.knockSupported;
+}
+
+export function offersPeople({space}, access) {
+  return !space && askToJoin(access);
+}
 
 // Keep handles by destination. People can appear or disappear during sync.
 export class RoomTabs extends SettingsTabs {
   constructor(cx, open) {
     super(cx, [
       {name:"General", icon:"settings"},
-      {name:"People", icon:"group", visible:({space}, access) => !space && access?.knockSupported && access.join === "knock"},
+      {name:"People", icon:"group", visible:offersPeople},
       {name:"Voice & Video", icon:"video", visible:({space}, access) => !space && access?.elementCall != null},
       {name:"Security & Privacy", icon:"lock", visible:({space}) => !space},
       {name:"Security & Privacy", icon:"visible", visible:({space}) => space},
@@ -30,8 +38,7 @@ export class RoomTabs extends SettingsTabs {
   focusPage(name, cx) {
     this.focus(this.visible.findIndex(tab => tab.name === name), cx);
   }
-  render(cx, active, panel, s, t, {busy, editor, fields}) {
-    const access = roomAccess(editor.id);
+  render(cx, active, panel, s, t, {busy, editor, fields}, access) {
     const title = t(fields.space ? "Settings" : "Room Settings");
     const name = (s.settingsRoomName || fields.name || editor.id).replace(/[\t\r\n ]+/g, " ");
     // Element keeps room and space labels at 640. Below that, leave room

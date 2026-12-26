@@ -10,7 +10,7 @@ import { pollCard, pollStatus } from "./poll-card.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { SettingsTabs } from "./settings-tabs.js";
-import { RoomTabs } from "./room-tabs.js";
+import { RoomTabs, askToJoin, offersPeople } from "./room-tabs.js";
 import { sidebarSettings } from "./sidebar.js";
 import { securitySettings } from "./security.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
@@ -94,12 +94,8 @@ function matchesSessionFilter(device, filter) {
   return true;
 }
 
-function offersRequests(access) {
-  return access?.join === "knock" && access.knockSupported;
-}
-
 function offersDirectory(access, space) {
-  return offersRequests(access) || (space && access?.join === "public");
+  return askToJoin(access) || (space && access?.join === "public");
 }
 
 function reasonPreview(reason, expanded) {
@@ -108,7 +104,7 @@ function reasonPreview(reason, expanded) {
   return reason.slice(0, 120).replace(/[\uD800-\uDBFF]$/, "") + "…";
 }
 
-function requestRow(m, decide, {colors:c, fontDelta}, statusLabel) {
+function requestRow(m, decide, {colors:c, fontDelta}, statusLabel, reveal) {
   const {ui, reason, fallback} = m;
   const photo = m.avatar && thumbnail(m.avatar);
   const long = reason?.length > 120;
@@ -128,24 +124,43 @@ function requestRow(m, decide, {colors:c, fontDelta}, statusLabel) {
       })
       .child(svg(`shipped/icons/${icon}.svg`).w(18).h(18));
   };
-  return h_flex().id("request-" + m.event).items_start().gap(16).flex_none().mb(8)
-    .role("group").accessibility_label("Join request " + m.id)
-    .child(photo ? image(photo).w(42).h(42).rounded(21).flex_none()
-      : h_flex().flex_none().w(42).h(42).rounded(21).items_center().justify_center()
-        .bg(fallback.background).text_color(fallback.foreground).font_bold().text_size(24).child(fallback.initial))
-    .child(v_flex().flex_1().min_w(0).text_size(15 + fontDelta).line_height(`${22.5 + fontDelta}px`)
-      .child(h_flex().gap(4).items_center()
-        .child(div().min_w(0).truncate().tooltip(m.name).font_semibold().child(m.name))
-        .when(!!m.time, row => row.child(statusLabel(m.time).text_size(15 + fontDelta).flex_none())))
-      .child(statusLabel(m.id).line_height(`${19.5 + fontDelta}px`))
-      .when(!!reason, el => el.child(statusLabel(reasonPreview(reason, ui.expanded))
-        .mt(12).text_size(15 + fontDelta).text_color(c.text)))
-      .when(long, el => el.child(h_flex().child(Button.new("reason-" + m.event).accessibility_label(toggle + " " + m.id)
-        .font_semibold().underline().cursor_pointer().py(4).hover(el => el.bg(c.selected)).focus(el => el.bg(c.selected))
-        .on_click((_, cx) => { ui.expanded = !ui.expanded; cx.notify(); }).child(toggle))))
-      .when(!!ui.status, el => el.child(statusLabel(ui.status)))
-      .when(!!ui.error, el => el.child(statusLabel(ui.error).text_color(c.criticalText))))
-    .child(h_flex().flex_none().gap(12).child(action("deny", "Deny", "close")).child(action("approve", "Approve", "check")));
+  const {width, height} = window.viewport_size();
+  const narrow = width < 840;
+  const avatar = photo ? image(photo).w(42).h(42).rounded(21).flex_none()
+    : h_flex().flex_none().w(42).h(42).rounded(21).items_center().justify_center()
+      .bg(fallback.background).text_color(fallback.foreground).font_bold().text_size(24).child(fallback.initial);
+  // scroll_to_item aligns oversized rows at the top. Keep controls there
+  // when the name and Matrix ID alone would fill most of the panel.
+  const controlsFirst = ui.identityHeight > height / 2;
+  const identity = v_flex().id("identity-" + m.event).min_w(0)
+    .on_size_change((size, cx) => {
+      ui.identityHeight = size.height;
+      if (controlsFirst !== (size.height > height / 2)) cx.notify();
+    })
+    .child(h_flex().flex_wrap().gap_x(4).items_center()
+      .child(div().max_w_full().font_semibold().role("paragraph").accessibility_label(m.name).child(m.name))
+      .when(!!m.time, row => row.child(statusLabel(m.time).text_size(15 + fontDelta))))
+    .child(statusLabel(m.id).line_height(`${19.5 + fontDelta}px`));
+  const actions = h_flex().flex_none().gap(12)
+    .child(action("deny", "Deny", "close")).child(action("approve", "Approve", "check"));
+  const controls = h_flex().flex_wrap().items_center().gap(8)
+    .when(long, el => el.child(Button.new("reason-" + m.event).accessibility_label(toggle + " " + m.id)
+      .font_semibold().underline().cursor_pointer().py(4).hover(el => el.bg(c.selected)).focus(el => el.bg(c.selected))
+      .on_click((_, cx) => { ui.expanded = !ui.expanded; reveal(cx); }).child(toggle)))
+    .when(narrow, el => el.child(div().flex_1()).child(actions));
+  const row = (narrow ? v_flex() : h_flex().items_start().gap(16))
+    .id("request-" + m.event).flex_none().mb(8).role("group").accessibility_label("Join request " + m.id)
+    .text_size(15 + fontDelta).line_height(`${22.5 + fontDelta}px`)
+    .on_key_up(({key}, cx) => { if (key === "tab") reveal(cx); });
+  const body = narrow ? row : v_flex().flex_1().min_w(0);
+  if ((narrow || long) && controlsFirst) body.child(controls.mb(4));
+  body.child(narrow ? h_flex().gap(12).items_start().child(avatar).child(identity.flex_1()) : identity);
+  // Even the first 120 characters can span several screens of line breaks.
+  if ((narrow || long) && !controlsFirst) body.child(controls.mt(4));
+  if (reason) body.child(statusLabel(reasonPreview(reason, ui.expanded)).mt(8).text_size(15 + fontDelta).text_color(c.text));
+  if (ui.status) body.child(statusLabel(ui.status));
+  if (ui.error) body.child(statusLabel(ui.error).text_color(c.criticalText));
+  return narrow ? row : row.child(avatar).child(body).child(actions);
 }
 
 function searchByNameOrAddress(entries, text) {
@@ -606,14 +621,16 @@ export default class Account extends View {
   openRoomTab(cx, name, back = false) {
     if (this.busy || this.editor?.target !== "room" || this.editor.savingMedia) return;
     const id = this.editor.id;
+    if (name === "People" && !offersPeople(this.fields, roomAccess(id))) name = "General";
     // Keep the profile draft and the editor's target across page changes.
-    // Other destinations still have their own Back to General action.
+    // Retire the previous list before starting another read or switching tabs.
+    this.membership = null;
     this.accessPage = name === "Security & Privacy";
     this.addressCheck = null;
     this.advancedAccess = false;
     this.error = this.info = "";
     this.roomTabs.body.scroll_to_y(0);
-    if (back || (name !== "General" && !this.accessPage)) this.settingsBack.focus();
+    if (back || (name !== "General" && name !== "People" && !this.accessPage)) this.settingsBack.focus();
     else if (name === "General" && this.fields.space && this.fields.canName) this.roomName.focus();
     else this.roomTabs.focusPage(name, cx);
     switch (name) {
@@ -1012,10 +1029,6 @@ export default class Account extends View {
   }
   openMembership(cx, banned) {
     if (this.busy) return;
-    if (!banned && (this.fields.space || !offersRequests(roomAccess(this.editor.id)))) {
-      cx.notify();
-      return;
-    }
     this.membership = { banned, rows:[], revision:null, loading:false, unban:null };
     this.error = ""; cx.notify();
   }
@@ -1491,10 +1504,14 @@ export default class Account extends View {
       cx.timer.after(0, cx => this.settingsTabs.focus(0, cx));
     }
     const p = s.presentation, c = p.colors;
-    if (this.membership && !this.membership.banned && !offersRequests(roomAccess(id))) {
+    const roomSettings = this.editor?.target === "room" ? roomAccess(this.editor.id) : null;
+    if (this.membership && !this.membership.banned && !offersPeople(this.fields, roomSettings)) {
       this.membership = null;
       this.error = "";
-      cx.timer.after(0, cx => this.roomTabs.focusPage("General", cx));
+      cx.timer.after(0, cx => {
+        this.roomTabs.body.scroll_to_y(0);
+        this.roomTabs.focusPage("General", cx);
+      });
     }
     const language = s.scopedSettings.language;
     const t = translator(language.effective);
@@ -3269,6 +3286,7 @@ export default class Account extends View {
           try {
             const rows = await perform("membershipList", room, page.banned);
             if (this.membership !== page) return;
+            page.error = "";
             // A second knock can have the same sender and the same reason.
             if (!page.banned) {
               const previous = new Map(page.rows.map(m => [m.event, m]));
@@ -3284,13 +3302,16 @@ export default class Account extends View {
               page.unban = null;
           } catch (e) {
             page.unban = null;
-            if (this.membership === page) this.error = String(e);
-          } finally { page.loading = false; cx.notify(); }
+            if (this.membership === page) page.error = String(e);
+          } finally {
+            page.loading = false;
+            if (this.membership === page) cx.notify();
+          }
         });
       }
       const decide = (cx, m, action) => {
         if (this.membership !== page || !page.rows.includes(m) || !m[action] || m.pending || m.ui.status) return;
-        if (!offersRequests(roomAccess(room))) return;
+        if (!offersPeople(this.fields, roomAccess(room))) return;
         const ui = m.ui;
         ui.status = action === "approve" ? "Approving…" : "Denying…";
         ui.error = "";
@@ -3307,23 +3328,44 @@ export default class Account extends View {
           if (this.membership === page) cx.notify();
         });
       };
-      const back = button(page.banned ? "back" : "back-general", page.banned ? "Back to roles" : "Back to General", cx => {
-        if (!this.busy) { this.membership = null; this.error = ""; cx.notify(); }
-      });
       const chat = button("back-chat", "Back to chat", () => closeSettings());
-      const refresh = button("refresh", "Refresh", cx => { page.revision = null; cx.notify(); });
+      const refresh = button("refresh", "Refresh", cx => {
+        if (this.membership !== page) return;
+        page.revision = null; cx.notify();
+      });
       if (page.banned) {
-        content.child(back).child(chat).child(div().font_semibold().child("Banned users")).child(refresh);
+        const back = button("back", "Back to roles", cx => {
+          if (!this.busy) { this.membership = null; this.error = ""; cx.notify(); }
+        });
+        content.child(back).child(chat).child(div().font_semibold().child("Banned users")).child(refresh)
+          .when(!!page.error, el => el.child(statusLabel(page.error)));
       } else {
+        roomTab = "People";
+        const scroll = this.roomTabs.body;
+        const back = accountButton("back-general", "Back to General", cx => this.openRoomTab(cx, "General", true));
         const heading = title => div().role("heading").aria_level(2).accessibility_label(title)
           .text_size(24 + p.fontDelta).line_height(`${30 + p.fontDelta}px`).font_semibold().child(title);
-        content.w(688).child(h_flex().flex_wrap().gap(8).child(back).child(chat).child(refresh))
-          .child(heading("People").mt(32)).child(heading("Asking to join").mt(8).mb(8));
+        content = this.roomTabs.panel(this.busy)
+          .on_key_down(({keystroke}, cx) => {
+            const step = Math.max(40, scroll.viewport_size().height - 40);
+            const delta = {up:-40, down:40, pageup:-step, pagedown:step}[keystroke];
+            if (!delta) return;
+            scroll.scroll_to_y(scroll.offset().y + delta);
+            cx.stop_propagation(); cx.notify();
+          })
+          .child(v_flex().gap(8)
+            .on_key_up(({key}, cx) => { if (key === "tab") { scroll.scroll_to_y(0); cx.notify(); } })
+            .child(h_flex().flex_wrap().gap(8).child(back).child(chat).child(refresh))
+            .child(heading(t("People")).mt(16)).child(heading("Asking to join").mt(8).mb(8))
+            .when(!!page.error, el => el.child(statusLabel(page.error).text_color(c.criticalText))));
       }
-      if (!page.loading && !page.rows.length) content.child(statusLabel(page.banned ? "No banned users" : "No requests"));
-      for (const m of page.rows) {
+      if (!page.error && !page.loading && !page.rows.length) content.child(statusLabel(page.banned ? "No banned users" : "No requests"));
+      for (const [index, m] of page.rows.entries()) {
         if (!page.banned) {
-          content.child(requestRow(m, decide, p, statusLabel));
+          content.child(requestRow(m, decide, p, statusLabel, cx => {
+            this.roomTabs.body.scroll_to_item(index + 1);
+            cx.notify();
+          }));
           continue;
         }
         const photo = m.avatar && thumbnail(m.avatar);
@@ -3866,7 +3908,7 @@ export default class Account extends View {
       }
       if (!entry?.confirm) content.child(accountButton("refresh", "Refresh listing", cx => this.run(cx, "directoryVisibility", id)));
     } else if (this.accessPage && this.editor) {
-      const id = this.editor.id, space = this.fields.space, access = roomAccess(id);
+      const id = this.editor.id, space = this.fields.space, access = roomSettings;
       if (space || access?.join !== "public") this.addressCheck = null;
       else if (this.addressCheck?.room !== id) {
         const check = this.addressCheck = {room:id};
@@ -4408,7 +4450,7 @@ export default class Account extends View {
       || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked(), cx);
-    if (roomTab) return this.roomTabs.render(cx, roomTab, content, s, t, this);
+    if (roomTab) return this.roomTabs.render(cx, roomTab, content, s, t, this, roomSettings);
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)
       .overflow_y_scrollbar().child(content);
   }

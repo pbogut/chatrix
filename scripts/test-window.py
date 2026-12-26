@@ -2505,6 +2505,8 @@ with ExitStack() as cleanup:
             assert "People" not in json.loads(desktop.accessible_controls())
         api(alice, "PUT", room + "/state/m.room.join_rules", {"join_rule": "knock"})
         alice.press_button("People")
+        until("People selected", lambda: [name for name, selected, *_ in
+              json.loads(alice.accessible_controls("--tabs")) if selected] == ["People"])
         bob.press_button("Security & Privacy")
         bob.see("knock")
         bob.press_button("Back to General")
@@ -2522,10 +2524,12 @@ with ExitStack() as cleanup:
         alice.press_button("Approve " + user)
         until("peer invited", lambda: membership() == "invite")
         api(bob, "POST", "join/" + quote(ROOM, safe=""), {})
-        alice.click("General")
-        alice.click("Roles")
-        alice.click("Banned")
-        alice.see("No")
+        assert membership() == "join"
+        alice.press_button("Roles & Permissions")
+        alice.press_button("Banned users")
+        alice.button_bounds("Back to roles")
+        assert not json.loads(alice.accessible_controls("--tabs"))
+        until("empty ban list", lambda: "No banned users" in json.loads(alice.accessible_controls("--status")))
         api(alice, "POST", room + "/ban", {"user_id": user, "reason": "Snowdrops"})
         alice.see("Snowdrops")
         alice.click("Unban", buttons=True)
@@ -2534,8 +2538,14 @@ with ExitStack() as cleanup:
         alice.click("Unban", buttons=True)
         alice.click("Confirm", buttons=True)
         until("ban removed", lambda: membership() == "leave")
-        alice.see("No")
+        until("empty ban list", lambda: "No banned users" in json.loads(alice.accessible_controls("--status")))
+        alice.press_button("Back to roles")
+        alice.button_bounds("Banned users")
+        alice.press_button("Back to General")
+        alice.press_button("People")
         api(bob, "POST", knock, {"reason": "Ready again"})
+        until("new request after unban", lambda: "Ready again" in json.loads(alice.accessible_controls("--status")))
+        assert membership() == "knock"
         print("PASS: a live join request showed its full reason; denial and approval changed peer membership. The ban list showed the moderator's reason and unbanning restored knocking.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--roles"]:
@@ -5343,6 +5353,9 @@ with ExitStack() as cleanup:
         peer_headers = {"Authorization": "Bearer " + bob.session()["session"]["access_token"], "Content-Type": "application/json"}
         with urlopen(Request(SERVER + "/_matrix/client/v3/knock/" + space_path, data=b"{}", headers=peer_headers)):
             pass
+        tabs = json.loads(alice.accessible_controls("--tabs"))
+        assert [name for name, active, *_ in tabs if active] == ["Security & Privacy"]
+        assert "People" not in [name for name, *_ in tabs]
         alice.press_button("Room directory")
         alice.press_button("Publish")
         listing = SERVER + "/_matrix/client/v3/directory/list/room/" + space_path

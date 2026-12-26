@@ -9,12 +9,13 @@ from urllib.parse import quote, unquote
 from devtools_journey import matrix
 from role_order_journey import mxid, state
 from room_loading_journey import matrix_proxy
+from room_tabs_journey import CHATRIX_SIZES, GENERAL, SECURITY
 from unban_permissions_journey import post
 
 
 CHARLIE, FERN = mxid("charlie"), mxid("fern")
 THEMES = ("dark", "light")
-WIDTHS = (1120, 640)
+WIDTHS = (1120, 640, 600)
 CHARLIE_COLOR = {"dark": (71, 0, 0), "light": (255, 239, 228)}
 REASONS = {
     CHARLIE: "Please let me join the workshop. " * 4 + "Dandelion",
@@ -83,7 +84,14 @@ def element(page, server, shot, enabled):
         room.rule("invite")
         print("PASS: Element hid People in a knock room with the feature off.", flush=True)
         return
-    tab.click()
+    general = page.get_by_role("tab", name="General", exact=True)
+    general.focus()
+    page.keyboard.press("ArrowDown")
+    expect(tab).to_be_focused()
+    expect(general).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Enter")
+    expect(tab).to_be_focused()
+    expect(tab).to_have_attribute("aria-selected", "true")
     expect(page.get_by_text("No requests", exact=True)).to_be_visible()
     rows = page.locator(".mx_PeopleRoomSettingsTab_knock")
     first, second = [rows.filter(has_text=user) for user in REASONS]
@@ -128,12 +136,14 @@ def element(page, server, shot, enabled):
             x, y = deny.bounding_box(), approve.bounding_box()
             assert x["width"] == x["height"] == y["width"] == y["height"] == 32
             assert y["x"] == x["x"] + 44
-            print("Element", theme, width, first.bounding_box(), x, flush=True)
+            expect(tab).to_have_attribute("aria-selected", "true")
+            print("Element", theme, width, "People", tab.bounding_box(), "request", first.bounding_box(), x, flush=True)
             shot(f"{theme}-{width}-requests")
-            if width == 640:
+            if width < 1120:
                 approve.scroll_into_view_if_needed()
                 expect(approve).to_be_in_viewport()
                 shot(f"{theme}-{width}-actions")
+                avatar.scroll_into_view_if_needed()
         page.set_viewport_size({"width": 1120, "height": 740})
     approve = first.get_by_role("button", name="Approve")
     deny = second.get_by_role("button", name="Deny")
@@ -186,6 +196,7 @@ def chatrix(bob, server, until):
     sync = Event()
     sync.set()
     reading, resume_read = Event(), Event()
+    refuse_list = Event()
     hold_path = "/state/m.room.member/" + mxid("bob")
     rate_limit = Event()
     expire = Event()
@@ -198,6 +209,10 @@ def chatrix(bob, server, until):
         if not resume_read.is_set() and unquote(path).rstrip("/").endswith(hold_path):
             reading.set()
             assert resume_read.wait(45)
+            if path.endswith("/members"):
+                return 403, {"errcode": "M_FORBIDDEN", "error": "Old People list"}
+        if path.endswith("/members") and refuse_list.is_set():
+            return 403, {"errcode": "M_FORBIDDEN", "error": "New list unavailable"}
         if path.endswith(("/invite", "/kick")):
             posts.append((path.split("/")[-1], json.loads(body)["user_id"]))
             gate = invite if path.endswith("/invite") else kick
@@ -218,19 +233,36 @@ def chatrix(bob, server, until):
     bob.cleanup.callback(kick.set)
     room = Workshop(server)
     room.levels()
+    bob.type_message("PeopleDraft")
     bob.press_button("Room info")
     bob.press_button("Open room settings")
     bob.button_bounds("Security & Privacy")
     assert "People" not in json.loads(bob.accessible_controls())
-    room.rule("knock")
-    bob.press_button("People")
+
+    def selected(name, people=True, size=None):
+        def matches():
+            tabs = json.loads(bob.accessible_controls("--tabs"))
+            if size:
+                width, x, y, *_ = size
+                if ["People", name == "People", x, y + 40, 40 if width < 640 else 220, 40] not in tabs:
+                    return False
+            return (("People" in [tab[0] for tab in tabs]) == people and
+                    [t for t, active, *_ in tabs if active] == [name] and tabs)
+        return until(f"{name} selected, People available: {people}", matches, 10)
+
+    def focused(label):
+        until(f"focus on {label}", lambda: label in json.loads(bob.accessible_controls("--focused")), 5)
+
+    def key(stroke, label):
+        bob.xdo("key", stroke)
+        focused(label)
 
     def status(text):
         until(text, lambda: text in json.loads(bob.accessible_controls("--status")), 10)
 
     def click(label, times=1):
         x, y, w, h = bob.button_bounds(label)
-        assert y >= 0 and y + h <= 740, (label, y, h)
+        assert y >= 0 and y + h <= height - 32, (label, y, h)
         bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", "--repeat", times, 1)
 
     def actions(user, approve=True, deny=True):
@@ -245,6 +277,24 @@ def chatrix(bob, server, until):
     def unchanged(event):
         assert room.member(event["state_key"])["event_id"] == event["event_id"]
 
+    height = 740
+    bob.focus_button(GENERAL)
+    room.rule("knock")
+    selected(GENERAL)
+    key("Down", "People")
+    selected(GENERAL)
+    key("Return", "People")
+    selected("People")
+    status("No requests")
+    key("Tab", "Back to General")
+    key("shift+Tab", "People")
+    key("Home", GENERAL)
+    selected("People")
+    key("space", GENERAL)
+    selected(GENERAL)
+    click("People")
+    selected("People")
+    focused("People")
     status("No requests")
     for user in REASONS:
         room.knock(user)
@@ -275,8 +325,10 @@ def chatrix(bob, server, until):
             bob.press_button("Back to chat")
             bob.press_button("Open room settings")
             bob.press_button("People")
-        for width in WIDTHS:
+        for size in CHATRIX_SIZES:
+            width, x, y, left, usable = size
             bob.xdo("windowsize", "--sync", bob.window, width, 740, "mousemove", "--window", bob.window, 5, 5)
+            tabs = selected("People", size=size)
             for user in REASONS:
                 status(short(user))
             assert not json.loads(appearance.read_text()).get("useSystemFont")
@@ -287,21 +339,89 @@ def chatrix(bob, server, until):
             assert any(re.fullmatch(r"\d\d:\d\d", text) for text in json.loads(bob.accessible_controls("--status")))
             deny, approve = [bob.button_bounds(action + CHARLIE) for action in ("Deny ", "Approve ")]
             assert deny[2:] == approve[2:] == [32, 32] and approve[0] == deny[0] + 44
-            assert approve[0] + 32 <= width and approve[1] == deny[1] == row[1]
-            print("Chatrix", theme, width, row, deny, flush=True)
+            assert row[0::2] == [left, usable], row
+            assert approve[0] + 32 == left + usable and approve[1] == deny[1] >= row[1], (row, deny, approve)
+            print("Chatrix", theme, width, "People", tabs[1], "request", row, deny, flush=True)
             name = f"{theme}-{width}-requests.png"
             image = output / ("chatrix-" + name)
             bob.run("import", "-window", bob.window, str(image))
             bob.run("convert", str(output / ("element-" + name)), str(image), "+append", str(output / ("pair-" + name)))
-            if width == 640:
+            if width < 1120:
                 click("See more " + CHARLIE)
                 status(REASONS[CHARLIE])
                 bob.xdo("key", "Return")
                 status(short(CHARLIE))
                 for action in ("Deny ", "Approve "):
-                    bob.xdo("key", "Tab")
-                    until("Tab to " + action, lambda: action + CHARLIE in json.loads(bob.accessible_controls("--focused")), 5)
+                    key("Tab", action + CHARLIE)
         bob.xdo("windowsize", "--sync", bob.window, 1120, 740)
+        selected("People", size=CHATRIX_SIZES[0])
+
+    def visible(label):
+        def check():
+            bx, by, bw, bh = bob.button_bounds(label)
+            return left <= bx and 0 < bw <= left + usable - bx and y <= by and 0 < bh <= height - 32 - by
+        until(f"{label} visible at {width} x {height}", check, 5)
+
+    click(GENERAL)
+    selected(GENERAL)
+    bob.xdo("mousemove", "--window", bob.window, 560, 585, "click", "--repeat", 12, 5)
+    bob.click("Name", 28)
+    bob.xdo("key", "ctrl+a", "type", "Orchard")
+    bob.button_bounds("Save changes")
+    height = 560
+    for size in CHATRIX_SIZES:
+        width, x, y, left, usable = size
+        bob.xdo("windowsize", "--sync", bob.window, width, height)
+        selected(GENERAL if width == 1120 else "People", size=size)
+        click(SECURITY)
+        selected(SECURITY)
+        click("People")
+        tabs = selected("People")
+        status(short(FERN))
+        for label in ("Back to General", "Back to chat", "Refresh"):
+            key("Tab", label)
+            visible(label)
+        for user in REASONS:
+            for action in ("See more ", "Deny ", "Approve "):
+                key("Tab", action + user)
+                visible(action + user)
+        key("shift+Tab", "Deny " + FERN)
+        key("shift+Tab", "See more " + FERN)
+        key("space", "See less " + FERN)
+        visible("See less " + FERN)
+        status(REASONS[FERN])
+        bob.xdo("mousemove", "--window", bob.window, left + 100, 430, "click", "--repeat", 10, 5)
+        assert bob.button_bounds("Back to General")[1] < y
+        assert selected("People") == tabs
+        bob.run("import", "-window", bob.window, output / f"chatrix-short-{width}.png")
+        click(GENERAL)
+        selected(GENERAL)
+        visible("Back to settings")
+        bob.button_bounds("Save changes")
+        click("People")
+        selected("People")
+        status(short(FERN))
+        visible("Back to General")
+    print("PASS: At 560 px tall Tab revealed both decisions and See more at all three widths. Wheel scrolling kept the tabs fixed. Both pages reopened at the top.", flush=True)
+    height = 740
+    bob.xdo("windowsize", "--sync", bob.window, 1120, height)
+    selected("People", size=CHATRIX_SIZES[0])
+    click("Back to General")
+    selected(GENERAL)
+    focused("Back to settings")
+    bob.xdo("mousemove", "--window", bob.window, 560, 585, "click", "--repeat", 12, 5)
+    bob.click("Name", 28)
+    bob.check_focused_text("Orchard")
+    assert matrix(server, room.owner, state(room.id) + "m.room.name")["name"] == "Encrypted workshop"
+    click("People")
+    selected("People")
+    key("Tab", "Back to General")
+    bob.xdo("key", "Escape")
+    bob.see("PeopleDraft", left=440)
+    bob.press_button("Open room settings")
+    selected(GENERAL)
+    click("People")
+    status(short(FERN))
 
     for user in REASONS:
         click("See more " + user)
@@ -350,10 +470,13 @@ def chatrix(bob, server, until):
     finally:
         resume_read.set()
         sync.set()
-    bob.button_bounds("Security & Privacy")
-    assert "People" not in json.loads(bob.accessible_controls())
+    selected(GENERAL, people=False)
+    focused(GENERAL)
+    key("Down", "Voice & Video")
+    key("Home", GENERAL)
     room.rule("knock")
-    bob.press_button("People")
+    selected(GENERAL)
+    click("People")
     status(short(FERN))
     assert "join rule changed" not in bob.accessible_controls("--status")
     print("PASS: Changing to invite during the member lookup blocked a stale approval. Sync closed People.", flush=True)
@@ -387,6 +510,14 @@ def chatrix(bob, server, until):
         until("delayed invite", lambda: posts)
         actions(FERN, False, False)
         status("Approving…")
+        click(SECURITY)
+        selected(SECURITY)
+        focused(SECURITY)
+        click("People")
+        selected("People")
+        actions(FERN, False, False)
+        actions(CHARLIE)
+        click("Deny " + FERN)
         bob.press_button("Back to chat")
         bob.press_button("Open room settings")
         bob.press_button("People")
@@ -404,7 +535,7 @@ def chatrix(bob, server, until):
     room.levels()
     actions(CHARLIE)
     actions(FERN)
-    print("PASS: Reopening blocked duplicate approval. The previous visit's rejection and expansion stayed out.", flush=True)
+    print("PASS: Switching to Security and reopening settings kept Fern disabled. The previous visit's rejection and expansion stayed out.", flush=True)
 
     invite.clear()
     kick.clear()
@@ -447,17 +578,40 @@ def chatrix(bob, server, until):
     room.levels(kick=75)
     actions(CHARLIE, True, False)
     click("Deny " + CHARLIE)
+    hold_path = "/members"
+    reading.clear()
+    resume_read.clear()
     sync.clear()
     try:
         bob.focus_button("Approve " + CHARLIE)
         bob.xdo("key", "Return")
         until("invite-only retry", lambda: room.member(CHARLIE)["content"]["membership"] == "invite")
-        # Approving invalidates the member list. The SDK can refresh
-        # it from /members even while the proxy holds /sync.
-        until("invited row removed", lambda: CHARLIE not in bob.accessible_controls("--status"))
+        # Approving invalidates the SDK member list, even with /sync paused.
+        assert reading.wait(10), "missing member list refresh"
         error("403 / M_FORBIDDEN")
+        click(SECURITY)
+        selected(SECURITY)
+        click("People")
+        selected("People")
+        focused("People")
+        # Distinguish the old response from the new visit's failed read.
+        refuse_list.set()
+        resume_read.set()
+        error("New list unavailable")
+        assert "Old People list" not in bob.accessible_controls("--text")
+        assert "No requests" not in json.loads(bob.accessible_controls("--status"))
+        focused("People")
+        refuse_list.clear()
+        click("Refresh")
+        status(short(FERN))
+        selected("People")
+        assert CHARLIE not in bob.accessible_controls("--status")
+        assert "M_FORBIDDEN" not in bob.accessible_controls("--text")
     finally:
+        refuse_list.clear()
+        resume_read.set()
         sync.set()
+    print("PASS: Reopening People during /members hid the late 403. Refresh cleared the new read error and showed only Fern.", flush=True)
     room.levels(invite=75)
     actions(FERN, False, True)
     click("Approve " + FERN)
@@ -479,8 +633,11 @@ def chatrix(bob, server, until):
     post(server, "join/" + room.room, {}, room.login(CHARLIE))
     assert room.member(CHARLIE)["content"]["membership"] == "join"
     prefix = "A" * 119
-    reason = prefix + "🌷"
-    room.knock(FERN, reason)
+    reason = prefix + "🌷" + " Please save some meadow seeds." * 3
+    name = "Fern " + "Wildflowers" * 22 + " Clover"
+    matrix(server, room.login(FERN), "profile/" + quote(FERN, safe="") + "/displayname", {"displayname": name})
+    request = room.knock(FERN, reason)
+    assert request["content"]["displayname"] == name
     status(prefix + "…")
     click("See more " + FERN)
     status(reason)
@@ -500,6 +657,48 @@ def chatrix(bob, server, until):
     finally:
         rate_limit.clear()
     print("PASS: The proxy returned 429 on both decisions. Each stopped after one POST.", flush=True)
+
+    height = 560
+    for size in CHATRIX_SIZES:
+        width, x, y, left, usable = size
+        bob.xdo("windowsize", "--sync", bob.window, width, height)
+        selected("People", size=size)
+        bob.xdo("mousemove", "--window", bob.window, left + 90, 350, "click", "--repeat", 10, 4)
+        nx, ny, nw, nh = json.loads(bob.accessible_controls("--paragraph-bounds", name))
+        assert left <= nx and nx + nw <= left + usable and ny >= y and nh >= 40, (nx, ny, nw, nh)
+        bob.run("import", "-window", bob.window, output / f"chatrix-name-{width}.png")
+        bob.focus_button("Refresh")
+        for action in ("See less ", "Deny ", "Approve "):
+            key("Tab", action + FERN)
+            visible(action + FERN)
+        bob.xdo("key", "--delay", 150, "Page_Down", "Page_Down")
+        text, = [s for s in json.loads(bob.accessible_controls("--status")) if "M_LIMIT_EXCEEDED" in s]
+        until("People keyboard scroll", lambda:
+              sum(json.loads(bob.accessible_controls("--status-bounds", text))[1::2]) <= height - 32, 5)
+        for value in (reason, text):
+            bx, by, bw, bh = json.loads(bob.accessible_controls("--status-bounds", value))
+            assert left <= bx and bx + bw <= left + usable and y <= by and by + bh <= height - 32, (value, bx, by, bw, bh)
+        bob.run("import", "-window", bob.window, output / f"chatrix-error-{width}.png")
+        bob.xdo("key", "--delay", 150, "Page_Up", "Page_Up", "Page_Up")
+        visible("Back to General")
+    height = 740
+    bob.xdo("windowsize", "--sync", bob.window, 1120, height)
+    bob.xdo("key", "Escape")
+    bob.button_bounds("Send message")
+    device = bob.session()["session"]["device_id"]
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    bob.see("PeopleDraft", left=440)
+    assert bob.session()["session"]["device_id"] == device and bob.selected() == room.id
+    bob.press_button("Open room settings")
+    selected(GENERAL)
+    click("People")
+    status(prefix + "…")
+    actions(FERN)
+    unchanged(request)
+    assert len(posts) == 7 and "M_LIMIT_EXCEEDED" not in bob.accessible_controls("--text")
+    print("PASS: The long name, reason and error fit after keyboard scrolling. Restart kept the draft and original knock without replay.", flush=True)
 
     # Token renewal is separate from the SDK's HTTP retry policy. Reject
     # only the first attempt so an automatic replay would reach Synapse.
