@@ -1,7 +1,7 @@
 import { View, div, image } from "gpui-kit";
 import { translator } from "./language.js";
 import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage, roomPanel, selectedRoomEncrypted, selectedRoomCanSendMessages } from "chatrix";
-import { MentionCompletion } from "./mentions.js";
+import { MentionCompletion, roomTokens } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { ComposerMenu, composerControls, postingNotice, submitComposer } from "./share.js";
@@ -33,7 +33,7 @@ export default class Composer extends View {
         this.error = "";
         if (text !== composerDraft()) setTyping(this.room, !!text);
         this.lastDraft = text;
-        setComposerDraft(this.room, this.lastDraft);
+        setComposerDraft(this.room, this.lastDraft, null, roomTokens(this.input));
       }
     });
     this.input.on("submit", (event, cx) => {
@@ -47,7 +47,7 @@ export default class Composer extends View {
     const room = selectedRoom();
     if (!room || room !== this.room || this.busy) return;
     if (presentation().autoReplaceEmoji && replaceEmoticon(this.input, true)) {
-      setComposerDraft(room, this.input.value());
+      setComposerDraft(room, this.input.value(), null, roomTokens(this.input));
     }
     const body = this.input.value();
     const file = attachment(room);

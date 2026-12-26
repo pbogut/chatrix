@@ -450,6 +450,8 @@ pub fn install(home: &Path) -> Result<()> {
                 &home.join("shipped/mods").join(name).join("formatting.js"),
                 include_str!("../defaults/shared/formatting.js"),
             )?;
+        }
+        if matches!(*name, "composer" | "members" | "timeline") {
             install_shipped(
                 &home.join("shipped/mods").join(name).join("mentions.js"),
                 include_str!("../defaults/shared/mentions.js"),

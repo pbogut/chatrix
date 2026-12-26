@@ -145,6 +145,10 @@ declare module "chatrix" {
       /** 39 normalized voice amplitude samples in [0, 1], or empty when absent. */
       waveform: number[]} | null;
     edited: boolean; editedAt: number | null; editable: boolean; own: boolean; message: boolean; replyTo: string | null; threadRoot: string | null; relatedEvent: string | null; reactions: Record<string, number>; ownReactions: string[]; failedReactionCount: number;
+    /** Editor text with recovered member links, or null to use body. */
+    editBody: string | null;
+    /** UTF-16 starts in editBody ?? body for unambiguous room mentions. */
+    roomMentions: number[];
     /** In SDK order, with distinct visible Matrix IDs for each key. */
     reactionGroups: {key: string; shortcode: string | null; senders: string[]}[];
     /** A thread root can have a count even when its latest reply is unavailable or hidden. */
@@ -359,9 +363,10 @@ declare module "chatrix" {
   export function openHome(): void;
   /** Device-local text for the selected room. Null until its SDK draft has loaded. */
   export function composerDraft(): string | null;
-  export function setComposerDraft(roomId: string, text: string, threadRoot?: string): void;
-  export function messageEditDraft(threadRoot?: string): {eventId: string; text: string; rowId: string | null} | null;
-  export function setMessageEditDraft(roomId: string, eventId: string, text: string | null, threadRoot?: string): void;
+  export function draftRoomMentions(threadRoot?: string | null): number[];
+  export function setComposerDraft(roomId: string, text: string, threadRoot?: string | null, roomMentions?: number[]): void;
+  export function messageEditDraft(threadRoot?: string): {eventId: string; text: string; rowId: string | null; roomMentions: number[]} | null;
+  export function setMessageEditDraft(roomId: string, eventId: string, text: string | null, threadRoot?: string | null, roomMentions?: number[]): void;
   export function moveMessageEdit(roomId: string, direction: "previous" | "next", fromEvent: string | null, threadRoot?: string): "edit" | "composer" | null;
   export function takeMessageEditFocus(roomId: string, eventId: string, threadRoot?: string): boolean;
   /** Remember the room editor's UTF-16 selection on blur. Ignored if its draft has changed. */
@@ -582,6 +587,8 @@ declare module "chatrix" {
   export function mentionMarkup(userId: string): string;
   /** UTF-16 offsets of explicit user links outside code in the draft. */
   export function mentionSpans(text: string): {start:number, end:number, user:string}[];
+  /** Eligible UTF-16 positions for offering completion. Never treat these as selected tokens. */
+  export function roomMentionPositions(text: string): number[];
   /** UTF-16 ranges for visible Matrix IDs, aliases and permalinks in plain text. */
   export function plainMatrixLinks(text: string): {start:number, end:number, url:string}[];
   /** Local dictionary checks for drafts up to 64 KiB. Ranges use UTF-16 offsets. */
@@ -599,12 +606,12 @@ declare module "chatrix" {
   export function recordEmojiUse(emoji: string): void;
   /** Message actions take the stable timeline row ID, including for local echoes. */
   /** Message writes require a non-guest account, including replies, reactions, votes and reports. */
-  export function replyTo(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
+  export function replyTo(roomId: string, row: string, body: string, markdown?: boolean, notifyMentions?: MentionSelection): Promise<void>;
   /** Use the row ID from the originating room, thread or pinnedMessages(). */
   export function voteInPoll(roomId: string, row: string, answers: string[]): Promise<void>;
   export function endPoll(roomId: string, row: string): Promise<void>;
   export function createPoll(roomId: string, question: string, answers: string[], hidden: boolean, threadRoot?: string): Promise<void>;
-  export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean): Promise<void>;
+  export function replyInThread(roomId: string, row: string, body: string, markdown?: boolean, notifyMentions?: MentionSelection): Promise<void>;
   /** Queue a standalone copy. Rust derives mentions from the current body or caption. */
   export function forwardMessage(roomId: string, row: string, destinationRoomId: string): Promise<void>;
   /** Show the replaceable Forward dialog for a visible room, thread or pin row. */

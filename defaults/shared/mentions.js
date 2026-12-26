@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, h_flex, v_flex, Popup } from "gpui-base";
-import { contactLabel, members, mentionMarkup, mentionSpans, emojiSuggestions, presentation, selectedRoom, recallComposerDraft } from "chatrix";
+import { contactLabel, members, mentionMarkup, mentionSpans, draftRoomMentions, roomMentionPositions, rooms, emojiSuggestions, presentation, selectedRoom, recallComposerDraft } from "chatrix";
 import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -9,23 +9,37 @@ import { Spellcheck } from "./spelling.js";
 
 const delimiters = {'"':'"', "_":"_", "`":"`", "'":"'", "*":"*", "~":"~", "$":"$", "(":")", "[":"]", "{":"}", "<":">"};
 
+const atRoom = {id:"@room", text:"@room", label:"@room"};
+function roomChoice() {
+  const id = selectedRoom();
+  return rooms().find(room => room.id === id && room.canNotifyRoom && room.canSendMessages);
+}
+
+export function roomTokens(input) {
+  return input.tokens().filter(span => span.token.id === atRoom.id).map(span => span.range.start);
+}
+
 export class MentionCompletion {
-  constructor(input, cx) {
+  constructor(input, cx, editing = false) {
     this.input = input;
-    this.spelling = new Spellcheck(input, cx);
+    this.editing = editing;
+    if (!editing) this.spelling = new Spellcheck(input, cx);
     this.highlight = 0;
-    bindEditKeys(cx, "ChatrixComposer", false);
-    cx.bind_keys([
-      {keystroke:"ctrl-alt-up", action:"history-older", context:"ChatrixComposer > Input"},
-      {keystroke:"ctrl-alt-down", action:"history-newer", context:"ChatrixComposer > Input"},
-    ]);
+    if (!editing) {
+      bindEditKeys(cx, "ChatrixComposer", false);
+      cx.bind_keys([
+        {keystroke:"ctrl-alt-up", action:"history-older", context:"ChatrixComposer > Input"},
+        {keystroke:"ctrl-alt-down", action:"history-newer", context:"ChatrixComposer > Input"},
+      ]);
+    }
     cx.bind_keys(["escape", "up", "down", "tab"].map(key => ({
       keystroke:key, action:"mention-" + key, context:"ChatrixMention > Input",
     })));
     input.on("change", (_, cx) => {
+      this.restoreCaret?.cancel();
       if (input.value() !== this.restoredText) {
         this.restoredText = null;
-        if (presentation().autoReplaceEmoji) replaceEmoticon(input, false);
+        if (!editing && presentation().autoReplaceEmoji) replaceEmoticon(input, false);
       }
       this.dismissed = null; this.highlight = 0;
       this.delay?.cancel();
@@ -37,17 +51,30 @@ export class MentionCompletion {
       cx.notify();
     });
   }
-  restore(text, cx, caret = null) {
+  restore(text, cx, caret = null, positions = draftRoomMentions()) {
+    this.restoreCaret?.cancel();
+    this.delay?.cancel();
+    this.delay = null;
+    this.showing = false;
+    this.visibleChoice = null;
     this.restoredText = text;
     const tokens = mentionSpans(text).map(({start, end, user}) => ({
       range: {start, end}, token: {id:user, text:text.slice(start, end), label:user},
     }));
+    for (const start of new Set(positions)) {
+      const end = start + atRoom.text.length;
+      if (text.slice(start, end) === atRoom.text && !tokens.some(t => t.range.start < end && t.range.end > start)) {
+        tokens.push({range:{start, end}, token:atRoom});
+      }
+    }
+    tokens.sort((a, b) => a.range.start - b.range.start);
     this.input.set_value(text);
     // Restore inline tokens and put the caret after the saved draft once the
     // native input has received its new text.
-    if (text) cx.timer.after(0, () => {
+    if (text) this.restoreCaret = cx.timer.after(0, () => {
       if (this.input.value() !== text) return;
       if (tokens.length) this.input.set_value({text, tokens});
+      if (this.editing) return;
       const offset = caret ?? text.length;
       this.input.set_selected_range({start:offset, end:offset});
       if (caret !== null) this.input.focus();
@@ -55,20 +82,28 @@ export class MentionCompletion {
     this.dismissed = text;
   }
   query() {
-    const text = this.input.value(), {start, end} = this.input.selected_range();
-    if (this.dismissed === text || start !== end) return null;
+    const text = this.input.value(), {start:anchor, end} = this.input.selected_range();
+    if (this.dismissed === text || anchor !== end) return null;
     if (end < text.length && !/\s/.test(text[end])) return null;
     const before = text.slice(0, end);
     const member = /(?:^|\s)(@[^\s@()[\]<>]*)$/.exec(before);
     const match = member || /(?:^|\s)(:[+\w-]{2,}:?)$/.exec(before);
     if (!match || (!member && !presentation().suggestEmoji)) return null;
-    return {emoji:!member, term:match[1].slice(1).toLowerCase(), start:end - match[1].length, end};
+    const start = end - match[1].length;
+    if (this.input.tokens().some(t => t.range.start < end && t.range.end > start)) return null;
+    const room = member && match[1].length > 1
+      && ["@room", "@channel", "@everyone", "@here"].some(word => word.startsWith(match[1]))
+      && roomMentionPositions(text.slice(0, start) + "@room" + text.slice(end)).includes(start);
+    return {emoji:!member, room, term:match[1].slice(1).toLowerCase(), start, end};
   }
   choices(query) {
     if (!query) return [];
     if (query.emoji) return emojiSuggestions(query.term);
-    return members().filter(m => [m.name, m.id.slice(1), contactLabel(m.id)]
+    const users = members().filter(m => [m.name, m.id.slice(1), contactLabel(m.id)]
       .some(value => value && value.toLowerCase().includes(query.term))).slice(0, 8);
+    const room = query.room && roomChoice();
+    if (room) users.push({id:atRoom.id, room:room.id, avatar:room.avatar, name:room.name, dmPartner:room.dmPartner});
+    return users;
   }
   choose(choice) {
     const query = this.query();
@@ -77,6 +112,9 @@ export class MentionCompletion {
     if (choice.emoji) {
       this.input.set_selected_range(range);
       this.input.replace(choice.emoji);
+    } else if (choice.room) {
+      if (!query.room || this.delay || !this.showing || roomChoice()?.id !== choice.room) return false;
+      this.input.replace_range_with_token(range, atRoom);
     } else {
       this.input.replace_range_with_token(range, {id:choice.id, text:mentionMarkup(choice.id), label:choice.id});
       if (range.start === 0 && presentation().insertTrailingColon) this.input.replace(":");
@@ -86,19 +124,26 @@ export class MentionCompletion {
     return true;
   }
   complete() {
-    return !this.delay && this.choose(this.choices(this.query())[this.highlight]);
+    const choice = this.choices(this.query())[this.highlight];
+    if (choice?.room && this.visibleChoice !== atRoom.id) return false;
+    return !this.delay && this.choose(choice);
   }
   editor(editor, colors, enabled = true, thread = null, cx) {
     const choices = enabled ? this.choices(this.query()) : [];
     this.showing = choices.length > 0 && !this.delay;
+    this.visibleChoice = this.showing ? choices[this.highlight]?.id : null;
     const showAvatar = presentation().showMentionAvatars;
-    const pill = (user, name, picture) => h_flex().items_center().gap(3).rounded(6).px(3).bg(colors.selected)
-      .when(showAvatar, el => el.child(avatar(picture, name, user, 16))).child(div().text_size(13).child(name));
+    const pill = (user, name, picture, label = name) => h_flex().items_center().gap(3).rounded(6).px(3).bg(colors.selected)
+      .when(showAvatar, el => el.child(avatar(picture, name, user, 16))).child(div().text_size(13).child(label));
     editor.token(({token}) => {
+      if (token.id === atRoom.id) {
+        const room = roomChoice();
+        return room ? pill(room.dmPartner || room.id, room.name, room.avatar, atRoom.label) : div().child(atRoom.label);
+      }
       const member = members().find(m => m.id === token.id);
       return pill(token.id, contactLabel(token.id) || member?.name || token.id, member?.avatar);
     });
-    const wrapper = div().id("mention-input").flex_1().min_w(0);
+    const wrapper = div().id(this.editing ? "edit-mention-input" : "mention-input").flex_1().min_w(0);
     if (choices.length) {
       const move = (by, cx) => {
         this.delay?.cancel(); this.delay = null;
@@ -109,22 +154,37 @@ export class MentionCompletion {
         .on_action("mention-escape", (_, cx) => { this.dismissed = this.input.value(); cx.notify(); })
         .on_action("mention-up", (_, cx) => move(-1, cx))
         .on_action("mention-down", (_, cx) => move(1, cx))
-        .on_action("mention-tab", (_, cx) => { this.choose(choices[this.highlight]); cx.notify(); });
+        .on_action("mention-tab", (_, cx) => {
+          const choice = choices[this.highlight];
+          // Keep quick Tab completion for members and emoji in the composer.
+          // Show the room warning before accepting a room-wide notification.
+          if (this.delay && choice?.room) move(0, cx);
+          else { this.choose(choice); cx.notify(); }
+        });
     }
-    wrapper.child(Popup.new("mention-completion", this.spelling.editor(editor.w_full(), colors, cx, enabled, thread)).anchor("bottom_left").w_full()
-      .when(this.showing, el => el.content(v_flex().p(6).w(250).rounded(6).bg(colors.panel).text_color(colors.text)
+    const field = this.editing ? editor.w_full() : this.spelling.editor(editor.w_full(), colors, cx, enabled, thread);
+    const withRoom = choices.some(m => m.room);
+    if (withRoom) wrapper.on_size_change(({width}, cx) => { this.width = width; cx.notify(); });
+    wrapper.child(Popup.new(this.editing ? "edit-mention-completion" : "mention-completion", field).anchor("bottom_left").w_full()
+      .when(this.showing, el => el.content(v_flex().p(withRoom ? 12 : 6)
+        .w(withRoom ? Math.min(490, Math.max(270, this.width || 270)) : 250).rounded(6).bg(colors.panel).text_color(colors.text)
         .children(choices.map((m, i) => {
-          const name = m.emoji ? m.name : contactLabel(m.id) || m.name || m.id;
+          const name = m.emoji || m.room ? m.name : contactLabel(m.id) || m.name || m.id;
           const row = Button.new(m.emoji || m.id).w_full().justify_start().items_center().gap(6).p(4).rounded(5).cursor_pointer()
             .bg(i === this.highlight ? colors.selected : colors.panel).hover(row => row.bg(colors.field))
             .on_click((_, cx) => { this.choose(m); cx.notify(); });
           if (m.emoji) return row.accessibility_label("Insert " + name).child(m.emoji)
             .child(div().truncate().child(m.shortcode ? ":" + m.shortcode + ":" : name));
+          if (m.room) return v_flex().gap(10)
+            .child(div().text_size(15).text_color(colors.muted).child("❗️ Room Notification"))
+            .child(row.accessibility_label("@room: Notify the whole room").rounded(18).px(6).h(34)
+              .child(avatar(m.avatar, name, m.dmPartner || m.room, 24)).child("@room")
+              .child(div().flex_1()).child(div().truncate().text_size(14).text_color(colors.muted).child("Notify the whole room")));
           return row.accessibility_label("Mention " + name + " " + m.id)
             .child(avatar(m.avatar, name, m.id, 24)).child(v_flex().min_w(0).child(div().truncate().child(name))
               .child(div().truncate().text_size(12).text_color(colors.muted).child(m.id)));
          })))));
-    if (!enabled) return wrapper;
+    if (!enabled || this.editing) return wrapper;
     const markdown = presentation().markdown;
     const editorKeys = div().id("composer-editor-keys").flex_1().min_w(0).key_context(markdown ? "ChatrixComposer ChatrixMarkdown" : "ChatrixComposer")
       .on_action("edit-previous", (_, cx) => {
@@ -145,7 +205,7 @@ export class MentionCompletion {
       editorKeys.on_action("history-" + direction, (_, cx) => {
         const text = thread ? recallComposerDraft(selectedRoom(), direction, thread)
           : recallComposerDraft(selectedRoom(), direction);
-        if (text !== null) this.restore(text, cx);
+        if (text !== null) this.restore(text, cx, null, draftRoomMentions(thread));
       });
     }
     return editorKeys.child(wrapper);

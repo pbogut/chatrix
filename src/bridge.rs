@@ -347,18 +347,16 @@ pub fn chat(
                 .set_draft(
                     args.string(0)?,
                     args.string(1)?,
-                    if args.len() > 2 {
-                        Some(args.string(2)?)
-                    } else {
-                        None
-                    },
+                    args.get(2).filter(|v| !v.is_null()).map(|_| args.string(2)).transpose()?,
+                    mention_tokens(args.get(3))?.unwrap_or_default(),
                 )
                 .map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
         })
         .function("setMessageEditDraft", move |args| {
             let text = if args.value(2)?.is_null() { None } else { Some(args.string(2)?) };
-            edits.set_message_edit(args.string(0)?, args.string(3).ok(), args.string(1)?, text)
+            edits.set_message_edit(args.string(0)?, args.string(3).ok(), args.string(1)?, text,
+                mention_tokens(args.get(4))?.unwrap_or_default())
                 .map_err(|e| HostError::new(e.to_string()))?;
             Ok(HostValue::Null)
         })
@@ -672,6 +670,7 @@ pub fn chat(
         "selectedRoomTombstone",
         "selectedDmTrust",
         "composerDraft",
+        "draftRoomMentions",
         "messageEditDraft",
         "composerDraftError",
         "selectedSpace",
@@ -871,6 +870,7 @@ pub fn chat(
                     json!(s.push_rules.as_ref().map(|rules| crate::backend::room_notification_mode(rules, room)))
                 }
                 "composerDraft" => json!(s.draft.as_ref().map(|d| &d.text)),
+                "draftRoomMentions" => json!(s.draft_room_mentions(args.string(0).ok())),
                 "messageEditDraft" => json!(s.message_edit(args.string(0).ok())),
                 "composerDraftError" => json!(
                     s.draft
@@ -1159,17 +1159,17 @@ pub fn chat(
                 }),
                 "voteInPoll" => MessageAction::Vote(string_array(args.value(2)?)?),
                 "endPoll" => MessageAction::EndPoll,
-                "replyTo" => {
-                    MessageAction::Reply(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?)
+                "replyTo" | "replyInThread" | "editText" => {
+                    let body = args.string(2)?.into();
+                    let markdown = args.len() > 3 && args.boolean(3)?;
+                    let mentions = mention_tokens(args.get(4))?;
+                    match name {
+                        "replyTo" => MessageAction::Reply(body, markdown, mentions),
+                        "replyInThread" => MessageAction::Thread(body, markdown, mentions),
+                        _ => MessageAction::Edit(body, markdown, mentions),
+                    }
                 }
-                "replyInThread" => MessageAction::Thread(
-                    args.string(2)?.into(),
-                    args.len() > 3 && args.boolean(3)?,
-                ),
                 "forwardMessage" => MessageAction::Forward(args.string(2)?.into()),
-                "editText" => {
-                    MessageAction::Edit(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?, mention_tokens(args.get(4))?)
-                }
                 "toggleReaction" => MessageAction::React(args.string(2)?.into()),
                 "redactMessage" => MessageAction::Remove(args.string(2)?.into()),
                 "reportMessage" => MessageAction::Report(args.string(2)?.into()),
@@ -1552,6 +1552,7 @@ pub fn chat(
             Ok(crate::mentions::markup(&id).into())
         })
         .function("mentionSpans", |args| Ok(host(json!(crate::mentions::spans(args.string(0)?)))))
+        .function("roomMentionPositions", |args| Ok(host(json!(crate::mentions::room_positions(args.string(0)?)))))
         .function("plainMatrixLinks", |args| Ok(host(Value::Array(crate::mentions::plain_links(args.string(0)?)))))
         .function("checkSpelling", move |args| {
             let appearance = &spelling.read().unwrap().appearance;

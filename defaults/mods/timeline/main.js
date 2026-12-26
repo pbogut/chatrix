@@ -29,6 +29,7 @@ import { immediateAction, messageActions, messageFooter, messageTools, MessageTo
 import { descendantsOf } from "./spaces.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { encryptionWarning, mapLink, mapUrl } from "./share.js";
+import { MentionCompletion, roomTokens } from "./mentions.js";
 import { activatePollVote, pollCard, voteChoices } from "./poll.js";
 import { quotedSelection } from "./format.js";
 import { toggleAudio, showRoomPanel, hasRoomPanel, selectedSpace, openRoomSettings, setIrcDisplayNameWidth, insertComposerText, focusComposer, openMessageShare, openMessageSource } from "chatrix";
@@ -336,12 +337,15 @@ export default class Timeline extends View {
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
+    this.editMentions = new MentionCompletion(this.input, cx, true);
     this.input.on("change", () => {
       if (this.mode === "Edit" && this.target && selectedRoom() === this.room) {
-        setMessageEditDraft(this.room, this.eventId, this.input.value());
+        setMessageEditDraft(this.room, this.eventId, this.input.value(), null, roomTokens(this.input));
       }
     });
-    this.input.on("submit", (_, cx) => this.submit(cx));
+    this.input.on("submit", (_, cx) => {
+      if (!["Reply", "Thread", "Edit"].includes(this.mode) || !this.editMentions.complete()) this.submit(cx);
+    });
     this.reactionPicker = new ReactionPicker(cx);
     this.toolFocus = new MessageToolFocus(cx, "RoomMessageOptions");
     this.reactionChoices = new EmojiChoices((emoji, cx) => {
@@ -366,13 +370,14 @@ export default class Timeline extends View {
       Remove: redactMessage, Report: reportMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink, "End poll": endPoll,
       Pin: () => setMessagePinned(room, this.eventId, true), Unpin: () => setMessagePinned(room, this.eventId, false)};
     const value = this.input.value(), action = actions[mode];
+    const positions = ["Reply", "Thread", "Edit"].includes(mode) ? roomTokens(this.input) : null;
     const ignore = mode === "Report" && this.ignoreSender;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
       try {
         const args = [room, target];
         if (!["Retry", "Cancel", "Copy link", "End poll"].includes(mode)) args.push(value);
-        if (["Reply", "Thread", "Edit"].includes(mode)) args.push(presentation().markdown);
+        if (positions) args.push(presentation().markdown, positions);
         const result = await action(...args);
         if (mode === "Copy link") cx.write_to_clipboard(result);
         if (mode === "Report") {
@@ -393,14 +398,17 @@ export default class Timeline extends View {
     }
     this.mode = name; this.eventId = r.eventId; this.error = "";
     this.ignoreSender = null;
-    this.input.set_value(name === "Edit" ? r.body : name === "React" ? "👍" : "");
-    if (name === "Edit") setMessageEditDraft(this.room, r.eventId, this.input.value());
+    if (name === "Edit") {
+      const text = r.editBody ?? r.body;
+      this.editMentions.restore(text, cx, null, r.roomMentions);
+      setMessageEditDraft(this.room, r.eventId, text, null, r.roomMentions);
+    } else this.input.set_value(name === "React" ? "👍" : "");
     if (["Reply", "Thread", "Edit"].includes(name)) this.input.focus();
     if (name === "React") this.reactionChoices.start(cx);
     if (name === "Copy link" || name === "Retry") this.submit(cx);
     cx.notify();
   }
-  actions(r, colors, t) {
+  actions(r, colors, t, cx) {
     const replying = this.mode === "Reply" || this.mode === "Thread";
     const warn = replying && selectedRoomEncrypted() === false;
     const hint = this.mode === "Thread" ? (warn ? "Reply to unencrypted thread…" : "Reply to thread…")
@@ -530,8 +538,10 @@ export default class Timeline extends View {
       .when(this.mode === "End poll", el => el.child("Ending this poll reveals the final results and closes voting."))
       .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
          .when(warn, d => d.child(encryptionWarning("unencrypted-reply", colors, t)))
-         .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin", "End poll"].includes(this.mode), d =>
-           d.child(Input.new(this.input).disabled(blocked).flex_1().h(34).px(6).bg(colors.field)))
+         .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin", "End poll"].includes(this.mode), d => {
+           const field = Input.new(this.input).disabled(blocked).flex_1().h(34).px(6).bg(colors.field);
+           return d.child(replying || this.mode === "Edit" ? this.editMentions.editor(field, colors, !blocked, null, cx) : field);
+         })
         .when(!blocked, d => d.child(button("Confirm " + this.mode, cx => this.submit(cx))))))
       .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));
   }
@@ -1122,7 +1132,7 @@ export default class Timeline extends View {
     const focusEdit = edit?.rowId && takeMessageEditFocus(room, edit.eventId);
     if (edit?.rowId && (focusEdit || !this.target || this.mode === "Edit" && this.eventId === edit.eventId && this.target !== edit.rowId)) {
       this.mode = "Edit"; this.eventId = edit.eventId; this.target = edit.rowId; this.error = "";
-      this.input.set_value(edit.text);
+      this.editMentions.restore(edit.text, cx, null, edit.roomMentions);
       if (focusEdit) this.input.focus();
     }
     if (this.target && (this.mode === "React" && !permissions()?.canReact
@@ -1412,7 +1422,7 @@ export default class Timeline extends View {
           }))
           .child(Button.new("discard-edit").accessibility_label("Discard edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))
           .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
-       .when(!!target, el => el.child(options || this.actions(target, colors, t)))
+       .when(!!target, el => el.child(options || this.actions(target, colors, t, cx)))
        .when(!!picker, el => el.child(picker))
        .when(!!this.readers.row, el => el.child(this.readers.render(receiptEvent, member, prefs, t)));
   }

@@ -159,8 +159,8 @@ async fn guest_session_reads_public_history() -> Result<()> {
     }
     println!("PASS: Chatrix rejected guest edits to guest access, history and join rules before checking room powers.");
     for action in [
-        MessageAction::Reply("Guest reply".into(), false),
-        MessageAction::Thread("Guest thread".into(), false),
+        MessageAction::Reply("Guest reply".into(), false, None),
+        MessageAction::Thread("Guest thread".into(), false, None),
         MessageAction::React("🌻".into()),
         MessageAction::Forward(room.room_id().to_string()),
         MessageAction::Report("Guest report".into()),
@@ -1284,7 +1284,7 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
             .any(|r| r.id == a.id && r.reactions.is_empty())
     })
     .await?;
-    bob.request(action(b, MessageAction::Reply("In response".into(), false)))
+    bob.request(action(b, MessageAction::Reply("In response".into(), false, None)))
         .await?;
     wait(alice, "reply relation", |s| {
         s.rows
@@ -1332,7 +1332,7 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
     );
     bob.request(action(
         b,
-        MessageAction::Thread("Thread answer".into(), false),
+        MessageAction::Thread("Thread answer".into(), false, None),
     ))
     .await?;
     alice

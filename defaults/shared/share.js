@@ -1,6 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { actionMenu } from "./action-menu.js";
 import { PollEditor } from "./poll.js";
+import { roomTokens } from "./mentions.js";
 import { Button, Input, InputState, Link, Popover, Textarea, TextView, h_flex, v_flex } from "gpui-base";
 import { openStickerPicker, openVoiceRecorder, openLocationShare, openReplacementRoom, presentation,
   selectedRoom, selectedRoomTombstone, sendAttachment, sendText, shareLocationPin } from "chatrix";
@@ -8,8 +9,9 @@ import { openStickerPicker, openVoiceRecorder, openLocationShare, openReplacemen
 // Start the request in the submit handler. Rust takes the matching draft
 // before the next keystroke and restores it if the queue rejects the send.
 export async function submitComposer(input, room, body, file, thread = null) {
-  const pending = file ? sendAttachment(room, file.id, body, true, ...(thread ? [thread] : []))
-    : sendText(room, body, presentation().markdown, thread, true, true);
+  const mentions = roomTokens(input);
+  const pending = file ? sendAttachment(room, file.id, body, mentions, ...(thread ? [thread] : []))
+    : sendText(room, body, presentation().markdown, thread, true, mentions);
   if (file || !body.trimStart().startsWith("/")) input.set_value("");
   return pending;
 }

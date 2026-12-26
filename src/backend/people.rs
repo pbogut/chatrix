@@ -520,7 +520,7 @@ impl Actor {
                         Err(save) => Err(save.context(format!("Could not save the unsent draft after: {error}"))),
                     }
                 } else {
-                    self.record_sent_text(id, text, None);
+                    self.record_sent_text(id, text, None, vec![]);
                     Ok(())
                 };
                 self.handle.edit(|s| {

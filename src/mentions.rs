@@ -100,16 +100,9 @@ pub fn command_user(argument: &str) -> anyhow::Result<OwnedUserId> {
     Ok(UserId::parse(text)?)
 }
 
-/// Candidate positions in the editor's UTF-16 coordinates. Text alone never
-/// authorizes a notification: intersect these with explicit inline tokens.
-pub fn room_positions(text: &str) -> Vec<usize> {
-    if !text.contains("@room") {
-        return Vec::new();
-    }
-    let mut positions = Vec::new();
+fn mention_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
     let mut blocked = 0;
-    let mut utf16 = 0;
-    let mut previous = 0;
     for (event, range) in Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH)
         .into_offset_iter()
     {
@@ -119,31 +112,87 @@ pub fn room_positions(text: &str) -> Vec<usize> {
             Event::Html(_) | Event::InlineHtml(_) => return Vec::new(),
             Event::Start(Tag::BlockQuote(_) | Tag::CodeBlock(_) | Tag::Link { .. } | Tag::Image { .. }) => blocked += 1,
             Event::End(TagEnd::BlockQuote(_) | TagEnd::CodeBlock | TagEnd::Link | TagEnd::Image) => blocked -= 1,
-            Event::Text(_) if blocked == 0 => {
-                for (i, _) in text[range.clone()].match_indices("@room") {
-                    let start = range.start + i;
-                    let before = text[..start].chars().next_back();
-                    let after = text[start + "@room".len()..].trim_start_matches(['*', '_', '~']);
-                    // Exclude addresses, URLs and longer localparts, including
-                    // when the user types a server after an inserted token.
-                    let word = text[start..].split_whitespace().next().unwrap();
-                    if word.split_once(':').is_some_and(|(local, server)| !server.is_empty()
-                        && local[5..].chars().all(|c| c.is_ascii_alphanumeric() || "._=/-+".contains(c)))
-                        || before.is_some_and(|c| !c.is_whitespace() && !"([\"'*_~".contains(c))
-                        || after.starts_with(':') && after[1..].starts_with(|c: char| !c.is_whitespace())
-                        || after.starts_with(|c: char| !c.is_whitespace() && !")]\"',.!?:;*_~".contains(c))
-                    {
-                        continue;
-                    }
-                    utf16 += text[previous..start].encode_utf16().count();
-                    previous = start;
-                    positions.push(utf16);
-                }
-            }
+            Event::Text(_) if blocked == 0 => ranges.push(range),
             _ => {}
         }
     }
+    ranges
+}
+
+/// Candidate positions in the editor's UTF-16 coordinates. Text alone never
+/// authorizes a notification: intersect these with explicit inline tokens.
+pub fn room_positions(text: &str) -> Vec<usize> {
+    if !text.contains("@room") {
+        return Vec::new();
+    }
+    let mut positions = Vec::new();
+    let mut utf16 = 0;
+    let mut previous = 0;
+    for range in mention_ranges(text) {
+        for (i, _) in text[range.clone()].match_indices("@room") {
+            let start = range.start + i;
+            let before = text[..start].chars().next_back();
+            let after = text[start + "@room".len()..].trim_start_matches(['*', '_', '~']);
+            // Exclude addresses, URLs and longer localparts, including
+            // when the user types a server after an inserted token.
+            let word = text[start..].split_whitespace().next().unwrap();
+            if word.split_once(':').is_some_and(|(local, server)| !server.is_empty()
+                && local["@room".len()..].chars().all(|c| c.is_ascii_alphanumeric() || "._=/-+".contains(c)))
+                || before.is_some_and(|c| !c.is_whitespace() && !"([\"'*_~".contains(c))
+                || after.starts_with(':') && after[1..].starts_with(|c: char| !c.is_whitespace())
+                || after.starts_with(|c: char| !c.is_whitespace() && !")]\"',.!?:;*_~".contains(c))
+            {
+                continue;
+            }
+            utf16 += text[previous..start].encode_utf16().count();
+            previous = start;
+            positions.push(utf16);
+        }
+    }
     positions
+}
+
+/// Matrix transmits one flag for the entire message, without token offsets.
+/// If several occurrences could have been selected, leave them plain until
+/// the author explicitly chooses one again.
+pub fn edit_mentions(body: &str, html: Option<&str>, mentions: &Mentions) -> (Option<String>, Vec<usize>) {
+    let mut draft = None;
+    if let Some(html) = html && !mentions.user_ids.is_empty() {
+        // A reply may include the original author in user_ids without a
+        // mention in the text. Require the actual link sent by the composer.
+        let ranges = mention_ranges(body);
+        let mut replacements = Vec::new();
+        for user in &mentions.user_ids {
+            let id = user.as_str();
+            if !html.contains(&format!("href=\"{}\">{id}</a>", user.matrix_to_uri())) {
+                continue;
+            }
+            let mut candidates = ranges.iter().flat_map(|range| {
+                body[range.clone()].match_indices(id).map(|(i, _)| range.start + i)
+            });
+            if let Some(start) = candidates.next() && candidates.next().is_none() {
+                replacements.push((start..start + id.len(), user));
+            }
+        }
+        replacements.sort_by_key(|(range, _)| range.start);
+        if !replacements.is_empty() {
+            let mut text = body.to_owned();
+            let mut end = text.len();
+            for (range, user) in replacements.into_iter().rev() {
+                if range.end <= end {
+                    end = range.start;
+                    text.replace_range(range, &markup(user));
+                }
+            }
+            draft = Some(text);
+        }
+    }
+    let positions = if mentions.room {
+        room_positions(draft.as_deref().unwrap_or(body))
+    } else {
+        Vec::new()
+    };
+    (draft, if positions.len() == 1 { positions } else { Vec::new() })
 }
 
 pub fn intentional_room(draft: &str, body: &str, tokens: &[usize]) -> bool {
@@ -302,5 +351,15 @@ mod tests {
         apply(&mut both, sender, true);
         assert_eq!(json!(both)["m.mentions"], json!({"user_ids":[user], "room":true}));
         assert_eq!(both.msgtype.body(), "@room @room:test @me:test");
+        let mentions = both.mentions.as_ref().unwrap();
+        let html = format!("<strong><a href=\"{}\">{user}</a></strong>", user.matrix_to_uri());
+        let (text, positions) = edit_mentions("🍃 **@room:test**: @room `@room:test`", Some(&html), mentions);
+        let prefix = format!("🍃 **{}**: ", markup(user));
+        assert_eq!(text, Some(format!("{prefix}@room `@room:test`")));
+        assert_eq!(positions, [prefix.encode_utf16().count()]);
+        assert_eq!(edit_mentions("`@room:test`", Some("<code>@room:test</code>"), mentions), (None, vec![]));
+        assert_eq!(edit_mentions("@room and @room", None, mentions), (None, vec![]));
+        assert_eq!(edit_mentions("`@room` @room", None, mentions), (None, vec![8]));
+        assert_eq!(edit_mentions("@room", None, &Mentions::new()), (None, vec![]));
     }
 }

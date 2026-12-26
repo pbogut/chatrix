@@ -12,6 +12,8 @@ use crate::media::AttachmentTarget;
 pub struct TextDraft {
     #[serde(rename = "draft")]
     pub text: String,
+    #[serde(rename = "roomMentions")]
+    pub room_mentions: Vec<usize>,
     #[serde(rename = "draftError")]
     pub error: String,
     #[serde(skip)]
@@ -28,13 +30,14 @@ pub struct TextDraft {
 
 struct HistoryPosition {
     offset: usize,
-    original: String,
+    original: (String, Vec<usize>),
 }
 
 pub(super) struct Submission {
     pub device: String,
     pub target: AttachmentTarget,
     text: String,
+    room_mentions: Vec<usize>,
 }
 
 #[cfg(test)]
@@ -48,19 +51,21 @@ async fn rejected_caption_survives_mod_reload_and_new_typing() -> Result<()> {
         state.selection.room = room.into();
         state.draft = Some(TextDraft::default());
     });
-    backend.set_draft(room, "Caption", None)?;
+    backend.set_draft(room, "Caption @room", None, vec![8])?;
     // The single-threaded executor won't run the signed-out worker until
     // flush. Drop the waiting mod and start a new draft before rejection.
     drop(backend.start_request(Command::SendAttachment {
         target: AttachmentTarget::room(room.into()),
         draft: "stale".into(),
-        caption: "Caption".into(),
-        mentions: None,
+        caption: "Caption @room".into(),
+        mentions: Some(vec![8]),
     }));
     assert_eq!(backend.state.read().unwrap().draft.as_ref().unwrap().text, "");
-    backend.set_draft(room, "Next", None)?;
+    backend.set_draft(room, "Next @room", None, vec![5])?;
     backend.flush().await;
-    assert_eq!(backend.state.read().unwrap().draft.as_ref().unwrap().text, "Caption\nNext");
+    let state = backend.state.read().unwrap();
+    assert_eq!(state.draft.as_ref().unwrap().text, "Caption @room\nNext @room");
+    assert_eq!(state.draft_room_mentions(None), [8, 19]);
     Ok(())
 }
 
@@ -68,6 +73,39 @@ async fn rejected_caption_survives_mod_reload_and_new_typing() -> Result<()> {
 pub struct EditDraft {
     event: OwnedEventId,
     text: String,
+    #[serde(default)]
+    room_mentions: Vec<usize>,
+}
+
+// Keep explicit selections in the same SDK write as their text. The plain
+// fallback stays readable by clients that don't understand this draft HTML.
+fn draft_html(text: &str, positions: &[usize]) -> Option<String> {
+    if positions.is_empty() {
+        return None;
+    }
+    let escaped = text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let data = serde_json::to_string(positions).ok()?;
+    Some(format!(r#"<pre data-chatrix-room-mentions="{data}">{escaped}</pre>"#))
+}
+
+fn draft_positions(text: &str, html: &str) -> Option<Vec<usize>> {
+    let data = html.strip_prefix("<pre data-chatrix-room-mentions=\"")?.split_once('"')?.0;
+    let positions: Vec<usize> = serde_json::from_str(data).ok()?;
+    (draft_html(text, &positions).as_deref() == Some(html)).then_some(positions)
+}
+
+#[test]
+fn restored_selections_stay_with_the_original_draft() {
+    let text = "🍃 @room & <@room> @room";
+    let mut draft = TextDraft { text: text.into(), room_mentions: vec![3], ..Default::default() };
+    let html = draft_html(text, &draft.room_mentions).unwrap();
+    assert_eq!(draft_positions(text, &html), Some(vec![3]));
+    assert!(draft_positions("other @room", &html).is_none());
+    assert!(draft_html(text, &[]).is_none());
+    draft.replace(0..0, "🌾");
+    assert_eq!(draft.room_mentions, [5]);
+    draft.replace(9..14, "@room");
+    assert!(draft.room_mentions.is_empty());
 }
 
 fn edit_key(room: &str, thread: Option<&EventId>) -> Vec<u8> {
@@ -77,6 +115,17 @@ fn edit_key(room: &str, thread: Option<&EventId>) -> Vec<u8> {
 
 impl TextDraft {
     fn replace(&mut self, range: std::ops::Range<usize>, text: &str) {
+        let start = self.text[..range.start].encode_utf16().count();
+        let end = start + self.text[range.clone()].encode_utf16().count();
+        let added = text.encode_utf16().count();
+        self.room_mentions.retain_mut(|pos| {
+            if *pos >= end {
+                *pos = *pos - end + start + added;
+                true
+            } else {
+                *pos + 5 <= start
+            }
+        });
         let caret = range.start + text.len();
         self.text.replace_range(range, text);
         self.selection = Some(caret..caret);
@@ -92,8 +141,10 @@ impl TextDraft {
             Ok(edit) => (edit, String::new()),
             Err(error) => (None, format!("Could not restore the unfinished edit: {error}")),
         };
+        let room_mentions = stored.as_ref().and_then(|d| draft_positions(&d.plain_text, d.html_text.as_deref()?)).unwrap_or_default();
         Ok(Self {
             text: stored.map(|d| d.plain_text).unwrap_or_default(),
+            room_mentions,
             edit,
             error,
             ..Self::default()
@@ -113,7 +164,11 @@ impl State {
         let (draft, rows) = self.edit_context(thread)?;
         let edit = draft.edit.as_ref()?;
         let row = rows.iter().find(|r| r.event_id.as_deref() == Some(edit.event.as_str()) && self.display_row(r).editable);
-        Some(serde_json::json!({"eventId":edit.event, "text":edit.text, "rowId":row.map(|r| &r.id)}))
+        Some(serde_json::json!({"eventId":edit.event, "text":edit.text, "roomMentions":edit.room_mentions, "rowId":row.map(|r| &r.id)}))
+    }
+
+    pub fn draft_room_mentions(&self, thread: Option<&str>) -> &[usize] {
+        self.edit_context(thread).map_or(&[], |(draft, _)| &draft.room_mentions)
     }
 
     fn open_draft(&mut self, room: &str, thread: Option<&EventId>) -> Option<&mut TextDraft> {
@@ -147,31 +202,34 @@ impl Backend {
         let draft = state.open_draft(&target.room, target.thread.as_deref())
             .filter(|d| !body.is_empty() && d.text == *body)?;
         let text = std::mem::take(&mut draft.text);
+        let room_mentions = std::mem::take(&mut draft.room_mentions);
         *draft = TextDraft { edit: draft.edit.take(), ..TextDraft::default() };
         if target.thread.is_none() && let Some(sender) = &state.typing_sender {
             sender.send_replace(None);
         }
         let _ = self.wake.try_send(());
-        Some(Submission { device: state.device.clone(), target, text })
+        Some(Submission { device: state.device.clone(), target, text, room_mentions })
     }
 
-    pub(super) fn restore_submission(&self, submission: Submission) -> (String, AttachmentTarget, String) {
-        let Submission { device, target, mut text } = submission;
+    pub(super) fn restore_submission(&self, submission: Submission) -> (String, AttachmentTarget, String, Vec<usize>) {
+        let Submission { device, target, mut text, mut room_mentions } = submission;
         let mut state = self.state.write().unwrap();
         if state.device == device
             && let Some(draft) = state.open_draft(&target.room, target.thread.as_deref())
         {
             if !draft.text.is_empty() {
                 text.push('\n');
+                let offset = text.encode_utf16().count();
+                room_mentions.extend(draft.room_mentions.iter().map(|pos| pos + offset));
                 text.push_str(&draft.text);
             }
-            *draft = TextDraft { text: text.clone(), edit: draft.edit.take(), ..TextDraft::default() };
+            *draft = TextDraft { text: text.clone(), room_mentions: room_mentions.clone(), edit: draft.edit.take(), ..TextDraft::default() };
             let _ = self.wake.try_send(());
         }
-        (device, target, text)
+        (device, target, text, room_mentions)
     }
 
-    pub fn set_message_edit(&self, room: &str, thread: Option<&str>, event: &str, text: Option<&str>) -> Result<()> {
+    pub fn set_message_edit(&self, room: &str, thread: Option<&str>, event: &str, text: Option<&str>, room_mentions: Vec<usize>) -> Result<()> {
         let event = EventId::parse(event)?;
         let root = thread.map(EventId::parse).transpose()?;
         let mut state = self.state.write().unwrap();
@@ -183,7 +241,7 @@ impl Backend {
         } else if draft.edit.as_ref().is_none_or(|e| e.event != event) {
             return Ok(());
         }
-        let edit = text.map(|text| EditDraft { event, text:text.into() });
+        let edit = text.map(|text| EditDraft { event, text:text.into(), room_mentions });
         if draft.edit == edit {
             return Ok(());
         }
@@ -215,7 +273,8 @@ impl Backend {
         }
         let start = if let Some(edit) = &draft.edit {
             let Some(i) = rows.iter().position(|row| row.event_id.as_deref() == Some(edit.event.as_str())) else { return Ok(None) };
-            if rows[i].body != edit.text { return Ok(None); }
+            if rows[i].edit_body.as_ref().unwrap_or(&rows[i].body) != &edit.text
+                || rows[i].room_mentions != edit.room_mentions { return Ok(None); }
             if forward { i + 1 } else { i }
         } else if forward {
             return Ok(None);
@@ -230,7 +289,9 @@ impl Backend {
         };
         let next = candidates.filter_map(|row| row.event_id.as_ref().map(|id| (row, id))).take(100)
             .find(|(row, _)| row.own && row.editable && state.display_row(row).editable)
-            .map(|(row, id)| EventId::parse(id).map(|event| EditDraft { event, text:row.body.clone() })).transpose()?;
+            .map(|(row, id)| EventId::parse(id).map(|event| EditDraft {
+                event, text:row.edit_body.as_ref().unwrap_or(&row.body).clone(), room_mentions:row.room_mentions.clone()
+            })).transpose()?;
         if next.is_none() && !forward { return Ok(None); }
         let destination = if next.is_some() { "edit" } else { "composer" };
         self.store_open_edit(&mut state, room, root, next, true);
@@ -271,7 +332,7 @@ impl Backend {
         let end = draft.text.len();
         let range = draft.selection.take().unwrap_or(end..end);
         draft.replace(range, text);
-        self.queue_draft(&device, room, None, &draft.text);
+        self.queue_draft(&device, room, None, draft);
         Ok(())
     }
 
@@ -287,7 +348,7 @@ impl Backend {
         let mut mention = crate::mentions::markup(user);
         mention.push_str(if at == 0 && colon { ": " } else { " " });
         draft.replace(at..at, &mention);
-        self.queue_draft(&device, room, None, &draft.text);
+        self.queue_draft(&device, room, None, draft);
         state.room_search_request = None;
         state.narrow_navigation = false;
         Ok(())
@@ -302,21 +363,23 @@ impl Backend {
             .take()
     }
 
-    pub fn set_draft(&self, room: &str, body: &str, thread: Option<&str>) -> Result<()> {
+    pub fn set_draft(&self, room: &str, body: &str, thread: Option<&str>, room_mentions: Vec<usize>) -> Result<()> {
         let root = thread.map(EventId::parse).transpose()?;
         let mut state = self.state.write().unwrap();
+        let device = state.device.clone();
         let draft = state
             .open_draft(room, root.as_deref())
             .context("conversation is no longer open")?;
-        if draft.text == body && draft.error.is_empty() {
+        if draft.text == body && draft.room_mentions == room_mentions && draft.error.is_empty() {
             return Ok(());
         }
         draft.history = None;
         draft.selection = None;
         draft.insertion_caret = None;
         draft.text = body.into();
+        draft.room_mentions = room_mentions;
         draft.error.clear();
-        self.queue_draft(&state.device, room, root, body);
+        self.queue_draft(&device, room, root, draft);
         Ok(())
     }
 
@@ -357,28 +420,29 @@ impl Backend {
         draft.selection = None;
         draft.insertion_caret = None;
         if offset == 0 {
-            draft.text = draft.history.take().unwrap().original;
+            (draft.text, draft.room_mentions) = draft.history.take().unwrap().original;
         } else {
             draft
                 .history
                 .get_or_insert_with(|| HistoryPosition {
                     offset,
-                    original: draft.text.clone(),
+                    original: (draft.text.clone(), draft.room_mentions.clone()),
                 })
                 .offset = offset;
-            draft.text.clone_from(&entries[entries.len() - offset]);
+            (draft.text, draft.room_mentions) = entries[entries.len() - offset].clone();
         }
         draft.error.clear();
-        self.queue_draft(device, &target.room, target.thread, &draft.text);
+        self.queue_draft(device, &target.room, target.thread, draft);
         Ok(Some(draft.text.clone()))
     }
 
-    fn queue_draft(&self, device: &str, room: &str, thread: Option<OwnedEventId>, body: &str) {
+    fn queue_draft(&self, device: &str, room: &str, thread: Option<OwnedEventId>, draft: &TextDraft) {
         self.dispatch(Command::SaveDraft {
             device: device.into(),
             room: room.into(),
             thread,
-            body: body.into(),
+            body: draft.text.clone(),
+            room_mentions: draft.room_mentions.clone(),
         });
         let _ = self.wake.try_send(());
     }
@@ -387,8 +451,8 @@ impl Backend {
 impl Actor {
     pub(super) async fn recover_first_message(&self, target: AttachmentTarget, text: String) -> Result<()> {
         let device = self.handle.state.read().unwrap().device.clone();
-        let (device, target, body) = self.handle.restore_submission(Submission { device, target, text });
-        if let Err(error) = self.save_draft(&device, &target.room, None, body.clone()).await {
+        let (device, target, body, positions) = self.handle.restore_submission(Submission { device, target, text, room_mentions:vec![] });
+        if let Err(error) = self.save_draft(&device, &target.room, None, body.clone(), positions).await {
             // Opening the timeline can fail before there's an editor. Keep
             // the text across room switches until the next successful save.
             self.handle.edit(|s| { s.unsaved_first_messages.insert(target.room, body); });
@@ -437,6 +501,7 @@ impl Actor {
         room: &str,
         thread: Option<OwnedEventId>,
         body: String,
+        room_mentions: Vec<usize>,
     ) -> Result<()> {
         let thread = thread.as_deref();
         if !self.matches(device)
@@ -446,7 +511,7 @@ impl Actor {
                 .write()
                 .unwrap()
                 .open_draft(room, thread)
-                .is_some_and(|d| d.text != body)
+                .is_some_and(|d| d.text != body || d.room_mentions != room_mentions)
         {
             return Ok(());
         }
@@ -464,7 +529,7 @@ impl Actor {
                 .save_composer_draft(
                     ComposerDraft {
                         plain_text: body.clone(),
-                        html_text: None,
+                        html_text: draft_html(&body, &room_mentions),
                         draft_type: ComposerDraftType::NewMessage,
                         attachments: Vec::new(),
                     },
@@ -490,14 +555,14 @@ impl Actor {
         Ok(result?)
     }
 
-    pub(super) fn record_sent_text(&self, room: &str, body: String, thread: Option<OwnedEventId>) {
+    pub(super) fn record_sent_text(&self, room: &str, body: String, thread: Option<OwnedEventId>, positions: Vec<usize>) {
         self.handle.edit(|s| {
             let target = crate::media::AttachmentTarget { room: room.to_owned(), thread };
             let entries = s.send_history.entry(target).or_default();
             if entries.len() == 100 {
                 entries.pop_front();
             }
-            entries.push_back(body);
+            entries.push_back((body, positions));
         });
     }
 

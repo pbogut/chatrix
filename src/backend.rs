@@ -292,6 +292,8 @@ pub struct Row {
     pub timestamp: Option<u64>,
     pub event_id: Option<String>,
     pub editable: bool,
+    pub edit_body: Option<String>,
+    pub room_mentions: Vec<usize>,
     pub own: bool,
     pub edited: bool,
     pub edited_at: Option<u64>,
@@ -449,7 +451,7 @@ pub struct State {
     pub room_search_request: Option<RoomSearchRequest>,
     pub draft: Option<drafts::TextDraft>,
     unsaved_first_messages: std::collections::HashMap<String, String>,
-    send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<String>>,
+    send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<(String, Vec<usize>)>>,
     pub user: String,
     pub identity: Option<Member>,
     pub can_change_avatar: bool,
@@ -1015,6 +1017,7 @@ pub enum Command {
         room: String,
         thread: Option<matrix_sdk::ruma::OwnedEventId>,
         body: String,
+        room_mentions: Vec<usize>,
     },
     StoreMessageEdit { device: String, room: String, root: Option<matrix_sdk::ruma::OwnedEventId>, edit: Option<drafts::EditDraft> },
     SendAttachment {
@@ -1555,13 +1558,13 @@ impl Actor {
                         self.command(command).await
                     };
                     if let Some(draft) = draft {
-                        let (device, target, text) = if result.is_err() {
+                        let (device, target, text, positions) = if result.is_err() {
                             self.handle.restore_submission(draft)
                         } else {
-                            (draft.device, draft.target, String::new())
+                            (draft.device, draft.target, String::new(), Vec::new())
                         };
                         // save_draft ignores stale writes if typing has resumed.
-                        let _ = self.save_draft(&device, &target.room, target.thread, text).await;
+                        let _ = self.save_draft(&device, &target.room, target.thread, text, positions).await;
                     }
                     if before.is_some() && self.account.is_some() {
                         self.chat_history.visit(before, navigation::ChatLocation::current(&self.handle.state.read().unwrap()));
@@ -3028,7 +3031,7 @@ impl Actor {
                 if commands && body.trim_start().starts_with('/') {
                     self.clear_sent_draft(&room, &body, root.as_deref()).await;
                 }
-                self.record_sent_text(&room, body, root);
+                self.record_sent_text(&room, body, root, mentions.unwrap_or_default());
                 if let Some(destination) = direct_chat {
                     Box::pin(self.select_direct_chat(&destination)).await?;
                 }
@@ -3402,7 +3405,8 @@ impl Actor {
                 room,
                 body,
                 thread,
-            } => self.save_draft(&device, &room, thread, body).await?,
+                room_mentions,
+            } => self.save_draft(&device, &room, thread, body, room_mentions).await?,
             Command::StoreMessageEdit { device, room, root, edit } =>
                 self.store_message_edit(&device, &room, root.as_deref(), edit).await.context("Saving unfinished message edit")?,
             Command::CreatePoll {
@@ -3752,7 +3756,7 @@ impl Actor {
                 invitation.send(&context, &self.deployment).await?;
                 if let Some(body) = body {
                     self.clear_sent_draft(&room, &body, None).await;
-                    self.record_sent_text(&room, body, None);
+                    self.record_sent_text(&room, body, None, vec![]);
                 }
             }
             Command::AddressSharingStatus(review) => {
@@ -5112,6 +5116,9 @@ pub(crate) fn row(
             // The SDK sanitizes the HTML and removes reply fallbacks when it
             // constructs timeline messages, including edits and local echoes.
             row.formatted_body = messages::message_text(msg.msgtype()).1.map(str::to_owned);
+            if row.editable && let Some(mentions) = msg.mentions() {
+                (row.edit_body, row.room_mentions) = crate::mentions::edit_mentions(msg.body(), row.formatted_body.as_deref(), mentions);
+            }
             row.emoji_only = matches!(msg.msgtype(), MessageType::Text(_) | MessageType::Notice(_))
                 && crate::appearance::emoji_only(row.formatted_body.as_deref().unwrap_or_else(|| msg.body()));
             if matches!(msg.msgtype(), MessageType::Text(_) | MessageType::Notice(_) | MessageType::Emote(_)) {

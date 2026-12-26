@@ -18,7 +18,7 @@ import { InviteForm } from "./invite.js";
 import { audioControl, seekWithArrow, VideoPlayer } from "./audio.js";
 import { toggleAudio, roomLink, threadLink, markUnread, openRoomShare, openRoomExport, showRoomSearch, reportRoom, reportNotice, leaveRoom,
   messageLink, openMessageSource, openMessageShare, toggleReaction, replyTo, editText, redactMessage, reportMessage, retryMessage, retryReactions, cancelMessage, setIgnored } from "chatrix";
-import { MentionCompletion } from "./mentions.js";
+import { MentionCompletion, roomTokens } from "./mentions.js";
 import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
 import { messageReceipts, ReaderMenu } from "./receipts.js";
 import { openForward, openMessageEdits } from "chatrix";
@@ -34,7 +34,7 @@ import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { messageSpoilers, openImage, openRoomAvatar, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { members, invitedMembers, thirdPartyInvites, revokeThirdPartyInvite, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, unpinAllMessages, openRoomSettings,
-  roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, readThrough, connection,
+  roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, draftRoomMentions, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
   attachment, chooseAttachment, discardAttachment } from "chatrix";
 
@@ -73,17 +73,25 @@ export default class Members extends View {
     this.reply = TextareaState.new();
     this.formatting = new Formatting(this.reply, cx, "Thread text formatting");
     this.editReply = TextareaState.new({rows:2, placeholder:"Edit reply…"});
+    this.editMentions = new MentionCompletion(this.editReply, cx, true);
+    this.editReply.set_submit_on_enter(true);
+    this.editReply.on("submit", (event, cx) => {
+      if (event.shift || this.threadMenu?.prompt !== "Edit" || this.editMentions.complete()) return;
+      if (!event.secondary && presentation().ctrlEnterToSend) this.editReply.replace("\n");
+      else this.saveEdit(cx);
+    });
     this.directReply = TextareaState.new({rows:2});
+    this.directMentions = new MentionCompletion(this.directReply, cx, true);
     this.directReply.set_submit_on_enter(true);
     this.directReply.on("submit", (event, cx) => {
-      if (event.shift || this.threadMenu?.prompt !== "Reply") return;
+      if (event.shift || this.threadMenu?.prompt !== "Reply" || this.directMentions.complete()) return;
       if (!event.secondary && presentation().ctrlEnterToSend) this.directReply.replace("\n");
       else this.sendDirectReply(cx);
     });
     this.editReply.on("change", (_, cx) => {
       const menu = this.threadMenu;
       if (menu?.prompt === "Edit" && menu.root === this.replyRoot && this.replyRoom === selectedRoom()) {
-        setMessageEditDraft(this.replyRoom, menu.eventId, this.editReply.value(), menu.root);
+        setMessageEditDraft(this.replyRoom, menu.eventId, this.editReply.value(), menu.root, roomTokens(this.editReply));
       }
       cx.notify();
     });
@@ -105,7 +113,7 @@ export default class Members extends View {
     this.reply.set_submit_on_enter(true);
     this.reply.on("change", () => {
       if (this.replyRoot && this.replyRoom === selectedRoom()) {
-        setComposerDraft(this.replyRoom, this.reply.value(), this.replyRoot);
+        setComposerDraft(this.replyRoom, this.reply.value(), this.replyRoot, roomTokens(this.reply));
       }
     });
     this.reply.on("submit", (event, cx) => {
@@ -441,19 +449,29 @@ export default class Members extends View {
   sendDirectReply(cx) {
     const menu = this.threadMenu, room = this.replyRoom, text = this.directReply.value();
     if (menu?.prompt !== "Reply" || !text.trim() || menu.root !== this.replyRoot || room !== selectedRoom()) return;
+    const positions = roomTokens(this.directReply);
     this.run(cx, async () => {
-      await replyTo(room, menu.key, text, presentation().markdown);
+      await replyTo(room, menu.key, text, presentation().markdown, positions);
       if (this.threadMenu === menu) {
         this.threadMenu = null;
         this.reply.focus();
       }
     });
   }
+  saveEdit(cx) {
+    const menu = this.threadMenu;
+    if (this.busy || menu?.prompt !== "Edit") return;
+    const pending = editText(this.replyRoom, menu.key, this.editReply.value(), presentation().markdown, roomTokens(this.editReply));
+    this.run(cx, async () => {
+      await pending;
+      if (this.threadMenu === menu) this.threadMenu = null;
+    });
+  }
   sendReply(cx) {
     const room = this.replyRoom, thread = this.replyRoot;
     if (!room || !thread || this.busy) return;
     if (presentation().autoReplaceEmoji && replaceEmoticon(this.reply, true)) {
-      setComposerDraft(room, this.reply.value(), thread);
+      setComposerDraft(room, this.reply.value(), thread, roomTokens(this.reply));
     }
     const body = this.reply.value();
     const file = attachment(room, thread);
@@ -699,8 +717,10 @@ export default class Members extends View {
         }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
+        if (previousRoot !== thread.root || this.replyRoom !== room.id || this.reply.value() !== thread.draft) {
+          this.mentions.restore(thread.draft, cx, null, draftRoomMentions(thread.root));
+        }
         this.replyRoot = thread.root; this.replyRoom = room.id;
-        if (this.reply.value() !== thread.draft) this.mentions.restore(thread.draft, cx);
         const rows = thread.rows.filter(row => row.sender);
         if (thread.target && thread.targetRevision !== this.threadTargetRevision) {
           const target = rows.find(row => row.eventId === thread.target);
@@ -729,7 +749,7 @@ export default class Members extends View {
         const focusEdit = edit?.rowId && takeMessageEditFocus(room.id, edit.eventId, thread.root);
         if (edit?.rowId && (focusEdit || !this.threadMenu)) {
           this.threadMenu = {root:thread.root, key:edit.rowId, prompt:"Edit", eventId:edit.eventId, input:this.editReply};
-          this.editReply.set_value(edit.text);
+          this.editMentions.restore(edit.text, cx, null, edit.roomMentions);
           if (focusEdit) this.editReply.focus();
         }
         if (this.threadMenu?.reacting && !room.canReact) this.threadMenu = null;
@@ -759,7 +779,7 @@ export default class Members extends View {
             const next = messageEditDraft(thread.root);
             this.threadMenu = {root:thread.root, key:next.rowId, prompt:"Edit", eventId:next.eventId, input:this.editReply};
             takeMessageEditFocus(room.id, next.eventId, thread.root);
-            this.editReply.set_value(next.text);
+            this.editMentions.restore(next.text, cx, null, next.roomMentions);
             this.editReply.focus();
           }
         };
@@ -771,11 +791,12 @@ export default class Members extends View {
               this.directReply.set_placeholder(t(unencrypted ? "Send an unencrypted reply…" : "Send a reply…"));
               this.directReply.set_value("");
               this.directReply.focus();
-            } else if (label === "Edit") {
-              this.threadMenu.eventId = target.eventId;
-              setMessageEditDraft(room.id, target.eventId, text, thread.root);
+             } else if (label === "Edit") {
+               this.threadMenu.eventId = target.eventId;
+               text = target.editBody ?? text;
+              setMessageEditDraft(room.id, target.eventId, text, thread.root, target.roomMentions);
               this.threadMenu.input = this.editReply;
-              this.editReply.set_value(text);
+              this.editMentions.restore(text, cx, null, target.roomMentions);
               this.editReply.focus();
             } else if (text !== undefined) {
               const placeholder = label === "Remove" ? "Optional reason" : label === "Report" ? "Reason for reporting" : "Enter text…";
@@ -1000,14 +1021,18 @@ export default class Members extends View {
             .when(prompt === "Reply", bar => bar.child(h_flex().items_center().gap(6)
               .when(unencrypted, box => box.child(encryptionWarning("unencrypted-thread-reply", colors, t)))
               .child(div().min_w(0).truncate().child(messageSummary(target)))))
-             .when(!!promptInput, bar => bar.child(Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)
-               .disabled((prompt === "Reply" || prompt === "Edit") && !room.canSendMessages)))
+             .when(!!promptInput, bar => {
+               const field = Textarea.new(promptInput).w_full().h(64).px(6).bg(colors.field)
+                 .disabled((prompt === "Reply" || prompt === "Edit") && !room.canSendMessages);
+               const completion = prompt === "Edit" ? this.editMentions : prompt === "Reply" ? this.directMentions : null;
+               return bar.child(completion ? completion.editor(field, colors, room.canSendMessages, thread.root, cx).h(64).flex_none() : field);
+             })
             .when(prompt === "Reply" && room.canSendMessages, bar => bar.child(button("confirm-reply", "Confirm Reply",
               cx => this.sendDirectReply(cx)).disabled(!!this.busy)))
             .when(prompt === pinAction, bar => bar.child(menuAction("Confirm " + pinAction,
               () => setMessagePinned(room.id, target.eventId, pinAction === "Pin"))))
-            .when(prompt === "Edit" && target.editable && room.canSendMessages, bar => bar.child(menuAction("Confirm Edit",
-              () => editText(room.id, target.id, promptInput.value(), presentation().markdown))))
+            .when(prompt === "Edit" && target.editable && room.canSendMessages, bar => bar.child(button("confirm-edit", "Confirm Edit",
+              cx => this.saveEdit(cx)).disabled(!!this.busy)))
             .when(prompt === "Remove" && mayRemove, bar => bar.child(menuAction("Confirm Remove",
               () => redactMessage(room.id, target.id, promptInput.value()))))
             .when(prompt === "Cancel send", bar => bar.child(menuAction("Confirm cancel send",

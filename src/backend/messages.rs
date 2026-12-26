@@ -249,8 +249,8 @@ pub(super) fn source_url(event: &matrix_sdk_ui::timeline::EventTimelineItem) -> 
 }
 
 pub enum MessageAction {
-    Reply(String, bool),
-    Thread(String, bool),
+    Reply(String, bool, Option<Vec<usize>>),
+    Thread(String, bool, Option<Vec<usize>>),
     Forward(String),
     Edit(String, bool, Option<Vec<usize>>),
     React(String),
@@ -751,7 +751,7 @@ impl Actor {
                     "message is no longer available");
                 target.send_queue().send(content).await?;
             }
-            MessageAction::Reply(ref body, markdown) | MessageAction::Thread(ref body, markdown) => {
+            MessageAction::Reply(ref body, markdown, ref mentions) | MessageAction::Thread(ref body, markdown, ref mentions) => {
                 let thread = matches!(action, MessageAction::Thread(..));
                 let reply = Reply {
                     event_id: event_id()?,
@@ -765,7 +765,7 @@ impl Actor {
                     add_mentions: if thread { AddMentions::No } else { AddMentions::Yes },
                 };
                 let mut content = text_content(body, markdown)?;
-                content.mentions = Some(Default::default());
+                apply_mentions(timeline.room(), &mut content, body, mentions.as_deref()).await?;
                 let message = timeline
                     .room()
                     .make_reply_event(content, reply)
