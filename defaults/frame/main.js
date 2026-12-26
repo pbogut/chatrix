@@ -88,6 +88,8 @@ export default class Account extends View {
     this.topic.on("change", (_, cx) => cx.notify());
     this.address = InputState.new({placeholder: "#name:server"});
     this.alternativeAddress = InputState.new({placeholder: "#name:server"});
+    this.address.on("submit", (_, cx) => this.addAddress(cx, true));
+    this.alternativeAddress.on("submit", (_, cx) => this.addAddress(cx, false));
     this.roleQuery = InputState.new({placeholder: "Filter by name"});
     this.roleQuery.on("change", (_, cx) => cx.notify());
     this.leaveQuery = InputState.new();
@@ -527,9 +529,14 @@ export default class Account extends View {
   }
   openAliases(cx) {
     if (this.busy) return;
-    this.aliases = null; this.aliasPage = true; this.deleteAlias = null; this.localAddressesOpen = false;
+    this.aliases = null; this.aliasPage = true; this.aliasRemoval = null; this.localAddressesOpen = false;
     this.address.set_value(""); this.alternativeAddress.set_value("");
     this.run(cx, "roomAddresses", this.editor.id, "read", "published");
+  }
+  addAddress(cx, local) {
+    if (!this.aliasPage || !this.editor || !(local ? this.localAddressesOpen : this.aliases?.canPublish)) return;
+    this.run(cx, "roomAddresses", this.editor.id, local ? "add" : "advertise",
+      (local ? this.address : this.alternativeAddress).value());
   }
   openMembership(cx, banned) {
     if (this.busy) return;
@@ -737,7 +744,7 @@ export default class Account extends View {
           if (this.addressCheck?.room === args[0] && result.local) this.addressCheck.missing = !result.local.length;
           if (args[1] === "add") this.address.set_value("");
           if (args[1] === "advertise") this.alternativeAddress.set_value("");
-          this.deleteAlias = null;
+          this.aliasRemoval = null;
         }
         if (action === "keyStorage") this.deleteStorage = false;
         if (["recover", "enableRecovery", "changeRecoveryKey", "keyStorage"].includes(action)) {
@@ -854,6 +861,7 @@ export default class Account extends View {
     const language = s.scopedSettings.language;
     const t = translator(language.effective);
     const label = text => div().text_size(13 + p.fontDelta).text_color(c.muted).child(text);
+    const statusLabel = text => label(text).role("status").accessibility_label(text);
     const field = (title, input, disabled = false) => v_flex().gap(3).child(label(title)).child(
        Input.new(input).w_full().h(36).p(7).rounded(5).bg(c.field).text_color(c.text).disabled(disabled));
     const passwordFields = (title, repeat) => v_flex().gap(8)
@@ -2853,40 +2861,51 @@ export default class Account extends View {
     } else if (this.aliasPage && this.editor) {
       const a = this.aliases;
       const change = (cx, action, address = "") => this.run(cx, "roomAddresses", this.editor.id, action, address);
+      const remove = (action, alias) => {
+        const local = action === "delete";
+        const title = local ? "Delete local address" : "Unlist alternative";
+        if (this.aliasRemoval?.action === action && this.aliasRemoval.alias === alias) {
+          const confirm = local ? "Confirm deletion" : "Confirm unlisting";
+          return h_flex().gap(5)
+            .child(button("confirm-" + action, confirm, cx => change(cx, action, alias))
+              .accessibility_label(confirm + ": " + alias).disabled(!!this.busy))
+            .child(button("cancel-" + action, "Cancel", cx => { this.aliasRemoval = null; cx.notify(); }).disabled(!!this.busy));
+        }
+        return button(action + "-" + alias, title, cx => {
+          this.aliasRemoval = {action, alias}; cx.notify();
+        }).accessibility_label(title + ": " + alias).disabled(!!this.busy);
+      };
       content.child(button("back", this.fields.space ? "Back to Visibility" : this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
         if (!this.busy) { this.aliasPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room addresses"))
         .child(button("refresh-addresses", "Refresh addresses", cx => change(cx, "read", this.localAddressesOpen ? "" : "published")));
       if (a) {
-        content.child(label("Main address: " + (a.main || "None")))
-          .when(a.main && a.canPublish, el => el.child(button("clear-main", "Clear main address", cx => change(cx, "clear"))))
+        content.child(statusLabel("Main address: " + (a.main || "None")))
+          .when(a.main && a.canPublish, el => el.child(button("clear-main", "Clear main address", cx => change(cx, "clear"))
+            .accessibility_label("Clear main address: " + a.main)))
           .when(a.canPublish, el => el.child(field("Alternative address", this.alternativeAddress))
-            .child(button("publish-alias", "Add alternative", cx => change(cx, "advertise", this.alternativeAddress.value()))));
+            .child(button("publish-alias", "Add alternative", cx => this.addAddress(cx, false))));
         const known = new Set([...a.alternatives, ...(a.canPublish && a.local ? a.local : [])]);
         for (const alias of known) {
           const alternative = a.alternatives.includes(alias);
-          content.child(label(alias + (alternative ? " · alternative" : "")))
-            .child(h_flex().gap(5)
-              .when(a.canPublish && a.main !== alias, el => el.child(button("main-" + alias, "Set as main", cx => change(cx, "main", alias))))
-              .when(a.canPublish && alternative, el => el.child(button("unlist-" + alias, "Unlist alternative", cx => change(cx, "unlist", alias)))));
+          content.child(alternative ? statusLabel(alias + " · alternative") : label(alias))
+            .child(h_flex().gap(5).flex_wrap()
+              .when(a.canPublish && a.main !== alias, el => el.child(button("main-" + alias, "Set as main", cx => change(cx, "main", alias))
+                .accessibility_label("Set as main: " + alias)))
+              .when(a.canPublish && alternative, el => el.child(remove("unlist", alias))));
         }
         content.child(button("toggle-local", this.localAddressesOpen ? "Hide local addresses" : "Show local addresses", cx => {
           if (this.busy) return;
-          this.localAddressesOpen = !this.localAddressesOpen; this.deleteAlias = null;
+          this.localAddressesOpen = !this.localAddressesOpen; this.aliasRemoval = null;
           if (this.localAddressesOpen && !a.local) change(cx, "read");
           else cx.notify();
         }));
         if (this.localAddressesOpen) {
           content.child(field("Enter local address", this.address))
-            .child(button("new-local", "Create local address", cx => change(cx, "add", this.address.value())))
+            .child(button("new-local", "Create local address", cx => this.addAddress(cx, true)))
             .when(a.localError, el => el.child(label("Could not load local addresses: " + a.localError)));
-          for (const alias of a.local || []) content.child(label(alias)).child(h_flex().gap(5)
-              .when(this.deleteAlias !== alias, el => el.child(button("delete-" + alias, "Delete local address", cx => {
-                this.deleteAlias = alias; cx.notify();
-              })))
-              .when(this.deleteAlias === alias, el => el.child(button("confirm-delete", "Confirm deletion", cx => change(cx, "delete", alias)))
-                .child(button("cancel-delete", "Cancel", cx => { this.deleteAlias = null; cx.notify(); }))));
+          for (const alias of a.local || []) content.child(label(alias)).child(remove("delete", alias));
         }
       }
     } else if (this.directoryPage && this.editor) {
@@ -2895,7 +2914,7 @@ export default class Account extends View {
         if (!this.busy) { this.directoryPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room directory"))
-        .when(!!entry, el => el.child(label(entry.published ? "Listed in the public directory" : "Not listed in the public directory"))
+        .when(!!entry, el => el.child(statusLabel(entry.published ? "Listed in the public directory" : "Not listed in the public directory"))
           .when(entry.canChange, d => d.child(button("publish", entry.published ? "Unpublish" : "Publish", cx =>
             this.run(cx, "directoryVisibility", this.editor.id, !entry.published)))))
         .child(button("refresh", "Refresh listing", cx => this.run(cx, "directoryVisibility", this.editor.id)));

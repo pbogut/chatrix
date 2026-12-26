@@ -86,7 +86,7 @@ def run(alice, server, original, until):
     alice.click("Enter", 28)
     alice.xdo("type", "glasshouse")
     alice.press_button("Create local address")
-    until("Glasshouse address created", lambda: "Delete local address" in json.loads(alice.accessible_controls()))
+    alice.button_bounds("Delete local address: #glasshouse:chatrix.test")
     assert api("directory/room/" + quote("#glasshouse:chatrix.test", safe=""), bob)["room_id"] == public
     alice.press_button("Back to Security & Privacy")
     alice.press_button("Anyone, including guests")

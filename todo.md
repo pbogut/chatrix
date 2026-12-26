@@ -961,6 +961,8 @@ Room, space and platform settings:
 
 `--spaces` clears Iris and reopens General with the full alias. Adding only spaces around Lupin changes the name on Synapse. Reopening preserves those spaces after Escape and clearing the description keeps the alias, access rules, child link and workshop draft.
 
+In [`--addresses`](scripts/space_addresses_journey.py), Bob created `willow` in public Lab but could neither publish it nor delete Alice's `linden`. Alice published `willow` as an alternative, switched the main address twice, cleared it and restored `linden`. After restart she tested Cancel for both unlisting and deletion. Synapse still resolved `willow` after she unlisted it. Deleting the republished alternative and then the main address left Lab listed until Unpublish. Bob refreshed both lists. Both clients kept their accounts, devices, selected rooms and Lab selection. The workshop and DM composers still contained `CloverDraft` and `BirchDraft`.
+
 - [ ] **Conditional and desktop controls:** exercise homeserver capabilities, deployment flags, integrations, OS permissions and platform menus with each in-scope prerequisite on and off. Implement a native equivalent for browser/Electron behavior. Record any missing equivalent as an open gap; a hidden or inert control does not count as parity.
 
 ### 6. Acceptance and ongoing parity

@@ -2924,14 +2924,14 @@ with ExitStack() as cleanup:
         bob.see("permission")
         assert resolve() == ROOM
         alice.press_button("Hide local addresses")
-        assert "Delete local address" not in json.loads(alice.accessible_controls())
+        assert "Delete local address: " + alias not in json.loads(alice.accessible_controls())
         alice.click("Alternative", 27)
         alice.xdo("type", alias)
         alice.press_button("Add alternative")
         until("alternative published", lambda: alias in published().get("alt_aliases", []))
-        alice.press_button("Clear main address")
+        alice.press_button("Clear main address: " + alias)
         until("clearing main preserved alternative", lambda: (state := published()).get("alias") is None and alias in state.get("alt_aliases", []))
-        alice.button_bounds("Set as main")
+        alice.button_bounds("Set as main: " + alias)
         bob.press_button("Back to chat")
         bob.click("DM", left=70, right=438)
         bob.see("Welcome", left=440)
@@ -2952,12 +2952,15 @@ with ExitStack() as cleanup:
         until("alternative address in Forward", lambda:
               [b for b in json.loads(bob.accessible_controls()) if b.startswith("Send: ")] == ["Send: Encrypted workshop"])
         bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/forward-alias.png")
-        alice.press_button("Set as main")
+        alice.press_button("Set as main: " + alias)
         until("main restored", lambda: published().get("alias") == alias)
-        alice.button_bounds("Clear main address")
-        alice.press_button("Unlist alternative")
+        alice.button_bounds("Clear main address: " + alias)
+        alice.press_button("Unlist alternative: " + alias)
+        alice.press_button("Confirm unlisting: " + alias)
         until("unlisted address still resolves", lambda: alias not in published().get("alt_aliases", []) and resolve() == ROOM)
-        until("alternative removed in the editor", lambda: "Unlist alternative" not in json.loads(alice.accessible_controls()))
+        until("alternative removed in the editor", lambda:
+              alias + " · alternative" not in json.loads(alice.accessible_controls("--status"))
+              and "Confirm unlisting: " + alias not in json.loads(alice.accessible_controls()))
         bob.button_bounds("Send: Encrypted workshop")
         alice.press_button("Back to General")
         alice.press_button("Room addresses")
@@ -2976,6 +2979,8 @@ with ExitStack() as cleanup:
         alice.click("chat")
         assert alice.selected() == ROOM
         print("PASS: a peer resolved the local address, saw independent main and alternative changes and could not delete it; the owner cancelled then deleted it", flush=True)
+        from space_addresses_journey import run
+        run(alice, bob, SERVER, get, until)
         sys.exit(0)
     if sys.argv[1:] == ["--spaces"]:
         session = alice.session()["session"]
