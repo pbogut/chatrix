@@ -4061,9 +4061,25 @@ impl Actor {
                 return Ok(json!(saved));
             }
             Command::Recover(key) => {
-                client.encryption().recovery().recover(key.trim()).await?;
-                let offline = dehydration::OfflineDevice::fetch(client).await?;
-                offline.drain(client, key.trim()).await?;
+                use matrix_sdk::encryption::{recovery::RecoveryError::SecretStorage, secret_storage::SecretStorageError};
+                // Only a missing or rejected key warrants offering an identity reset.
+                // Other SDK failures can happen after it has already imported secrets.
+                if let Err(error) = client.encryption().recovery().recover(key.trim()).await {
+                    let unavailable = match error {
+                        SecretStorage(SecretStorageError::SecretStorageKey(_) | SecretStorageError::MissingKeyInfo { .. }) => true,
+                        // Reset leaves an empty default-key event on the homeserver.
+                        SecretStorage(SecretStorageError::Json(_)) => self.handle.state.read().unwrap().missing_recovery_key(),
+                        _ => false,
+                    };
+                    if unavailable {
+                        bail!("RECOVERY_KEY_UNAVAILABLE");
+                    }
+                    bail!("RECOVERY_INCOMPLETE");
+                }
+                let offline = dehydration::OfflineDevice::fetch(client).await
+                    .map_err(|_| anyhow::anyhow!("RECOVERY_OFFLINE_DEVICE"))?;
+                offline.drain(client, key.trim()).await
+                    .map_err(|_| anyhow::anyhow!("RECOVERY_OFFLINE_DEVICE"))?;
                 if !matches!(offline, dehydration::OfflineDevice::Unsupported) {
                     self.start_offline_device(client, key.trim()).await;
                 }

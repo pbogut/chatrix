@@ -540,7 +540,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--recovery-indicator")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--encryption-tabs", "--recovery-indicator")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -572,6 +572,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     if mode == "--notification-tabs":
                         from notification_tabs_journey import element
                         element(page, shot)
+                        return
+                    if mode == "--encryption-tabs":
+                        from encryption_tabs_journey import element
+                        element(page, output)
                         return
                     if mode == "--recovery-indicator":
                         from recovery_indicator_journey import element

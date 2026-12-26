@@ -1048,8 +1048,8 @@ The [settings dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d
 
 | Control | Choices and default | Scope and availability | Effect and test |
 |---|---|---|---|
-| All settings | Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption, Help & About | In Element, Voice & Video follows `UIFeature.voip`. Labs appears for exposed flags or beta features. Mjolnir follows `feature_mjolnir`. | `--keyboard` opens Account from All settings and Keyboard with Ctrl+/. Chatrix shows these ten tabs plus Labs on Account, Sessions, Appearance, Notifications, Preferences, Keyboard and Sidebar. Back to settings returns to Account. |
-| Tab focus | Up and Down wrap. Home and End focus the first and last tabs. Enter, Space or a click opens a page. | Moving focus leaves the open page intact. Sessions, Appearance, Notifications, Preferences, Keyboard and Sidebar focus Back to settings on entry. Shift+Tab returns to the selected tab. | `--keyboard` opens Help & About with Enter in both clients. In Chatrix, Enter opens Sessions, Space switches to Keyboard and clicks return to Sessions and Account. |
+| All settings | Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption, Help & About | In Element, Voice & Video follows `UIFeature.voip`. Labs appears for exposed flags or beta features. Mjolnir follows `feature_mjolnir`. | `--keyboard` opens Account from All settings and Keyboard with Ctrl+/. Chatrix shows these ten tabs plus Labs on Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar and Encryption. Back to settings returns to Account. |
+| Tab focus | Up and Down wrap. Home and End focus the first and last tabs. Enter, Space or a click opens a page. | Moving focus leaves the open page intact. Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar and Encryption focus the back button on entry. Shift+Tab returns to the selected tab. | `--keyboard` opens Help & About with Enter in both clients. In Chatrix, Enter opens Sessions, Space switches to Keyboard and clicks return to Sessions and Account. |
 | Tab labels | Text and icon above 1024 px. Icons only at 1024 px or less. | Follows the window width. The accessible name stays available. | `--keyboard` measures 220 × 40 px tabs at 1120 px and 40 × 40 px at 640 px. `--sessions` checks 638 and 466 px of usable list width respectively. |
 | Encryption > [recovery indicator](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/dialogs/UserSettingsDialog.tsx#L106-L123) | Show a dot when the account has no default secret storage key. Hide it while the answer is unknown. | Account data `m.secret_storage.default_key`. Device verification, possession of secrets and the backup version are separate. | `--recovery-indicator` compares the [dot](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/res/css/views/dialogs/_SettingsDialog.pcss#L34-L55) in both themes. It leaves the tab's accessible name as Encryption and adds no focus target. |
 | Appearance | Open with the saved theme and the size choices collapsed. | Choosing a theme saves it immediately on this device. Moving focus through the tabs keeps the size choices open. Switching pages closes them. | At 1120 and 640 px, `--keyboard` opened Appearance with Enter in both clients. Chatrix kept focus on Light at 1120 and Dark at 640. Scrolling to Reset device appearance kept the tabs in place. Clicking Appearance from Sidebar returned to the top with the chosen theme. |
@@ -1060,17 +1060,18 @@ The [settings dialog](https://github.com/element-hq/element-web/blob/a2a996ae50d
 | Sidebar | [Spaces to show](#user-settings--sidebar--spaces-to-show) lists the account checkboxes. Chatrix keeps overrides under This device. | Home enables Show all rooms. Video rooms and conferences requires `feature_video_rooms`. | `--keyboard` opens Sidebar by click in both clients and by Space in Chatrix. It changes Other on the account and overrides Show all rooms locally, then reverses both at 640 px. |
 | Sessions / Review new logins | Open with All selected. Refresh keeps the filter and any selected devices still in the list. | Switching tabs clears the filter, selection, expanded cards, rename draft and scroll position. | `--session-reminders` checks direct entry from No and Review. `--sessions` switches to Preferences during a rename. `--keyboard` leaves during refresh and checks that Keyboard stays open when the reply arrives. |
 | Link new device / Encryption shortcuts | Use the requested sign-in or recovery step on entry. Switching tabs clears that request. | Chatrix handles QR login, verification and sign-out confirmations separately from the list. | `--account-menu` checks manual instructions without QR support. `--login-qr` switches away while Sessions loads. Returning to Sessions requires a fresh click on Show QR code. |
+| Encryption / Open Encryption | Back to settings returns to Account. From Sessions or Security & Privacy, Back returns to the previous page. | The Sessions picker requires an unverified session. Security & Privacy offers the link even without an offline device. | `--encryption-tabs` checks the selected tab, focus, scroll position and return links. `--dehydration` returns to the Verified filter after recovery. |
 
-You can switch to Appearance, Preferences, Keyboard or Sidebar while Chatrix loads the session list, notification rules or push targets. Controls that need another request stay disabled until the reply arrives. `--keyboard` paused Synapse during a refresh and checked that Preferences allowed Back to settings but disabled Save autocomplete delay.
+You can switch to Appearance, Preferences, Keyboard or Sidebar while Chatrix loads the session list, notification rules, push targets or encryption status. Controls that need another request stay disabled until the reply arrives. `--keyboard` paused Synapse during a refresh and checked that Preferences allowed Back to settings but disabled Save autocomplete delay.
 
-Starting a QR login, changing a device or saving a preference in Appearance, Notifications, Preferences or Sidebar locks tab switching until that action finishes. `--keyboard` paused Synapse while saving the Sidebar group list and Always show timestamps in Preferences. Both pages disabled Appearance, Back to settings and Back to chat during the save. Sidebar also disabled its checkboxes. Preferences disabled View shortcuts, Set timezone and Save autocomplete delay. The test read `alwaysShowTimestamps` in `im.vector.web.settings` after saving and checked that resetting removed it.
+Starting a QR login, changing a device or saving a setting in Appearance, Notifications, Preferences, Sidebar or Encryption locks tab switching until that action finishes. `--keyboard` paused Synapse while saving the Sidebar group list and Always show timestamps in Preferences. Both pages disabled Appearance, Back to settings and Back to chat during the save. Sidebar also disabled its checkboxes. Preferences disabled View shortcuts, Set timezone and Save autocomplete delay. The test read `alwaysShowTimestamps` in `im.vector.web.settings` after saving and checked that resetting removed it.
 
-Both clients draw an 8 × 8 px circle in `--cpd-color-icon-critical-primary`, `#d51928` in light and `#fd3e3c` in dark. The edges differ slightly. GPUI drew 32 solid pixels and Element drew 36. Element's Voice & Video tab puts Encryption one row lower.
+Both clients draw an 8 × 8 px circle in `--cpd-color-icon-critical-primary`, `#d51928` in light and `#fd3e3c` in dark. The edges differ slightly. GPUI drew 32 solid pixels and Element drew 36. Element's Voice & Video tab puts Encryption one row lower. `--recovery-indicator` measured these top-left coordinates in both themes. `--encryption-tabs` found the same positions with Encryption selected in dark mode.
 
-| Window | Tab size | Circle origin within tab | Element window coordinates | Chatrix window coordinates |
-|---|---|---|---|---|
-| 1120 × 740 | 220 × 40 | (196, 16) | (258, 516) | (258, 476) |
-| 640 × 740 | 40 × 40 | (28, 4) | (72, 499) | (72, 459) |
+| Window | Tab size | Element tab | Chatrix tab | Dot within tab | Element dot | Chatrix dot |
+|---|---|---|---|---|---|---|
+| 1120 × 740 | 220 × 40 | (62, 500) | (62, 460) | (196, 16) | (258, 516) | (258, 476) |
+| 640 × 740 | 40 × 40 | (44, 495) | (44, 455) | (28, 4) | (72, 499) | (72, 459) |
 
 `--recovery-indicator` kept settings open in Element Desktop 1.12.25 and Chatrix while another device set up recovery, changed the key and later deleted it. In both clients the dot disappeared at setup, stayed hidden after rotation and restart, and returned on deletion. Enabling backup alone left the dot visible in Chatrix. With the dot visible, Down from Security & Privacy focused Encryption and Tab moved to Back to settings.
 
@@ -1078,7 +1079,7 @@ Rust reads the raw default key event because deleting the key writes `{}`, which
 
 Chatrix kept the last confirmed state when sync failed. After an offline restart it hid the dot until the server confirmed the key was missing. Signing out cleared the result. The next account saw no dot until its own first sync. Guest sign-in and restart made no default key or backup requests.
 
-Chatrix still needs persistent tabs on Security & Privacy, Encryption, Labs and Help & About. It always lists Labs and opens Ignored users from Account when Mjolnir is enabled. Voice & Video is outside the chat milestone.
+Chatrix still needs persistent tabs on Security & Privacy, Labs and Help & About. It always lists Labs and opens Ignored users from Account when Mjolnir is enabled. Voice & Video is outside the chat milestone.
 
 ## User settings > Keyboard
 
@@ -1188,6 +1189,7 @@ Source: [Security & Privacy tab][security]. The advanced section includes ignore
 | Accept all room invites | Shows number of pending invitations | Account membership, requires at least one invited room; excludes spaces | `--invites` accepts invitations to two rooms and checks the memberships from the inviter. The space invitation stays pending and the current chat stays open. |
 | Reject all room invites | Same invitation set as Accept all | Account membership | `--invites` rejects the two rooms before re-inviting the user. The inviter sees both leave. The user can still accept the space invitation separately. |
 | Secure backup / offline device | Read-only device ID | Account; homeserver supports MSC3814 and has an offline device | `--dehydration` checks the ID is visible after a fresh device recovers a message whose key was absent from backup. |
+| Open Encryption | Jump to the account's backup and recovery controls | Chatrix shortcut. In Element, choose the adjacent Encryption tab. | `--encryption-tabs` returns focus to Open Encryption with Back to Security & Privacy. While the shortcut is waiting for a status read, focus goes to Back to settings. Switching tabs drops the return link. |
 | Message search / enable or remove encrypted index | In-memory by default; confirm to store or remove the encrypted index and restart | This device and Matrix session | `--search-index` finds a previously received encrypted message after a cold start with the homeserver stopped. Cancelling removal keeps the index. Confirming deletes its files and key; the room draft and message history survive. |
 | Settings explorer > `enableEventIndexing` | On by default. Apply and restart to disable local search and delete its saved index. | Device. Reset restores in-memory search. Saving the index requires separate confirmation. | `--search-index` checks cancellation, file and key removal, continued encrypted delivery and the absence of the device search button. After reset the device finds Rosemary without writing an index to disk. |
 | Manage message search > Index status / Done | Current room or idle, disk usage, indexed messages, completed and pending rooms | Read-only on a device with an active index | `--search-index` waits for idle, checks disk usage and sees the count rise by one when Bob sends an encrypted message. Reopening shows the new count. |
@@ -1246,6 +1248,21 @@ The widget menu also offers **Start audio stream** for Jitsi when a livestream s
 
 Sources: [Encryption tab][encryption] and its [key storage, recovery and advanced panels][encryption-panels].
 
+Element Desktop 1.12.25 shows **Device not verified** and **Verify this device** on an unverified session. Chatrix also shows the session ID, fingerprint, backup status and available recovery actions. `--encryption-tabs` measured the verification buttons in dark mode:
+
+| Window | Element position and size | Chatrix position and size |
+|---|---|---|
+| 1120 × 740 | (342, 221), 192 × 36 | (342, 332), 638 × 30 |
+| 640 × 740 | (116, 216), 192 × 36 | (116, 351), 466 × 30 |
+
+At 640 px **Copy fingerprint** wrapped below the session key in Chatrix. At both widths the controls fit in 740 px of height. At 560 px high the panel scrolled independently of the tabs. Switching to Appearance and clicking Encryption returned to the top.
+
+In both clients, Down from Security & Privacy focused Encryption and Enter selected it. Space switched away. Chatrix allowed a switch to Sidebar during a status read and kept a late error off that page. Controls that need another request wait for the first one to finish. Saving **Allow key storage** locked the tabs and both back buttons. Back worked during the subsequent status refresh.
+
+Verification, recovery keys, file passphrases and confirmation screens open without the tab list. Back and Cancel clear private fields before returning to Encryption. Back from **Confirm recovery key** lets you copy the same key again. Cancelling setup discards that key. `--encryption-tabs` checked that the test inputs stayed out of the console and that a personal rail had no access to the private operations.
+
+The same test interrupted a recovery request and then failed the offline device lookup after a successful import. Neither error offered an identity reset. Back refreshed the recovery controls on the new device. Cancelling after a partial deletion also refreshed the backup status.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Verify this session | Opens device pairing | Current device needs verification | `--sessions` starts a verification request from Encryption and cancels it. The live suite compares both devices' SAS numbers and confirms trust. |
@@ -1254,7 +1271,7 @@ Sources: [Encryption tab][encryption] and its [key storage, recovery and advance
 | Delete key storage / cancel / back | No deletion until confirmation | Existing server backup | `--rotate` checks that cancelling preserves the backup version. Confirming removes the server version and recovery key. The original device still decrypts its conversation after restart. |
 | Set up recovery / change recovery key | Depends on whether a secret storage key exists | Key storage enabled | Generate a key. Cancel a change and then rotate it. Recover encrypted history on a fresh device with all other sessions signed out. The replaced key should fail. |
 | Copy / continue / enter recovery key / confirm | Generated key must match the confirmation | Setup or change dialog | `--rotate` compares the server's default secret storage key ID before and after a wrong entry, cancellation and successful confirmation of the copied key. The live SDK suite recovers offline history with the replacement. |
-| Enter recovery key / forgot key | Existing key, initially blank | Device missing secrets or recovery out of sync | `--identity` cancels the forgotten-key warning without changing the backup, then tests the failed-recovery route with a retired key. `--dehydration` recovers with a valid key. |
+| Enter recovery key / forgot key | Existing key, initially blank. Chatrix opens a separate masked field and disables Recover keys until you enter a value. | Device missing secrets or recovery out of sync | `--identity` cancels the forgotten-key warning without changing the backup, then tests the failed-recovery route with a retired key. `--dehydration` recovers with a valid key. |
 | Session ID / session key | Read-only; each can be copied | Current device | `--sessions` copies both from two signed-in windows and compares them with the device IDs and public Ed25519 keys on the homeserver. Both values differ between the sessions. |
 | Export room keys | Passphrase and repeat; choose file | Device-local export | `--keys` selects a path in the native save dialog and checks the encrypted Megolm file. |
 | Import room keys | File and passphrase | Device-local import | `--keys` rejects a wrong passphrase, imports on a fresh device and shows the previously unreadable message. |

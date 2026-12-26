@@ -55,8 +55,8 @@ def enable_recovery(app, password="chatrix-test-password"):
     open_settings(app)
     app.click("Encryption", buttons=True)
     app.click("Enable", buttons=True)
-    app.click("Copy")
-    app.click("Continue", buttons=True)
+    app.press_button("Copy recovery key")
+    app.press_button("Continue")
     app.click("Enter", 28)
     app.xdo("key", "ctrl+v")
     if password:
@@ -189,9 +189,10 @@ def reset_identity(alice, bob, account_api, default_key, old_key, server, room, 
     assert account_api("user/%40alice%3Achatrix.test/account_data/org.matrix.msc3814") == {"encrypted":{}}
     scroll(False)
     alice.see("Disabled")
+    alice.press_button("Enter recovery key")
     alice.click("existing", 28)
     alice.xdo("type", old_key)
-    alice.click("keys", buttons=True)
+    alice.press_button("Recover keys")
     scroll(True)
     alice.click("can't", buttons=True)
     alice.click("Cancel", buttons=True)

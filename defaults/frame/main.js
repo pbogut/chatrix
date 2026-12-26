@@ -194,6 +194,7 @@ export default class Account extends View {
     this.newPassword.on("submit", (_, cx) => this.submitPassword(cx));
     this.repeatPassword.on("submit", (_, cx) => this.submitPassword(cx));
     this.key.set_masked(true);
+    this.key.on("change", (_, cx) => { if (this.recovering) cx.notify(); });
     this.password.on("submit", (_, cx) => {
       if (this.identifierPage) this.confirmIdentifier(cx);
       else if (this.passwordPage) this.submitPassword(cx);
@@ -254,9 +255,16 @@ export default class Account extends View {
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.settingsBack = cx.focus_handle();
     this.preferencesScroll = ScrollHandle.new();
+    this.securityEncryption = cx.focus_handle();
     this.shortcuts = new KeyboardPage();
     const page = open => (cx, p) => {
       if (this.settingsNavigationLocked()) return;
+      if (this.encryption) {
+        // Only the explicit Back link preserves the previous Sessions filter.
+        if (this.encryption.from === "Sessions") this.leaveSessions();
+        this.encryption = null;
+        this.error = this.info = "";
+      }
       if (this.sessionPage) this.leaveSessions();
       if (this.notificationsPage) {
         this.leaveNotifications();
@@ -308,9 +316,7 @@ export default class Account extends View {
       {name:"Security & Privacy", icon:"lock", request:true, open:page(cx => {
         this.security = true; this.offlineDevice = null; this.run(cx, "offlineDevice");
       })},
-      {name:"Encryption", icon:"key", request:true, open:page(cx => {
-        this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus");
-      })},
+      {name:"Encryption", icon:"key", request:true, open:page(cx => this.openEncryption(cx))},
       {name:"Labs", icon:"labs", open:page(cx => { this.labs = true; cx.notify(); })},
       {name:"Help & About", icon:"help", request:true, open:page(cx => this.run(cx, "about"))},
     ]);
@@ -672,8 +678,49 @@ export default class Account extends View {
   }
   settingsNavigationLocked() {
     // Reads can finish after a tab switch. Keep saves and device actions on their originating page.
-    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences)
-      && this.busy && !this.refreshingSessions && !this.readingNotifications);
+    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.encryption)
+      && this.busy && !this.refreshingSessions && !this.readingNotifications && !this.readingEncryption);
+  }
+  openEncryption(cx, from = "Account") {
+    if (this.busy) return;
+    this.encryption = {from};
+    this.settingsBack.focus();
+    this.run(cx, "encryptionStatus");
+  }
+  finishEncryptionStep(cx) {
+    const refresh = this.verifySession || !this.encryption.status;
+    if (this.recoveryKey) this.recoveryKey = stageRecoveryKey(false);
+    this.confirmRecoveryKey = this.rotate = this.recovering = this.recoveryFailed = false;
+    this.verifySession = this.deleteStorage = this.confirmRecipientChange = false;
+    this.identityWarning = this.keyFiles = null;
+    this.key.set_value("");
+    this.password.set_value("");
+    this.repeatPassword.set_value("");
+    this.error = this.info = "";
+    this.settingsBack.focus();
+    if (refresh && !this.busy) this.run(cx, "encryptionStatus");
+    else cx.notify();
+  }
+  backFromEncryption(cx) {
+    if (this.settingsNavigationLocked()) return;
+    const {from, status} = this.encryption;
+    if (from === "Account") return this.openAccount(cx);
+    this.encryption = null;
+    this.error = this.info = "";
+    if (from === "Sessions") {
+      this.sessionPage = true;
+      this.sessions = null;
+      // Refresh as soon as the outstanding status read, if any, finishes.
+      this.sessionTrustRevision = null;
+      this.settingsBack.focus();
+    } else {
+      this.security = true;
+      if (status) this.offlineDevice = status.offlineDevice;
+      // The shortcut cannot receive focus while the status request is outstanding.
+      if (this.busy) this.settingsBack.focus();
+      else this.securityEncryption.focus();
+    }
+    cx.notify();
   }
   leaveSessions() {
     this.sessionRefresh?.cancel();
@@ -741,6 +788,8 @@ export default class Account extends View {
     this.readingNotifications = (action === "accountNotifications" && args[0] === "read")
       || (action === "notificationTargets" && !args.length);
     const notificationPage = this.notificationsPage;
+    this.readingEncryption = action === "encryptionStatus";
+    const encryption = this.encryption;
     if (action === "listSessions") {
       this.refreshingSessions = true;
       this.sessionRefresh?.cancel();
@@ -768,22 +817,24 @@ export default class Account extends View {
           if (result.homeserver) this.passwordRegistration = result.homeserver;
           else cx.open_url(result);
         }
-        if (action === "enableRecovery" || action === "changeRecoveryKey") {
-          this.recoveryKey = stageRecoveryKey(false); this.rotate = false;
-          this.info = "Recovery key saved";
+        if (action === "resetIdentity") this.resetChallenge = result;
+        let status = action === "encryptionStatus" ? result : null;
+        if ((action === "resetIdentity" && !result) || ["recover", "enableRecovery", "changeRecoveryKey", "keyStorage"].includes(action)) {
+          // The write is complete. Clear private fields before the user can leave during refresh.
+          this.readingEncryption = true;
+          this.offlineDevice = null;
+          encryption.status = null;
+          this.finishEncryptionStep(cx);
+          status = await perform("encryptionStatus");
         }
-        if (action === "encryptionStatus") {
-          this.encryptionStatus = result;
-          this.resetChallenge = result.resetChallenge;
+        if (status && this.encryption === encryption) {
+          encryption.status = status;
+          this.resetChallenge = status.resetChallenge;
+          if (action === "resetIdentity") this.info = "Identity reset. Set up recovery and verify your other sessions again.";
+          if (action === "recover") this.info = "Recovery complete.";
+          if (action === "enableRecovery" || action === "changeRecoveryKey") this.info = "Recovery key saved";
         }
-        if (action === "resetIdentity") {
-          this.resetChallenge = result;
-          if (!result) {
-            this.identityWarning = null; this.recoveryFailed = false;
-            this.encryptionStatus = await perform("encryptionStatus");
-            this.info = "Identity reset. Set up recovery and verify your other sessions again.";
-          }
-        }
+        if (status && this.security && encryption.from === "Security & Privacy") this.offlineDevice = status.offlineDevice;
         if (action === "offlineDevice") this.offlineDevice = result;
         if (action === "crawlerDelay" && this.manageSearch) this.manageSearch.input.set_value(String(details().crawlerDelay ?? 3000));
         if (action === "appearance") {
@@ -877,11 +928,6 @@ export default class Account extends View {
           if (args[1] === "advertise") this.alternativeAddress.set_value("");
           this.aliasRemoval = null;
         }
-        if (action === "keyStorage") this.deleteStorage = false;
-        if (["recover", "enableRecovery", "changeRecoveryKey", "keyStorage"].includes(action)) {
-          this.encryptionStatus = await perform("encryptionStatus");
-        }
-        if (action === "recover") { this.info = "Recovery complete."; this.recoveryFailed = false; }
         if (action === "login" || action === "guestLogin") closeSettings();
         if (action === "register" || action === "continueRegistration") {
           this.registrationChallenge = result;
@@ -922,7 +968,8 @@ export default class Account extends View {
           this.applySessions(await perform("listSessions"));
         }
       } catch (err) {
-        if ((action !== "listSessions" || this.sessionPage) && (!this.readingNotifications || this.notificationsPage === notificationPage))
+        if ((action !== "listSessions" || this.sessionPage) && (!this.readingNotifications || this.notificationsPage === notificationPage)
+          && (!this.readingEncryption || this.encryption === encryption))
           this.error = String(err.message ?? err);
         if (action === "createRoom" && this.newRoom?.join === "public") this.newRoom.address.focus();
         if (action === "roomAddresses" && this.aliasPage) {
@@ -972,7 +1019,21 @@ export default class Account extends View {
           if (this.sessions && !this.sessionEdit) this.scheduleSessionRefresh(cx, 2000);
           this.sessions = null;
         }
-        if (action === "recover") this.recoveryFailed = true;
+        if (action === "keyStorage" && this.deleteStorage) {
+          // Removing the offline device can succeed even if disabling backup fails.
+          encryption.status = null;
+          this.offlineDevice = null;
+        }
+        if (action === "recover" && this.recovering) {
+          this.recoveryFailed = this.error.endsWith(": RECOVERY_KEY_UNAVAILABLE");
+          if (!this.recoveryFailed) {
+            this.encryption.status = null;
+            this.offlineDevice = null;
+          }
+          this.error = this.recoveryFailed ? "Unable to recover keys. Check your recovery key."
+            : this.error.endsWith(": RECOVERY_OFFLINE_DEVICE") ? "Keys recovered. Try again to collect messages from your offline device."
+            : "Recovery did not finish. Check your connection and try again.";
+        }
       }
       // Rust checks QR support before requesting /devices. A failed list
       // must not prevent linking, and a failed grant must not clear the list.
@@ -987,6 +1048,7 @@ export default class Account extends View {
       }
       this.refreshingSessions = false;
       this.readingNotifications = false;
+      this.readingEncryption = false;
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
       if (action === "changePassword" || action === "register") this.clearNewPassword();
       cx.notify();
@@ -1017,7 +1079,8 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!this.busy);
-    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences ? accountButton : makeButton;
+    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.encryption
+      || (this.security && this.readingEncryption) ? accountButton : makeButton;
     const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
       const names = {en:"English", pl:"Polski"};
@@ -1564,7 +1627,7 @@ export default class Account extends View {
             if (this.busy) return;
             if (this.sessionPage) this.leaveSessions();
             this.logoutReview = null; this.editor = null;
-            this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus");
+            this.openEncryption(cx);
           }).disabled(!!this.busy)))
         .child(button("confirm-logout", t("Confirm sign out of this device"), cx => this.run(cx, "logout")).disabled(!!this.busy))
         .child(button("cancel-logout", t("Cancel"), cx => {
@@ -1959,8 +2022,8 @@ export default class Account extends View {
         .child(button("remove-index", "Remove encrypted index", cx => { this.confirmSearchStorage = true; cx.notify(); }))
         .child(button("close-index", "Done", cx => { this.manageSearch = false; cx.notify(); }));
     } else if (this.security) {
-      content.child(button("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
+      content.child(makeButton("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
+        .child(makeButton("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Security & Privacy"))
         .when(s.widgetsAvailable, el => el.child(div().font_semibold().child("Manage integrations"))
           .child(label(s.managerHost ? "Integration manager: " + s.managerHost : "No integration manager configured"))
@@ -1983,6 +2046,10 @@ export default class Account extends View {
         })))
         .when(!!this.offlineDevice, el => el.child(div().font_semibold().child("Secure backup"))
           .child(label("Offline device receiving room keys: " + this.offlineDevice)))
+        .child(accountButton("open-encryption", t("Open Encryption"), cx => {
+          this.security = false;
+          this.openEncryption(cx, "Security & Privacy");
+        }).track_focus(this.securityEncryption))
         .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); }))
         .child(div().font_semibold().child("Message search"))
         .when(s.persistentSearch, el => el.child(button("manage-index", "Manage message search", cx => {
@@ -2110,8 +2177,7 @@ export default class Account extends View {
           .child(button("recovery", t("Open Encryption"), cx => {
             if (this.busy) return;
             this.sessionPage = false; this.sessionVerification = null;
-            this.returnToSessions = true; this.encryption = true; this.encryptionStatus = null;
-            this.run(cx, "encryptionStatus");
+            this.openEncryption(cx, "Sessions");
           }));
       }
       if (!matches || ["done", "cancelled", "unsupported"].includes(v.phase)) {
@@ -2602,14 +2668,11 @@ export default class Account extends View {
     } else if (this.keyFiles) {
       const exporting = this.keyFiles === "export";
       const title = exporting ? "Export room keys" : "Import room keys";
-      content.child(button("back-settings", "Back to settings", cx => {
-        if (this.busy) return;
-        this.keyFiles = ""; this.key.set_value(""); this.repeatPassword.set_value("");
-        this.error = ""; this.info = ""; cx.notify();
-      })).child(div().font_semibold().child(title))
+      content.child(button("back-settings", t("Back to Encryption"), cx => this.finishEncryptionStep(cx)))
+        .child(div().font_semibold().child(title))
         .child(label(exporting ? "Protect the exported room keys with a passphrase." : "Use the passphrase chosen when the keys were exported."))
-        .child(field("File passphrase", this.key))
-        .when(exporting, el => el.child(field("Repeat passphrase", this.repeatPassword)))
+        .child(field("File passphrase", this.key, !!this.busy))
+        .when(exporting, el => el.child(field("Repeat passphrase", this.repeatPassword, !!this.busy)))
         .child(button("key-file", exporting ? "Choose destination" : "Choose file", cx => this.transfer(cx, exporting)));
     } else if (this.deactivation) {
       const auth = this.deactivation;
@@ -3547,29 +3610,25 @@ export default class Account extends View {
         .when(this.editor.target === "account", el => el.child(signOut()));
     } else if (this.encryption && this.recoveryKey) {
       const back = cx => {
-        if (this.busy) return;
-        this.key.set_value(""); this.password.set_value(""); this.error = ""; this.info = "";
-        if (this.confirmRecoveryKey) this.confirmRecoveryKey = false;
-        else { this.recoveryKey = stageRecoveryKey(false); this.rotate = false; }
+        if (!this.confirmRecoveryKey) return this.finishEncryptionStep(cx);
+        this.key.set_value(""); this.password.set_value(""); this.error = "";
+        this.confirmRecoveryKey = false;
         cx.notify();
       };
       content.child(button("back-key", "Back", back))
         .child(div().font_semibold().child(this.confirmRecoveryKey ? "Confirm recovery key" : "Save recovery key"));
       if (this.confirmRecoveryKey) {
-        content.child(field("Enter the key you saved", this.key))
-          .when(this.rotate && !!this.encryptionStatus?.offlineDevice, el => el.child(field("Current recovery key", this.password)))
-          .when(!this.rotate, el => el.child(field("Account password", this.password)))
+        content.child(field("Enter the key you saved", this.key, !!this.busy))
+          .when(this.rotate && !!this.encryption.status?.offlineDevice, el => el.child(field("Current recovery key", this.password, !!this.busy)))
+          .when(!this.rotate, el => el.child(field("Account password", this.password, !!this.busy)))
           .child(button("confirm-key", "Use saved key", cx => this.run(cx, this.rotate ? "changeRecoveryKey" : "enableRecovery", this.key.value(), this.password.value())));
       } else {
         content.child(label(this.rotate ? "Save the new key. Your current key still works until you confirm the replacement." : "Save this recovery key somewhere private."))
           .child(div().child(this.recoveryKey))
           .child(button("copy-key", "Copy recovery key", cx => cx.write_to_clipboard(this.recoveryKey)))
-          .child(button("continue-key", "Continue", cx => { this.confirmRecoveryKey = true; cx.notify(); }));
+          .child(button("continue-key", "Continue", cx => { this.confirmRecoveryKey = true; this.key.focus(); cx.notify(); }));
       }
-      content.child(button("cancel-key", "Cancel", cx => {
-        if (this.busy) return;
-        this.confirmRecoveryKey = false; back(cx);
-      }));
+      content.child(button("cancel-key", "Cancel", cx => this.finishEncryptionStep(cx)));
     } else if (this.encryption && this.confirmRecipientChange) {
       content.child(div().font_semibold().child("Change encrypted message recipients?"))
         .child(label(s.blacklistUnverifiedDevices
@@ -3577,9 +3636,7 @@ export default class Account extends View {
           : "Only verified devices will be able to read new encrypted messages from this device."))
         .child(label("Chatrix will restart in the same room with your saved draft."))
         .child(button("apply-recipients", "Apply and restart", cx => this.run(cx, "trustedRecipientsOnly", !s.blacklistUnverifiedDevices)))
-        .child(button("cancel-recipients", "Cancel", cx => {
-          if (!this.busy) { this.confirmRecipientChange = false; cx.notify(); }
-        }));
+        .child(button("cancel-recipients", "Cancel", cx => this.finishEncryptionStep(cx)));
     } else if (this.encryption && (this.identityWarning || this.resetChallenge)) {
       const challenge = this.resetChallenge;
       const warning = {
@@ -3591,7 +3648,7 @@ export default class Account extends View {
       content.child(div().font_semibold().child(challenge ? "Authenticate your identity reset" : "Reset cryptographic identity?"));
       if (challenge) {
         content.child(label("The old backup has been removed. Finish authentication to publish your new identity."))
-          .when(challenge.password, el => el.child(field("Account password", this.password)))
+          .when(challenge.password, el => el.child(field("Account password", this.password, !!this.busy)))
           .when(!!challenge.url, el => el.child(button("approve-reset", "Open authentication page", cx => cx.open_url(challenge.url))))
           .child(button("finish-identity", "Finish identity reset", cx => this.run(cx, "resetIdentity", this.password.value())));
       } else {
@@ -3600,37 +3657,49 @@ export default class Account extends View {
           .child(label("Your current session keeps its messages. New devices will lose access to old history unless you export the room keys first. Contacts and other sessions will need to verify you again."))
           .child(button("continue-identity", "Continue with reset", cx => this.run(cx, "resetIdentity")))
           .child(button("cancel-identity", "Cancel", cx => {
-            if (!this.busy) { this.identityWarning = null; this.error = ""; cx.notify(); }
+            if (!this.verifySession && !this.recovering) return this.finishEncryptionStep(cx);
+            this.identityWarning = null; this.error = "";
+            if (this.recovering) this.key.focus();
+            cx.notify();
           }));
       }
     } else if (this.encryption && this.verifySession) {
-      content.child(button("back-encryption", t("Back to Encryption"), cx => {
-        this.verifySession = false; this.run(cx, "encryptionStatus");
-      })).child(pairing()).child(button("unable-to-verify", t("I can't verify this session"), cx => {
-        this.identityWarning = "unverified"; cx.notify();
-      }));
+      content.child(button("back-encryption", t("Back to Encryption"), cx => this.finishEncryptionStep(cx)))
+        .child(pairing()).child(button("unable-to-verify", t("I can't verify this session"), cx => {
+          this.identityWarning = "unverified"; cx.notify();
+        }));
     } else if (this.encryption && this.deleteStorage) {
-      const cancel = cx => {
-        if (!this.busy) { this.deleteStorage = false; this.error = ""; cx.notify(); }
-      };
+      const cancel = cx => this.finishEncryptionStep(cx);
       content.child(button("back-storage", "Back to Encryption", cancel))
         .child(div().font_semibold().child("Delete key storage?"))
         .child(label("This removes the active backup, offline device and recovery secrets from your homeserver. New devices will no longer recover your messages with the old recovery key. Your current device keeps its room keys."))
         .child(button("delete-storage", "Confirm deletion", cx => this.run(cx, "keyStorage", false)))
         .child(button("cancel-storage", "Cancel", cancel));
+    } else if (this.encryption && this.recovering) {
+      inlineError = !!this.error;
+      content.child(button("back-recovery", t("Back to Encryption"), cx => this.finishEncryptionStep(cx)))
+        .child(field("Recover from an existing backup", this.key, !!this.busy))
+        .when(inlineError, el => el.child(statusLabel(this.error).text_color(c.criticalText)))
+        .child(button("recover", "Recover keys", cx => this.run(cx, "recover", this.key.value()))
+          .disabled(!!this.busy || !this.key.value().trim()))
+        .when(this.recoveryFailed, el => el.child(button("unable-to-recover", "I can't recover my keys", cx => {
+          this.identityWarning = "failed"; this.key.set_value(""); this.error = ""; cx.notify();
+        })));
     } else if (this.encryption) {
-      const status = this.encryptionStatus;
-      content.child(button("back-settings", t(this.returnToSessions ? "Back to sessions" : "Back to settings"), cx => {
-        if (this.busy || this.recoveryKey) return;
-        this.encryption = false; this.rotate = false; this.key.set_value(""); this.password.set_value("");
-        if (this.returnToSessions) {
-          this.returnToSessions = false; this.sessionPage = true; this.sessions = null;
-          this.run(cx, "listSessions");
-        } else { this.info = ""; this.error = ""; cx.notify(); }
-      })).child(div().font_semibold().child(t("Encryption")))
-        .child(h_flex().items_center().gap(8).child(label(`Session ID: ${s.device}`))
+      settingsTab = "Encryption";
+      const {from, status} = this.encryption;
+      const locked = this.settingsNavigationLocked();
+      const back = from === "Sessions" ? "Back to sessions" : from === "Security & Privacy" ? "Back to Security & Privacy" : "Back to settings";
+      inlineError = !!(this.busy || this.error || this.info);
+      content = v_flex().id("encryption-page").h_full().gap(8).pr(14).overflow_y_scrollbar()
+        .child(h_flex().flex_wrap().gap(8)
+          .child(makeButton("back-settings", t(back), cx => this.backFromEncryption(cx)).disabled(locked))
+          .child(makeButton("back-chat", t("Back to chat"), () => closeSettings()).disabled(locked)))
+        .when(inlineError, el => el.child(statusLabel(this.busy ? t("Working…") : this.error?.replace(/^`account\.perform`: /, "") || this.info)
+          .when(!!this.error, el => el.text_color(c.criticalText))))
+        .child(h_flex().flex_wrap().items_center().gap(8).child(label(`Session ID: ${s.device}`))
           .child(button("copy-session-id", "Copy identifier", cx => cx.write_to_clipboard(s.device)).py(0)))
-        .when(!!status?.fingerprint, el => el.child(h_flex().items_center().gap(8)
+        .when(!!status?.fingerprint, el => el.child(h_flex().flex_wrap().items_center().gap(8)
           .child(label(`Session key: ${status.fingerprint}`))
           .child(button("copy-session-key", t("Copy fingerprint"), cx => cx.write_to_clipboard(status.fingerprint)).py(0))))
         .when(!!status?.offlineDevice, el => el.child(label("Offline device receiving room keys: " + status.offlineDevice)))
@@ -3638,7 +3707,7 @@ export default class Account extends View {
         .when(!!status, el => el.child(label(status.backedUp
           ? (status.uploading ? "Key backup active on this device" : "Server backup available; this device is not backing up")
           : "No key backup on the homeserver")).child(label("Recovery: " + status.recovery)))
-        .child(h_flex().gap(8).child(button("refresh", "Refresh status", cx => this.run(cx, "encryptionStatus")))
+        .child(h_flex().flex_wrap().gap(8).child(button("refresh", "Refresh status", cx => this.run(cx, "encryptionStatus")))
           .when(!!status?.keyStorageHelp, el => el.child(button("key-storage-help", "Key storage help", cx => cx.open_url(status.keyStorageHelp)))))
         .when(!s.verified, el => el.child(button("verify-session", t("Verify this session"), cx => {
           if (this.busy) return;
@@ -3658,18 +3727,17 @@ export default class Account extends View {
       } else if (status && (!status.backedUp || status.uploading) && status.recovery === "Disabled") {
         content.child(button("backup", "Enable recovery", cx => prepareKey(cx, false)));
       }
-      content.child(field("Recover from an existing backup", this.key))
-        .child(button("recover", "Recover keys", cx => this.run(cx, "recover", this.key.value())))
+      content.child(button("enter-recovery", "Enter recovery key", cx => {
+          this.recovering = true; this.key.set_value(""); this.key.focus();
+          this.error = this.info = ""; cx.notify();
+        }))
         .when(status?.recovery === "Incomplete" || status?.recovery === "Enabled", el => el.child(button("forgot-key", "Forgot recovery key?", cx => {
           this.identityWarning = "forgot"; this.key.set_value(""); cx.notify();
-        })))
-        .when(this.recoveryFailed, el => el.child(button("unable-to-recover", "I can't recover my keys", cx => {
-          this.identityWarning = "failed"; this.error = ""; cx.notify();
         })))
         .children(["export", "import"].map(mode => button(mode, mode === "export" ? "Export room keys" : "Import room keys", cx => {
           if (this.busy) return;
           this.keyFiles = mode; this.key.set_value(""); this.repeatPassword.set_value("");
-          this.error = ""; this.info = ""; cx.notify();
+          this.key.focus(); this.error = ""; this.info = ""; cx.notify();
         })))
         .child(button("reset-identity", "Reset cryptographic identity", cx => {
           if (!this.busy) { this.identityWarning = "compromised"; this.error = ""; this.info = ""; cx.notify(); }

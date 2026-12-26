@@ -273,7 +273,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
 
     def start(self, *args):
         stderr = None
-        if sys.argv[1:] == ["--debug-settings"]:
+        if sys.argv[1:] in (["--debug-settings"], ["--encryption-tabs"]):
             self.env.pop("RUST_LOG", None)
             self.data.parent.mkdir(exist_ok=True)
             self.console = self.data.parent / "console.log"
@@ -801,6 +801,10 @@ with ExitStack() as cleanup:
         run(Desktop("bob", root, cleanup), SERVER, ROOM, root, until, cleanup, new_session("Owner"))
         sys.exit(0)
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--encryption-tabs"]:
+        from encryption_tabs_journey import run
+        run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until, cleanup)
+        sys.exit(0)
     if sys.argv[1:] == ["--notification-tabs"]:
         from notification_tabs_journey import run
         run(alice, SERVER, until, cleanup)
@@ -7582,10 +7586,10 @@ with ExitStack() as cleanup:
         def default_key():
             return (account_api(data_path + "m.secret_storage.default_key") or {}).get("key")
         def save_key(previous, current=None):
-            alice.click("Copy")
+            alice.press_button("Copy recovery key")
             value = alice.run("xclip", "-selection", "clipboard", "-o").stdout
             assert len(value.replace(" ", "")) >= 48
-            alice.click("Continue", buttons=True)
+            alice.press_button("Continue")
             alice.click("Enter", 28)
             alice.xdo("type", "wrong")
             alice.click("Use", buttons=True)
@@ -7617,7 +7621,7 @@ with ExitStack() as cleanup:
             alice.see("Offline")
         first_id = default_key()
         alice.click("Change")
-        alice.click("Cancel")
+        alice.press_button("Cancel")
         assert default_key() == first_id
         alice.click("Change")
         replacement = save_key(first_id, original if dehydration else None)
@@ -7659,6 +7663,7 @@ with ExitStack() as cleanup:
             alice.press_button("Verify session")
             alice.press_button("Open Encryption")
             alice.button_bounds("Copy fingerprint")
+            alice.press_button("Enter recovery key")
             alice.click("existing", 28)
             alice.xdo("type", replacement)
             alice.press_button("Recover keys")
