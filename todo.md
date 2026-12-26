@@ -1070,6 +1070,10 @@ Before the side tabs, a refused avatar write could push the last pixel of Save c
 
 With the tabs visible, `--profile-retry` measured both 30 px buttons at y=678 in the room at 1120 × 740 and 640 × 740. In the space they started at y=507 and y=543 respectively. Tab reached both buttons at each width. Clicking Save changes at 640 px reused the upload and sent only the avatar. After Alice withdrew text permission, Cancel discarded the picture and pending text and kept the laptop's rename to `Laurel` in both forms.
 
+Narrowing the window from 1120 to 640 px with the [same picture error](docs/element-controls.md#resizing-or-losing-topic-permission-with-an-error-open) pushed the room buttons to y=826. The space already fit at y=543. `--profile-retry` now finds the room buttons at y=678, ending at the panel edge 32 px above the bottom. `--room-tabs` kept the 72 px pictures at 1120, 640 and 600 px. `--reference` opened Add and Edit directly in the topic field and kept the chat draft.
+
+When Alice revoked only topic permission, the unchanged 887-character text wrapped to 924 px at the narrow width. Both forms kept the error, Save changes and Cancel visible without scrolling by hand. Click and Enter each retried just the avatar. Cancel sent nothing. Scrolling back to Name and typing through another resize kept focus and the chosen scroll position.
+
 Bob corrected Iris back to Sorrel before sync delivered the first rename. Cancel kept Sorrel and the saved picture. When Alice revoked picture permission during a later upload with sync paused, Chatrix checked the live power levels and stopped before the avatar write. Once Alice restored permission, Bob saved the picture and topic without uploading again. Restart kept both and the workshop draft.
 
 `--room-alternatives` checks that Cancel and Escape discard a new room's topic. Synapse received no topic for Glasshouse and preserved the exact text submitted with Enter for Seedlings. In Fernery, saving a topic with state encryption enabled sent ciphertext. General showed the decrypted topic after restart.

@@ -117,7 +117,7 @@ Before the side tabs, the 30 px buttons sat at y=666 in the room and y=508 in th
 
 General now scrolls its tab panel just far enough to show the error, permission warnings and both actions together. Typing leaves the fields in place. You may need to scroll to reach Save changes before the first attempt.
 
-With the side tabs visible, `--profile-retry` measured these Chatrix bounds in pixels after the avatar refusal, with Noto Sans at 1×. The error took 42 px at the wider size and 63 px at the narrower size. The room buttons ended at the panel's bottom edge, 32 px above the bottom of the window.
+With Noto Sans at 1×, `--profile-retry` measured these Chatrix bounds in pixels after a separate avatar refusal at each width. The name had saved and the topic was pending. The error took 42 px at the wider size and 63 px at the narrower size. The room buttons ended at the panel's bottom edge, 32 px above the bottom of the window.
 
 | General | Window | Save changes `[x, y, width, height]` | Cancel `[x, y, width, height]` |
 |---|---|---|---|
@@ -127,6 +127,25 @@ With the side tabs visible, `--profile-retry` measured these Chatrix bounds in p
 | Space | 640 × 740 | `[324, 543, 117, 30]` | `[447, 543, 64, 30]` |
 
 At both widths, Tab moved from the last text field to Save changes and then Cancel. Shift+Tab returned to Save changes. The test clicked both actions in each form. At 640 px, losing text permission disabled Save changes. The 42 px warning fit alongside the full error and both actions. Cancel discarded the pending picture and text and kept the laptop's rename to `Laurel`.
+
+#### Resizing or losing topic permission with an error open
+
+The test also changes just the picture. The refusal stays open while the window narrows or Alice withdraws only `m.room.topic` permission. The saved text stays unchanged, so there is no new permission warning. The 36 px editor becomes a read-only paragraph. With 887 characters it measured 352 px high at 1120 px and 924 px at 640 px.
+
+AT-SPI reports the full scrolled content of General. The test takes its width and the adjacent tab list's vertical bounds to measure the visible panel. At 1120 × 740 the panel was `[342, 140, 652, 568]`. At 640 × 740 it was `[324, 135, 272, 573]`. Both leave 14 px for the scrollbar and end at y=708.
+
+At 1120 px the buttons started at y=678 in the room and y=486 in the space. The table shows where they landed after each change. In the original narrow room, the tester scrolled the buttons back into view before revoking permission to measure that failure separately. The regression test measures both transitions without scrolling or moving focus.
+
+| Change with avatar error visible | Original button y | Save changes after fix | Cancel after fix |
+|---|---:|---|---|
+| Room narrowed to 640 px | 826 | `[324, 678, 117, 30]` | `[447, 678, 64, 30]` |
+| Space narrowed to 640 px | 543 | `[324, 543, 117, 30]` | `[447, 543, 64, 30]` |
+| Read-only topic or description at 1120 px | Room 994, space 802 | `[342, 678, 117, 30]` | `[465, 678, 64, 30]` |
+| Read-only topic or description at 640 px | Room 1528, space 1431 | `[324, 678, 117, 30]` | `[447, 678, 64, 30]` |
+
+The picture error measured 21 px high at 1120 px and 63 px at 640 px. Both buttons sat 8 px below it. The painted edges in all eight screenshots matched the reported bounds. Clicking Save changes and pressing Enter each retried only the avatar with the original upload URL. Tab reached Cancel, Shift+Tab returned to Save changes and clicking Cancel sent nothing.
+
+[RoomTabs](../defaults/frame/room-tabs.js) measures the form, the error and actions together, and the visible panel. When a size change would hide previously visible actions, it scrolls just enough to show them. After scrolling back to the top, the test typed `Sequoia`, narrowed the window and continued typing in Name. Restoring topic permission kept focus there. Both forms held their scroll position through the resize.
 
 ### Additional controls in Chatrix room General
 
