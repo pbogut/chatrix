@@ -6766,6 +6766,8 @@ with ExitStack() as cleanup:
         print("PASS: Ctrl+. reopened the saved Files card. Editing the room history opened the older pin. Null cleared only this room's panel and kept the draft.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--keyboard"]:
+        from session_record_journey import account_data
+
         alice.click("Close", left=800)
         alice.all_rooms()
         output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
@@ -6902,6 +6904,10 @@ with ExitStack() as cleanup:
             click_tab("Account", 1120)
             for name in ("Sessions", "Find my other devices", "Sign out", "My profile"):
                 assert alice.accessible_controls("--can-press", name).strip() == "false", name
+            click_tab("Appearance", 1120)
+            assert alice.accessible_controls("--can-press", "Light").strip() == "false"
+            click_tab("Sidebar", 1120)
+            assert alice.accessible_controls("--can-press", "Show all rooms in Home: off").strip() == "false"
             click_tab("Keyboard", 1120)
             alice.button_bounds("Back to settings")
             assert alice.accessible_controls("--can-press", "Sessions").strip() == "false"
@@ -6918,6 +6924,83 @@ with ExitStack() as cleanup:
         alice.button_bounds("Send message")
         print("PASS: Account, Keyboard and Sessions exposed 11 tabs at 220 × 40 and 40 × 40. Arrows wrapped, Home and End moved focus only. Enter, Space and clicks switched pages.", flush=True)
         print("PASS: My profile and Device timeline overrides opened. Switching from Sessions to Keyboard during refresh kept Keyboard open after Synapse replied. Back to settings returned to Account.", flush=True)
+        device_file = alice.data / alice.session()["store"] / "appearance.json"
+        def web_settings():
+            return account_data(SERVER, alice.session()["session"], "im.vector.web.settings")
+        original = web_settings()
+        home, groups = "Spaces.allRoomsInHome", "Spaces.enabledMetaSpaces"
+        for width, theme, color in [(1120, "Light", "ffffff"), (640, "Dark", "101317")]:
+            alice.xdo("windowsize", "--sync", alice.window, width, 740)
+            focus_key("ctrl+comma", "Account")
+            focus_key("Down", "Sessions")
+            focus_key("Down", "Appearance")
+            check_tabs("Account", width)
+            focus_key("Return", "Back to settings")
+            check_tabs("Appearance", width)
+            x, y, w, h = alice.button_bounds("Match system theme: off")
+            assert w == (638 if width == 1120 else 466) and x + w <= width, (x, y, w, h)
+            focus_key("Tab", "Back to chat")
+            focus_key("Tab", "Match system theme: off")
+            if theme == "Dark":
+                focus_key("Tab", "✓ Light")
+            focus_key("Tab", theme)
+            focus_key("Return", "✓ " + theme)
+            until("settings repainted in " + theme, lambda: alice.corner() == color)
+            assert json.loads(device_file.read_text())["preferredTheme"] == theme.lower()
+            alice.run("import", "-window", alice.window, str(output / f"chatrix-appearance-tabs-{width}.png"))
+            alice.press_button("Text size: 16 px")
+            alice.button_bounds("16 (default)")
+            alice.xdo("mousemove", "--window", alice.window, x + 20, 480, "click", "--repeat", 12, 5)
+            bottom = alice.button_bounds("Reset device appearance")
+            assert bottom[0] == x and bottom[1] + bottom[3] <= 708, bottom
+            assert alice.button_bounds("Match system theme: off")[1] < y
+            check_tabs("Appearance", width)
+            alice.focus_button("Appearance")
+            for name in settings_tabs[3:7]:
+                focus_key("Down", name)
+            check_tabs("Appearance", width)
+            alice.button_bounds("16 (default)")
+            focus_key("space", "Back to settings")
+            check_tabs("Sidebar", width)
+            focus_key("shift+Tab", "Sidebar")
+            focus_key("Tab", "Back to settings")
+            outside = "Rooms outside of a space: "
+            enable = width == 1120
+            if enable:
+                subprocess.run(["docker", "pause", container], check=True)
+                try:
+                    alice.press_button(outside + "off")
+                    until("pending Sidebar save", lambda: alice.accessible_controls("--can-press", "Appearance").strip() == "false")
+                    assert alice.accessible_controls("--can-press", "Back to settings").strip() == "false"
+                    check_tabs("Sidebar", width)
+                finally:
+                    subprocess.run(["docker", "unpause", container], check=True)
+            else:
+                alice.press_button(outside + "on")
+            alice.button_bounds(outside + ("on" if enable else "off"))
+            alice.press_button("Show all rooms in Home on this device: off" if enable else "Use account rooms in Home")
+            device_home = "Show all rooms in Home on this device: " + ("on" if enable else "off")
+            assert alice.button_bounds(device_home)[::2] == [x, w]
+            alice.button_bounds("Show all rooms in Home: off")
+            saved = web_settings()
+            assert saved[groups]["orphans-space"] is enable and saved[groups]["home-space"]
+            assert saved.get(home) == original.get(home) and saved.get("theme") == original.get("theme")
+            local = json.loads(device_file.read_text())
+            assert groups not in local and local.get(home) is (True if enable else None)
+            alice.run("import", "-window", alice.window, str(output / f"chatrix-sidebar-tabs-{width}.png"))
+            click_tab("Appearance", width)
+            assert alice.button_bounds("Match system theme: off") == [x, y, w, h]
+            assert "16 (default)" not in json.loads(alice.accessible_controls())
+            alice.button_bounds("✓ " + theme)
+            focus_key("shift+Tab", "Appearance")
+            click_tab("Sidebar", width)
+            alice.button_bounds(device_home)
+            focus_key("Return", "Account")
+            check_tabs("Account", width)
+            alice.press_button("Back to chat")
+            alice.button_bounds("Send message")
+            print(f"PASS: at {width} px, Enter opened Appearance, Space switched to Sidebar and clicks reopened both. The {w} px panel scrolled independently. {theme} and Home stayed local, Other synced.", flush=True)
+        alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
         alice.type_message("Ced")
         def room_landmarks():
             focus_key("F6", "Home")

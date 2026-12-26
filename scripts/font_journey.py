@@ -26,7 +26,10 @@ def check_fonts(alice, laptop, until):
 
     def appearance():
         alice.xdo("key", "ctrl+comma")
-        alice.click("Appearance")
+        # The tab label truncates at 36 px. Its accessible name stays the same.
+        x, y, w, h = alice.button_bounds("Appearance")
+        alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+        alice.button_bounds("Reset device appearance")
     def scroll(down):
         alice.xdo("mousemove", "--window", alice.window, 590, 450, "click", "--repeat", 32, 5 if down else 4)
     def advanced():
@@ -46,8 +49,22 @@ def check_fonts(alice, laptop, until):
     alice.click("Use", buttons=True, left=350)
     scroll(True)
     alice.click("family", dy=29)
-    alice.xdo("type", 'Absent, "DejaVu Sans Mono", Noto Sans')
+    alice.xdo("type", "Unsaved")
+    alice.check_focused_text("Unsaved")
+    alice.press_button("Sidebar")
+    alice.button_bounds("Rooms outside of a space: off")
+    alice.press_button("Appearance")
+    alice.press_button("Show advanced")
+    scroll(True)
+    alice.click("family", dy=29)
+    families = 'Absent, "DejaVu Sans Mono", Noto Sans'
+    alice.xdo("type", families)
+    alice.check_focused_text(families)
+    path = alice.data / alice.session()["store"] / "appearance.json"
+    assert "systemFont" not in json.loads(path.read_text())
     alice.click("Apply")
+    until("font saved on Apply", lambda: json.loads(path.read_text()).get("systemFont") == families)
+    print("PASS: switching to Sidebar discarded the unsaved font. Apply saved the new family list on this device.", flush=True)
     back()
     mono = width(alice)
     assert mono > original + 10, (original, mono)
@@ -148,7 +165,6 @@ def check_fonts(alice, laptop, until):
     assert abs(width(alice) - original) <= 2
     assert "fontDelta" not in json.loads((alice.data / alice.session()["store"] / "appearance.json").read_text())
     print("PASS: explorer rejected a 21 px delta. A 6 px delta enlarged Millilitre on one device across restart. Appearance showed 22 px and null restored the original width and kept the draft.", flush=True)
-    path = alice.data / alice.session()["store"] / "appearance.json"
     family = "DejaVu Sans Mono"
     alice.edit_device_only("systemFont", family, family, invalid=False, error_word="string")
     assert abs(width(alice) - original) <= 2

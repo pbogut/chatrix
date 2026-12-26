@@ -240,9 +240,10 @@ export default class Account extends View {
     this.settingsBack = cx.focus_handle();
     this.shortcuts = new KeyboardPage();
     const page = open => (cx, p) => {
-      if (this.sessionControlsLocked()) return;
+      if (this.settingsNavigationLocked()) return;
       if (this.sessionPage) this.leaveSessions();
-      this.keyboard = false;
+      if (this.appearance || this.sidebar) this.error = this.info = "";
+      this.appearance = this.sidebar = this.keyboard = false;
       this.settingsBack.focus();
       open(cx, p);
     };
@@ -545,9 +546,9 @@ export default class Account extends View {
     this.membership = { banned, rows:[], revision:null, loading:false };
     this.expandedReason = null; this.unban = null; this.error = ""; cx.notify();
   }
-  sessionControlsLocked() {
-    // A list read can be abandoned. Other actions may open a confirmation or start linking.
-    return !!(this.sessionPage && this.busy && !this.refreshingSessions);
+  settingsNavigationLocked() {
+    // A list read can be abandoned. Keep saves and device actions on their originating page.
+    return !!((this.sessionPage || this.appearance || this.sidebar) && this.busy && !this.refreshingSessions);
   }
   leaveSessions() {
     this.sessionRefresh?.cancel();
@@ -875,12 +876,13 @@ export default class Account extends View {
         return el.child(label(text).role("status").accessibility_label(text));
       })
       .child(field(t(repeat), this.repeatPassword, !!this.busy));
-    const button = (id, title, action) => Button.new(id).justify_start().rounded(6).p(7)
+    const makeButton = (id, title, action) => Button.new(id).justify_start().rounded(6).p(7)
       .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
       .when(id === "back-settings", el => el.track_focus(this.settingsBack))
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
-    const accountButton = (id, title, action) => button(id, title, action).disabled(!!this.busy);
+    const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!this.busy);
+    const button = this.appearance || this.sidebar ? accountButton : makeButton;
     const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
       const names = {en:"English", pl:"Polski"};
@@ -1218,6 +1220,10 @@ export default class Account extends View {
           cx => this.run(cx, "mediaPreviews", room, ""))));
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
+    const displayPage = id => v_flex().id(id).h_full().gap(8).pr(14).overflow_y_scrollbar()
+      .child(h_flex().flex_wrap().gap(8)
+        .child(makeButton("back-settings", t("Back to settings"), this.openAccount).disabled(this.settingsNavigationLocked()))
+        .child(makeButton("back-chat", t("Back to chat"), () => closeSettings())));
     let inlineError = false;
     let settingsTab;
     let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
@@ -1395,9 +1401,8 @@ export default class Account extends View {
       const synced = (cx, key, value) => this.run(cx, "accountPreference", key, String(value));
       const images = s.scopedSettings["Images.size"];
       const sizes = [9,10,11,12,13,14,15,16,17,18,20,22,24,26,28,30,32,34,36];
-      content.child(button("back-settings", "Back to settings", cx => { this.appearance = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Appearance"))
+      settingsTab = "Appearance";
+      content = displayPage("appearance-page")
         .child(label("Theme"))
         .child(button("system-theme", `Match system theme: ${p.theme === "system" ? "on" : "off"}`, cx => set(cx, "use_system_theme", p.theme !== "system")))
         .when(p.theme !== "system", el => el.child(h_flex().flex_wrap().gap(8).children(
@@ -2003,7 +2008,7 @@ export default class Account extends View {
       const otherDevices = devices.filter(d => !d.current);
       const others = otherDevices.filter(d => matchesSessionFilter(d, filter));
       const selectable = others.filter(d => !d.manageSession);
-      const filterDisabled = this.sessionControlsLocked();
+      const filterDisabled = this.settingsNavigationLocked();
       if (!otherDevices.length || selected.size || filterDisabled) this.filterMenu.open = false;
       const clearSelection = () => { selected.clear(); this.password.set_value(""); };
       const confirmSignOut = (ids, cx) => {
@@ -2191,8 +2196,8 @@ export default class Account extends View {
       const account = groups.accountEffective;
       const toggle = (key, name, checked) => button(key, name + (checked ? ": on" : ": off"),
         cx => this.run(cx, "accountPreference", key, String(!checked)));
-      content.child(button("back-settings", "Back to settings", cx => { this.sidebar = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
+      settingsTab = "Sidebar";
+      content = displayPage("sidebar-page")
         .child(div().font_semibold().child("Spaces to show"))
         .when(groups.device != null, el => el.child(label("This device uses a separate group list. The switches below change your account."))
           .child(button("inherit-groups", "Use account sidebar groups", cx => this.run(cx, "appearance", "Spaces.enabledMetaSpaces", ""))))
@@ -3377,7 +3382,7 @@ export default class Account extends View {
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
     if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
-    if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy, this.sessionControlsLocked());
+    if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)
       .overflow_y_scrollbar().child(content);
   }
