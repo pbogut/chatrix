@@ -1,18 +1,17 @@
 import { div, svg } from "gpui-kit";
 import { actionMenu } from "./action-menu.js";
 import { PollEditor } from "./poll.js";
-import { roomTokens } from "./mentions.js";
 import { Button, Input, InputState, Link, Popover, Textarea, TextView, h_flex, v_flex } from "gpui-base";
 import { openStickerPicker, openVoiceRecorder, openLocationShare, openReplacementRoom, presentation,
   selectedRoom, selectedRoomTombstone, sendAttachment, sendText, shareLocationPin } from "chatrix";
 
 // Start the request in the submit handler. Rust takes the matching draft
 // before the next keystroke and restores it if the queue rejects the send.
-export async function submitComposer(input, room, body, file, thread = null) {
-  const mentions = roomTokens(input);
+export async function submitComposer(completion, room, body, file, thread = null) {
+  const mentions = completion.submissionTokens(thread);
   const pending = file ? sendAttachment(room, file.id, body, mentions, ...(thread ? [thread] : []))
     : sendText(room, body, presentation().markdown, thread, true, mentions);
-  if (file || !body.trimStart().startsWith("/")) input.set_value("");
+  if (file || !body.trimStart().startsWith("/")) completion.restore("", []);
   return pending;
 }
 

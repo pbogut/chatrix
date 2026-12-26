@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { Button, h_flex, v_flex, Popup } from "gpui-base";
-import { contactLabel, members, mentionMarkup, mentionSpans, draftRoomMentions, roomMentionPositions, rooms, emojiSuggestions, presentation, selectedRoom, recallComposerDraft } from "chatrix";
+import { contactLabel, members, mentionMarkup, mentionSpans, draftRoomMentions, roomMentionPositions, rooms, emojiSuggestions, presentation, selectedRoom, recallComposerDraft, setComposerDraft } from "chatrix";
 import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -36,7 +36,6 @@ export class MentionCompletion {
       keystroke:key, action:"mention-" + key, context:"ChatrixMention > Input",
     })));
     input.on("change", (_, cx) => {
-      this.restoreCaret?.cancel();
       if (input.value() !== this.restoredText) {
         this.restoredText = null;
         if (!editing && presentation().autoReplaceEmoji) replaceEmoticon(input, false);
@@ -51,13 +50,32 @@ export class MentionCompletion {
       cx.notify();
     });
   }
-  restore(text, cx, caret = null, positions = draftRoomMentions()) {
-    this.restoreCaret?.cancel();
+  matches(positions) {
+    return this.positions?.length === positions.length && positions.every((p, i) => p === this.positions[i]);
+  }
+  submissionTokens(thread) {
+    // A native edit can move a stale pill onto a newly selected offset.
+    // Require the whole selection we started editing to still be current.
+    return this.matches(draftRoomMentions(thread)) ? roomTokens(this.input) : [];
+  }
+  saveDraft(room, thread = null) {
+    const text = this.input.value();
+    if (this.matches(draftRoomMentions(thread))) {
+      this.positions = roomTokens(this.input);
+    } else {
+      // Keep typing that raced a replacement, but the old tokens can no
+      // longer be mapped reliably to the changed text.
+      this.restore(text, [], this.input.selected_range().end);
+    }
+    setComposerDraft(room, text, thread, this.positions);
+  }
+  restore(text, positions, caret = null) {
     this.delay?.cancel();
     this.delay = null;
     this.showing = false;
     this.visibleChoice = null;
     this.restoredText = text;
+    this.positions = positions;
     const tokens = mentionSpans(text).map(({start, end, user}) => ({
       range: {start, end}, token: {id:user, text:text.slice(start, end), label:user},
     }));
@@ -68,17 +86,14 @@ export class MentionCompletion {
       }
     }
     tokens.sort((a, b) => a.range.start - b.range.start);
-    this.input.set_value(text);
-    // Restore inline tokens and put the caret after the saved draft once the
-    // native input has received its new text.
-    if (text) this.restoreCaret = cx.timer.after(0, () => {
-      if (this.input.value() !== text) return;
-      if (tokens.length) this.input.set_value({text, tokens});
-      if (this.editing) return;
+    // Install the whole snapshot synchronously. A delayed token write could
+    // undo a newer selection even when the text still matches.
+    this.input.set_value({text, tokens});
+    if (text && !this.editing) {
       const offset = caret ?? text.length;
       this.input.set_selected_range({start:offset, end:offset});
       if (caret !== null) this.input.focus();
-    });
+    }
     this.dismissed = text;
   }
   query() {
@@ -114,6 +129,12 @@ export class MentionCompletion {
       this.input.replace(choice.emoji);
     } else if (choice.room) {
       if (!query.room || this.delay || !this.showing || roomChoice()?.id !== choice.room) return false;
+      if (!this.editing) {
+        // A mod may have replaced the selection while the picker was open.
+        // Apply the new choice to that draft, even before the next render.
+        const saved = draftRoomMentions(this.thread);
+        if (!this.matches(saved)) this.restore(this.input.value(), saved);
+      }
       this.input.replace_range_with_token(range, atRoom);
     } else {
       this.input.replace_range_with_token(range, {id:choice.id, text:mentionMarkup(choice.id), label:choice.id});
@@ -129,6 +150,7 @@ export class MentionCompletion {
     return !this.delay && this.choose(choice);
   }
   editor(editor, colors, enabled = true, thread = null, cx) {
+    this.thread = thread;
     const choices = enabled ? this.choices(this.query()) : [];
     this.showing = choices.length > 0 && !this.delay;
     this.visibleChoice = this.showing ? choices[this.highlight]?.id : null;
@@ -205,7 +227,7 @@ export class MentionCompletion {
       editorKeys.on_action("history-" + direction, (_, cx) => {
         const text = thread ? recallComposerDraft(selectedRoom(), direction, thread)
           : recallComposerDraft(selectedRoom(), direction);
-        if (text !== null) this.restore(text, cx, null, draftRoomMentions(thread));
+        if (text !== null) this.restore(text, draftRoomMentions(thread));
       });
     }
     return editorKeys.child(wrapper);

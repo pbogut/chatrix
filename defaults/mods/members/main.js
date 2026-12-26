@@ -34,7 +34,7 @@ import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { messageSpoilers, openImage, openRoomAvatar, openMatrixLink, takeMessageMenuRequest } from "chatrix";
 import { members, invitedMembers, thirdPartyInvites, revokeThirdPartyInvite, openProfile, contacts, contactLabel, searchPeople, presentation, avatarFallback, threadActivity, formatTimestamp,
   roomPanel, showRoomPanel, closeRoomPanel, rooms, selectedRoom, setFavourite, pinnedMessages, setMessagePinned, unpinAllMessages, openRoomSettings,
-  roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, setComposerDraft, draftRoomMentions, readThrough, connection,
+  roomThreads, setThreadListFilter, loadMoreThreads, openThread, threadConversation, loadEarlierReplies, draftRoomMentions, readThrough, connection,
   roomFiles, loadEarlierFiles, downloadAttachment, thumbnail, mediaPreviewVisible, mediaPreviewOverride, setMediaPreview, openTimelineEvent, revealPolicyMessage,
   attachment, chooseAttachment, discardAttachment } from "chatrix";
 
@@ -113,7 +113,7 @@ export default class Members extends View {
     this.reply.set_submit_on_enter(true);
     this.reply.on("change", () => {
       if (this.replyRoot && this.replyRoom === selectedRoom()) {
-        setComposerDraft(this.replyRoom, this.reply.value(), this.replyRoot, roomTokens(this.reply));
+        this.mentions.saveDraft(this.replyRoom, this.replyRoot);
       }
     });
     this.reply.on("submit", (event, cx) => {
@@ -471,12 +471,12 @@ export default class Members extends View {
     const room = this.replyRoom, thread = this.replyRoot;
     if (!room || !thread || this.busy) return;
     if (presentation().autoReplaceEmoji && replaceEmoticon(this.reply, true)) {
-      setComposerDraft(room, this.reply.value(), thread, roomTokens(this.reply));
+      this.mentions.saveDraft(room, thread);
     }
     const body = this.reply.value();
     const file = attachment(room, thread);
     if (!file && !body.trim()) return;
-    const pending = submitComposer(this.reply, room, body, file, thread);
+    const pending = submitComposer(this.mentions, room, body, file, thread);
     this.run(cx, () => pending);
   }
   reportForm(report, room, colors) {
@@ -717,8 +717,9 @@ export default class Members extends View {
         }
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
-        if (previousRoot !== thread.root || this.replyRoom !== room.id || this.reply.value() !== thread.draft) {
-          this.mentions.restore(thread.draft, cx, null, draftRoomMentions(thread.root));
+        const positions = draftRoomMentions(thread.root);
+        if (previousRoot !== thread.root || this.replyRoom !== room.id || this.reply.value() !== thread.draft || !this.mentions.matches(positions)) {
+          this.mentions.restore(thread.draft, positions);
         }
         this.replyRoot = thread.root; this.replyRoom = room.id;
         const rows = thread.rows.filter(row => row.sender);
@@ -749,7 +750,7 @@ export default class Members extends View {
         const focusEdit = edit?.rowId && takeMessageEditFocus(room.id, edit.eventId, thread.root);
         if (edit?.rowId && (focusEdit || !this.threadMenu)) {
           this.threadMenu = {root:thread.root, key:edit.rowId, prompt:"Edit", eventId:edit.eventId, input:this.editReply};
-          this.editMentions.restore(edit.text, cx, null, edit.roomMentions);
+          this.editMentions.restore(edit.text, edit.roomMentions);
           if (focusEdit) this.editReply.focus();
         }
         if (this.threadMenu?.reacting && !room.canReact) this.threadMenu = null;
@@ -779,7 +780,7 @@ export default class Members extends View {
             const next = messageEditDraft(thread.root);
             this.threadMenu = {root:thread.root, key:next.rowId, prompt:"Edit", eventId:next.eventId, input:this.editReply};
             takeMessageEditFocus(room.id, next.eventId, thread.root);
-            this.editMentions.restore(next.text, cx, null, next.roomMentions);
+            this.editMentions.restore(next.text, next.roomMentions);
             this.editReply.focus();
           }
         };
@@ -796,7 +797,7 @@ export default class Members extends View {
                text = target.editBody ?? text;
               setMessageEditDraft(room.id, target.eventId, text, thread.root, target.roomMentions);
               this.threadMenu.input = this.editReply;
-              this.editMentions.restore(text, cx, null, target.roomMentions);
+              this.editMentions.restore(text, target.roomMentions);
               this.editReply.focus();
             } else if (text !== undefined) {
               const placeholder = label === "Remove" ? "Optional reason" : label === "Report" ? "Reason for reporting" : "Enter text…";

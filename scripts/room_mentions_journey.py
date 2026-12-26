@@ -1,6 +1,7 @@
 """Compare intentional room mentions and the recipient's actual push events."""
 import json
 import os
+import shutil
 import time
 from urllib.parse import quote
 
@@ -398,6 +399,117 @@ def exercise(alice, bob, server, until, open_element):
     received(restored)
     print("PASS: both selected tokens survived reopening and restart. ThreadDraft delivered under CedarRoot and ThreadEdit kept the canonical room flag.", flush=True)
 
+    # A separate mod updates the running composers through the public draft API.
+    # Read the positions back in the labels before touching either editor.
+    header = bob.config / "mods/draft-controls"
+    header.mkdir()
+    (header / "main.js").write_text("""
+        import { View } from "gpui-kit";
+        import { Button, h_flex } from "gpui-base";
+        import { composerDraft, draftRoomMentions, selectedRoom, setComposerDraft, threadConversation } from "chatrix";
+        export default class Controls extends View {
+          render() {
+            const thread = threadConversation();
+            const row = h_flex();
+            function controls(name, text, root) {
+              const label = name + " " + JSON.stringify(draftRoomMentions(root));
+              const set = positions => setComposerDraft(selectedRoom(), text, root, positions);
+              row.child(Button.new(name).accessibility_label(label).on_click(() => set([])).child(label));
+              if (text.indexOf("@room") !== text.lastIndexOf("@room")) {
+                row.child(Button.new(name + "-move").accessibility_label("Move " + name)
+                  .on_click(() => set([text.lastIndexOf("@room")])).child("Move"));
+              }
+            }
+            controls("Room", composerDraft() ?? "", null);
+            if (thread) controls("Thread", thread.draft, thread.root);
+            return row;
+          }
+        }
+    """)
+    layout = bob.config / "layout.json"
+    shipped = layout.read_text()
+    controls = shipped.replace('"mod":"header"', '"mod":"draft-controls"')
+    layout.write_text(controls)
+    bob.button_bounds("Thread []")
+    for word, left in [("SilentRoom", 440), ("SilentThread", 800)]:
+        bob.type_message(word + " @here", left=left)
+        choose("Tab")
+    bob.press_button("Room [11]")
+    bob.button_bounds("Room []")
+    bob.press_button("Thread [13]")
+    bob.button_bounds("Thread []")
+    bob.press_button("Send")
+    bob.press_button("Send message")
+    for word in ("SilentRoom", "SilentThread"):
+        sent = event(word, {})
+        assert sent["content"]["body"] == word + " @room "
+        assert sent["content"].get("m.relates_to", {}).get("event_id") == (root if word == "SilentThread" else None)
+        quiet.add(sent["event_id"])
+    print("PASS: replacing the two live drafts with identical text and [] sent two literals, each in its own conversation.", flush=True)
+
+    for name, left in [("Room", 440), ("Thread", 800)]:
+        bob.type_message("Move" + name + " @here", left=left)
+        choose("Tab")
+        bob.xdo("type", "@room tail")
+        bob.press_button("Move " + name)
+        # A subsequent keystroke must write back the new pill, not the old one.
+        bob.type_message("", left=left)
+        bob.xdo("key", "ctrl+End", "type", "!")
+        bob.button_bounds(f"{name} [{len(name) + 11}]")
+    bob.press_button("Room [15]")
+    bob.button_bounds("Room []")
+    for mod, field, target in [("composer", "input", "null"), ("members", "reply", "this.replyRoot")]:
+        personal = bob.config / "mods" / ("live-" + mod)
+        shutil.copytree(bob.config / "shipped/mods" / mod, personal)
+        # Clear an existing pill in the very same Enter handler, before the
+        # composer gets a render or a deferred callback can run.
+        main = personal / "main.js"
+        submit = f'this.{field}.on("submit", (event, cx) => {{'
+        original = main.read_text()
+        assert original.count(submit) == 1
+        main.write_text('import { setComposerDraft as replaceDraft } from "chatrix";\n' + original.replace(submit, submit + f"""
+          const current = this.{field}.value();
+          if (current.startsWith("BeforeSend") || current.endsWith(" @here")) {{
+            replaceDraft(selectedRoom(), current, {target}, []);
+          }}
+        """))
+        controls = controls.replace(f'"mod":"{mod}"', f'"mod":"live-{mod}"')
+    layout.write_text(controls)
+    bob.see("MoveThread", left=800)
+    bob.see("MoveRoom", left=440, right=800)
+    bob.press_button("Thread [17]")
+    bob.button_bounds("Thread []")
+    bob.type_message("", left=440)
+    bob.xdo("key", "ctrl+End", "type", " @here")
+    choose("Tab")
+    bob.press_button("Send")
+    moved = event("MoveThread", {})
+    assert moved["content"]["body"] == "MoveThread @room @room tail!", moved
+    quiet.add(moved["event_id"])
+    bob.press_button("Send message")
+    moved = event("MoveRoom", everyone)
+    assert moved["content"]["body"] == "MoveRoom @room @room tail! @room ", moved
+    received(moved)
+    print("PASS: both pills moved to the second word without changing text. After composer reloads, a new selection notified Alice and the cleared thread stayed quiet.", flush=True)
+
+    for name, left in [("Room", 440), ("Thread", 800)]:
+        word = "BeforeSend" + name
+        bob.type_message(word + " @ro", left=left)
+        choose("Tab")
+        bob.xdo("key", "Return")
+        quiet.add(event(word, {})["event_id"])
+        word = "BeforePick" + name
+        bob.type_message(word + " @ro", left=left)
+        choose("Tab")
+        bob.xdo("type", "@here")
+        choose()
+        bob.button_bounds(f"{name} [{len(word) + 7}]")
+        bob.xdo("key", "Return")
+        received(event(word, everyone))
+    print("PASS: clearing a pill inside Enter suppressed the send-time alert in each composer. Clearing before completion kept just the new selection.", flush=True)
+
+    layout.write_text(shipped)
+    bob.button_bounds("Room info")
     bob.press_button("Close")
     encrypted = "rooms/" + quote(workshop, safe="") + "/"
     set_sender(50, encrypted + "state/m.room.power_levels")
