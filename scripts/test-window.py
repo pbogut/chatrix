@@ -2792,7 +2792,8 @@ with ExitStack() as cleanup:
             alice.button_bounds("Use custom level")
             alice.press_button(label)
             alice.press_button("Confirm change")
-        set_permission("Moderator 50", "Member")
+        assert "m.room.topic" not in state(bob, ROOM, kind)["events"]
+        set_permission("Moderator 50 (inherited)", "Member")
         until("topic permission changed independently", lambda: state(bob, ROOM, "m.room.power_levels")["events"].get("m.room.topic") == 0)
         state(bob, ROOM, "m.room.topic", {"topic": "Lilac"})
         set_permission("Member 0", "Moderator")

@@ -2510,9 +2510,13 @@ pub fn account(
                 "grantMemberRoles" => Command::Room(RoomAction::MemberRoles {room:arg(1)?,
                     change:Some(crate::backend::RoleChange::AddPrivileged(
                         serde_json::from_str(args.string(2)?).map_err(|_| HostError::new("invalid reviewed members"))?))}),
-                "permissions" => Command::Room(RoomAction::Permissions {room:arg(1)?,change:if args.len() > 2 {
-                    Some(serde_json::from_str(args.string(2)?).map_err(|_| HostError::new("invalid reviewed permission"))?)
-                } else { None }}),
+                "permissions" => {
+                    let refresh = args.len() > 2 && args.string(2)? == "refresh";
+                    let change = if args.len() > 2 && !refresh {
+                        Some(serde_json::from_str(args.string(2)?).map_err(|_| HostError::new("invalid reviewed permission"))?)
+                    } else { None };
+                    Command::Room(RoomAction::Permissions {room:arg(1)?, change, refresh})
+                },
                 "roomVersion" => Command::Room(RoomAction::Version {
                     room:arg(1)?, action:arg(2)?, target:arg(3)?, invite:args.len() > 4 && args.boolean(4)?,
                     creators:(5..args.len()).map(arg).collect::<Result<_,_>>()?,

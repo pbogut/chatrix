@@ -555,12 +555,14 @@ async fn check_guest_moderation(
     let requests = backend.request(Command::Room(RoomAction::MembershipList { room:id.clone(), banned:false })).await?;
     let bans = backend.request(Command::Room(RoomAction::MembershipList { room:id.clone(), banned:true })).await?;
     let roles = backend.request(Command::Room(RoomAction::MemberRoles { room:id.clone(), change:None })).await?;
-    let permissions = backend.request(Command::Room(RoomAction::Permissions { room:id.clone(), change:None })).await?;
+    let permissions = backend.request(Command::Room(RoomAction::Permissions {
+        room:id.clone(), change:None, refresh:false,
+    })).await?;
     ensure!(requests[0]["approve"] == true && requests[0]["deny"] == true && bans[0]["unban"] == true,
         "guest lacks moderation power: {requests} {bans}");
     ensure!(roles["maximum"] == 100 && roles["users"].as_array().unwrap().iter().any(|u|
         u["id"] == member.as_str() && u["joined"] == true && u["editable"] == true && u["level"] == 0));
-    ensure!(permissions["editable"] == true && permissions["fields"]["kick"] == 50);
+    ensure!(permissions["editable"] == true && permissions["fields"]["kick"]["level"] == 50);
 
     for (action, row) in [("approve", &requests[0]), ("deny", &requests[0]), ("unban", &bans[0])] {
         let error = backend.request(Command::Room(RoomAction::MembershipDecision {
@@ -573,14 +575,18 @@ async fn check_guest_moderation(
         RoleChange::Member(from_value(json!({
             "id":member, "previous":0, "level":50, "defaultLevel":0, "maximum":100, "assigned":false, "noAdmin":false,
         }))?),
-        RoleChange::AddPrivileged(from_value(json!({"members":[[member, 0]], "level":50, "defaultLevel":0}))?),
+        RoleChange::AddPrivileged(from_value(json!({
+            "members":[[member, 0]], "level":50, "defaultLevel":0, "maximum":100,
+        }))?),
     ] {
         let error = backend.request(Command::Room(RoomAction::MemberRoles { room:id.clone(), change:Some(change) }))
             .await.expect_err("guest role change accepted");
         ensure!(error.to_string() == "sign in to change power levels", "{error}");
     }
     let error = backend.request(Command::Room(RoomAction::Permissions {
-        room:id.clone(), change:Some(from_value(json!({"id":"kick", "previous":50, "level":25, "defaultLevel":0}))?),
+        room:id.clone(), refresh:false, change:Some(from_value(json!({
+            "id":"kick", "previous":permissions["fields"]["kick"], "level":25, "defaultLevel":0, "maximum":100,
+        }))?),
     })).await.expect_err("guest permission change accepted");
     ensure!(error.to_string() == "sign in to change room permissions", "{error}");
     let error = backend.request(Command::Room(RoomAction::ConfirmOwnRole {

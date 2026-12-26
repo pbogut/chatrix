@@ -79,8 +79,6 @@ pub(super) async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)>
         StateEventType::RoomPowerLevels,
         String::new(),
     );
-    let rules = room.clone_info().room_version_rules_or_default().authorization;
-    let creators = room.creators().context("room creators unavailable")?;
     let content: Value = match room.client().send(request).await {
         Ok(r) => r.into_content().deserialize_as_unchecked()?,
         Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => {
@@ -90,15 +88,41 @@ pub(super) async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)>
                 room.get_state_event_static::<RoomPowerLevelsEventContent>().await?.is_none(),
                 "power levels unavailable; review the room permissions again"
             );
-            let initial = RoomPowerLevels::new(RoomPowerLevelsSource::None, &rules, creators);
+            let initial = RoomPowerLevels::new(
+                RoomPowerLevelsSource::None,
+                &room.clone_info().room_version_rules_or_default().authorization,
+                room.creators().context("room creators unavailable")?,
+            );
             let raw = serde_json::to_value(RoomPowerLevelsEventContent::try_from(initial.clone())?)?;
             return Ok((raw, initial));
         }
         Err(e) => return Err(e.into()),
     };
-    let event: RoomPowerLevelsEventContent = serde_json::from_value(content.clone())?;
-    let levels = RoomPowerLevels::new(event.into(), &rules, creators);
+    let levels = parse_levels(room, &content)?;
     Ok((content, levels))
+}
+
+fn parse_levels(room: &Room, content: &Value) -> Result<RoomPowerLevels> {
+    let event: RoomPowerLevelsEventContent = serde_json::from_value(content.clone())?;
+    Ok(RoomPowerLevels::new(
+        event.into(),
+        &room.clone_info().room_version_rules_or_default().authorization,
+        room.creators().context("room creators unavailable")?,
+    ))
+}
+
+async fn cached_levels(room: &Room) -> Result<(Value, RoomPowerLevels)> {
+    if let Some(RawSyncOrStrippedState::Sync(raw)) =
+        room.get_state_event_static::<RoomPowerLevelsEventContent>().await?
+    {
+        let levels = raw.deserialize()?.power_levels(
+            &room.clone_info().room_version_rules_or_default().authorization,
+            room.creators().context("room creators unavailable")?,
+        );
+        Ok((raw.get_field("content")?.unwrap_or_default(), levels))
+    } else {
+        Ok((Value::Null, room.power_levels_or_default().await))
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -353,16 +377,8 @@ pub(super) async fn member_roles(
         room.send_state_event_raw("m.room.power_levels", "", &content)
             .await?;
         (content, levels)
-    } else if let Some(RawSyncOrStrippedState::Sync(raw)) =
-        room.get_state_event_static::<RoomPowerLevelsEventContent>().await?
-    {
-        let levels = raw.deserialize()?.power_levels(
-            &room.clone_info().room_version_rules_or_default().authorization,
-            room.creators().context("room creators unavailable")?,
-        );
-        (raw.get_field("content")?.unwrap_or_default(), levels)
     } else {
-        (Value::Null, room.power_levels_or_default().await)
+        cached_levels(room).await?
     };
     let order = override_order(&levels, &content, language)?;
     let mut names = BTreeMap::new();
@@ -391,18 +407,49 @@ pub(super) async fn member_roles(
     )
 }
 
-fn thresholds(room: &Room, levels: &RoomPowerLevels) -> BTreeMap<String, Int> {
-    let mut fields = BTreeMap::new();
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Threshold {
+    level: Int,
+    inherited: bool,
+    // Named actions that would follow an edit of this default.
+    affected: Vec<String>,
+}
+
+impl Threshold {
+    fn saved(level: Int) -> Self {
+        Self { level, inherited: false, affected: Vec::new() }
+    }
+}
+
+fn thresholds(
+    space: bool,
+    encrypted: bool,
+    raw: &Value,
+    levels: &RoomPowerLevels,
+) -> Result<BTreeMap<String, Threshold>> {
+    let mut fields = BTreeMap::<String, Threshold>::new();
     for (key, value) in [
         ("users_default", levels.users_default),
-        ("state_default", levels.state_default),
         ("invite", levels.invite),
         ("kick", levels.kick),
         ("ban", levels.ban),
     ] {
-        fields.insert(key.into(), value);
+        fields.insert(key.into(), Threshold::saved(value));
     }
-    let mut events = levels.events.clone();
+    let mut state = Threshold::saved(levels.state_default);
+    let mut messages = Threshold::saved(levels.events_default);
+    // TimelineEventType normalizes aliases. Two different spellings can
+    // have independent levels, so keep the literal keys for display and PUT.
+    let explicit: BTreeMap<String, Int> = raw.get("events")
+        .map(matrix_sdk::ruma::serde::btreemap_deserialize_v1_powerlevel_values)
+        .transpose()?.unwrap_or_default();
+    let mut events = explicit.into_iter()
+        .map(|(kind, value)| (kind, Threshold::saved(value)))
+        .collect::<BTreeMap<_, _>>();
+    let inherit = |default: &mut Threshold, kind: &str| {
+        default.affected.push(kind.to_owned());
+        Threshold { inherited: true, ..Threshold::saved(default.level) }
+    };
     let common = [
         "m.room.avatar",
         "m.room.canonical_alias",
@@ -421,78 +468,104 @@ fn thresholds(room: &Room, levels: &RoomPowerLevels) -> BTreeMap<String, Int> {
         "m.room.encryption",
     ];
     for key in common {
-        events.entry(key.into()).or_insert(levels.state_default);
+        events.entry(key.into()).or_insert_with(|| inherit(&mut state, key));
     }
-    if room.is_space() {
+    if space {
         events
             .entry("m.space.child".into())
-            .or_insert(levels.state_default);
+            .or_insert_with(|| inherit(&mut state, "m.space.child"));
         for key in room_state
             .into_iter()
             .chain(["m.reaction", "m.room.redaction"])
         {
-            events.remove(&matrix_sdk::ruma::events::TimelineEventType::from(key));
+            events.remove(key);
         }
     } else {
-        fields.insert("events_default".into(), levels.events_default);
-        fields.insert("redact".into(), levels.redact);
-        fields.insert("notifications.room".into(), levels.notifications.room);
-        events.remove(&matrix_sdk::ruma::events::TimelineEventType::SpaceChild);
-        for key in room_state {
-            events
-                .entry(key.into())
-                .or_insert_with(|| levels.for_state(key.into()));
+        // The composer has no separate selector unless the type is explicit.
+        let message = if encrypted { "m.room.encrypted" } else { "m.room.message" };
+        if !events.contains_key(message) {
+            messages.affected.push(message.into());
         }
-        if room.encryption_state().is_encrypted() {
-            events.remove(&matrix_sdk::ruma::events::TimelineEventType::RoomEncryption);
+        fields.insert("redact".into(), Threshold::saved(levels.redact));
+        fields.insert("notifications.room".into(), Threshold::saved(levels.notifications.room));
+        events.remove("m.space.child");
+        for key in room_state {
+            if encrypted && key == "m.room.encryption" {
+                events.remove(key);
+            } else {
+                events.entry(key.into()).or_insert_with(|| inherit(&mut state, key));
+            }
         }
         for key in ["m.reaction", "m.room.redaction"] {
-            events.entry(key.into()).or_insert(levels.events_default);
+            events.entry(key.into()).or_insert_with(|| inherit(&mut messages, key));
         }
+        fields.insert("events_default".into(), messages);
     }
-    for (kind, value) in events {
-        fields.insert(format!("event/{kind}"), value);
+    fields.insert("state_default".into(), state);
+    for (kind, entry) in events {
+        fields.insert(format!("event/{kind}"), entry);
     }
-    fields
+    Ok(fields)
 }
 
-pub(super) async fn permissions(room: &Room, change: Option<LevelEdit>) -> Result<Value> {
-    ensure!(room.state() == RoomState::Joined, "join the room to view its permissions");
-    let user = room.own_user_id();
-    let levels = if let Some(edit) = change {
-        super::membership::check_current(room, user, &MembershipState::Join).await?;
-        let (mut raw, levels) = read_levels(room).await?;
-        let key = edit.id;
-        let value = edit.level;
-        let fields = thresholds(room, &levels);
-        let old = fields.get(&key).context("unknown permission")?;
-        ensure!(
-            *old == edit.previous && levels.users_default == edit.default_level,
-            "power levels changed; review the permission again"
-        );
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionEdit {
+    id: String,
+    previous: Threshold,
+    level: Int,
+    default_level: Int,
+    maximum: Option<Int>,
+}
+
+impl PermissionEdit {
+    fn apply(&self, raw: &mut Value, levels: &RoomPowerLevels, user: &UserId, space: bool, encrypted: bool) -> Result<()> {
+        let fields = thresholds(space, encrypted, raw, levels)?;
+        let old = fields.get(&self.id).context("unknown permission")?;
         let own = levels.for_user(user);
         ensure!(
+            old == &self.previous && levels.users_default == self.default_level
+                && number(own) == self.maximum,
+            "power levels changed; review the permission again"
+        );
+        ensure!(
             levels.user_can_send_state(user, StateEventType::RoomPowerLevels)
-                && own >= *old
-                && own >= value,
+                && own >= old.level && own >= self.level,
             "your role cannot set this permission"
         );
-        if let Some(kind) = key.strip_prefix("event/") {
-            raw["events"][kind] = json!(value);
-        } else if key == "notifications.room" {
-            raw["notifications"]["room"] = json!(value);
+        ensure!(old.inherited || old.level != self.level, "permission already set");
+        if let Some(kind) = self.id.strip_prefix("event/") {
+            raw["events"][kind] = json!(self.level);
+        } else if self.id == "notifications.room" {
+            raw["notifications"]["room"] = json!(self.level);
         } else {
-            raw[&key] = json!(value);
+            raw[&self.id] = json!(self.level);
         }
-        room.send_state_event_raw("m.room.power_levels", "", &raw)
-            .await?;
-        // Editing a default can change several inherited event thresholds.
-        read_levels(room).await?.1
+        Ok(())
+    }
+}
+
+pub(super) async fn permissions(room: &Room, change: Option<PermissionEdit>, refresh: bool) -> Result<Value> {
+    ensure!(room.state() == RoomState::Joined, "join the room to view its permissions");
+    let user = room.own_user_id();
+    let space = room.is_space();
+    let encrypted = room.encryption_state().is_encrypted();
+    let (raw, levels) = if let Some(edit) = change {
+        super::membership::check_current(room, user, &MembershipState::Join).await?;
+        let (mut raw, levels) = read_levels(room).await?;
+        edit.apply(&mut raw, &levels, user, space, encrypted)?;
+        // Compute the new defaults before sending. A second GET could fail
+        // after a successful PUT and invite a duplicate submission.
+        let updated = parse_levels(room, &raw)?;
+        room.send_state_event_raw("m.room.power_levels", "", &raw).await?;
+        (raw, updated)
+    } else if refresh {
+        read_levels(room).await?
     } else {
-        room.power_levels_or_default().await
+        cached_levels(room).await?
     };
     Ok(
-        json!({"fields":thresholds(room, &levels), "editable":levels.user_can_send_state(user, StateEventType::RoomPowerLevels),
+        json!({"fields":thresholds(space, encrypted, &raw, &levels)?, "editable":levels.user_can_send_state(user, StateEventType::RoomPowerLevels),
         "maximum":number(levels.for_user(user)), "defaultLevel":levels.users_default}),
     )
 }
@@ -501,6 +574,107 @@ pub(super) async fn permissions(room: &Room, change: Option<LevelEdit>) -> Resul
 mod tests {
     use super::*;
     use matrix_sdk::ruma::{room_version_rules::AuthorizationRules, user_id};
+
+    fn powers(raw: &Value) -> RoomPowerLevels {
+        let event: RoomPowerLevelsEventContent = serde_json::from_value(raw.clone()).unwrap();
+        RoomPowerLevels::new(event.into(), &AuthorizationRules::V11, [])
+    }
+
+    #[test]
+    fn only_missing_event_levels_follow_their_default() {
+        let raw = json!({"events":{
+            "m.room.avatar":50, "m.reaction":0, "m.room.message":0, "org.example.flower":50
+        }});
+        let levels = powers(&raw);
+        for space in [false, true] {
+            let rows = thresholds(space, false, &raw, &levels).unwrap();
+            assert_eq!(rows["event/m.room.topic"].level, Int::from(50));
+            assert!(rows["event/m.room.topic"].inherited);
+            assert!(rows["event/m.room.power_levels"].inherited);
+            assert!(!rows["event/m.room.avatar"].inherited);
+            assert!(!rows["event/org.example.flower"].inherited);
+            assert_eq!(rows.contains_key("events_default"), !space);
+            assert_eq!(rows.contains_key("event/m.space.child"), space);
+            assert_eq!(rows.contains_key("event/m.reaction"), !space);
+            assert!(!rows.contains_key("event/m.room.encrypted"));
+        }
+        let rows = thresholds(false, false, &raw, &levels).unwrap();
+        assert_eq!(rows["events_default"].affected, ["m.room.redaction"]);
+        let encrypted = thresholds(false, true, &raw, &levels).unwrap();
+        assert_eq!(encrypted["events_default"].affected, ["m.room.encrypted", "m.room.redaction"]);
+        assert!(!encrypted.contains_key("event/m.room.encryption"));
+    }
+
+    #[test]
+    fn equal_override_invalidates_both_event_and_default_reviews() {
+        let owner = user_id!("@owner:example.org");
+        let mut raw = json!({"users":{owner:100}, "events":{"org.example.flower":37}});
+        let levels = powers(&raw);
+        let mut rows = thresholds(false, false, &raw, &levels).unwrap();
+        let mut review = |key: &str, level| PermissionEdit {
+            id: key.into(), previous: rows.remove(key).unwrap(),
+            level: Int::from(level), default_level: Int::from(0), maximum: Some(Int::from(100)),
+        };
+        let topic = review("event/m.room.topic", 50);
+        let settings = review("state_default", 0);
+        raw["org.example.keep"] = json!({"nested":[true]});
+        topic.apply(&mut raw, &levels, owner, false, false).unwrap();
+        let expected = json!({"users":{owner:100}, "events":{"org.example.flower":37, "m.room.topic":50},
+            "org.example.keep":{"nested":[true]}});
+        let latest = powers(&raw);
+        for mut edit in [topic, settings] {
+            edit.level = Int::from(0);
+            assert!(edit.apply(&mut raw, &latest, owner, false, false).is_err());
+        }
+        assert_eq!(raw, expected);
+    }
+
+    #[test]
+    fn aliases_are_separate_permission_keys_even_at_the_same_level() {
+        let user = user_id!("@editor:example.org");
+        let alias = "org.matrix.call.sdp_stream_metadata_changed";
+        let stable = "m.call.sdp_stream_metadata_changed";
+        let mut raw = json!({"users":{user:50}, "events":{alias:50}});
+        let mut rows = thresholds(false, false, &raw, &powers(&raw)).unwrap();
+        assert!(!rows.contains_key(&format!("event/{stable}")));
+        let id = format!("event/{alias}");
+        let edit = PermissionEdit {
+            previous: rows.remove(&id).unwrap(), id, level: Int::from(25),
+            default_level: Int::from(0), maximum: Some(Int::from(50)),
+        };
+        raw["events"] = json!({stable:50});
+        let levels = powers(&raw);
+        assert!(edit.apply(&mut raw, &levels, user, false, false).is_err());
+        raw["events"][alias] = json!(50);
+        let levels = powers(&raw);
+        edit.apply(&mut raw, &levels, user, false, false).unwrap();
+        assert_eq!(raw["events"], json!({stable:50, alias:25}));
+    }
+
+    #[test]
+    fn custom_event_edits_require_current_power_and_an_existing_literal_key() {
+        let user = user_id!("@editor:example.org");
+        let mut raw = json!({"users":{user:50}, "events":{"org.example.flower":0}});
+        let mut edit = PermissionEdit {
+            id: "event/org.example.flower".into(), previous: Threshold::saved(Int::from(0)),
+            level: Int::from(37), default_level: Int::from(0), maximum: Some(Int::from(50)),
+        };
+        for change in [
+            json!({"events":{"org.example.flower":0, "m.room.power_levels":100}}),
+            json!({"users":{user:75}}), json!({"events":{}}), json!({"users_default":5}),
+        ] {
+            let mut changed = raw.clone();
+            changed.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            let levels = powers(&changed);
+            assert!(edit.apply(&mut changed, &levels, user, true, false).is_err());
+        }
+        let levels = powers(&raw);
+        edit.level = Int::from(51);
+        assert!(edit.apply(&mut raw, &levels, user, true, false).is_err());
+        edit.level = Int::from(37);
+        edit.apply(&mut raw, &levels, user, true, false).unwrap();
+        assert_eq!(raw["events"], json!({"org.example.flower":37}));
+    }
 
     #[test]
     fn member_review_requires_the_same_admin_warning_before_writing() {
