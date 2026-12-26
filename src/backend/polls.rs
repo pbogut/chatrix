@@ -1,6 +1,6 @@
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use matrix_sdk::ruma::{
-    OwnedEventId, UserId,
+    OwnedEventId, OwnedRoomId, UserId,
     events::poll::{
         start::PollKind,
         unstable_response::UnstablePollResponseEventContent,
@@ -10,19 +10,19 @@ use matrix_sdk::ruma::{
         },
     },
 };
-use matrix_sdk_ui::timeline::PollResult;
+use matrix_sdk_ui::timeline::{PollResult, RoomExt};
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 pub struct History {
-    pub(super) room: String,
+    pub(super) room: OwnedRoomId,
     pub(super) rows: super::Rows,
     at_start: bool,
 }
 
 impl History {
     pub fn page(&self, room: &str, can_vote: bool) -> Option<serde_json::Value> {
-        (room == self.room).then(|| serde_json::json!({
+        (room == self.room.as_str()).then(|| serde_json::json!({
             "atStart": self.at_start,
             "canVote": can_vote,
             "items": self.rows.iter().rev().filter(|r| r.poll.is_some() && r.event_id.is_some()).collect::<Vec<_>>()
@@ -30,10 +30,48 @@ impl History {
     }
 }
 
+impl super::Backend {
+    pub(super) fn check_poll_redactions(
+        &self,
+        device: &str,
+        client: &matrix_sdk::Client,
+        rooms: &matrix_sdk::sync::RoomUpdates,
+    ) {
+        let Some(id) = self
+            .state
+            .read()
+            .unwrap()
+            .poll_history
+            .as_ref()
+            .map(|h| h.room.clone())
+        else {
+            return;
+        };
+        let Some(update) = rooms.joined.get(&id) else {
+            return;
+        };
+        let Some(room) = client.get_room(&id) else {
+            return;
+        };
+        let rules = room.clone_info().room_version_rules_or_default().redaction;
+        let targets: Vec<_> = update
+            .timeline
+            .events
+            .iter()
+            .filter_map(|event| {
+                matrix_sdk::serde_helpers::extract_redaction_target(event.raw(), &rules)
+            })
+            .collect();
+        if !targets.is_empty() {
+            let _ = self
+                .tx
+                .send(super::Event::PollRedactions(device.into(), id, targets));
+        }
+    }
+}
+
 impl super::Actor {
     pub(super) async fn open_poll_history(&mut self, id: String) -> Result<()> {
-        use anyhow::Context;
-        use matrix_sdk_ui::timeline::RoomExt;
         let client = &self.account.as_ref().context("sign in first")?.client;
         let room = client
             .get_room(&matrix_sdk::ruma::RoomId::parse(&id)?)
@@ -47,20 +85,80 @@ impl super::Actor {
         self.poll_history = None;
         self.handle.edit(|s| {
             s.poll_history = Some(History {
-                room: id.clone(),
+                room: room.room_id().to_owned(),
                 rows: Default::default(),
                 at_start,
             })
         });
         self.poll_history = Some(
-            self.subscribe_rows(std::sync::Arc::new(timeline), super::RowSource::Polls(id))
+            self.subscribe_rows(Arc::new(timeline), super::RowSource::Polls(id))
                 .await,
         );
         Ok(())
     }
 
+    // The SDK cannot undo a poll end, and a redacted response can leave
+    // its local echo in the tally. Rebuild only the open poll history from
+    // the corrected event cache, retaining the pages the user loaded.
+    pub(super) async fn refresh_redacted_poll_results(
+        &mut self,
+        id: &str,
+        targets: Vec<OwnedEventId>,
+    ) -> Result<()> {
+        let Ok(current) = self.history_timeline(id) else {
+            return Ok(());
+        };
+        let room = current.room();
+        let client = room.client();
+        let (cache, _handle) = client
+            .event_cache()
+            .context("poll history unavailable")?
+            .room(room.room_id())
+            .await?;
+        for target in targets {
+            let Some(event) = cache.find_event(&target).await? else {
+                continue;
+            };
+            if !matches!(
+                event.raw().get_field::<String>("type")?.as_deref(),
+                Some("org.matrix.msc3381.poll.end" | "org.matrix.msc3381.poll.response")
+            ) {
+                continue;
+            }
+            let timeline = tokio::spawn(room.timeline_builder().build()).await??;
+            // Redacted responses can become rows of their own. Locate the
+            // oldest visible event in the rebuilt cache before subscribing.
+            let loaded = current.subscribe().await.0;
+            let oldest = loaded.iter().find_map(|item| item.as_event()?.event_id());
+            let items = timeline.items().await;
+            let depth = oldest
+                .and_then(|id| {
+                    items.iter().rev().position(|item| {
+                        item.as_event().and_then(|event| event.event_id()) == Some(id)
+                    })
+                })
+                .map_or(loaded.len().min(items.len()), |index| index + 1);
+            let visible = timeline.subscribe().await.0.len();
+            let mut remaining = depth.saturating_sub(visible);
+            while remaining > 0 {
+                let count = u16::try_from(remaining).unwrap_or(u16::MAX);
+                timeline.paginate_backwards(count).await?;
+                remaining -= usize::from(count);
+            }
+            if let Some(mut history) = self.poll_history.take() {
+                history.listener.abort();
+                let _ = (&mut history.listener).await;
+            }
+            self.poll_history = Some(
+                self.subscribe_rows(Arc::new(timeline), super::RowSource::Polls(id.into()))
+                    .await,
+            );
+            break;
+        }
+        Ok(())
+    }
+
     fn history_timeline(&self, room: &str) -> Result<&matrix_sdk_ui::Timeline> {
-        use anyhow::Context;
         self.poll_history
             .as_ref()
             .filter(|p| p.timeline.room().room_id().as_str() == room)
@@ -74,8 +172,10 @@ impl super::Actor {
         event: &str,
         answers: Vec<String>,
     ) -> Result<()> {
-        use anyhow::Context;
-        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to vote");
+        ensure!(
+            !self.account.as_ref().context("sign in first")?.guest,
+            "sign in to vote"
+        );
         let timeline = self.history_timeline(room)?;
         let id = matrix_sdk::ruma::EventId::parse(event)?;
         let item = timeline
@@ -127,7 +227,7 @@ impl Poll {
             .collect();
         let show = ended || (disclosed && voters.contains(user));
         let total = (ended || disclosed).then_some(voters.len());
-        // Poll history counts people. Element's result bars count each selected answer.
+        // Element's result bars and poll history count each selected answer.
         let vote_count = total.map(|_| results.votes.values().map(Vec::len).sum());
         let answers = results
             .answers
@@ -211,8 +311,10 @@ pub(super) async fn vote(
                 .all(|id| results.answers.iter().any(|answer| &answer.id == *id)),
         "unknown or duplicate poll answer"
     );
-    ensure!(super::room_access::can_vote(room, &room.power_levels().await?),
-        "your role cannot vote in this room");
+    ensure!(
+        super::room_access::can_vote(room, &room.power_levels().await?),
+        "your role cannot vote in this room"
+    );
     let response = UnstablePollResponseEventContent::new(choices, root);
     room.send_queue().send(response.into()).await?;
     Ok(())

@@ -6,6 +6,7 @@ import { sendSourceEdit, composerInfo, leaveSearchKey, confirmDeviceFingerprint,
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
 import { authorisedSpaces, ManageSpaces } from "./allowed-spaces.js";
+import { pollCard, pollStatus } from "./poll-card.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { SettingsTabs } from "./settings-tabs.js";
@@ -783,6 +784,7 @@ export default class Account extends View {
         }
         if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "closePollHistory") this.pollsPage = false;
+        if (action === "voteFromHistory" && args[1] === this.pollId) this.pollChoices = null;
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
         if (action === "leaveSelection") closeSettings();
         if (action === "confirmOwnRole") closeSettings();
@@ -2842,38 +2844,50 @@ export default class Account extends View {
       if (!history) content.child(this.busy ? label("Loading polls…") : button("retry-polls", "Retry", cx => this.run(cx, "openPollHistory", room)));
       else if (poll) {
         const results = poll.poll;
-        const canVote = history.canVote && !results.ended;
-        content.child(div().font_semibold().child(poll.body))
-          .child(label(poll.name || poll.sender))
-          .child(label(results.ended ? "Poll ended" : "Active poll"));
-        for (const answer of results.answers) {
-          const text = (answer.selected ? "✓ " : "") + answer.text + (answer.votes == null ? "" : ` · ${answer.votes} votes`);
-          content.child(!canVote ? label(text) : button("vote-" + answer.id,
-            (this.pollChoices.has(answer.id) ? "Selected: " : "") + text, cx => {
-              if (this.busy) return;
-              if (!this.pollChoices.delete(answer.id)) {
-                if (results.maxSelections === 1) this.pollChoices.clear();
-                if (this.pollChoices.size < results.maxSelections) this.pollChoices.add(answer.id);
-              }
-              cx.notify();
-            }));
+        content.child(label(poll.name || poll.sender))
+          .child(statusLabel(results.ended ? "Poll ended" : "Active poll"));
+        if (results.ended || !history.canVote) {
+          this.pollChoices = null;
+          content.child(pollCard(poll, false, p, t));
+        } else {
+          const choices = this.pollChoices ?? new Set(results.answers.filter(a => a.selected).map(a => a.id));
+          content.child(div().font_semibold().child(poll.body));
+          for (const answer of results.answers) {
+            const votes = answer.votes == null ? "" : " · " + t(answer.votes === 1 ? "1 vote" : "{count} votes", {count:answer.votes});
+            const text = (answer.selected ? "✓ " : "") + answer.text + votes;
+            content.child(button("vote-" + answer.id,
+              (choices.has(answer.id) ? "Selected: " : "") + text, cx => {
+                if (this.busy) return;
+                if (!choices.delete(answer.id)) {
+                  if (results.maxSelections === 1) choices.clear();
+                  if (choices.size < results.maxSelections) choices.add(answer.id);
+                }
+                this.pollChoices = choices;
+                cx.notify();
+              }));
+          }
+          content.child(statusLabel(pollStatus(results, t)))
+            .when(choices.size > 0, el => el.child(button("submit-vote", "Submit vote",
+              cx => this.run(cx, "voteFromHistory", room, poll.eventId, [...choices]))));
         }
-        content.child(label(results.total == null ? "Results hidden until the poll ends" : `Voters: ${results.total}`))
-          .when(canVote && this.pollChoices.size > 0, el => el.child(button("submit-vote", "Submit vote",
-            cx => this.run(cx, "voteFromHistory", room, poll.eventId, [...this.pollChoices]))))
-          .child(button("show-poll", "Show in timeline", cx => this.run(cx, "showPollInRoom", room, poll.eventId)));
+        content.child(button("show-poll", "Show in timeline", cx => this.run(cx, "showPollInRoom", room, poll.eventId)));
       } else {
         const polls = history.items.filter(r => r.poll.ended === this.pastPolls);
+        const open = (cx, row) => {
+          this.pollId = row.eventId;
+          this.pollChoices = null;
+          cx.notify();
+        };
         content.child(h_flex().gap(6).children(["Active polls", "Past polls"].map((name, index) =>
           button("poll-tab-" + index, (this.pastPolls === !!index ? "✓ " : "") + name, cx => {
             this.pastPolls = !!index; this.pollId = null; cx.notify();
           }))))
           .when(!polls.length, el => el.child(label(history.atStart ? "No polls in this category" : "No matching polls in loaded history")))
-          .children(polls.map(r => button(r.eventId, r.body, cx => {
-            this.pollId = r.eventId;
-            this.pollChoices = new Set(r.poll.answers.filter(a => a.selected).map(a => a.id));
-            cx.notify();
-          })))
+          .children(polls.map(r => r.poll.ended
+            ? Button.new(r.eventId).accessibility_label(r.body).w_full().p(8).rounded(8).cursor_pointer()
+              .bg(c.panel).hover(el => el.bg(c.field)).focus(el => el.border(2).border_color(c.accent))
+              .on_click((_, cx) => open(cx, r)).child(pollCard(r, false, p, t, {winnersOnly:true}).w_full())
+            : button(r.eventId, r.body, cx => open(cx, r))))
           .when(!history.atStart, el => el.child(button("earlier-polls", "Load earlier polls", cx => this.run(cx, "earlierPolls", room))));
       }
     } else if (this.versionPage) {

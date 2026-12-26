@@ -569,6 +569,10 @@ pub fn install(home: &Path) -> Result<()> {
                 include_str!("../defaults/shared/poll.js"),
             )?;
             install_shipped(
+                &home.join("shipped/mods").join(name).join("poll-card.js"),
+                include_str!("../defaults/shared/poll-card.js"),
+            )?;
+            install_shipped(
                 &home.join("shipped/mods").join(name).join("format.js"),
                 include_str!("../defaults/shared/format.js"),
             )?;

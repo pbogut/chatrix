@@ -864,6 +864,7 @@ enum Event {
     Synced(String, bool, presence::Updates, std::time::Instant),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
     RoomRedaction(String, matrix_sdk::ruma::OwnedRoomId),
+    PollRedactions(String, matrix_sdk::ruma::OwnedRoomId, Vec<matrix_sdk::ruma::OwnedEventId>),
     TrustChanged(String),
     ProfileKeys(matrix_sdk::ruma::OwnedTransactionId),
     LatestRelease(String, Option<crate::updates::Update>),
@@ -1316,7 +1317,7 @@ impl RowSource {
             Self::Polls(room) => s
                 .poll_history
                 .as_mut()
-                .filter(|h| h.room == *room)
+                .filter(|h| h.room.as_str() == room)
                 .map(|h| &mut h.rows),
             Self::Thread(root) => s
                 .conversation
@@ -1529,6 +1530,9 @@ impl Actor {
                         self.handle.edit(|s| s.notice = format!("Updating public timezone: {error:#}"));
                     }
                     self.synced(changed).await
+                }
+                Event::PollRedactions(device, room, targets) if self.matches(&device) => {
+                    self.refresh_redacted_poll_results(room.as_str(), targets).await
                 }
                 Event::RoomRedaction(device, id) if self.matches(&device) => {
                     // A state redaction may arrive without a state delta. Invalidate
@@ -2135,6 +2139,7 @@ impl Actor {
                 let event = match response {
                     Ok(r) => {
                         activity_handle.apply_search_redactions(&device, &client, &r.rooms);
+                        activity_handle.check_poll_redactions(&device, &client, &r.rooms);
                         if first || r.account_data.iter().any(|e|
                             e.get_field::<String>("type").ok().flatten().as_deref() == Some(analytics::EVENT))
                         {

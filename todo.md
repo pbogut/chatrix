@@ -979,7 +979,9 @@ In Room settings > Timeline visibility, `--redactions` and `--membership-events`
 
 In [`--room-settings`](scripts/allowed_spaces_journey.py), Manage spaces grouped Lab and its parent Orchard above an unknown ID and three other spaces. Search worked with Synapse paused. Cancel kept the original `m.room.join_rules` event ID. Confirm saved six entries while only Sage was visible. Reopening showed four names, **& 2 more** and all six checks. Revoking Bob's permission removed Confirm. He could join through Lab until Alice cleared the list and confirmed the invite-only warning. Marigold kept the draft `Unsaved`.
 
-`--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.
+`--polls` checked the DM's [Past polls](docs/element-controls.md#room-settings--poll-history) while the workshop stayed selected. Trellis hid its tally until it ended. Reopening kept Apple as the winner. Redacting the end hid the tally again. After the second end, removing the only response showed zero votes with no winner. Removing the question returned to the list.
+
+Meadow showed Poppy with two of three votes. After Alice removed her vote, Synapse held one response with two selections. The list and detail showed Clover and Poppy tied at one vote each, two total. Paging back past 72 messages found Solstice. Removing Bob's changed vote restored his earlier choice in both views. Show in timeline opened the DM and Alt+Left restored Sorrel in the workshop. Bob kept VoteDraft and ThreadDraft.
 
 `--bridges` checks the help URL with and without a card. Atrium and Grove open distinct channel and network URLs. After a replacement card supplies `file:` and `javascript:` URLs, clicking Maple and Grove opens nothing. Manager defaults to the sender. The test checks both profile IDs before and after Alice names Bob as manager and herself as creator. Bob's Labs choice survives an appearance reset and restart. Resetting it and applying a deployment override leave Alice's tab hidden.
 

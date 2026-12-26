@@ -267,6 +267,10 @@ impl ChatWindow {
             include_bytes!("../defaults/shared/language.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("poll-card.js"),
+            include_bytes!("../defaults/shared/poll-card.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("image-viewer.js"),
             include_bytes!("../defaults/frame/image-viewer.js"),
         )?;

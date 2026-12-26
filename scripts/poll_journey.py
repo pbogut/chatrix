@@ -22,11 +22,21 @@ def polls(alice, bob, api, until):
             "question":{text_key:question}, "kind":poll_type + kind, "max_selections":1,
             "answers":[{"id":"a",text_key:"Apple"}, {"id":"p",text_key:"Pear"}],
         }})
+    def finish(root, txn):
+        return event(alice, "end", txn, {text_key:"Poll closed", poll_type+"end":{},
+            "m.relates_to":{"rel_type":"m.reference", "event_id":root}})
+    def responses(root):
+        filters = quote(json.dumps({"types":[poll_type+"response"]}))
+        history = api(bob, f"rooms/{dm}/messages?dir=b&limit=100&filter={filters}")
+        return [e for e in history["chunk"] if e["content"].get("m.relates_to", {}).get("event_id") == root]
+    def redact(target, txn):
+        api(alice, f"rooms/{dm}/redact/{quote(target, safe='')}/{txn}", "PUT", {})
+        assert api(bob, f"rooms/{dm}/event/{quote(target, safe='')}")["content"] == {}
     def mine(root):
         history = api(alice, f"rooms/{dm}/messages?dir=b&limit=20")
         return next((e["content"][poll_type+"response"]["answers"] for e in history["chunk"]
                      if e["sender"] == "@bob:chatrix.test" and e["type"] == poll_type+"response"
-                     and e["content"]["m.relates_to"]["event_id"] == root), None)
+                     and e["content"].get("m.relates_to", {}).get("event_id") == root), None)
 
     pins = f"rooms/{dm}/state/m.room.pinned_events"
     solstice, = api(alice, pins)["pinned"]
@@ -161,44 +171,118 @@ def polls(alice, bob, api, until):
     print("PASS: voted and changed the vote in an open poll. Created a hidden poll, voted and ended it. The other account received the winning answer, and the closed poll survived restart.", flush=True)
     original = alice.selected()
     alice.type_message("Sorrel")
+    finish(solstice, "old-end")
+    def buttons():
+        return json.loads(alice.accessible_controls())
+    def results():
+        return [s for s in json.loads(alice.accessible_controls("--text"))
+                if s.startswith(("Option ", "Final result based on "))]
+    def expect_results(*lines):
+        try:
+            until(f"poll results {lines}", lambda: results() == list(lines))
+        except AssertionError:
+            print("Visible poll controls:", json.loads(alice.accessible_controls("--text")), flush=True)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-history-failure.png")
+            raise
+        assert "Submit vote" not in buttons()
+        assert alice.selected() == original
+    apple = "Option 1, Apple, winning option, 1 vote"
+    pear = "Option 2, Pear, 0 votes"
+    one = "Final result based on 1 vote"
+    zero = "Final result based on 0 votes"
+    private = "Results will be visible when the poll is ended"
     def room_history():
         other = alice.see("DM", left=70, right=438)
         alice.xdo("mousemove", "--window", alice.window, int(other["left"])+4, int(other["top"])+4, "click", 3)
         alice.click("settings", left=70, right=438)
-        alice.click("Poll", buttons=True)
-        alice.see("Harvest", buttons=True)
+        alice.press_button("Poll history")
+        alice.button_bounds("Harvest")
+        assert results() == []
     room_history()
+    alice.press_button("Harvest")
+    alice.button_bounds("Pear")
+    assert "1 vote cast. Vote to see the results" in json.loads(alice.accessible_controls("--status"))
+    assert results() == []
+    alice.press_button("Back to polls")
     trellis = start("Trellis", "undisclosed")
-    alice.click("Trellis", buttons=True)
-    alice.see("hidden")
-    alice.click("Apple", buttons=True)
-    alice.click("Submit", buttons=True)
-    def voted():
-        return any(e["type"] == poll_type+"response" and e["sender"] == "@alice:chatrix.test"
-                   and e["content"]["m.relates_to"]["event_id"] == trellis
-                   and e["content"][poll_type+"response"]["answers"] == ["a"]
-                   for e in api(bob, f"rooms/{dm}/messages?dir=b&limit=6")["chunk"])
-    until("vote cast from the other room's settings", voted)
-    alice.see("hidden")
-    alice.click("chat", buttons=True)
+    alice.press_button("Trellis")
+    alice.press_button("Apple")
+    alice.press_button("Submit vote")
+    vote_event, = until("vote cast from the other room's settings", lambda: responses(trellis))
+    assert vote_event["sender"] == "@alice:chatrix.test"
+    assert vote_event["content"][poll_type+"response"]["answers"] == ["a"]
+    alice.button_bounds("Selected: ✓ Apple")
+    assert private in json.loads(alice.accessible_controls("--status")) and results() == []
+    trellis_end = finish(trellis, "hidden-end")
+    expect_results(apple, pear, one)
+    assert "Apple" not in buttons() and "Poll ended" in json.loads(alice.accessible_controls("--status"))
+    alice.press_button("Back to polls")
+    alice.button_bounds("Harvest")
+    assert "Trellis" not in buttons() and results() == []
+    alice.press_button("Past polls")
+    alice.button_bounds("Trellis")
+    expect_results(apple, one, apple, one)
+    alice.press_button("Back to chat")
     assert alice.selected() == original
     alice.see("Sorrel", left=440)
     room_history()
-    alice.click("Past", buttons=True)
-    alice.click("Supper", buttons=True)
-    alice.see("ended")
-    alice.see("votes")
-    alice.click("polls", buttons=True)
-    alice.click("Active", buttons=True)
+    alice.press_button("Past polls")
+    expect_results(apple, one, apple, one)
+    alice.press_button("Supper")
+    expect_results(apple, pear, one)
+    alice.press_button("Back to polls")
+    alice.button_bounds("Trellis")
+    redact(trellis_end, "reopen-trellis")
+    expect_results(apple, one)
+    assert "Trellis" not in buttons()
+    alice.press_button("Active polls")
+    alice.press_button("Trellis")
+    alice.button_bounds("Selected: ✓ Apple")
+    assert private in json.loads(alice.accessible_controls("--status")) and results() == []
+    alice.press_button("Back to polls")
+    alice.press_button("Past polls")
+    finish(trellis, "trellis-again")
+    expect_results(apple, one, apple, one)
+    redact(vote_event["event_id"], "remove-response")
+    assert responses(trellis) == []
+    expect_results(zero, apple, one)
+    alice.press_button("Trellis")
+    expect_results("Option 1, Apple, 0 votes", pear, zero)
+    redact(trellis, "remove-start")
+    alice.button_bounds("Supper")
+    assert "Show in timeline" not in buttons() and "Trellis" not in buttons()
+    expect_results(apple, one)
+    print("PASS: Trellis hid Alice's vote until a live end. Reopening kept Apple, redacting the response left zero votes without a winner, and removing the question returned to Past polls.", flush=True)
+    assert "Solstice" not in buttons()
     for _ in range(4):
-        if any(w["text"] == "Solstice" for w in alice.words(True, enlarged=True)): break
-        alice.click("earlier", buttons=True)
-    alice.click("Solstice", buttons=True)
-    alice.click("Show", buttons=True)
+        if "Solstice" in buttons(): break
+        alice.press_button("Load earlier polls")
+    morning = "Option 1, Morning, winning option, 2 votes"
+    two = "Final result based on 2 votes"
+    expect_results(apple, one, morning, two)
+    ballots = responses(solstice)
+    assert len(ballots) == 3
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/past-polls.png")
+    alice.press_button("Solstice")
+    expect_results(morning, "Option 2, Evening, 0 votes", two)
+    changed = next(e for e in ballots if e["sender"] == "@bob:chatrix.test"
+                   and e["content"][poll_type+"response"]["answers"] == ["a"])
+    redact(changed["event_id"], "restore-evening")
+    morning = "Option 1, Morning, winning option, 1 vote"
+    evening = "Option 2, Evening, winning option, 1 vote"
+    expect_results(morning, evening, two)
+    alice.press_button("Back to polls")
+    expect_results(apple, one, morning, evening, two)
+    alice.press_button("Solstice")
+    expect_results(morning, evening, two)
+    alice.press_button("Show in timeline")
     alice.see("Solstice", left=440)
     alice.see("Almanac", left=440)
     assert quote(alice.selected(), safe="") == dm
-    print("PASS: room settings listed active and ended polls. A new hidden poll appeared live; voting there kept the original chat draft. Loading older polls and opening Solstice showed it in its own timeline.", flush=True)
+    alice.xdo("key", "alt+Left")
+    alice.see("Sorrel", left=440)
+    assert alice.selected() == original
+    print("PASS: paging found Solstice. Three responses gave two Morning votes. Removing Bob's change restored his Evening vote and both views showed the tie. Back from the DM restored Sorrel.", flush=True)
 
     def message(txn, content):
         return api(alice, f"rooms/{dm}/send/m.room.message/{txn}", "PUT", {"msgtype":"m.text", **content})["event_id"]
@@ -208,7 +292,7 @@ def polls(alice, bob, api, until):
     bob.see("VoteDraft", left=440)
     bob.press_button("Room info")
     bob.press_button("Polls")
-    bob.button_bounds("Trellis")
+    bob.button_bounds("Harvest")
     assert "Back to General" not in json.loads(bob.accessible_controls())
     bob.press_button("Past polls")
     bob.press_button("Supper")
@@ -235,7 +319,7 @@ def polls(alice, bob, api, until):
     bob.press_button("Post poll")
     def thread_poll():
         return next((e for e in api(alice, f"rooms/{dm}/messages?dir=b&limit=10")["chunk"]
-                     if e["type"] == poll_type+"start" and e["content"][poll_type+"start"]["question"][text_key] == "Understory"), None)
+                     if poll_type+"start" in e["content"] and e["content"][poll_type+"start"]["question"][text_key] == "Understory"), None)
     thread_event = until("thread poll received", thread_poll)
     content = thread_event["content"]
     assert content["m.relates_to"]["rel_type"] == "m.thread" and content["m.relates_to"]["event_id"] == root
@@ -272,7 +356,7 @@ def polls(alice, bob, api, until):
     bob.press_button("End poll")
     bob.press_button("Confirm End poll")
     bob.see("Final", left=800)
-    assert any(e["type"] == poll_type+"end" and e["content"]["m.relates_to"]["event_id"] == thread_event["event_id"]
+    assert any(e["type"] == poll_type+"end" and e["content"].get("m.relates_to", {}).get("event_id") == thread_event["event_id"]
                and "Fern" in e["content"][text_key] for e in api(alice, f"rooms/{dm}/messages?dir=b&limit=10")["chunk"])
     bob.see("ThreadDraft", left=800)
     print("PASS: voted for Fern inside the thread and ended the poll there. The peer received the final result for the same poll.", flush=True)
@@ -304,11 +388,45 @@ def polls(alice, bob, api, until):
         filled = bob.color_area((235, 238, 242), f"{w-26}x2+{x+13}+{y+h-12}")
         assert abs(filled - (w-26)) <= 4, (label, filled, w)
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-multiple.png")
-    event(alice, "end", "finish", {text_key:"Tie", poll_type+"end":{},
-          "m.relates_to":{"rel_type":"m.reference", "event_id":multiple}})
-    until("both winners in the final tally", lambda: {"Final result based on 2 votes",
-        "Option 1, Clover, winning option, 1 vote", "Option 2, Poppy, winning option, 1 vote"}
-        <= set(json.loads(bob.accessible_controls("--status"))))
+    room_history()
+    alice.press_button("Meadow")
+    alice.press_button("Poppy")
+    alice.press_button("Submit vote")
+    until("three choices from two accounts", lambda: len(responses(multiple)) == 2)
+    votes = responses(multiple)
+    assert {e["sender"]:e["content"][poll_type+"response"]["answers"] for e in votes} == {
+        "@bob:chatrix.test":["a", "b"], "@alice:chatrix.test":["b"]}
+    until("active vote total", lambda: "Based on 3 votes" in json.loads(alice.accessible_controls("--status")))
+    alice.press_button("Back to polls")
+    alice.button_bounds("Meadow")
+    assert results() == []
+    alice.press_button("Past polls")
+    alice.button_bounds("Supper")
+    assert "Meadow" not in buttons()
+    finish(multiple, "finish")
+    poppy = "Option 2, Poppy, winning option, 2 votes"
+    three = "Final result based on 3 votes"
+    alice.button_bounds("Meadow")
+    until("only the second option won", lambda: results()[:2] == [poppy, three])
+    alice.focus_button("Meadow")
+    alice.xdo("key", "Return")
+    expect_results("Option 1, Clover, 1 vote", poppy, three)
+    redact(next(e["event_id"] for e in votes if e["sender"] == "@alice:chatrix.test"), "remove-poppy")
+    clover = "Option 1, Clover, winning option, 1 vote"
+    poppy = "Option 2, Poppy, winning option, 1 vote"
+    expect_results(clover, poppy, two)
+    until("both winners in the final tally", lambda: {two, clover, poppy} <= set(json.loads(bob.accessible_controls("--status"))))
+    alice.press_button("Back to polls")
+    alice.button_bounds("Meadow")
+    until("tie in Past polls", lambda: results()[:3] == [clover, poppy, two])
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/past-polls-tie.png")
+    alice.press_button("Meadow")
+    expect_results(clover, poppy, two)
+    alice.press_button("Back to chat")
+    alice.see("Sorrel", left=440)
+    assert alice.selected() == original
+    remaining, = responses(multiple)
+    assert remaining["content"][poll_type+"response"]["answers"] == ["a", "b"]
     bob.see("VoteDraft", left=440)
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-multiple-ended.png")
-    print("PASS: one voter chose Clover and Poppy. Both answers showed half bars, rejected repeat activation and shared first place when the poll ended.", flush=True)
+    print("PASS: Poppy won two of three votes from two people. Redacting Alice's vote left one response with Clover and Poppy. The room, Past polls and detail showed both winners and two votes. Both room drafts survived.", flush=True)
