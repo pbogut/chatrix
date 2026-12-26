@@ -365,6 +365,7 @@ pub enum RoomAction {
         name: String,
         access: NewRoomAccess,
         encrypted: bool,
+        federate: bool,
         topic: Option<String>,
     },
     CreateSpace {
@@ -981,6 +982,7 @@ impl Actor {
                 name,
                 access,
                 encrypted,
+                federate,
                 topic,
             } => {
                 use matrix_sdk::ruma::events::room::{
@@ -1000,6 +1002,12 @@ impl Actor {
                 let mut request = create_room::v3::Request::new();
                 request.name = Some(name.trim().to_owned());
                 request.topic = topic;
+                // m.federate is immutable. Omission allows federation.
+                if !federate {
+                    let mut creation = create_room::v3::CreationContent::new();
+                    creation.federate = false;
+                    request.creation_content = Some(matrix_sdk::ruma::serde::Raw::new(&creation)?);
+                }
                 request.preset = Some(if public {
                     create_room::v3::RoomPreset::PublicChat
                 } else {

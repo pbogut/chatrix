@@ -463,7 +463,7 @@ def compare_policies(page):
     print("PASS: Element hid the message revealed only in Chatrix, read its personal rule, published a server rule and saw Chatrix remove it.", flush=True)
 
 
-def capture(root, output, mode, resume_device=None):
+def capture(root, output, mode, resume_device=None, *, federate=None, advanced=True):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
@@ -477,8 +477,10 @@ def capture(root, output, mode, resume_device=None):
     config = root / "config.json"
     config.write_text(json.dumps({
         "default_server_config": {"m.homeserver": {"base_url": server, "server_name": "chatrix.test"}},
+        **({"default_federate":federate} if federate is not None else {}),
         "force_verification": False, "default_theme": "dark", "disable_guests": True,
         "show_labs_settings": True, "setting_defaults": {"analyticsOptIn": False,
+            **({"UIFeature.advancedSettings":advanced} if mode == "--room-alternatives" else {}),
             **({"UIFeature.allowCreatingPublicSpaces":False} if mode == "--public-spaces" else {}),
             **({"UIFeature.allowCreatingPublicRooms":False} if mode == "--public-rooms" else {})},
         **({"posthog":{"project_api_key":"fixture", "api_host":server}} if mode in ("--session-records", "--analytics") else {}),
@@ -627,6 +629,10 @@ def capture(root, output, mode, resume_device=None):
                     if mode == "--alias-validation":
                         from alias_validation_journey import element
                         element(page, shot)
+                        return
+                    if mode == "--room-alternatives":
+                        from room_alternatives_journey import element
+                        element(page, server, session, shot, federate, advanced)
                         return
                     if mode == "--settings-explorer":
                         from settings_explorer_journey import element
@@ -1163,8 +1169,10 @@ if __name__ == "__main__":
     output = Path(os.environ.get("CHATRIX_TEST_ARTIFACTS") or tempfile.mkdtemp(prefix="element-reference-"))
     output.mkdir(parents=True, exist_ok=True)
     print("Reference output:", output, flush=True)
-    with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
-        mode = next(iter(sys.argv[1:]), None)
-        device = capture(Path(tmp), output, mode)
-        if mode == "--recovery-indicator":
-            capture(Path(tmp), output, mode, resume_device=device)
+    mode = next(iter(sys.argv[1:]), None)
+    deployments = [(True, True), (False, True), (False, False)] if mode == "--room-alternatives" else [(None, True)]
+    for federate, advanced in deployments:
+        with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
+            device = capture(Path(tmp), output, mode, federate=federate, advanced=advanced)
+            if mode == "--recovery-indicator":
+                capture(Path(tmp), output, mode, resume_device=device)

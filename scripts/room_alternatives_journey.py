@@ -7,6 +7,78 @@ from urllib.request import Request, urlopen
 from room_loading_journey import matrix_proxy
 
 
+BLOCK = "Block anyone not part of chatrix.test from ever joining this room."
+INTERNAL = "You might enable this if the room will only be used for collaborating with internal teams on your homeserver. This cannot be changed later."
+EXTERNAL = "You might disable this if the room will be used for collaborating with external teams who have their own homeserver. This cannot be changed later."
+
+
+def federation(request, create, blocked):
+    for content in (request.get("creation_content", {}), create):
+        if blocked:
+            assert content["m.federate"] is False
+        else:
+            assert "m.federate" not in content
+
+
+def element(page, server, session, shot, federate, advanced):
+    from playwright.sync_api import expect
+    from public_rooms_journey import api
+    def settings():
+        panel = page.locator(".mx_RightPanel")
+        if not panel.is_visible():
+            page.get_by_role("button", name="Room info", exact=True).first.click()
+        panel.get_by_role("menuitem", name="Settings").click()
+    settings()
+    page.locator(".mx_TabbedView_tabLabel").filter(has_text="Security & Privacy").click()
+    page.get_by_text("Anyone", exact=True).click()
+    page.get_by_text("new public room", exact=True).click()
+    dialog = page.locator(".mx_CreateRoomDialog")
+    expect(dialog.locator(".mx_CreateRoomDialog_aliasContainer")).to_be_visible()
+    show = dialog.get_by_text("Show advanced", exact=True)
+    hide = dialog.get_by_text("Hide advanced", exact=True)
+    switch = dialog.get_by_role("switch", name=BLOCK)
+    blocked = not federate
+    if advanced:
+        expect(switch).to_be_hidden()
+        show.click()
+        expect(switch).to_be_checked(checked=blocked)
+        help_text = dialog.get_by_text(INTERNAL if federate else EXTERNAL, exact=True)
+        expect(help_text).to_be_visible()
+        shot("federation-" + ("internal" if federate else "external"))
+        switch.click()
+        blocked = not blocked
+        expect(switch).to_be_checked(checked=blocked)
+        expect(help_text).to_be_visible()
+        hide.click()
+    else:
+        expect(dialog.locator("details, [name=unfederated]")).to_have_count(0)
+        shot("federation-hidden")
+    dialog.get_by_label("Room visibility").click()
+    page.get_by_role("option", name="Private room").click()
+    if advanced:
+        show.click()
+        expect(switch).to_be_checked(checked=blocked)
+        hide.click()
+    dialog.locator(".mx_CreateRoomDialog_name input").fill("Thicket")
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/createRoom")) as response:
+        dialog.get_by_role("button", name="Create room", exact=True).click()
+    room = response.value.json()["room_id"]
+    create = api(server, session["access_token"], "rooms/" + quote(room, safe="") + "/state/m.room.create")
+    federation(response.value.request.post_data_json, create, blocked)
+    if advanced:
+        page.wait_for_function("id => decodeURIComponent(location.hash).includes(id)", arg=room)
+        page.reload()
+        page.get_by_role("button", name="Room info", exact=True).first.wait_for()
+        settings()
+        page.locator(".mx_TabbedView_tabLabel").filter(has_text="Advanced").click()
+        tab = page.locator(".mx_RoomSettingsDialog")
+        expect(tab).to_contain_text(room)
+        expect(tab.get_by_text("This room is not accessible by remote Matrix servers")).to_have_count(int(blocked))
+        shot("federation-" + ("local" if blocked else "allowed"))
+    print(f"PASS: Element Security & Privacy, default_federate={federate}, advanced={advanced}. "
+          f"Synapse m.federate={create.get('m.federate', 'absent')}.", flush=True)
+
+
 def run(alice, server, original, until):
     checks, creates = [], []
     holds = {local: Event() for local in ("discard", "stale", "hidden", "abandoned")}
@@ -71,6 +143,31 @@ def run(alice, server, original, until):
         expected = "" if value is None else json.dumps(value)
         until(f"directory checkbox {value}", lambda: alice.accessible_controls("--checked", directory).strip() == expected)
 
+    def blocking(checked, help_text):
+        def matches():
+            state = json.loads(alice.accessible_controls("--checkbox-state", BLOCK) or "{}")
+            return state.get("checked") is checked and state
+        state = until(f"block remote servers: {checked}", matches)
+        assert state["enabled"] and state["action"] and state["description"] == help_text, state
+
+    def expand(checked, help_text):
+        alice.button_bounds("Show advanced")
+        assert not alice.accessible_controls("--checkbox-state", BLOCK).strip()
+        alice.press_button("Show advanced")
+        alice.button_bounds("Hide advanced")
+        blocking(checked, help_text)
+
+    def advanced_notice(blocked):
+        alice.press_button("Open room settings")
+        alice.press_button("Advanced")
+        alice.button_bounds("Copy ID")
+        notice = "This room cannot federate with other homeservers."
+        assert (notice in json.loads(alice.accessible_controls("--status"))) == blocked
+        if blocked:
+            alice.see("federate")
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/room-federation-notice.png")
+        alice.press_button("Back to chat")
+
     def replace(text):
         alice.xdo("key", "ctrl+a")
         alice.xdo("type", text)
@@ -122,6 +219,10 @@ def run(alice, server, original, until):
     alice.press_button("Anyone can join")
     alice.press_button("Create a public room instead")
     alice.xdo("type", "Nursery")
+    expand(False, INTERNAL)
+    alice.press_checkbox(BLOCK)
+    blocking(True, INTERNAL)
+    alice.press_button("Hide advanced")
     alice.click("Topic", 28)
     alice.xdo("type", "Discarded")
     alice.see("Discarded")
@@ -142,6 +243,11 @@ def run(alice, server, original, until):
     assert "Ask to join" not in json.loads(alice.accessible_controls())
     listing(None)
     holds["discard"].set()
+    expand(False, INTERNAL)
+    alice.press_checkbox(BLOCK)
+    blocking(True, INTERNAL)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/room-federation-internal.png")
+    alice.press_button("Hide advanced")
     alice.press_button("Private")
     alice.button_bounds("Encryption: off")
     alice.press_button("Public and listed")
@@ -183,10 +289,13 @@ def run(alice, server, original, until):
     create_release.set()
     status("This room address is already in use.")
     assert api("directory/room/%23sprout%3Achatrix.test", owner)["room_id"] == other
+    assert creates[0]["creation_content"]["m.federate"] is False
     replace("bad#alias")
     alice.xdo("key", "Return")
     status(invalid)
     replace("sprout")
+    expand(True, INTERNAL)
+    alice.press_button("Hide advanced")
     alice.click("Topic", 28)
     alice.press_button("Create room")
     until("taken address checked again", lambda: checks.count("#sprout:chatrix.test") == 3)
@@ -201,6 +310,8 @@ def run(alice, server, original, until):
     assert state(public)["m.room.canonical_alias"]["alias"] == "#glasshouse:chatrix.test"
     assert api("directory/room/%23glasshouse%3Achatrix.test", bob)["room_id"] == public
     access(public, "public", True, False)
+    federation(creates[-1], state(public)["m.room.create"], True)
+    assert "m.federate" not in state(original)["m.room.create"]
     assert state(original).get("m.room.topic") == original_topic
     assert state(original)["m.room.join_rules"]["join_rule"] == "invite"
     assert state(original)["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
@@ -247,6 +358,8 @@ def run(alice, server, original, until):
     private = created("Seedlings", public, "  First shoots  ")
     assert len(creates) == 3
     access(private, "invite", False, True)
+    federation(creates[-1], state(private)["m.room.create"], False)
+    advanced_notice(False)
     assert "m.room.topic" not in state(public)
     print("PASS: Cancel and Escape discarded the topic. Synapse had no topic event for Glasshouse and kept the exact topic submitted with Enter for Seedlings.", flush=True)
     assert "m.room.encryption" not in state(public)
@@ -260,7 +373,7 @@ def run(alice, server, original, until):
 
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
-    (alice.config / "config.json").write_text(json.dumps({"features":{"feature_ask_to_join":True}}))
+    (alice.config / "config.json").write_text(json.dumps({"features":{"feature_ask_to_join":True}, "default_federate":False}))
     alice.start()
     alice.see("Bluebell", left=440)
     open_access()
@@ -268,6 +381,11 @@ def run(alice, server, original, until):
     alice.press_button("Create a public room instead")
     selected("Public and listed")
     alice.xdo("type", "Arbour")
+    expand(True, EXTERNAL)
+    alice.press_checkbox(BLOCK)
+    blocking(False, EXTERNAL)
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/room-federation-external.png")
+    alice.press_button("Hide advanced")
     alice.press_button("Create room")
     status("Enter a room address.")
     alice.xdo("type", "abandoned")
@@ -294,14 +412,19 @@ def run(alice, server, original, until):
     status("your server does not support Ask to join")
     assert len(creates) == 3
     versions = None
+    expand(False, EXTERNAL)
+    alice.press_button("Hide advanced")
     alice.press_button("Create room")
     arbour = created("Arbour", original)
     assert len(creates) == 4 and "room_version" not in creates[-1]
     access(arbour, "knock", False, False)
+    federation(creates[-1], state(arbour)["m.room.create"], False)
     print("PASS: Ask to join cancelled the pending public address check and started listed. The unchecked box and encryption choice survived visibility changes. Removing server support blocked creation. Retry created one unlisted, unencrypted Arbour without an alias.", flush=True)
 
     alice.click("Glasshouse", left=70, right=438)
     alice.button_bounds("Room info: Glasshouse")
+    advanced_notice(True)
+    print("PASS: Cancel reset the block. The next choice survived collapse, Private, Public and the failed create. Synapse stored m.federate=false and Advanced warned in Glasshouse after restart.", flush=True)
     open_access()
     alice.press_button("Enable encryption")
     alice.press_button("Create a private room instead")
@@ -319,6 +442,8 @@ def run(alice, server, original, until):
     assert len(creates) == 5 and creates[-1]["room_version"] == "7"
     assert state(orangery)["m.room.create"]["room_version"] == "7"
     access(orangery, "knock", True, True)
+    federation(creates[-1], state(orangery)["m.room.create"], True)
+    print("PASS: With default_federate=false, unchecking the block in Arbour omitted m.federate. Unopened advanced settings kept Orangery local. Seedlings used the federated default and had no Advanced warning.", flush=True)
     assert checks.count("#abandoned:chatrix.test") == 1
     path = quote(orangery, safe="")
     def membership():

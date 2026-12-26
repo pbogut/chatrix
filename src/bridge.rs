@@ -1038,6 +1038,7 @@ pub fn chat(
                     name: id,
                     access: NewRoomAccess::Preset { public: args.boolean(1)? },
                     encrypted: args.boolean(2)?,
+                    federate: true,
                     topic: creation_topic(args, 3)?,
                 },
                 "createRoomListSection" => RoomAction::CreateSection {
@@ -1898,6 +1899,7 @@ pub fn account(
     let qr_state = state.clone();
     let login_image = state.clone();
     let guests_enabled = backend.guests_enabled;
+    let default_federate = backend.default_federate;
     let login_language_selector = backend.login_language_selector;
     let log_picker = account_picker.clone();
     let log_backend = backend.clone();
@@ -2366,6 +2368,7 @@ pub fn account(
                 "allowDeactivation":s.setting_defaults.deactivate.unwrap_or(true),
                 "roomHistorySettings":s.setting_defaults.room_history_settings.unwrap_or(true),
                 "roomCreation":s.room_creation,
+                "defaultFederate":default_federate,
                 "roomInvites":s.visible_other_rooms().filter(|r| r.membership == "invited" && !r.space).map(|r| &r.id).collect::<Vec<_>>(),
                 "room":s.selection.room,"space":s.selection.space, "avatarUpload":s.avatar_upload, "sidebar":s.sidebar(),
                 "canChangeAvatar":s.can_change_avatar,
@@ -2492,6 +2495,7 @@ pub fn account(
                 "createRoom" => Command::Room(RoomAction::Create {
                     name:arg(1)?, encrypted:args.boolean(3)?,
                     topic:creation_topic(args, 4)?,
+                    federate:args.boolean(6)?,
                     access:match args.string(2)? {
                         "invite" => NewRoomAccess::Invite,
                         "public" => NewRoomAccess::Public { alias:arg(5)? },

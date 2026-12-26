@@ -84,15 +84,21 @@ def chatrix(app, server, workshop, until, other):
         app.button_bounds("Cancel room creation")
         app.see("Lupin", left=70, right=438)
         assert "Close room switcher" not in json.loads(app.accessible_controls())
-    def private_created(history):
+    def private_created(history, blocked):
         room = until("new room selected", lambda: app.selected() if app.selected() != original_room else None)
         state = room_state(room)
+        if blocked:
+            assert state["m.room.create"]["m.federate"] is False
+        else:
+            assert "m.federate" not in state["m.room.create"]
         assert state["m.room.join_rules"]["join_rule"] == "invite"
         assert state["m.room.history_visibility"]["history_visibility"] == history
         assert state["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
         app.all_rooms()
         app.click("Encrypted", left=70, right=438)
         app.see("HeatherDraft", left=440)
+    config["default_federate"] = False
+    config.setdefault("setting_defaults", {})["UIFeature.advancedSettings"] = False
     restart(False)
     before = set(api(server, token, "joined_rooms")["joined_rooms"])
     picker("Public spaces")
@@ -105,20 +111,24 @@ def chatrix(app, server, workshop, until, other):
     app.click("Name", left=70, right=438)
     app.xdo("type", "Fernery")
     app.press_button("Create with this name")
-    private_created("shared")
+    private_created("shared", False)
     restart(False)
     app.press_button("Open room settings")
     app.press_button("Security & Privacy")
     app.press_button("Anyone can join")
     app.press_button("Create a public room instead")
     until("alternative creation form", lambda: "Create room" in json.loads(app.accessible_controls()))
-    assert {"Private", "Public and listed"}.isdisjoint(json.loads(app.accessible_controls()))
+    assert {"Private", "Public and listed", "Show advanced", "Hide advanced"}.isdisjoint(json.loads(app.accessible_controls()))
+    assert not app.accessible_controls("--checked", "Block anyone not part of chatrix.test from ever joining this room.").strip()
     app.xdo("type", "Cowslip")
     app.press_button("Encryption: off")
     app.button_bounds("Encryption: on")
     app.press_button("Create room")
-    private_created("invited")
+    private_created("invited", True)
+    print("PASS: Hiding advanced settings kept default_federate=false for Cowslip. Directory creation still omitted m.federate for Fernery.", flush=True)
     assert room_state(original_room)["m.room.join_rules"]["join_rule"] == "invite"
+    config.pop("default_federate")
+    config["setting_defaults"].pop("UIFeature.advancedSettings")
     config["features"] = {"feature_ask_to_join":True}
     restart(False)
     app.press_button("Open room settings")
@@ -173,7 +183,7 @@ def chatrix(app, server, workshop, until, other):
     peer.see("Public", left=70, right=438)
     peer.xdo("key", "alt+F4")
     assert peer.app.wait(timeout=15) == 0
-    (peer.config / "config.json").write_text(json.dumps({"features":{"feature_ask_to_join":True}}))
+    (peer.config / "config.json").write_text(json.dumps({"features":{"feature_ask_to_join":True}, "default_federate":True}))
     peer.start()
     peer.all_rooms()
     peer.click("Encrypted", left=70, right=438)
@@ -187,6 +197,9 @@ def chatrix(app, server, workshop, until, other):
         assert {"Encryption: on", "Encryption: off"}.isdisjoint(json.loads(peer.accessible_controls()))
     locked("Encryption disabled by server")
     peer.xdo("type", "Crocus")
+    peer.press_button("Show advanced")
+    until("federation on", lambda: peer.accessible_controls("--checked", "Block anyone not part of chatrix.test from ever joining this room.").strip() == "false")
+    peer.press_button("Hide advanced")
     peer.press_button("Private")
     locked("Encryption required by server")
     peer.press_button("Public and listed")
@@ -196,6 +209,7 @@ def chatrix(app, server, workshop, until, other):
     peer.press_button("Create room")
     peer.button_bounds("Room info: Crocus")
     crocus = room_state(peer.selected())
+    assert "m.federate" not in crocus["m.room.create"]
     assert crocus["m.room.join_rules"]["join_rule"] == "knock"
     assert crocus["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
     print("PASS: The public preset stayed locked off. Private and Ask to join stayed locked on, and Synapse recorded Megolm and knock in Crocus.", flush=True)

@@ -398,6 +398,8 @@ If a warning offers **Create a public room instead** or **Create a private room 
 
 **Public and listed** requires a room address. With `feature_ask_to_join` enabled and a compatible homeserver, **Ask to join** lets you choose whether to list the room without giving it an address. People still need approval to join. The directory box starts checked if the form opened on Public. Switching back to Private or Ask to join restores your encryption choice unless the server sets it.
 
+Choose **Show advanced** to block people on other homeservers from joining the new room, even by invitation. This choice is permanent. **Hide advanced** keeps your selection. In `config.json`, setting `default_federate` to `false` checks the box by default. Setting `UIFeature.advancedSettings` to `false` under `setting_defaults` hides the control and keeps the deployment default.
+
 **Room settings > Notifications** lets you mute a room, notify only for mentions and keywords, notify for all messages, or inherit your account rules. In **Account settings > Notifications**, you can silence the whole account or enable desktop alerts on this device. Turn off **Message preview** to keep the message text out of desktop notifications. Clicking an alert opens the room.
 
 **Audible notifications** controls sound independently of desktop banners. Chatrix plays a short tone when the matching Matrix push rule requests sound. The current room stays quiet while you are viewing it.

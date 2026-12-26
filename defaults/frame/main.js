@@ -585,7 +585,7 @@ export default class Account extends View {
     const draft = this.newRoom = {
       name:InputState.new({placeholder:"Room name"}), topic:InputState.new({placeholder:"Room topic"}),
       address:InputState.new({placeholder:"Room address"}), join:isPublic ? "public" : "invite",
-      listKnock:isPublic, encrypted,
+      listKnock:isPublic, encrypted, advanced:false, blockRemote:!details().defaultFederate,
     };
     for (const input of [draft.name, draft.topic, draft.address]) {
       input.on("change", (_, cx) => {
@@ -610,7 +610,9 @@ export default class Account extends View {
     if (!name.trim()) {
       this.error = "Enter a room name"; draft.name.focus(); cx.notify(); return;
     }
-    if (draft.join !== "public") return this.run(cx, "createRoom", name, draft.join, encrypted, topic, draft.listKnock);
+    const submit = (cx, aliasOrListing) =>
+      this.run(cx, "createRoom", name, draft.join, encrypted, topic, aliasOrListing, !draft.blockRemote);
+    if (draft.join !== "public") return submit(cx, draft.listKnock);
     const address = draft.address.value();
     // The check is cancellable. Only lock the form once we send createRoom.
     const check = draft.check = {};
@@ -625,7 +627,7 @@ export default class Account extends View {
       if (error !== null) {
         this.error = error; draft.address.focus(); cx.notify(); return;
       }
-      this.run(cx, "createRoom", name, "public", encrypted, topic, address);
+      submit(cx, address);
     });
   }
   openAliases(cx) {
@@ -3009,7 +3011,7 @@ export default class Account extends View {
       if (v) {
         content.child(label("Internal ID: " + v.id)).child(button("copy-id", "Copy ID", cx => cx.write_to_clipboard(v.id)))
           .child(label("Room version: " + v.version))
-          .when(!v.federated, el => el.child(label("This room cannot federate with other homeservers.")))
+          .when(!v.federated, el => el.child(statusLabel("This room cannot federate with other homeservers.")))
           .when(v.predecessor, el => el.child(button("predecessor", "Open predecessor", cx => this.run(cx, "visitPredecessor", v.predecessor))))
           .when(v.successor, el => el.child(button("replacement", "Open replacement", cx => this.run(cx, "visitRoom", v.successor)))
             .when(v.inviteError, d => d.child(label("Upgraded, but invitations could not be completed: " + v.inviteError)))
@@ -3187,7 +3189,16 @@ export default class Account extends View {
             })
             .when(selected, el => el.child(svg("shipped/icons/check.svg").w(16).h(16))).child(title);
         };
-        const directory = "Make this room visible in the public room directory.";
+        const checkbox = (key, title, help = "") => Checkbox.new("new-room-" + key)
+          .checked(draft[key]).accessibility_label(title, help)
+          .disabled(!!this.busy).cursor_pointer().flex().items_center().gap(8).p(6).rounded(6)
+          .hover(row => row.bg(c.field)).focus(row => row.bg(c.selected))
+          .on_change((value, cx) => {
+            if (!this.busy) { draft[key] = value; this.roomEdited(cx); }
+          })
+          .child(div().w(18).h(18).flex_none().rounded(4).border(1).border_color(c.muted)
+            .when(draft[key], box => box.child(svg("shipped/icons/check.svg").size_full())))
+          .child(v_flex().flex_1().min_w(0).gap(2).child(title).when(!!help, el => el.child(label(help))));
         inlineError = !!this.error;
         content.key_context("ChatrixCreateRoom")
           .on_action("create-room", (_, cx) => create(cx))
@@ -3202,15 +3213,7 @@ export default class Account extends View {
             .when(p.allowPublicRooms, row => row.child(visibility("public", "Public and listed"))) : label("Private"))
           .when(draft.join === "knock", el => el
             .child(label("Anyone can request to join. An admin or moderator must approve each request."))
-            .child(Checkbox.new("new-room-directory").checked(draft.listKnock).accessibility_label(directory)
-              .disabled(!!this.busy).cursor_pointer().flex().items_center().gap(8).p(6).rounded(6)
-              .hover(row => row.bg(c.field)).focus(row => row.bg(c.selected))
-              .on_change((value, cx) => {
-                if (!this.busy) { draft.listKnock = value; this.roomEdited(cx); }
-              })
-              .child(div().w(18).h(18).flex_none().rounded(4).border(1).border_color(c.muted)
-                .when(draft.listKnock, box => box.child(svg("shipped/icons/check.svg").size_full())))
-              .child(directory)))
+            .child(checkbox("listKnock", "Make this room visible in the public room directory.")))
           .when(isPublic, el => el.child(v_flex().gap(3).child(label("Room address"))
             .child(h_flex().items_center().gap(5).child(label("#"))
               .child(Input.new(draft.address).accessibility_label("Room address on " + suffix.slice(1))
@@ -3221,10 +3224,20 @@ export default class Account extends View {
             : button("new-room-encryption", encrypted ? "Encryption: on" : "Encryption: off", cx => {
             if (!this.busy) { draft.encrypted = !encrypted; this.roomEdited(cx); }
           }).disabled(!!this.busy))
+          .when(s.advancedSettings, el => el
+            .child(button("new-room-advanced", draft.advanced ? "Hide advanced" : "Show advanced", cx => {
+              if (!this.busy) { draft.advanced = !draft.advanced; cx.notify(); }
+            }).disabled(!!this.busy))
+            .when(draft.advanced, row => row.child(checkbox("blockRemote",
+              `Block anyone not part of ${suffix.slice(1)} from ever joining this room.`,
+              s.defaultFederate
+                ? "You might enable this if the room will only be used for collaborating with internal teams on your homeserver. This cannot be changed later."
+                : "You might disable this if the room will be used for collaborating with external teams who have their own homeserver. This cannot be changed later."))))
           .when(!!draft.check, el => el.child(statusLabel("Checking room address…")))
           .when(inlineError, el => el.child(statusLabel(this.error.replace(/^`account\.\w+`: /, "")).text_color(c.criticalText)))
-          .child(button("create-room", "Create room", create).disabled(!!this.busy || !!draft.check))
-          .child(button("cancel-create", "Cancel", cancel).disabled(!!this.busy));
+          .child(h_flex().gap(8)
+            .child(button("create-room", "Create room", create).flex_1().disabled(!!this.busy || !!draft.check))
+            .child(button("cancel-create", "Cancel", cancel).flex_1().disabled(!!this.busy)));
       }
       else if (this.confirmEncryption) {
         const publicRoom = this.confirmEncryption === "public";
