@@ -581,6 +581,12 @@ In both themes, `--visual` measured the four profile actions at x=817 and y=491,
 
 `--roles` rejected 7.5 and saved 75 on Bob's profile without losing custom room data. Alice promoted him with Enter. Bob confirmed his own demotion, cancelled a promotion to his own level and lost the open confirmation when Alice lowered his power. Default restored the room's level of 5.
 
+`--role-order` compares [Roles & Permissions](docs/element-controls.md#room-and-space-settings--roles--permissions) in the encrypted workshop and Lab on one Synapse. In Element Desktop 1.12.25 and Chatrix, `_ivy` preceded `-ash` at 25 and `elm` preceded `Yarrow` at -2. Lab's explicit admin sorted last. Neither v12 creator appeared in the workshop's override lists. Chatrix kept both read-only in All.
+
+Changing Default role from 0 to 5 moved Charlie into Muted and took Amber out of Privileged. Both kept their explicit levels. Bob inherited 5 and could set the topic. His desktop showed the new default. Synapse kept the custom event threshold and the nested extension. Alice searched for `sAGe` and saw Charlie appear in Privileged on promotion. Member set him back to an explicit 0.
+
+With Alice's sync paused, `--role-order` confirmed that a pending promotion could not overwrite a new mute or a change to the default that put Charlie below it. A stale reset of Lab's default left the newer 50 intact. Revoking Bob's edit permission closed his open confirmation.
+
 `--identity` kept Alice's profile open on Bob's device across an identity reset. The 20 px Verified badge changed to Verify User. Comparing the new code restored the badge and Bob's signature covered only the new master key. `--accessibility` showed verification as unavailable for a contact without cross-signing keys.
 
 Both DM windows in `--identity` displayed a verification request with the other person's Matrix ID. The sender saw "You sent a verification request" and the recipient saw "alice wants to verify". Both context menus offered Copy link and omitted Forward.

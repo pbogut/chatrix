@@ -1566,6 +1566,10 @@ with ExitStack() as cleanup:
     elif sys.argv[1:] == ["--polls"]:
         from poll_journey import check_paging
         check_paging(alice, SERVER, cleanup, until)
+    elif sys.argv[1:] == ["--role-order"]:
+        from role_order_journey import chatrix
+        chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
+        sys.exit(0)
     else:
         alice.login()
     if sys.argv[1:] == ["--section-keys"]:

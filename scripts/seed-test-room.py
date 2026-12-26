@@ -69,6 +69,8 @@ version = {}
 if sys.argv[5:] == ["--upgrade"]:
     versions = api("GET", "capabilities", token=tokens[0])["capabilities"]["m.room_versions"]["available"]
     version["room_version"] = next(v for v in versions if versions[v] == "unstable" and v.startswith("org.matrix.msc3757."))
+if sys.argv[5:] == ["--role-order"]:
+    version = {"room_version": "12", "creation_content": {"additional_creators": ["@fern:chatrix.test"]}}
 room = api("POST", "createRoom", {**version, "name": "Encrypted workshop", "invite": [b["user_id"]],
            "initial_state": [{"type": "m.room.encryption", "state_key": "",
                               "content": {"algorithm": "m.megolm.v1.aes-sha2"}},
@@ -80,7 +82,12 @@ if sys.argv[5:] == ["--search-index"]:
     member = "rooms/" + quote(room, safe="") + "/state/m.room.member/" + quote(b["user_id"], safe="")
     original = api("GET", member, token=tokens[1])
     api("PUT", member, {**original, "displayname":"Juniper"}, tokens[1])
+if sys.argv[5:] == ["--role-order"]:
+    version = {"room_version": "11"}
 space = api("POST", "createRoom", {**version, "name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
+if sys.argv[5:] == ["--role-order"]:
+    from role_order_journey import seed
+    seed(room, space, api, login, a, b)
 if sys.argv[5:] in (["--roles"], ["--recent-searches"]):
     charlie = login("charlie")
     api("POST", "rooms/" + quote(room, safe="") + "/invite", {"user_id":charlie["user_id"]}, tokens[0])
