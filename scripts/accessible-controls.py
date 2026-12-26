@@ -14,6 +14,7 @@ pid = int(sys.argv[1])
 buttons = {}
 focused = []
 tabs = []
+tab_layout = {}
 radios = []
 switches = {}
 text = []
@@ -64,6 +65,10 @@ def visit(node):
         rect = node.get_extents(Atspi.CoordType.WINDOW)
         tabs.append([node.get_name(), node.get_state_set().contains(Atspi.StateType.SELECTED),
                      rect.x, rect.y, rect.width, rect.height])
+    if sys.argv[2:3] == ["--tab-layout"] and actual in (Atspi.Role.PAGE_TAB_LIST, Atspi.Role.SCROLL_PANE):
+        rect = node.get_extents(Atspi.CoordType.WINDOW)
+        key = "tabs" if actual == Atspi.Role.PAGE_TAB_LIST else node.get_name()
+        tab_layout[key] = [rect.x, rect.y, rect.width, rect.height]
     if actual == role or (role == Atspi.Role.PUSH_BUTTON and actual in (Atspi.Role.TOGGLE_BUTTON, Atspi.Role.PAGE_TAB)):
         # Optional horizontal bounds disambiguate a rail avatar from a child
         # with the same name in the contents panel.
@@ -89,6 +94,8 @@ if sys.argv[2:3] == ["--text"]:
     print(json.dumps(text))
 elif sys.argv[2:3] == ["--tabs"]:
     print(json.dumps(tabs))
+elif sys.argv[2:3] == ["--tab-layout"]:
+    print(json.dumps(tab_layout))
 elif sys.argv[2:3] == ["--radios"]:
     print(json.dumps(radios))
 elif sys.argv[2:3] == ["--switches"]:

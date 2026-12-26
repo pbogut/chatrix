@@ -10,6 +10,8 @@ export function offersPeople({space}, access) {
   return !space && askToJoin(access);
 }
 
+const panelGap = 8;
+
 // Keep handles by destination. People can appear or disappear during sync.
 export class RoomTabs extends SettingsTabs {
   constructor(cx, open) {
@@ -29,11 +31,37 @@ export class RoomTabs extends SettingsTabs {
     cx.bind_keys([{keystroke:"escape", action:"close-room-settings", context:"ChatrixRoomSettings"}]);
   }
   panel(locked) {
-    return v_flex().id("room-settings-page").h_full().gap(8).pr(14)
+    return v_flex().id("room-settings-page").h_full().gap(panelGap).pr(14)
       .overflow_y_scrollbar().track_scroll(this.body)
       .key_context("ChatrixRoomSettings").on_action("close-room-settings", () => {
         if (!locked) closeSettings();
       });
+  }
+  profilePanel(editor, locked, form, actions, feedback) {
+    const panel = this.panel(locked);
+    if (feedback && feedback !== editor.feedback) this.body.scroll_to_item(1);
+    editor.feedback = feedback;
+
+    // The form and the feedback block are the first two children. Follow a
+    // reflow only if the user could see the block before the size changed.
+    const sizes = editor.profileSizes ??= {};
+    const measure = part => ({height}, cx) => {
+      const offset = this.body.offset().y;
+      const visible = () => {
+        const top = sizes.form + panelGap - offset;
+        return top >= 0 && top + sizes.actions <= sizes.panel;
+      };
+      const wasVisible = visible();
+      sizes[part] = height;
+      if (feedback && wasVisible && !visible()) {
+        this.body.scroll_to_item(1);
+        cx.notify();
+      }
+    };
+    panel.on_size_change(measure("panel"))
+      .child(form.id("profile-fields").on_size_change(measure("form")));
+    if (actions) panel.child(actions.id("profile-actions").on_size_change(measure("actions")));
+    return panel;
   }
   focusPage(name, cx) {
     this.focus(this.visible.findIndex(tab => tab.name === name), cx);

@@ -4190,15 +4190,9 @@ export default class Account extends View {
       };
       const topicAndSave = form => {
         form.child(roomField(f.space ? "Description" : "Room Topic", this.topic, f.canTopic));
-        const panel = this.roomTabs.panel(this.busy || this.editor.savingMedia).child(form);
-        // Keep even a long read-only topic outside the block we reveal.
-        // Ordinary edits leave the user's scroll position alone.
         const feedback = !this.busy && (inlineError || blockedPicture || blockedText)
           && `${this.error}:${blockedPicture}:${blockedText}`;
-        if (feedback && feedback !== this.editor.feedback) this.roomTabs.body.scroll_to_item(1);
-        this.editor.feedback = feedback;
-        if (!changes.length && !inlineError) return panel;
-        return panel.child(v_flex().flex_none().gap(8)
+        const actions = (changes.length || inlineError) && v_flex().flex_none().gap(8)
           .when(inlineError, el => el.child(statusLabel(this.error).text_color(c.criticalText)))
           .when(blockedPicture, el => el.child(statusLabel(t("You no longer have permission to change this picture."))))
           .when(blockedText, el => el.child(statusLabel("You no longer have permission to save this text.")))
@@ -4208,7 +4202,8 @@ export default class Account extends View {
               if (this.busy) return;
               this.roomName.set_value(f.name); this.topic.set_value(f.topic);
               this.draft = null; this.info = ""; this.error = ""; cx.notify();
-            }).disabled(!!this.busy)))));
+            }).disabled(!!this.busy))));
+        return this.roomTabs.profilePanel(this.editor, this.busy || this.editor.savingMedia, form, actions, feedback);
       };
       const navigation = roomProfile ? h_flex().flex_wrap().gap(8) : content;
       const backButton = roomProfile ? accountButton : button;

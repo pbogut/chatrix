@@ -192,13 +192,32 @@ def run(app, server, workshop, root, until, owner):
     def pick(path, color):
         app.press_button("Choose picture")
         app.pick_file(path)
-        until("picture preview", lambda: app.swatch(color))
+        try:
+            until("picture preview", lambda: app.swatch(color))
+        except AssertionError:
+            print(f"{kind} preview for {path.name}:", app.accessible_controls("--status"), flush=True)
+            app.run("import", "-window", app.window, Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "preview-failure.png")
+            raise
 
     def visible(box):
         # The form shares the tab list's top and ends above the 32 px bottom inset.
         top, left, usable = next(size[2:] for size in SIZES if size[0] == width)
         x, y, w, h = box
         return w > 0 and h > 0 and left <= x <= left + usable - w and top <= y <= 740 - 32 - h
+
+    def panel():
+        # AT-SPI includes scrolled children in the pane's vertical bounds.
+        # The adjacent tab list shares its viewport and doesn't overflow here.
+        layout = json.loads(app.accessible_controls("--tab-layout"))
+        pane, tabs = layout["General"], layout["tabs"]
+        return [pane[0], tabs[1], pane[2], tabs[3]]
+
+    def resize(to):
+        nonlocal width
+        width = to
+        app.xdo("windowsize", "--sync", app.window, width, 740)
+        left = next(size[3] for size in SIZES if size[0] == width)
+        until("General resized", lambda: panel()[0] == left, 5)
 
     def click_action(label, *, initial=False):
         box = app.button_bounds(label)
@@ -210,33 +229,116 @@ def run(app, server, workshop, root, until, owner):
         app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
 
     def check_feedback(reason):
+        frame = panel()
+        top, left, usable = next(size[2:] for size in SIZES if size[0] == width)
+        assert frame == [left, top, usable + 14, 740 - 32 - top], frame
         save_box, cancel_box = app.button_bounds("Save changes"), app.button_bounds("Cancel")
         statuses = json.loads(app.accessible_controls("--status"))
         messages = [s for s in statuses if "Not saved:" in s or "no longer have permission" in s]
         assert messages, statuses
         bounds = [json.loads(app.accessible_controls("--status-bounds", s)) for s in messages]
         print(f"Chatrix {kind} {width} after {reason}: Save {save_box}, Cancel {cancel_box}, "
-              f"feedback {bounds}, requests {writes}", flush=True)
+              f"feedback {bounds}, panel {frame}, requests {writes}", flush=True)
         artifact = Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / f"{kind}-{width}-{reason}-{'-'.join(writes)}.png"
         app.run("import", "-window", app.window, str(artifact))
         assert all(visible(box) for box in [save_box, cancel_box, *bounds]), (save_box, cancel_box, bounds)
+        y = max(b[1] + b[3] for b in bounds) + 8
+        assert save_box == [left, y, 117, 30] and cancel_box == [left + 123, y, 64, 30]
+        assert all(box[0::2] == [left, usable] for box in bounds)
+        return messages
 
-    def check_keys():
-        for key, label in [("Tab", "Save changes"), ("Tab", "Cancel"), ("shift+Tab", "Save changes")]:
+    def check_keys(*, read_only=False):
+        steps = [("Tab", "Cancel"), ("shift+Tab", "Save changes")]
+        if read_only:
+            app.focus_button("Save changes")
+        else:
+            steps.insert(0, ("Tab", "Save changes"))
+        for key, label in steps:
             app.xdo("key", key)
             until("focus on " + label, lambda: label in json.loads(app.accessible_controls("--focused")), 5)
             assert visible(app.button_bounds(label)), (kind, width, label)
 
-    def save(failure=None, *, initial=False):
+    def save(failure=None, *, initial=False, keyboard=False):
         nonlocal reject
         reject = failure
         writes.clear()
-        click_action("Save changes", initial=initial)
+        if keyboard:
+            app.xdo("key", "Return")
+        else:
+            click_action("Save changes", initial=initial)
         if failure:
             until(failure + " error", lambda: failure in writes and failure + " refused" in app.accessible_controls("--status"))
-            check_feedback(failure)
-        else:
-            until("saved", lambda: "Save changes" not in buttons())
+            return check_feedback(failure)
+        until("saved", lambda: "Save changes" not in buttons())
+
+    def check_reflow():
+        powers = read("power_levels")
+        restricted = {**powers, "events": {**powers["events"], "m.room.topic": 50}}
+        long_text = "Greenhouse doors open at sunrise. " * 26 + "End"
+        for text, to in [("Garden", 640), (long_text, 1120), (long_text, 640)]:
+            if read("topic")["topic"] != text:
+                matrix(server, laptop, state + "topic", {"topic": text})
+            check(topic, text)
+            pick(sample, orange)
+            error = save("avatar", initial=True)
+            assert writes == ["upload", "avatar"], writes
+            assert len(error) == 1 and error[0].startswith("Not saved: picture.")
+            # Measure before any wheel, focus or retry can move the form.
+            if to == 640:
+                resize(640)
+                assert check_feedback("resize-long" if text == long_text else "resize") == error
+            if text == long_text:
+                matrix(server, owner, state + "power_levels", restricted)
+                label = ("Room Topic" if kind == "room" else "Description") + ": " + text
+                box = json.loads(until("read-only topic", lambda: app.accessible_controls("--status-bounds", label).strip()))
+                print(f"Chatrix {kind} {width} read-only {topic}: {box}", flush=True)
+                assert box[2:] == ([638, 352] if width == 1120 else [258, 924]), box
+                assert check_feedback("read-only") == error
+            for keyboard in (False, True):
+                if keyboard:
+                    if text != long_text:
+                        check(topic, text)
+                    check_keys(read_only=text == long_text)
+                retry = save("avatar", keyboard=keyboard)
+                assert retry == error and writes == ["avatar"] and urls[-1] == urls[-2], writes
+            writes.clear()
+            click_action("Cancel")
+            until("discarded picture", lambda: "Save changes" not in buttons())
+            assert not writes and read("avatar") == avatar and read("topic")["topic"] == text
+            if text == long_text:
+                matrix(server, owner, state + "power_levels", powers)
+                until("topic permission restored", lambda: text not in app.accessible_controls("--status"))
+            if width != 1120:
+                resize(1120)
+            scroll_down()
+        print(f"PASS: {kind} kept the same refusal and both actions through resize and read-only {topic}. Click and Enter reused the upload. Cancel sent nothing.", flush=True)
+
+        # A deliberate scroll back to the fields must survive typing and reflow.
+        app.press_button("Remove picture")
+        save("avatar", initial=True)
+        matrix(server, owner, state + "power_levels", restricted)
+        until("read-only text", lambda: long_text in app.accessible_controls("--status"))
+        check_feedback("before-scroll")
+        app.xdo("mousemove", "--window", app.window, 560, 580, "click", "--repeat", 18, 4)
+        until("top of General", lambda: app.button_bounds("Back to settings")[1] == 140)
+        edit("Name", "Sequoia")
+        assert app.button_bounds("Back to settings")[1] == 140
+        resize(640)
+        app.xdo("key", "End", "type", "Grove")
+        app.check_focused_text("SequoiaGrove")
+        assert app.button_bounds("Back to settings")[1] == 135 and not visible(app.button_bounds("Save changes"))
+        assert "avatar refused" in app.accessible_controls("--status")
+        matrix(server, owner, state + "power_levels", powers)
+        until("editable text", lambda: long_text not in app.accessible_controls("--status"))
+        app.xdo("key", "End", "type", "s")
+        app.check_focused_text("SequoiaGroves")
+        scroll_down()
+        click_action("Cancel")
+        until("discarded name and picture", lambda: "Save changes" not in buttons())
+        matrix(server, laptop, state + "topic", {"topic": ""})
+        resize(1120)
+        scroll_down()
+        print(f"PASS: {kind} kept the manual scroll position and focused name through typing and resize.", flush=True)
 
     width = 1120
     for kind, target, topic in [("room", workshop, "Topic"), ("space", lab, "Description")]:
@@ -250,6 +352,7 @@ def run(app, server, workshop, root, until, owner):
         avatar = read("avatar")
         initial = read("name")["name"]
         general(target == lab)
+        check_reflow()
         before = app.button_bounds("Choose picture")
         edit("Name", "  Fern  ")
         edit(topic, "Garden")
@@ -314,8 +417,7 @@ def run(app, server, workshop, root, until, owner):
         assert read("name")["name"] == "Sorrel" and read("topic")["topic"] == "Garden **notes**"
         print(f"PASS: {kind} corrected Iris back to Sorrel before sync. Cancel kept the correction and picture and discarded only the failed text.", flush=True)
 
-        width = 640
-        app.xdo("windowsize", "--sync", app.window, width, 740)
+        resize(640)
         scroll_down()
         before = app.button_bounds("Choose picture")
         edit("Name", "Willow")
@@ -392,8 +494,7 @@ def run(app, server, workshop, root, until, owner):
             assert writes == ["name"] and read("name")["name"] == ""
         print(f"PASS: {kind} skipped the laptop's matching edits on retry and preserved name spacing rules.", flush=True)
 
-        width = 1120
-        app.xdo("windowsize", "--sync", app.window, width, 740)
+        resize(1120)
         edit("Name", initial)
         edit(topic, "Orchard")
         pick(sample, orange)
