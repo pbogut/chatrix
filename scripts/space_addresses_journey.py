@@ -175,6 +175,7 @@ def run(alice, bob, server, get, until):
     alice.press_button("Back to Visibility")
     alice.press_button("Room directory")
     alice.press_button("Unpublish")
+    alice.press_button("Confirm unlisting")
     status(alice, "Not listed in the public directory")
     bob.press_button("Refresh listing")
     status(bob, "Not listed in the public directory")

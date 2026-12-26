@@ -82,7 +82,7 @@ declare module "chatrix" {
     tombstone: {replacementRoom: string | null; replaced: boolean} | null;
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
-    canEditTopic: boolean; canEditAvatar: boolean;
+    canEditTopic: boolean; canEditAvatar: boolean; canEditCanonicalAlias: boolean;
     stateEncrypted: boolean;
     /** Upgrade target if the current user can upgrade this older room for the join rule. */
     knockUpgrade: string | null; restrictedUpgrade: string | null;

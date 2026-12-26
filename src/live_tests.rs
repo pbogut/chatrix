@@ -23,7 +23,8 @@ async fn guest_session_reads_public_history() -> Result<()> {
     request.preset = Some(RoomPreset::PublicChat);
     // Even when the room permits every member to edit access, guests need an account.
     request.power_level_content_override = Some(Raw::new(&serde_json::json!({
-        "events": {"m.room.guest_access": 0, "m.room.history_visibility": 0, "m.room.join_rules": 0}
+        "events": {"m.room.guest_access": 0, "m.room.history_visibility": 0, "m.room.join_rules": 0,
+                   "m.room.canonical_alias": 0}
     }))?.cast_unchecked());
     request.initial_state = [
         ("m.room.guest_access", serde_json::json!({"guest_access":"can_join"})),
@@ -185,6 +186,9 @@ async fn guest_session_reads_public_history() -> Result<()> {
         (Command::Room(RoomAction::EditDirectoryServer {
             server: matrix_sdk::ruma::ServerName::parse("garden.test")?, add: true,
         }), "edit directory servers"),
+        (Command::Room(RoomAction::DirectoryVisibility {
+            room: room.room_id().to_string(), published: Some(true),
+        }), "change directory visibility"),
         (Command::ClearRoomSearches, "clear recent searches"),
         (Command::ChangePassword("current".into(), "new".into()), "change your password"),
         (Command::EditProfile(EditTarget::Account, ProfileEdit::Name("Iris".into())), "change your display name"),
@@ -558,6 +562,27 @@ async fn login(dir: &Path, name: &str, server: &str, room: &str) -> Result<Backe
     .await?;
     b.request(Command::SelectRoom(room.into())).await?;
     Ok(b)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "run scripts/test-synapse --directory-visibility"]
+async fn unsupported_space_listing() -> Result<()> {
+    let server = std::env::var("CHATRIX_TEST_SERVER")?;
+    ensure!(server.starts_with("http://127.0.0.1:"));
+    let data = tempfile::tempdir()?;
+    let room = std::env::var("CHATRIX_TEST_ROOM")?;
+    let alice = login(data.path(), "alice", &server, &room).await?;
+    let space = std::env::var("CHATRIX_TEST_SPACE")?;
+    wait(&alice, "unsupported space listing", |s| {
+        s.space_listing_supported == Some(false) && s.rooms.iter().any(|r| r.space && r.id == space)
+    }).await?;
+    for published in [None, Some(true), Some(false)] {
+        let error = alice.request(Command::Room(crate::backend::RoomAction::DirectoryVisibility {
+            room: space.clone(), published,
+        })).await.expect_err("unsupported space directory action succeeded");
+        ensure!(error.to_string() == "this space cannot be published here", "{error}");
+    }
+    Ok(())
 }
 
 async fn check_profiles(alice: &Backend, bob: &Backend, room: &str) -> Result<()> {

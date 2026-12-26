@@ -754,6 +754,15 @@ with ExitStack() as cleanup:
     BINARY = Path(binary_dir) / "chatrix"
     BINARY.hardlink_to(BUILD_BINARY)
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
+    if sys.argv[1:] == ["--directory-visibility"]:
+        from directory_visibility_journey import run
+        def desktop(name):
+            config = root / name / "config"
+            config.mkdir(parents=True)
+            (config / "config.json").write_text(json.dumps({"features": {"feature_ask_to_join": True}}))
+            return Desktop(name, root, cleanup)
+        run(desktop, SERVER, ROOM, until, cleanup, new_session("Owner"))
+        sys.exit(0)
     if sys.argv[1:] in (["--room-settings"], ["--upgrade"], ["--requests"]):
         config = root / "alice" / "config"
         config.mkdir(parents=True)
@@ -5208,6 +5217,7 @@ with ExitStack() as cleanup:
                 return json.load(response)["visibility"]
         until("ask-to-join space listed", lambda: listing_visibility() == "public")
         alice.press_button("Unpublish")
+        alice.press_button("Confirm unlisting")
         until("ask-to-join space unlisted", lambda: listing_visibility() == "private")
         alice.press_button("Back to Visibility")
         alice.see("knock")
@@ -5222,6 +5232,7 @@ with ExitStack() as cleanup:
         alice.click("Publish")
         until("space found in public directory", listed)
         alice.click("Unpublish")
+        alice.press_button("Confirm unlisting")
         until("space no longer listed", lambda: not listed())
         alice.click("chat")
         alice.see("Unsaved", left=440)

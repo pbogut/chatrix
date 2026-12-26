@@ -2299,6 +2299,7 @@ pub fn account(
                 "timezoneRemovalPending":s.appearance.removing_timezone(),
                 "searchCrawl":s.search_crawl,"crawlerDelay":s.crawler_delay_ms,
                 "privateReceiptsSupported":s.private_receipts_supported,
+                "spaceListingSupported":s.space_listing_supported,
                 "desktopNotifications":{
                     "notificationsEnabled":s.desktop_banners_enabled(),
                     "overridden":s.desktop_settings.enabled.is_some(),

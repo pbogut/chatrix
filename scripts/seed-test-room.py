@@ -86,7 +86,7 @@ if sys.argv[5:] in (["--roles"], ["--recent-searches"]):
     api("POST", "rooms/" + quote(room, safe="") + "/invite", {"user_id":charlie["user_id"]}, tokens[0])
     api("POST", "join/" + quote(room, safe=""), {}, charlie["access_token"])
     api("POST", "logout", {}, charlie["access_token"])
-if sys.argv[5:] in (["--roles"], ["--general-avatars"]):
+if sys.argv[5:] in (["--roles"], ["--general-avatars"], ["--directory-visibility"]):
     api("POST", "rooms/" + quote(space, safe="") + "/invite", {"user_id": b["user_id"]}, tokens[0])
     api("POST", "join/" + quote(space, safe=""), {}, tokens[1])
 if sys.argv[5:] == ["--general-avatars"]:

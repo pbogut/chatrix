@@ -58,6 +58,10 @@ function matchesSessionFilter(device, filter) {
   return true;
 }
 
+function offersDirectory(access, space) {
+  return (access?.knockSupported && access.join === "knock") || (space && access?.join === "public");
+}
+
 function matchingLeaveChildren(children, text) {
   if (!text.trim()) return children;
   const query = leaveSearchKey(text);
@@ -3015,15 +3019,35 @@ export default class Account extends View {
         }
       }
     } else if (this.directoryPage && this.editor) {
-      const entry = this.directoryEntry;
-      content.child(button("back", this.fields.space ? "Back to Visibility" : this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
-        if (!this.busy) { this.directoryPage = false; this.error = ""; cx.notify(); }
+      const id = this.editor.id, access = roomAccess(id), entry = this.directoryEntry;
+      const available = !this.accessPage || offersDirectory(access, this.fields.space);
+      const canEdit = available && !s.guest && access?.canEditCanonicalAlias;
+      content.child(accountButton("back", this.fields.space ? "Back to Visibility" : this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
+        this.directoryPage = false; this.error = ""; cx.notify();
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Room directory"))
-        .when(!!entry, el => el.child(statusLabel(entry.published ? "Listed in the public directory" : "Not listed in the public directory"))
-          .when(entry.canChange, d => d.child(button("publish", entry.published ? "Unpublish" : "Publish", cx =>
-            this.run(cx, "directoryVisibility", this.editor.id, !entry.published)))))
-        .child(button("refresh", "Refresh listing", cx => this.run(cx, "directoryVisibility", this.editor.id)));
+        .child(div().font_semibold().child("Room directory"));
+      if (entry) {
+        content.child(statusLabel(entry.published ? "Listed in the public directory" : "Not listed in the public directory"));
+        if (!canEdit) {
+          entry.confirm = false;
+          content.child(statusLabel(!available ? "This access rule no longer offers directory settings."
+            : "You need permission to change the main address to edit this listing."));
+        } else if (entry.confirm) {
+          content.child(label(`Remove this ${this.fields.space ? "space" : "room"} from the public directory?`))
+            .child(accountButton("confirm-unlist", "Confirm unlisting", cx => {
+              entry.confirm = false;
+              this.run(cx, "directoryVisibility", id, false);
+            }))
+            .child(accountButton("cancel-unlist", "Cancel", cx => { entry.confirm = false; cx.notify(); }));
+        } else if (entry.published) {
+          content.child(accountButton("unpublish", "Unpublish", cx => { entry.confirm = true; this.error = ""; cx.notify(); }));
+        } else if (access.join === "invite") {
+          content.child(statusLabel("Invite-only rooms cannot be published."));
+        } else {
+          content.child(accountButton("publish", "Publish", cx => this.run(cx, "directoryVisibility", id, true)));
+        }
+      }
+      if (!entry?.confirm) content.child(accountButton("refresh", "Refresh listing", cx => this.run(cx, "directoryVisibility", id)));
     } else if (this.accessPage && this.editor) {
       const id = this.editor.id, space = this.fields.space, access = roomAccess(id);
       if (!space && access?.join === "public" && this.addressCheck?.room !== id) {
@@ -3208,8 +3232,11 @@ export default class Account extends View {
             if (restricted) el.child(authorisedSpaces(id, access.allowedSpaces, c, statusLabel));
             return el;
           })
-          .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule))
-            .when(access.join === "knock", d => d.child(button("knock-directory", "Room directory", cx => this.openDirectory(cx)))))
+          .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule)))
+          .when(offersDirectory(access, space), el => {
+            if (!space || s.spaceListingSupported) return el.child(button("directory", "Room directory", cx => this.openDirectory(cx)));
+            return s.spaceListingSupported === false ? el.child(statusLabel("Your server does not support listing spaces.")) : el;
+          })
           .when(access.join === "public", el => el.child(button("advanced", this.advancedAccess ? "Hide advanced" : "Show advanced",
             cx => { this.advancedAccess = !this.advancedAccess; cx.notify(); }))
             .when(this.advancedAccess, d => d.child(accessCheckbox("guests", "Enable guest access", access.canGuests
@@ -3220,8 +3247,7 @@ export default class Account extends View {
             ? "Let people preview this space before joining.\nRecommended for public spaces."
             : "You do not have permission to change history visibility.",
             access.history === "world_readable", access.canHistory, on => on ? "world_readable" : "shared"))
-            .when(access.join === "public", el => el.child(button("directory", "Room directory", cx => this.openDirectory(cx)))
-              .child(button("addresses", "Room addresses", cx => this.openAliases(cx))));
+            .when(access.join === "public", el => el.child(button("addresses", "Room addresses", cx => this.openAliases(cx))));
         } else if (s.roomHistorySettings) {
           content.child(label("Who can read history · " + access.history));
           const sinceInvited = access.history === "invited" || access.history === "joined";
@@ -3540,7 +3566,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)

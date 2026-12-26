@@ -12,6 +12,12 @@ use matrix_sdk::{
 use serde::Serialize;
 use serde_json::{Value, json};
 
+pub(super) fn supports_space_listing(versions: &matrix_sdk::ruma::api::SupportedVersions) -> bool {
+    use matrix_sdk::ruma::api::MatrixVersion;
+    versions.versions.iter().any(|v| *v >= MatrixVersion::V1_4)
+        || versions.features.iter().any(|f| f.as_str() == "org.matrix.msc3827.stable")
+}
+
 pub(super) async fn link_content(
     space_or_room: &matrix_sdk::Room,
     kind: matrix_sdk::ruma::events::StateEventType,
@@ -695,7 +701,9 @@ impl Actor {
             }
             RoomAction::DirectoryVisibility { room, published } => {
                 use matrix_sdk::ruma::{
-                    api::MatrixVersion, events::StateEventType, room::JoinRule,
+                    api::client::state::get_state_event_for_key,
+                    events::{StateEventType, room::join_rules::RoomJoinRulesEventContent},
+                    room::JoinRule,
                 };
                 let room = client
                     .get_room(&RoomId::parse(room)?)
@@ -705,30 +713,41 @@ impl Actor {
                     "join the room to inspect its directory entry"
                 );
                 if room.is_space() {
-                    let support = client.supported_versions().await?;
                     ensure!(
-                        matches!(room.join_rule(), Some(JoinRule::Public | JoinRule::Knock))
-                            && (support.versions.iter().any(|v| *v >= MatrixVersion::V1_4)
-                                || support
-                                    .features
-                                    .iter()
-                                    .any(|f| f.as_str() == "org.matrix.msc3827.stable")),
+                        supports_space_listing(&client.supported_versions().await?),
+                        "this space cannot be published here"
+                    );
+                }
+                if published.is_some() {
+                    ensure!(!account.guest, "sign in to change directory visibility");
+                    let (_, power) = super::roles::read_levels(&room).await?;
+                    ensure!(
+                        power.user_can_send_state(room.own_user_id(), StateEventType::RoomCanonicalAlias),
+                        "your role prevents directory changes"
+                    );
+                }
+                if room.is_space() || published == Some(true) {
+                    // Synapse accepts listings for invite-only rooms. Sync can lag behind a rule change.
+                    let rule = if published.is_some() {
+                        let request = get_state_event_for_key::v3::Request::new(
+                            room.room_id().to_owned(),
+                            StateEventType::RoomJoinRules,
+                            String::new(),
+                        );
+                        let content: RoomJoinRulesEventContent =
+                            client.send(request).await?.into_content().deserialize_as_unchecked()?;
+                        content.join_rule
+                    } else {
+                        room.join_rule().unwrap_or(JoinRule::Invite)
+                    };
+                    ensure!(rule != JoinRule::Invite, "invite-only rooms cannot be published");
+                    ensure!(
+                        !room.is_space() || matches!(rule, JoinRule::Public | JoinRule::Knock),
                         "this space cannot be published here"
                     );
                 }
                 let settings = room.privacy_settings();
-                let can_publish = room
-                    .power_levels_or_default()
-                    .await
-                    .user_can_send_state(room.own_user_id(), StateEventType::RoomCanonicalAlias);
-                let publishable = room
-                    .join_rule()
-                    .is_some_and(|rule| rule != JoinRule::Invite);
                 if let Some(publish) = published {
-                    ensure!(
-                        can_publish && (!publish || publishable),
-                        "your role or the join rule prevents publication"
-                    );
                     settings
                         .update_room_visibility(if publish {
                             Visibility::Public
@@ -738,9 +757,7 @@ impl Actor {
                         .await?;
                 }
                 let listed = settings.get_room_visibility().await? == Visibility::Public;
-                return Ok(
-                    json!({"published":listed, "canChange": can_publish && (publishable || listed)}),
-                );
+                return Ok(json!({"published":listed}));
             }
             RoomAction::Access { room, key, value } => {
                 ensure!(!account.guest || key == "read", "sign in to change room access");

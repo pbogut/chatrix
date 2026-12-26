@@ -607,6 +607,10 @@ def capture(root, output, mode):
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
+                    if mode == "--directory-visibility":
+                        from directory_visibility_journey import element
+                        element(page, server, session, os.environ["CHATRIX_TEST_ROOM"], shot)
+                        return
                     if mode == "--settings-explorer":
                         from settings_explorer_journey import element
                         element(page)

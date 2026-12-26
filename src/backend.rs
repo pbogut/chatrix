@@ -363,6 +363,7 @@ pub struct State {
     device_notifications: Option<DeviceNotifications>,
     pub desktop_notices: Vec<crate::desktop::Notice>,
     pub private_receipts_supported: Option<bool>,
+    pub space_listing_supported: Option<bool>,
     pub timezone_publishing_supported: Option<bool>,
     url_preview_server: Option<bool>,
     account_url_previews: Option<bool>,
@@ -2324,6 +2325,7 @@ impl Actor {
                             activity_handle.edit(|s| {
                                 if s.device == device {
                                     s.private_receipts_supported = Some(private);
+                                    s.space_listing_supported = Some(rooms::supports_space_listing(&versions));
                                 }
                             });
                         }
