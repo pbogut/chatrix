@@ -1530,9 +1530,10 @@ impl Actor {
                     continue;
                 }
                 // A slow invite or kick must not block sync, another request or
-                // the next visit to People. Unban keeps its confirmation flow.
+                // the next visit to People. Leave guest rejection and unban
+                // confirmation on the normal room command path.
                 Event::Request(Command::Room(RoomAction::MembershipDecision { room, user, event, action }), Some(reply), None)
-                    if action == "approve" || action == "deny" =>
+                    if (action == "approve" || action == "deny") && self.account.as_ref().is_some_and(|a| !a.guest) =>
                 {
                     let handle = self.handle.clone();
                     let client = self.account.as_ref().map(|a| a.client.clone());

@@ -109,6 +109,17 @@ async fn guest_session_reads_public_history() -> Result<()> {
         == Some(user.as_str())), "stream published guest membership");
     println!("PASS: an unjoined guest streamed new messages, edits and redactions through /events without creating an SDK room or membership.");
     guest.client.join_room_by_id(room.room_id()).await?;
+    // Give the guest real targets and enough power for every moderation action.
+    let member_data = tempfile::tempdir()?;
+    let member = crate::session::NewSession::guest(member_data.path(), &server).await?;
+    member.client.join_room_by_id(room.room_id()).await?;
+    owner.client.sync_once(SyncSettings::default()).await?;
+    let powers = room.update_power_levels(vec![(&user, 100.into())]).await?;
+    room.ban_user(matrix_sdk::ruma::user_id!("@fern:chatrix.test"), None).await?;
+    room.send_state_event_raw("m.room.join_rules", "", serde_json::json!({"join_rule":"knock"})).await?;
+    let bob_data = tempfile::tempdir()?;
+    let bob = crate::session::Account::login(bob_data.path(), &server, "bob", PASSWORD).await?;
+    bob.client.knock(room.room_id().to_owned().into(), None, vec![]).await?;
     guest.client.sync_once(SyncSettings::default()).await?;
     drop(guest);
     let restored = crate::session::Account::restore(guest_data.path(), true).await?.context("missing guest session")?;
@@ -122,7 +133,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     drop(joined);
     drop(restored);
     let deployment = serde_json::from_value(serde_json::json!({
-        "show_labs_settings":true, "features":{"feature_mjolnir":true}
+        "show_labs_settings":true, "features":{"feature_mjolnir":true, "feature_ask_to_join":true}
     }))?;
     let (backend, _) = Backend::start(
         guest_data.path().to_owned(), deployment, &tokio::runtime::Handle::current(),
@@ -130,6 +141,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     wait(&backend, "restored guest room", |s| s.rooms.iter().any(|r| r.id == room.room_id().as_str())).await?;
     backend.request(Command::SelectRoom(room.room_id().to_string())).await?;
     wait(&backend, "guest message", |s| s.rows.iter().any(|r| r.body == "GuestMarigold")).await?;
+    check_guest_moderation(&backend, &room, member.client.user_id().unwrap(), &powers.event_id).await?;
     let row = backend.state.read().unwrap().rows.iter().find(|r| r.body == "GuestMarigold").unwrap().id.clone();
     use crate::backend::{EditTarget, MessageAction, People, ProfileEdit, RoomAction};
     for edit in [ProfileEdit::Name("Marigold".into()), ProfileEdit::Avatar(None)] {
@@ -527,6 +539,62 @@ async fn guest_session_reads_public_history() -> Result<()> {
         room: private.room_id().to_string(), before: None,
     })).await.expect_err("private history exposed to a guest");
     println!("PASS: stale preview requests were rejected, and the homeserver denied private history to the guest.");
+    Ok(())
+}
+
+async fn check_guest_moderation(
+    backend: &Backend, room: &matrix_sdk::Room, member: &matrix_sdk::ruma::UserId, powers: &matrix_sdk::ruma::EventId,
+) -> Result<()> {
+    use crate::backend::{RoleChange, RoomAction};
+    use matrix_sdk::ruma::api::client::state::get_state_events;
+    use serde_json::{from_value, json};
+
+    let id = room.room_id().to_string();
+    let session = backend.media.session_id().context("missing guest session")?;
+    let guest = backend.state.read().unwrap().user.clone();
+    let requests = backend.request(Command::Room(RoomAction::MembershipList { room:id.clone(), banned:false })).await?;
+    let bans = backend.request(Command::Room(RoomAction::MembershipList { room:id.clone(), banned:true })).await?;
+    let roles = backend.request(Command::Room(RoomAction::MemberRoles { room:id.clone(), change:None })).await?;
+    let permissions = backend.request(Command::Room(RoomAction::Permissions { room:id.clone(), change:None })).await?;
+    ensure!(requests[0]["approve"] == true && requests[0]["deny"] == true && bans[0]["unban"] == true,
+        "guest lacks moderation power: {requests} {bans}");
+    ensure!(roles["maximum"] == 100 && roles["users"].as_array().unwrap().iter().any(|u|
+        u["id"] == member.as_str() && u["joined"] == true && u["editable"] == true && u["level"] == 0));
+    ensure!(permissions["editable"] == true && permissions["fields"]["kick"] == 50);
+
+    for (action, row) in [("approve", &requests[0]), ("deny", &requests[0]), ("unban", &bans[0])] {
+        let error = backend.request(Command::Room(RoomAction::MembershipDecision {
+            room:id.clone(), user:row["id"].as_str().unwrap().into(), event:row["event"].as_str().unwrap().into(),
+            action:action.into(),
+        })).await.expect_err("guest moderation accepted");
+        ensure!(error.to_string() == "sign in to moderate the room", "{action}: {error}");
+    }
+    for change in [
+        RoleChange::Member(from_value(json!({
+            "id":member, "previous":0, "level":50, "defaultLevel":0, "maximum":100, "assigned":false, "noAdmin":false,
+        }))?),
+        RoleChange::AddPrivileged(from_value(json!({"members":[[member, 0]], "level":50, "defaultLevel":0}))?),
+    ] {
+        let error = backend.request(Command::Room(RoomAction::MemberRoles { room:id.clone(), change:Some(change) }))
+            .await.expect_err("guest role change accepted");
+        ensure!(error.to_string() == "sign in to change power levels", "{error}");
+    }
+    let error = backend.request(Command::Room(RoomAction::Permissions {
+        room:id.clone(), change:Some(from_value(json!({"id":"kick", "previous":50, "level":25, "defaultLevel":0}))?),
+    })).await.expect_err("guest permission change accepted");
+    ensure!(error.to_string() == "sign in to change room permissions", "{error}");
+    let error = backend.request(Command::Room(RoomAction::ConfirmOwnRole {
+        room:id, user:guest, level:None, effective:0,
+    })).await.expect_err("guest self-demotion accepted");
+    ensure!(error.to_string() == "sign in to change power levels", "{error}");
+
+    let state = room.client().send(get_state_events::v3::Request::new(room.room_id().to_owned())).await?.room_state;
+    for event in [requests[0]["event"].as_str().unwrap(), bans[0]["event"].as_str().unwrap(), powers.as_str()] {
+        ensure!(state.iter().any(|e| e.get_field::<String>("event_id").ok().flatten().as_deref() == Some(event)),
+            "guest replaced state event {event}");
+    }
+    ensure!(backend.state.read().unwrap().guest && backend.media.session_id() == Some(session));
+    println!("PASS: a level 100 guest read requests, bans, roles and permissions. Rust rejected all seven writes and Synapse kept the same events.");
     Ok(())
 }
 

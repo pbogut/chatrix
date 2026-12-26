@@ -655,6 +655,7 @@ impl Actor {
                 event,
                 action,
             } => {
+                ensure!(!account.guest, "sign in to moderate the room");
                 ensure!(action == "unban", "join requests require a reply");
                 let room = client
                     .get_room(&RoomId::parse(room)?)
@@ -662,12 +663,14 @@ impl Actor {
                 super::membership::decide(&self.handle, &room, &user, &event, &action).await?;
             }
             RoomAction::Permissions { room, change } => {
+                ensure!(!account.guest || change.is_none(), "sign in to change room permissions");
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
                 return super::roles::permissions(&room, change).await;
             }
             RoomAction::MemberRoles { room, change } => {
+                ensure!(!account.guest || change.is_none(), "sign in to change power levels");
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
@@ -678,6 +681,7 @@ impl Actor {
                 return super::roles::member_roles(&room, change, language).await;
             }
             RoomAction::ConfirmOwnRole { room, user, level, effective } => {
+                ensure!(!account.guest, "sign in to change power levels");
                 let room = self.timeline(&room)?.room();
                 let target = UserId::parse(user)?;
                 let level = level.map(TryInto::try_into).transpose()?;
