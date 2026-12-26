@@ -2172,7 +2172,7 @@ pub fn account(
             let id = args.string(0)?;
             let state = history.read().unwrap();
             let can_vote = !state.guest && state.rooms.iter().any(|r| r.id == id && r.can_vote);
-            Ok(host(json!(state.poll_history.as_ref().and_then(|h| h.page(id, can_vote)))))
+            Ok(host(json!(state.poll_history.as_ref().and_then(|h| h.page(&state, id, can_vote)))))
         })
         .function("stageRecoveryKey", move |args| {
             let key = args.boolean(0)?.then(matrix_sdk_crypto::secret_storage::SecretStorageKey::new);
@@ -2612,7 +2612,8 @@ pub fn account(
                 "earlierPolls" => Command::EarlierPolls(arg(1)?),
                 "voteFromHistory" => Command::VoteFromHistory(arg(1)?, arg(2)?, string_array(args.value(3)?)?),
                 "closePollHistory" => Command::ClosePollHistory,
-                "showPollInRoom" => Command::OpenEvent(arg(1)?, arg(2)?),
+                "pollPermalink" => Command::PollPermalink(arg(1)?, arg(2)?),
+                "showPollInRoom" => Command::ShowPollInRoom(arg(1)?, arg(2)?),
                 "keyStorage" => Command::SetKeyStorage(args.boolean(1)?),
                 "checkAccountAvatar" => Command::CheckAccountAvatar,
                 "editProfile" => {

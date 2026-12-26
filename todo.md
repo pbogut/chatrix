@@ -1008,7 +1008,13 @@ After setup, Synapse logged exactly three preview changes, five guest access cha
 
 `--polls` checked the DM's [Past polls](docs/element-controls.md#room-settings--poll-history) while the workshop stayed selected. Trellis hid its tally until it ended. Reopening kept Apple as the winner. Redacting the end hid the tally again. After the second end, removing the only response showed zero votes with no winner. Removing the question returned to the list.
 
-Meadow showed Poppy with two of three votes. After Alice removed her vote, Synapse held one response with two selections. The list and detail showed Clover and Poppy tied at one vote each, two total. Paging back past 72 messages found Solstice. Removing Bob's changed vote restored his earlier choice in both views. Show in timeline opened the DM and Alt+Left restored Sorrel in the workshop. Bob kept VoteDraft and ThreadDraft.
+Meadow showed Poppy with two of three votes. After Alice removed her vote, Synapse held one response with two selections. The list and detail showed Clover and Poppy tied at one vote each, two total. Paging back past 72 messages found Solstice. Removing Bob's changed vote restored his earlier choice in both views.
+
+In [View poll in timeline](scripts/poll_journey.py#L173), Enter highlighted Trellis with Apple selected and counts hidden. Alt+Left restored Sorrel in the workshop. Linux Ctrl-click and Super-click sent the exact Matrix links to `xdg-open` without leaving detail. Ending Trellis, removing the end and ending it again changed the link each time. Chatrix uses the system URL handler. Cmd on macOS remains untested.
+
+Clicking Solstice highlighted its end above Dusk. Synapse's 20-event context there omitted the question. `poll-target-Solstice.png` shows the final tie and two votes. Alt+Right returned to the result after Alt+Left. The SDK folds poll ends into their questions, so the timeline shows a separate result card only for the selected end.
+
+Alice removed the DM's Solstice end while the workshop was open. Forward opened the live DM at Meadow and Back restored Sorrel. Removing Trellis's end after Bob used Back hid the counts again. [Bob's same-room jumps](scripts/poll_journey.py#L466) highlighted Harvest with Pear selected and Understory's end with Fern winning. Both kept `VoteDraft`, `ThreadDraft` and the open thread. Back returned to ElmTree each time.
 
 `--bridges` checks the help URL with and without a card. Atrium and Grove open distinct channel and network URLs. After a replacement card supplies `file:` and `javascript:` URLs, clicking Maple and Grove opens nothing. Manager defaults to the sender. The test checks both profile IDs before and after Alice names Bob as manager and herself as creator. Bob's Labs choice survives an appearance reset and restart. Resetting it and applying a deployment override leave Alice's tab hidden.
 

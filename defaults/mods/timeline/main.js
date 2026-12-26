@@ -815,7 +815,7 @@ export default class Timeline extends View {
     const revealEnd = this.navRevision != null && navigated && !navigation.target;
     if (navigated) {
       this.navRevision = navigation.revision;
-      if (navigation.target) this.reveal = this.highlight = navigation.target;
+      this.reveal = this.highlight = navigation.target;
     }
     const reveal = this.reveal ? timelineIndex(this.reveal) : null;
     const group = creationGroup(count, this.showCreation, reveal, t);
@@ -972,6 +972,12 @@ export default class Timeline extends View {
       if (r.hiddenByPolicy) return v_flex().id(r.id).px(16).py(5).cursor_pointer()
         .child(div().text_color(colors.muted).child(name + " · " + r.body))
         .child(div().text_color(colors.accent).child("Reveal message"));
+      if (r.pollEnd) return v_flex().id(r.id).pl(inset).pr(32).py(12)
+        .when(r.id === this.highlight, el => el.bg(colors.selected))
+        .child(h_flex().items_center().gap(8).text_color(colors.muted)
+          .child(div().role("status").accessibility_label(t("Poll ended") + ": " + r.body).child(t("Poll ended")))
+          .child(senderName(r, name, fontDelta)).child(eventClock(r, 12 + fontDelta, colors, t)))
+        .child(pollCard({...r, poll:r.pollEnd}, false, prefs, t));
       const previous = index > 0 ? timelineItem(index - 1) : null;
       const grouped = layout === "group" && continuesMessage(r, previous);
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
@@ -1339,7 +1345,7 @@ export default class Timeline extends View {
              .on_item_secondary_click((key, event, cx) => {
               if (this.busy) return;
               const i = timelineIndex(key);
-               if (i !== null && timelineItem(i)?.sender && !timelineItem(i).hiddenByPolicy) {
+               if (i !== null && timelineItem(i)?.sender && !timelineItem(i).hiddenByPolicy && !timelineItem(i).pollEnd) {
                  this.selection = event.selection;
                  const source = this.selection?.row == null ? null : itemAt(this.selection.row);
                  this.canQuote = typeof source === "number" && timelineItem(source)?.message && !!this.selection.text.trim();

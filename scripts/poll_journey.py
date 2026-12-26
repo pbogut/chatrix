@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 from urllib.parse import quote
 
 
@@ -171,7 +172,39 @@ def polls(alice, bob, api, until):
     print("PASS: voted and changed the vote in an open poll. Created a hidden poll, voted and ended it. The other account received the winning answer, and the closed poll survived restart.", flush=True)
     original = alice.selected()
     alice.type_message("Sorrel")
-    finish(solstice, "old-end")
+    def message(txn, content):
+        return api(alice, f"rooms/{dm}/send/m.room.message/{txn}", "PUT", {"msgtype":"m.text", **content})["event_id"]
+    solstice_end = finish(solstice, "old-end")
+    dusk = message("after-solstice", {"body":"Dusk"})
+    view = "View poll in timeline"
+    opened = Path(alice.env["CHATRIX_OPENED_URL"])
+    def permalink(target, modifier="Control_L"):
+        opened.unlink(missing_ok=True)
+        x, y, w, h = alice.button_bounds(view)
+        alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2,
+                  "keydown", modifier, "click", 1, "keyup", modifier)
+        url = until("poll permalink", lambda: opened.exists() and opened.read_text().strip())
+        assert url == f"https://matrix.to/#/{bob.selected()}/{target}", url
+        alice.button_bounds("Back to polls")
+        assert alice.selected() == original
+        opened.unlink()
+    def highlighted(app, word, right=1120, ended=False):
+        if ended:
+            # The thread summary can repeat the question above the end card.
+            label = "Poll ended: " + word
+            bounds = until(label, lambda: app.accessible_controls("--status-bounds", label, "440", str(right)).strip())
+            x, y, w, h = json.loads(bounds)
+            crop = f"40x8+{x-48}+{y}"
+        else:
+            y = int(app.see(word, left=440, right=right)["top"])
+            crop = f"40x8+{right-65}+{y}"
+        app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/poll-target-{word}.png")
+        assert 60 < y < 630 and app.color_area((38, 40, 45), crop) > 300, (word, crop)
+        assert view not in json.loads(app.accessible_controls()) and not Path(app.env["CHATRIX_OPENED_URL"]).exists()
+    def back():
+        alice.xdo("key", "alt+Left")
+        alice.see("Sorrel", left=440)
+        assert alice.selected() == original
     def buttons():
         return json.loads(alice.accessible_controls())
     def results():
@@ -191,13 +224,31 @@ def polls(alice, bob, api, until):
     one = "Final result based on 1 vote"
     zero = "Final result based on 0 votes"
     private = "Results will be visible when the poll is ended"
+    def open_history(app):
+        other = app.see("DM", left=70, right=438)
+        app.xdo("mousemove", "--window", app.window, int(other["left"])+4, int(other["top"])+4, "click", 3)
+        app.click("settings", left=70, right=438)
+        app.press_button("Poll history")
     def room_history():
-        other = alice.see("DM", left=70, right=438)
-        alice.xdo("mousemove", "--window", alice.window, int(other["left"])+4, int(other["top"])+4, "click", 3)
-        alice.click("settings", left=70, right=438)
-        alice.press_button("Poll history")
+        open_history(alice)
         alice.button_bounds("Harvest")
         assert results() == []
+    def show_end(app, question):
+        open_history(app)
+        app.press_button("Past polls")
+        app.press_button(question)
+        app.press_button(view)
+        check_end(app, question)
+    def check_end(app, question, *labels):
+        try:
+            until(f"{question} end in the timeline", lambda: {"Poll ended: " + question, *labels}
+                  <= set(json.loads(app.accessible_controls("--status"))))
+        except AssertionError:
+            if app.app.poll() is not None:
+                raise
+            print("Visible status:", app.accessible_controls("--status"), flush=True)
+            app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-target-failure.png")
+            raise
     room_history()
     alice.press_button("Harvest")
     alice.button_bounds("Pear")
@@ -213,8 +264,21 @@ def polls(alice, bob, api, until):
     assert vote_event["content"][poll_type+"response"]["answers"] == ["a"]
     alice.button_bounds("Selected: ✓ Apple")
     assert private in json.loads(alice.accessible_controls("--status")) and results() == []
+    permalink(trellis)
+    alice.focus_button(view)
+    alice.xdo("key", "Return")
+    alice.button_bounds("Option 1, Apple, selected", 440, 1120)
+    highlighted(alice, "Trellis")
+    assert quote(alice.selected(), safe="") == dm
+    assert private in json.loads(alice.accessible_controls("--status"))
+    assert [e["event_id"] for e in responses(trellis)] == [vote_event["event_id"]]
+    back()
+    room_history()
+    alice.press_button("Trellis")
+    alice.button_bounds("Selected: ✓ Apple")
     trellis_end = finish(trellis, "hidden-end")
     expect_results(apple, pear, one)
+    permalink(trellis_end, "Super_L")
     assert "Apple" not in buttons() and "Poll ended" in json.loads(alice.accessible_controls("--status"))
     alice.press_button("Back to polls")
     alice.button_bounds("Harvest")
@@ -232,25 +296,38 @@ def polls(alice, bob, api, until):
     expect_results(apple, pear, one)
     alice.press_button("Back to polls")
     alice.button_bounds("Trellis")
+    show_end(bob, "Trellis")
+    bob.xdo("key", "alt+Left")
+    until("back to the original question", lambda: "Poll ended: Trellis" not in json.loads(bob.accessible_controls("--status")))
     redact(trellis_end, "reopen-trellis")
+    until("end removed and tally hidden in the open timeline",
+          lambda: private in json.loads(bob.accessible_controls("--status")))
+    assert "Poll ended: Trellis" not in json.loads(bob.accessible_controls("--status"))
+    bob.see("VoteDraft", left=440)
     expect_results(apple, one)
     assert "Trellis" not in buttons()
     alice.press_button("Active polls")
     alice.press_button("Trellis")
     alice.button_bounds("Selected: ✓ Apple")
     assert private in json.loads(alice.accessible_controls("--status")) and results() == []
+    permalink(trellis)
     alice.press_button("Back to polls")
     alice.press_button("Past polls")
-    finish(trellis, "trellis-again")
+    second_end = finish(trellis, "trellis-again")
     expect_results(apple, one, apple, one)
+    show_end(bob, "Trellis")
     redact(vote_event["event_id"], "remove-response")
     assert responses(trellis) == []
     expect_results(zero, apple, one)
     alice.press_button("Trellis")
     expect_results("Option 1, Apple, 0 votes", pear, zero)
+    permalink(second_end)
+    until("response removed in the focused card", lambda: zero in json.loads(bob.accessible_controls("--status")))
     redact(trellis, "remove-start")
+    until("redacted question removed from the timeline",
+          lambda: "Poll ended: Trellis" not in json.loads(bob.accessible_controls("--status")))
     alice.button_bounds("Supper")
-    assert "Show in timeline" not in buttons() and "Trellis" not in buttons()
+    assert view not in buttons() and "Trellis" not in buttons()
     expect_results(apple, one)
     print("PASS: Trellis hid Alice's vote until a live end. Reopening kept Apple, redacting the response left zero votes without a winner, and removing the question returned to Past polls.", flush=True)
     assert "Solstice" not in buttons()
@@ -265,6 +342,10 @@ def polls(alice, bob, api, until):
     alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/past-polls.png")
     alice.press_button("Solstice")
     expect_results(morning, "Option 2, Evening, 0 votes", two)
+    # Put the end offscreen, within one sync batch. The subsequent
+    # redaction tells us the desktop has received the newer messages.
+    for i in range(10):
+        message(f"after-dusk-{i}", {"body":f"Nightfall {i}\nMoonrise\nStarlight"})
     changed = next(e for e in ballots if e["sender"] == "@bob:chatrix.test"
                    and e["content"][poll_type+"response"]["answers"] == ["a"])
     redact(changed["event_id"], "restore-evening")
@@ -275,28 +356,40 @@ def polls(alice, bob, api, until):
     expect_results(apple, one, morning, evening, two)
     alice.press_button("Solstice")
     expect_results(morning, evening, two)
-    alice.press_button("Show in timeline")
-    alice.see("Solstice", left=440)
-    alice.see("Almanac", left=440)
+    permalink(solstice_end)
+    context = api(alice, f"rooms/{dm}/context/{quote(solstice_end, safe='')}?limit=20")
+    assert context["event"]["event_id"] == solstice_end and context["events_after"][0]["event_id"] == dusk
+    assert solstice not in [e["event_id"] for e in context["events_before"]]
+    x, y, w, h = alice.button_bounds(view)
+    alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2, "click", 1)
+    check_end(alice, "Solstice", morning, evening, two)
+    highlighted(alice, "Solstice", ended=True)
+    alice.see("Dusk", left=440)
     assert quote(alice.selected(), safe="") == dm
-    alice.xdo("key", "alt+Left")
-    alice.see("Sorrel", left=440)
-    assert alice.selected() == original
-    print("PASS: paging found Solstice. Three responses gave two Morning votes. Removing Bob's change restored his Evening vote and both views showed the tie. Back from the DM restored Sorrel.", flush=True)
+    assert len(responses(solstice)) == 2
+    back()
+    alice.xdo("key", "alt+Right")
+    check_end(alice, "Solstice", morning, evening, two)
+    alice.see("Dusk", left=440)
+    back()
+    print("PASS: Ctrl and Super opened the exact Matrix event links in place. Enter highlighted private Trellis. Clicking Solstice showed the final tie before Dusk. Back restored Sorrel and Forward returned to the end.", flush=True)
+    # Leave the deleted end in Forward history while Alice stays in the workshop.
+    redact(solstice_end, "remove-solstice-end")
 
-    def message(txn, content):
-        return api(alice, f"rooms/{dm}/send/m.room.message/{txn}", "PUT", {"msgtype":"m.text", **content})["event_id"]
     root = message("tree", {"body":"ElmTree"})
     message("leaf", {"body":"Leaf", "m.relates_to":{"rel_type":"m.thread", "event_id":root,
             "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
     bob.see("VoteDraft", left=440)
     bob.press_button("Room info")
     bob.press_button("Polls")
+    bob.button_bounds("Past polls")
+    if "Harvest" not in json.loads(bob.accessible_controls()):
+        bob.press_button("Load earlier polls")
     bob.button_bounds("Harvest")
     assert "Back to General" not in json.loads(bob.accessible_controls())
     bob.press_button("Past polls")
     bob.press_button("Supper")
-    bob.button_bounds("Show in timeline")
+    bob.button_bounds(view)
     assert "Submit vote" not in json.loads(bob.accessible_controls())
     bob.press_button("Back to polls")
     bob.button_bounds("Supper")
@@ -370,6 +463,29 @@ def polls(alice, bob, api, until):
     bob.see("VoteDraft", left=440, right=800)
     print("PASS: a role change enabled Pin in the thread poll menu. The badge appeared and keyboard Unpin removed the ended poll without disturbing either draft.", flush=True)
 
+    open_history(bob)
+    bob.button_bounds("Past polls")
+    if "Harvest" not in json.loads(bob.accessible_controls()):
+        bob.press_button("Load earlier polls")
+    bob.press_button("Harvest")
+    bob.press_button(view)
+    bob.button_bounds("Option 2, Pear, selected, 1 vote", 440, 800)
+    highlighted(bob, "Harvest", 800)
+    bob.see("ThreadDraft", left=800)
+    bob.see("VoteDraft", left=440, right=800)
+    bob.xdo("key", "alt+Left")
+    bob.see("ElmTree", left=440, right=800)
+    bob.see("ThreadDraft", left=800)
+    bob.see("VoteDraft", left=440, right=800)
+    show_end(bob, "Understory")
+    highlighted(bob, "Understory", 800, ended=True)
+    until("Fern won in the room", lambda: bob.accessible_controls(
+        "--status-bounds", "Option 2, Fern, winning option, 1 vote", "440", "800").strip())
+    bob.see("ThreadDraft", left=800)
+    bob.see("VoteDraft", left=440, right=800)
+    bob.xdo("key", "alt+Left")
+    bob.see("ElmTree", left=440, right=800)
+    print("PASS: opening Harvest and Understory's end kept VoteDraft and ThreadDraft in the open thread. Back returned to ElmTree.", flush=True)
     bob.press_button("Close")
     multiple = event(alice, "start", "multiple", {text_key:"Meadow", poll_type+"start":{
         "question":{text_key:"Meadow"}, "kind":poll_type+"disclosed", "max_selections":2,
@@ -430,3 +546,9 @@ def polls(alice, bob, api, until):
     bob.see("VoteDraft", left=440)
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-multiple-ended.png")
     print("PASS: Poppy won two of three votes from two people. Redacting Alice's vote left one response with Clover and Poppy. The room, Past polls and detail showed both winners and two votes. Both room drafts survived.", flush=True)
+    alice.xdo("key", "alt+Right")
+    alice.see("Meadow", left=440)
+    assert quote(alice.selected(), safe="") == dm
+    assert "Poll ended: Solstice" not in json.loads(alice.accessible_controls("--status"))
+    back()
+    print("PASS: after the end was redacted in the background, Forward opened the live DM and Back still restored Sorrel.", flush=True)

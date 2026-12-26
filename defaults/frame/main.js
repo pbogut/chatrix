@@ -721,7 +721,7 @@ export default class Account extends View {
         if (action === "analyticsConsent" && details("").analyticsPrompt) closeSettings();
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
-        if (action === "browserLogin" || action === "authorizeLoginQr") cx.open_url(result);
+        if (action === "browserLogin" || action === "authorizeLoginQr" || action === "pollPermalink") cx.open_url(result);
         if (action === "checkLoginCode") this.checkSubmitted = true;
         if (action === "prepareRegistration") {
           if (result.homeserver) this.passwordRegistration = result.homeserver;
@@ -2911,7 +2911,11 @@ export default class Account extends View {
             .when(choices.size > 0, el => el.child(button("submit-vote", "Submit vote",
               cx => this.run(cx, "voteFromHistory", room, poll.eventId, [...choices]))));
         }
-        content.child(button("show-poll", "Show in timeline", cx => this.run(cx, "showPollInRoom", room, poll.eventId)));
+        const view = "View poll in timeline";
+        content.child(Button.new("show-poll").accessibility_label(view).justify_start().p(7)
+          .text_color(c.link).cursor_pointer().hover(el => el.underline()).focus(el => el.bg(c.selected))
+          .on_click(({modifiers}, cx) => this.run(cx,
+            modifiers.control || modifiers.platform ? "pollPermalink" : "showPollInRoom", room, poll.eventId)).child(view));
       } else {
         const polls = history.items.filter(r => r.poll.ended === this.pastPolls);
         const open = (cx, row) => {

@@ -299,6 +299,8 @@ pub struct Row {
     pub thread_root: Option<String>,
     thread_summary: Option<threads::RootSummary>,
     pub poll: Option<polls::Poll>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poll_end: Option<polls::Poll>,
     pub reactions: std::collections::BTreeMap<String, usize>,
     reaction_groups: Vec<ReactionGroup>,
     pub own_reactions: Vec<String>,
@@ -434,6 +436,7 @@ pub struct State {
     pub navigation: navigation::TimelineNavigation,
     read_marker: Option<navigation::ReadMarker>,
     pub poll_history: Option<polls::History>,
+    poll_watch: Option<polls::Watch>,
     pub room_search_request: Option<RoomSearchRequest>,
     pub draft: Option<drafts::TextDraft>,
     unsaved_first_messages: std::collections::HashMap<String, String>,
@@ -944,6 +947,8 @@ pub enum Command {
     OpenReadMarker(String),
     DismissReadMarker(String, bool),
     OpenPollHistory(String),
+    PollPermalink(String, String),
+    ShowPollInRoom(String, String),
     EarlierPolls(String),
     VoteFromHistory(String, String, Vec<String>),
     ClosePollHistory,
@@ -1271,7 +1276,11 @@ impl Backend {
     fn edit(&self, change: impl FnOnce(&mut State)) {
         let mut state = self.state.write().unwrap();
         let page = state.room_list_page.clone();
+        let had_poll = state.navigation.poll.is_some();
         change(&mut state);
+        if had_poll && state.navigation.poll.is_none() {
+            state.filtered_rows.take();
+        }
         state.check_edit_history();
         state.check_removal_review();
         if state.forward.is_some() && state.forward_row().is_none() {
@@ -1535,7 +1544,7 @@ impl Actor {
                     self.synced(changed).await
                 }
                 Event::PollRedactions(device, room, targets) if self.matches(&device) => {
-                    self.refresh_redacted_poll_results(room.as_str(), targets).await
+                    Box::pin(self.refresh_redacted_poll_results(room.as_str(), targets)).await
                 }
                 Event::RoomRedaction(device, id) if self.matches(&device) => {
                     // A state redaction may arrive without a state delta. Invalidate
@@ -2648,6 +2657,12 @@ impl Actor {
         if let Command::Message { room, row, action } = c {
             return Box::pin(self.message_action(&room, &row, action)).await;
         }
+        // History navigation can restore older pages and a saved thread
+        // before the room opens. Leave the SDK room on the worker stack.
+        if let Command::NavigateHistory { forward } = c {
+            Box::pin(self.navigate_history(forward, &account.client)).await?;
+            return Ok(Value::Null);
+        }
         Box::pin(self.signed_in_command(c, account)).await
     }
 
@@ -2945,7 +2960,8 @@ impl Actor {
                 }
                 return Ok(dialog);
             }
-            Command::Room(_) | Command::Message { .. } => unreachable!("dispatched separately"),
+            Command::Room(_) | Command::Message { .. } | Command::NavigateHistory { .. } =>
+                unreachable!("dispatched separately"),
             Command::Appearance(key, value) => {
                 ensure!(!account.guest || !matches!(key.as_str(), crate::sections::DATA | crate::sections::ORDER),
                     "sign in to edit custom sections");
@@ -3150,7 +3166,6 @@ impl Actor {
                 });
                 self.save_selection()?;
             }
-            Command::NavigateHistory { forward } => self.navigate_history(forward, client).await?,
             Command::SelectSearchResult(id) if self.handle.state.read().unwrap().rooms.iter().any(|r| r.space && r.id == id) => {
                 self.select_space(id.clone(), client)?;
                 if !account.guest {
@@ -3197,6 +3212,20 @@ impl Actor {
             Command::OpenReadMarker(room) => self.open_read_marker(&room).await?,
             Command::DismissReadMarker(room, reveal_end) => self.dismiss_read_marker(&room, reveal_end).await?,
             Command::OpenPollHistory(room) => self.open_poll_history(room).await?,
+            Command::PollPermalink(room, start) => {
+                let event = Box::pin(self.history_target(&room, &start)).await?;
+                return Ok(json!(RoomId::parse(room)?.matrix_to_event_uri(event).to_string()));
+            }
+            Command::ShowPollInRoom(room, start) => {
+                let target = Box::pin(self.history_target(&room, &start)).await?;
+                Box::pin(self.open_poll(&room, &start, &target)).await?;
+                self.handle.edit(|s| {
+                    s.room_list_page = RoomListPage::Rooms;
+                    s.room_switcher_open = false;
+                    s.profile = None;
+                });
+                self.save_selection()?;
+            }
             Command::EarlierPolls(room) => self.earlier_polls(&room).await?,
             Command::VoteFromHistory(room, event, answers) => {
                 self.vote_from_history(&room, &event, answers).await?
@@ -4198,7 +4227,7 @@ impl Actor {
     async fn open_timeline(
         &mut self,
         id: &str,
-        target: Option<(&matrix_sdk::ruma::EventId, u16)>,
+        target: Option<navigation::Target<'_>>,
     ) -> Result<()> {
         let account = self.account.as_ref().unwrap();
         let room = account
@@ -4210,7 +4239,11 @@ impl Actor {
             "not a joined room"
         );
         use matrix_sdk_ui::timeline::{TimelineEventFocusThreadMode, TimelineFocus};
-        let focus = match target {
+        let context = match target {
+            Some(navigation::Target::Context(event, limit)) => Some((event, limit)),
+            _ => None,
+        };
+        let focus = match context {
             Some((target, num_context_events)) => TimelineFocus::Event {
                 target: target.to_owned(),
                 num_context_events,
@@ -4218,21 +4251,32 @@ impl Actor {
                     hide_threaded_events: true,
                 },
             },
-            None => TimelineFocus::Live { hide_threaded_events: true },
+            None => TimelineFocus::Live {
+                // Poll history can include a question from a thread. Keep it
+                // available for aggregation without opening a different panel.
+                hide_threaded_events: !matches!(target, Some(navigation::Target::Poll(..))),
+            },
         };
         let builder = room.timeline_builder().with_focus(focus).event_filter(effects::timeline_event)
             .track_read_marker_and_receipts(matrix_sdk_ui::timeline::TimelineReadReceiptTracking::AllEvents);
         // Building a cached timeline loads thread replies. Poll it outside the
         // room-management call stack, which may already be several SDK calls deep.
-        let timeline = Arc::new(tokio::spawn(builder.build()).await??);
-        if let Some((target, _)) = target {
+        let (timeline, poll_focus, poll_watch) = match target {
+            Some(navigation::Target::Poll(start, event)) => {
+                let (timeline, poll, watch) = Box::pin(polls::Focus::load(&room, builder, start, event)).await?;
+                (timeline, Some(poll), Some(watch))
+            }
+            _ => (tokio::spawn(builder.build()).await??, None, None),
+        };
+        let timeline = Arc::new(timeline);
+        if let Some((target, _)) = context {
             ensure!(
                 timeline.item_by_event_id(target).await.is_some(),
                 "event is not visible in this room"
             );
         }
         let same_room = self.timeline(id).is_ok();
-        let profiles = sender_profiles::context_profiles(&room, target, &self.handle.media).await;
+        let profiles = sender_profiles::context_profiles(&room, context, &self.handle.media).await;
         let new_room = if same_room {
             None
         } else {
@@ -4298,7 +4342,11 @@ impl Actor {
                 s.gallery = None;
                 s.set_room_people(people);
             }
-            s.navigation.replace(target.is_some());
+            s.navigation.replace(context.is_some());
+            s.navigation.poll = poll_focus;
+            if !same_room || context.is_some() || poll_watch.is_some() {
+                s.poll_watch = poll_watch;
+            }
             s.timeline_rows_mut().clear();
             s.room_search_request = None;
         });
@@ -4732,6 +4780,7 @@ impl Actor {
             s.edit_history = None;
             s.room_panel = None;
             s.navigation.replace(false);
+            s.poll_watch = None;
             s.room_widgets = None;
             s.draft = None;
             s.timeline_rows_mut().clear();

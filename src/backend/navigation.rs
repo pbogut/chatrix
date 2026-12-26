@@ -338,6 +338,7 @@ pub(super) struct ChatLocation {
     space: String,
     home: bool,
     event: Option<String>,
+    poll_start: Option<String>,
     narrow_navigation: bool,
 }
 
@@ -352,6 +353,7 @@ impl ChatLocation {
             space: selection.space.clone(),
             home: selection.home,
             event: state.navigation.event.clone(),
+            poll_start: state.navigation.poll.as_ref().map(|p| p.start.clone()),
             narrow_navigation: state.narrow_navigation,
         })
     }
@@ -388,6 +390,11 @@ pub struct LinkedRoom {
     via: Vec<OwnedServerName>,
 }
 
+pub(super) enum Target<'a> {
+    Context(&'a EventId, u16),
+    Poll(&'a str, &'a EventId),
+}
+
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TimelineNavigation {
@@ -403,22 +410,32 @@ pub struct TimelineNavigation {
     #[serde(skip)]
     event: Option<String>,
     #[serde(skip)]
+    pub(super) poll: Option<super::polls::Focus>,
+    #[serde(skip)]
     pending_menu: Option<String>,
 }
 
 impl TimelineNavigation {
+    pub(super) fn clear_target(&mut self) {
+        self.poll = None;
+        self.target = None;
+        self.event = None;
+        self.viewport_fraction = 0.;
+    }
+
     pub(super) fn replace(&mut self, historical: bool) {
         self.generation += 1;
         self.historical = historical;
         self.at_start = false;
         self.at_end = false;
-        self.target = None;
-        self.viewport_fraction = 0.;
-        self.event = None;
+        self.clear_target();
         self.pending_menu = None;
     }
 
     fn reveal(&mut self, row: String, event: String, viewport_fraction: f32) {
+        if self.poll.as_ref().is_some_and(|p| p.target() != event) {
+            self.poll = None;
+        }
         self.revision += 1;
         self.target = Some(row);
         self.viewport_fraction = viewport_fraction;
@@ -426,10 +443,8 @@ impl TimelineNavigation {
     }
 
     pub(super) fn reveal_end(&mut self) {
+        self.clear_target();
         self.revision += 1;
-        self.target = None;
-        self.viewport_fraction = 0.;
-        self.event = None;
     }
 }
 
@@ -691,14 +706,23 @@ impl Actor {
         };
         if target.room.is_empty() {
             self.close_timeline();
+        } else if let (Some(start), Some(event)) = (&target.poll_start, &target.event) {
+            // Either event can disappear while we reload the older pages.
+            // A stale poll must not trap Back/Forward on the same entry.
+            if Box::pin(self.open_poll(&target.room, start, &EventId::parse(event)?)).await.is_err() {
+                Box::pin(self.open_timeline(&target.room, None)).await?;
+                if current.room != target.room {
+                    self.record_visit(&target.room)?;
+                }
+            }
         } else if let Some(event) = &target.event {
             self.open_event(&target.room, event).await?;
         } else {
             if self.timeline(&target.room).is_ok() && self.handle.state.read().unwrap().navigation.historical {
-                self.open_timeline(&target.room, None).await?;
+                Box::pin(self.open_timeline(&target.room, None)).await?;
             }
             if current.room != target.room {
-                self.select(&target.room).await?;
+                Box::pin(self.select(&target.room)).await?;
             }
             if current.event.is_some() && current.room == target.room {
                 self.handle.edit(|s| s.navigation.reveal_end());
@@ -1083,7 +1107,7 @@ impl Actor {
             // /context splits its limit around the event. A marker needs
             // enough later rows to fill the lower two-thirds of the viewport.
             let context = if viewport_fraction > 0. { 64 } else { 20 };
-            Box::pin(self.open_timeline(room, Some((&event, context)))).await?;
+            Box::pin(self.open_timeline(room, Some(Target::Context(&event, context)))).await?;
             self.handle
                 .state
                 .read()
@@ -1091,6 +1115,18 @@ impl Actor {
                 .event_row(room, &event)
                 .context("event is not visible in this room")?
         };
+        self.reveal_event(room, &event, row, viewport_fraction, entering_room).await
+    }
+
+    pub(super) async fn open_poll(&mut self, room: &str, start: &str, event: &EventId) -> Result<()> {
+        let entering = self.timeline(room).is_err();
+        Box::pin(self.open_timeline(room, Some(Target::Poll(start, event)))).await?;
+        let row = self.handle.state.read().unwrap().event_row(room, event)
+            .context("poll is no longer visible")?;
+        self.reveal_event(room, event, row, 0.2, entering).await
+    }
+
+    async fn reveal_event(&mut self, room: &str, event: &EventId, row: String, viewport_fraction: f32, entering_room: bool) -> Result<()> {
         self.handle.edit(|s| {
             s.navigation.reveal(row, event.to_string(), viewport_fraction);
             s.room_search_request = None;

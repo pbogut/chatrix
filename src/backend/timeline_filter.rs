@@ -197,6 +197,12 @@ impl State {
     }
 
     pub(super) fn shows_event(&self, filter: TimelineVisibility, row: &super::Row, thread: bool) -> bool {
+        // A live poll timeline loads thread events for aggregation. Only a
+        // directly targeted question belongs in the main conversation.
+        if !thread && !self.navigation.historical && row.thread_root.is_some() {
+            return self.navigation.poll.as_ref().is_some_and(|p|
+                row.poll.is_some() && row.event_id.as_deref() == Some(p.target()));
+        }
         match row.notice {
             Notice::HiddenEvent => self.appearance.show_hidden_events_in_timeline == Some(true)
                 && (thread || row.thread_root.is_none())
@@ -222,20 +228,24 @@ impl State {
             // Keep the SDK's diff indices intact and retain the divider even
             // when its anchor is a membership notice hidden by this account.
             let mut source = self.rows.clone();
+            if let Some(poll) = &self.navigation.poll {
+                poll.place_end(&mut source, self);
+            }
+            let added_end = source.len() != self.rows.len();
             if let Some(marker) = &self.read_marker {
                 marker.place_fallback(&mut source, |r| self.shows_event(filter, r, false));
             }
             let visible = super::sender_profiles::room_rows(&source, current, &self.context_profiles)
                 .filter(|r| self.shows_event(filter, r, false));
-            let Some(zone) = timezone else {
+            if timezone.is_none() && !added_end {
                 return visible.collect();
-            };
-            // The SDK inserts dividers at system midnight. Rebuild only those
-            // virtual rows when this device uses another zone.
+            }
+            // The SDK's midnight dividers don't account for a poll ending
+            // on a new day or a device using another time zone.
             let mut rows = Rows::new();
             let mut last_day = None;
             for row in visible.filter(|r| r.divider != Some("date")) {
-                if let Some(day) = row.timestamp.and_then(|ts| crate::timezone::date(ts, zone))
+                if let Some(day) = row.timestamp.and_then(|ts| crate::timezone::date(ts, timezone))
                     && Some(day) != last_day
                 {
                     rows.push_back(std::sync::Arc::new(super::Row {

@@ -11,9 +11,9 @@ fn local_time(time: DateTime<Utc>, zone: Option<Tz>) -> Option<NaiveDateTime> {
     time.naive_utc().checked_add_offset(offset)
 }
 
-pub fn date(millis: u64, zone: Tz) -> Option<chrono::NaiveDate> {
+pub fn date(millis: u64, zone: Option<Tz>) -> Option<chrono::NaiveDate> {
     let time = DateTime::from_timestamp_millis(millis.try_into().ok()?)?;
-    Some(local_time(time, Some(zone))?.date())
+    Some(local_time(time, zone)?.date())
 }
 
 const PL_WEEKDAYS: [&str; 7] = ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."];

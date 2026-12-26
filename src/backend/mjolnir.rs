@@ -46,6 +46,21 @@ impl State {
     }
 
     pub fn display_row_in<'a>(&self, room: &str, row: &'a Row) -> Cow<'a, Row> {
+        // A moderator can end another person's poll. Neither event grants
+        // permission to reveal the other sender's hidden content.
+        if row.poll_end.is_some()
+            && (self.ignored_users.contains(&row.sender)
+                || self.hidden_by_policy(room, &row.sender, row.event_id.as_deref())
+                || !self.rows.iter().any(|root| root.event_id == row.related_event
+                    && root.poll.is_some() && !self.ignored_users.contains(&root.sender)
+                    && !self.hidden_by_policy(room, &root.sender, root.event_id.as_deref())))
+        {
+            return Cow::Owned(Row {
+                id: row.id.clone(),
+                body: "Poll unavailable".into(),
+                ..Default::default()
+            });
+        }
         if (row.message || row.poll.is_some() || matches!(row.notice, super::timeline_filter::Notice::HiddenEvent))
             && self.hidden_by_policy(room, &row.sender, row.event_id.as_deref())
         {
