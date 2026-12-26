@@ -94,6 +94,74 @@ def review(app, label, old, new, inherited=False):
     app.button_bounds("Confirm change")
 
 
+def check_encryption(bob, server, owner, member, room, until, sync, writes, reads):
+    """Keep the power event unchanged while another session enables encryption."""
+    path = state(room) + POWER
+    encryption = state(room) + "m.room.encryption"
+    levels = matrix(server, owner, path)
+    levels["users"][BOB] = 50
+    levels["events"].update({POWER: 50, "m.room.message": 0})
+    levels["events"].pop("m.room.encrypted", None)
+    levels["events_default"] = 0
+    saved = matrix(server, owner, path, levels)
+    open_roles(bob, False)
+    bob.press_button("Permission levels")
+    bob.button_bounds(row("Send m.room.message events", 0))
+    enable = row("Enable encryption", levels["events"]["m.room.encryption"])
+
+    def texts():
+        return json.loads(bob.accessible_controls("--text"))
+
+    def composer_review(encrypted):
+        review(bob, MESSAGES, 0, 50)
+        includes = next(s for s in texts() if s.startswith("Includes:"))
+        assert "m.room.message" not in includes and ("m.room.encrypted" in includes) == encrypted, includes
+
+    before = len(writes)
+
+    def rejected(error, event):
+        bob.press_button("Confirm change")
+        until(error, lambda: any(error in s for s in texts()) or len(writes) > before)
+        assert len(writes) == before and "Confirm change" not in buttons(bob)
+        assert matrix(server, member, path + "?format=event")["event_id"] == event["event_id"]
+
+    assert enable in texts()
+    composer_review(False)
+    sync.clear()
+    try:
+        content = {"algorithm": "m.megolm.v1.aes-sha2"}
+        matrix(server, owner, encryption, content)
+        assert matrix(server, member, encryption) == content
+        rejected("review the permission again", saved)
+        start = len(reads)
+        bob.press_button("Refresh")
+        until("encrypted permissions", lambda: enable not in texts())
+        assert reads[start:] == ["m.room.encryption", POWER]
+        start = len(reads)
+        bob.press_button("Member roles")
+        bob.press_button("Permission levels")
+        composer_review(True)
+        assert len(reads) == start, "ordinary reads should use local state"
+        revoked = matrix(server, owner, path, {**levels, "events": {**levels["events"], POWER: 100}})
+        rejected("cannot set this permission", revoked)
+        assert matrix(server, member, encryption) == content
+        matrix(server, owner, path, levels)
+        bob.press_button("Refresh")
+        composer_review(True)
+        bob.press_button("Confirm change")
+        bob.button_bounds(row(MESSAGES, 50))
+        expected = {**levels, "events_default": 50}
+        assert writes[before:] == [expected] and matrix(server, member, path) == expected
+    finally:
+        sync.set()
+    bob.press_button("Back to chat")
+    matrix(server, owner, path, {**expected, "users": {**levels["users"], BOB: 0}})
+    until("encrypted composer blocked", lambda: "You do not have permission to post to this room" in texts())
+    assert "Send message" not in buttons(bob)
+    print("PASS: Held sync: encryption and revocation each blocked a stale review without a PUT. "
+          "Refresh showed the encrypted composer. A new review saved only events_default.", flush=True)
+
+
 def open_element_roles(page, room, space):
     if space:
         page.get_by_role("treeitem", name="Lab", exact=True).get_by_role("button", name="Lab").click(button="right")
@@ -151,9 +219,11 @@ def run(alice, bob, server, root, until):
     sync, release = Event(), Event()
     sync.set()
     release.set()
-    writes = []
+    writes, reads = [], []
 
     def intercept(path, body):
+        if not body and path.rstrip("/").endswith(("/state/" + POWER, "/state/m.room.encryption")):
+            reads.append(path.rstrip("/").split("/")[-1])
         if body and path.rstrip("/").endswith("/state/" + POWER):
             writes.append(json.loads(body))
             assert release.wait(45)
@@ -228,6 +298,7 @@ def run(alice, bob, server, root, until):
         bob.button_bounds("Room info: Garden")
         assert bob.session()["session"]["device_id"] == member["device_id"]
         capture(profile, OUTPUT, "--permission-defaults", resume_device=device, on_room=after_restart)
+        check_encryption(bob, server, owner, member, room, until, sync, writes, reads)
     except Exception:
         for app in (alice, bob):
             print(app.name, app.accessible_controls("--text"), flush=True)

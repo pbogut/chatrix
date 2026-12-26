@@ -9,6 +9,7 @@ use matrix_sdk::{
         events::{
             StateEventType,
             room::{
+                encryption::PossiblyRedactedRoomEncryptionEventContent,
                 member::MembershipState,
                 power_levels::{
                     RoomPowerLevels, RoomPowerLevelsEventContent, RoomPowerLevelsSource, UserPowerLevel,
@@ -128,7 +129,10 @@ fn parse_levels(room: &Room, content: &Value) -> Result<RoomPowerLevels> {
 // in flight when the server accepted our edit. Both tabs read the last
 // server result until the SDK catches up.
 #[derive(Default)]
-pub(super) struct PendingLevels(BTreeMap<OwnedRoomId, SavedLevels>);
+pub(super) struct PendingLevels {
+    levels: BTreeMap<OwnedRoomId, SavedLevels>,
+    encrypted: BTreeMap<OwnedRoomId, Instant>,
+}
 
 struct SavedLevels {
     saved: Instant,
@@ -147,13 +151,14 @@ impl SavedLevels {
 
 impl PendingLevels {
     pub(super) fn acknowledge(&mut self, requested: Instant) -> bool {
-        let before = self.0.len();
-        self.0.retain(|_, entry| entry.saved >= requested);
-        self.0.len() != before
+        let before = self.levels.len() + self.encrypted.len();
+        self.levels.retain(|_, entry| entry.saved >= requested);
+        self.encrypted.retain(|_, saved| *saved >= requested);
+        self.levels.len() + self.encrypted.len() != before
     }
 
     fn remember(&mut self, room: &Room, id: OwnedEventId, raw: &Value, levels: &RoomPowerLevels) {
-        self.0.insert(room.room_id().to_owned(), SavedLevels {
+        self.levels.insert(room.room_id().to_owned(), SavedLevels {
             saved: Instant::now(), id, raw: raw.clone(), levels: levels.clone(),
         });
     }
@@ -170,13 +175,13 @@ impl PendingLevels {
             // If the SDK already had this exact event, even the currently
             // open long poll can bring a new grant or revocation.
             if id == cached_id {
-                self.0.remove(room.room_id());
+                self.levels.remove(room.room_id());
             } else if let Some(id) = id {
                 self.remember(room, id, &raw, &levels);
             }
             return Ok((raw, levels));
         }
-        if let Some(entry) = self.0.get(room.room_id()) {
+        if let Some(entry) = self.levels.get(room.room_id()) {
             let unsigned = event.map(|e| e.get_field::<Value>("unsigned")).transpose()?.flatten();
             let caught_up = cached_id.is_some_and(|id| entry.reached(
                 id.as_str(), unsigned.as_ref().and_then(|u| u["replaces_state"].as_str()),
@@ -184,7 +189,7 @@ impl PendingLevels {
             if !caught_up {
                 return Ok((entry.raw.clone(), entry.levels.clone()));
             }
-            self.0.remove(room.room_id());
+            self.levels.remove(room.room_id());
         }
         if let Some(raw) = event {
             let levels = raw.deserialize()?.power_levels(
@@ -194,6 +199,38 @@ impl PendingLevels {
             Ok((raw.get_field("content")?.unwrap_or_default(), levels))
         } else {
             Ok((Value::Null, room.power_levels_or_default().await))
+        }
+    }
+
+    async fn encrypted(&mut self, room: &Room, live: bool) -> Result<bool> {
+        if room.is_space() {
+            return Ok(false);
+        }
+        let id = room.room_id();
+        if room.encryption_state().is_encrypted() {
+            self.encrypted.remove(id);
+            return Ok(true);
+        }
+        if !live {
+            return Ok(self.encrypted.contains_key(id));
+        }
+        // The SDK's latest_encryption_state skips the request when its
+        // cached answer is NotEncrypted. Encryption can change independently
+        // of the power event, including while a default review is open.
+        let request = get_state_event_for_key::v3::Request::new(
+            id.to_owned(), StateEventType::RoomEncryption, String::new(),
+        );
+        match room.client().send(request).await {
+            Ok(response) => {
+                response.into_content().deserialize_as_unchecked::<PossiblyRedactedRoomEncryptionEventContent>()?;
+                self.encrypted.insert(id.to_owned(), Instant::now());
+                Ok(true)
+            }
+            Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => {
+                ensure!(!self.encrypted.contains_key(id), "room encryption unavailable; refresh permissions");
+                Ok(false)
+            }
+            Err(e) => Err(e.into()),
         }
     }
 }
@@ -630,7 +667,7 @@ pub(super) async fn permissions(
     ensure!(room.state() == RoomState::Joined, "join the room to view its permissions");
     let user = room.own_user_id();
     let space = room.is_space();
-    let encrypted = room.encryption_state().is_encrypted();
+    let encrypted = pending.encrypted(room, refresh || change.is_some()).await?;
     let (raw, levels) = if let Some(edit) = change {
         super::membership::check_current(room, user, &MembershipState::Join).await?;
         let (mut raw, levels) = read_levels(room).await?;
@@ -674,19 +711,21 @@ mod tests {
             let raw = json!({"state_default": level});
             SavedLevels { saved, id: event_id!("$saved").to_owned(), levels: powers(&raw), raw }
         };
-        pending.0.insert(room.to_owned(), saved(first, 0));
-        pending.0.insert(space.to_owned(), saved(first, 0));
+        pending.levels.insert(room.to_owned(), saved(first, 0));
+        pending.levels.insert(space.to_owned(), saved(first, 0));
         assert!(!pending.acknowledge(first));
-        pending.0.insert(room.to_owned(), saved(second, 50));
+        pending.levels.insert(room.to_owned(), saved(second, 50));
+        pending.encrypted.insert(room.to_owned(), second);
         assert!(pending.acknowledge(second));
-        assert!(!pending.0.contains_key(space));
-        let entry = &pending.0[room];
+        assert!(!pending.levels.contains_key(space));
+        assert!(pending.encrypted.contains_key(room));
+        let entry = &pending.levels[room];
         assert_eq!(entry.raw["state_default"], 50);
         assert!(!entry.reached("$old", None));
         assert!(entry.reached("$saved", None));
         assert!(entry.reached("$revoked", Some("$saved")));
         assert!(pending.acknowledge(second + Duration::from_secs(1)));
-        assert!(pending.0.is_empty());
+        assert!(pending.levels.is_empty() && pending.encrypted.is_empty());
     }
 
     #[test]
@@ -712,6 +751,27 @@ mod tests {
         let encrypted = thresholds(false, true, &raw, &levels).unwrap();
         assert_eq!(encrypted["events_default"].affected, ["m.room.encrypted", "m.room.redaction"]);
         assert!(!encrypted.contains_key("event/m.room.encryption"));
+    }
+
+    #[test]
+    fn enabling_encryption_changes_the_review_without_changing_power_levels() {
+        let owner = user_id!("@owner:example.org");
+        let original = json!({"users":{owner:100}, "events_default":0,
+            "events":{"m.room.message":0, "m.reaction":0}, "org.example.keep":{"tags":["lime"]}});
+        let levels = powers(&original);
+        let review = |encrypted| PermissionEdit {
+            id: "events_default".into(),
+            previous: thresholds(false, encrypted, &original, &levels).unwrap().remove("events_default").unwrap(),
+            level: Int::from(50), default_level: Int::from(0), maximum: Some(Int::from(100)),
+        };
+        let mut raw = original.clone();
+        let stale = review(false).apply(&mut raw, &levels, owner, false, true).unwrap_err();
+        assert!(stale.to_string().contains("review the permission again"));
+        assert_eq!(raw, original);
+        review(true).apply(&mut raw, &levels, owner, false, true).unwrap();
+        let mut expected = original;
+        expected["events_default"] = json!(50);
+        assert_eq!(raw, expected);
     }
 
     #[test]
