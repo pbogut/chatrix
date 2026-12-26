@@ -36,7 +36,7 @@ Chatrix's [settings window](../defaults/frame/main.js#L541) keeps the [side tabs
 | 1120 × 740 | x=62, y=140 | x=342 | 748 × 558 px | 638 px |
 | 640 × 740 | x=44, y=135 | x=324 | 304 × 558 px | 258 px |
 
-At 640 px Element keeps the wide form and shows a horizontal scrollbar. Chatrix wraps the General actions and scrolls the form vertically. Below 640 px Chatrix switches to icons with focus hints. At 600 px the icons measured 40 × 40 px and the controls measured 426 px wide at x=116. The test scrolled to Leave room, switched tabs by pointer and checked that General reopened at the top. An unsaved space name survived the same switches and Cancel restored Lab.
+At 640 px Element keeps the wide form and shows a horizontal scrollbar. Chatrix wraps the General actions and scrolls the form vertically. Below 640 px Chatrix switches to icons with focus hints. At 600 px the icons measured 40 × 40 px and the controls measured 426 px wide at x=116. At all three widths with the window 560 px tall, the test scrolled to Leave room, switched tabs by pointer and checked that General reopened at the top. An unsaved space name survived the same switches and Cancel restored Lab.
 
 Up and Down wrap. Home and End move focus without changing the open panel. Enter, Space and clicks select a tab. In both clients Enter kept focus on Security & Privacy. Space on General kept focus on the room tab and focused [Name in the space form][space-basic-settings].
 
@@ -60,6 +60,8 @@ Script names refer to `scripts/test-synapse` options. A **gap** identifies an un
 ### [Room profile][room-profile] and [space profile][space-profile]
 
 Each field requires permission to send its own state event. Changes stay in the form until saved. The events affect everyone in that room or space.
+
+With Noto Sans at 1×, `--room-tabs` measured a 72 × 72 px saved picture, preview and placeholder in both Chatrix dialogs. Choose picture started 84 px from the form's left edge. At 640 × 740 the form ran from x=324 to x=582. Choose picture and Remove picture stacked at x=408 with a 6 px gap. At 1120 and 600 px they fit side by side, starting at x=426 and x=200 respectively. The test clicked Choose picture to open the native picker, tabbed to Remove picture and clicked it to restore the placeholder.
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|

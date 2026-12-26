@@ -4086,7 +4086,7 @@ export default class Account extends View {
         const source = this.draft === null ? current : preview;
         const fallback = s.roomAvatarFallback;
         const row = h_flex().gap(12).items_center();
-        if (source) row.child(picture(image(source).w(72).h(72)));
+        if (source) row.child(picture(image(source).w(72).h(72).flex_none()));
         else if (fallback) {
           const title = f.space ? "Space picture placeholder" : "Room picture placeholder";
           row.child(picture(div().flex().flex_none().w(72).h(72).items_center().justify_center()
@@ -4094,7 +4094,7 @@ export default class Account extends View {
             .font_bold().text_size(41).child(fallback.initial).role("image")
             .accessibility_label(`${title}: ${fallback.initial}`)));
         }
-        return el.child(row.child(v_flex().gap(5)
+        return el.child(row.child(v_flex().flex_1().min_w(0).gap(5)
           .when(!!preview, d => d.child(label("New picture preview")))
           .when(canAvatar, d => d.child(h_flex().flex_wrap().gap(6).child(choosePicture())
             .when(canRemovePicture, actions => actions.child(removePicture()))))

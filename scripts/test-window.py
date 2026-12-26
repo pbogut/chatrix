@@ -184,7 +184,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.env["ALSA_CONFIG_PATH"] = str(audio)
         self.yad = False
         if (sys.argv[1:] in (["--attachments"], ["--guest"], ["--element-media"], ["--audio"], ["--video"], ["--pin-media"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
-                or (sys.argv[1:] in (["--avatar-commands"], ["--stickers"]) and name == "alice")
+                or (sys.argv[1:] in (["--avatar-commands"], ["--stickers"], ["--room-tabs"]) and name == "alice")
                 or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"], ["--general-avatars"], ["--profile-retry"]))
                 or (name == "fresh" and sys.argv[1:] == ["--login-qr"])):
             # Activate the GTK file chooser on this test display and private bus.

@@ -14,6 +14,8 @@ ROOM = [GENERAL, "Voice & Video", SECURITY, ROLES, "Notifications", "Polls", "Ad
 SPACE = [GENERAL, SECURITY, ROLES, "Advanced"]
 # Viewport, tab list origin, panel origin, usable Chatrix panel width.
 SIZES = [(1120, 62, 140, 342, 638), (640, 44, 135, 324, 258)]
+CHATRIX_SIZES = [*SIZES, (600, 44, 135, 116, 426)]
+SAVED, PREVIEW = "ed4aa3", "10e8f0"
 
 
 def rectangles(x, y, names, size=220):
@@ -80,6 +82,8 @@ def element(page, shot):
 
 def run(app, room, until):
     output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
+    sample = app.data.parent / "picture.png"
+    app.run("convert", "-size", "72x72", "xc:#" + PREVIEW, sample)
 
     def key(key, focus):
         app.xdo("key", key)
@@ -102,7 +106,50 @@ def run(app, room, until):
 
     def shot(page):
         app.xdo("mousemove", "--window", app.window, 1, 1)
-        app.run("import", "-window", app.window, str(output / f"chatrix-{kind}-{page}-{width}.png"))
+        path = output / f"chatrix-{kind}-{page}-{width}.png"
+        app.run("import", "-window", app.window, path)
+        return path
+
+    def painted_bounds(page, color):
+        # Include the partially blended edge of the scaled Synapse swatch.
+        bounds = app.run("convert", shot(page), "-alpha", "off", "-fuzz", "10%", "-fill", "black",
+                         "+opaque", "#" + color, "-trim", "-format", "%X %Y %w %h", "info:")
+        box = list(map(int, bounds.stdout.split()))
+        return box if box[2] > 1 else None
+
+    def visible(box):
+        bx, by, bw, bh = box
+        assert left <= bx and 0 < bw <= left + usable - bx, box
+        assert y <= by and 0 < bh <= 740 - 32 - by, box
+
+    def picture_row(page, color=None):
+        if color:
+            avatar = until(f"{kind} {page} picture", lambda: painted_bounds(page, color))
+        else:
+            label = "Room picture placeholder: E" if kind == "room" else "Space picture placeholder: L"
+            try:
+                avatar = json.loads(until(label, lambda: app.accessible_controls("--image-bounds", label).strip()))
+            finally:
+                shot(page)
+        choose = app.button_bounds("Choose picture")
+        remove = app.button_bounds("Remove picture") if color else None
+        print("Chatrix", kind, width, page, "avatar", avatar, "choose", choose, "remove", remove, flush=True)
+        visible(avatar)
+        visible(choose)
+        assert avatar[0] == left and avatar[2:] == [72, 72], avatar
+        assert choose[0] == left + 72 + 12, choose
+        if kind == "space":
+            assert app.button_bounds("Change space picture") == avatar
+        if remove:
+            visible(remove)
+            if width == 640:
+                assert remove[0] == choose[0] and remove[1] >= choose[1] + choose[3], remove
+            else:
+                assert remove[1] == choose[1] and remove[0] >= choose[0] + choose[2], remove
+            app.focus_button("Choose picture")
+            key("Tab", "Remove picture")
+        else:
+            assert "Remove picture" not in json.loads(app.accessible_controls())
 
     app.login()
     app.press_button("Close")
@@ -128,16 +175,22 @@ def run(app, room, until):
             app.xdo("type", "Linden")
             app.button_bounds("Save changes")
         # Chatrix switches to icons below the narrowest Element comparison.
-        for width, x, y, left, usable in [*SIZES, (600, 44, 135, 116, 426)]:
+        for width, x, y, left, usable in CHATRIX_SIZES:
             app.xdo("windowsize", "--sync", app.window, width, 740)
             tabs = check(GENERAL)
-            # The ID spans the form. Choose picture shares a row with the avatar.
+            picture_row("general", SAVED if kind == "room" else None)
+            # The ID spans the form.
             content = json.loads(app.accessible_controls("--paragraph-bounds", target))
-            picture = app.button_bounds("Choose picture")
-            print("Chatrix", kind, width, tabs, "content", content, "picture", picture, flush=True)
+            print("Chatrix", kind, width, tabs, "content", content, flush=True)
             assert content[0::2] == [left, usable], content
-            assert picture[0] == left + 72 + 12 and 0 < picture[2] <= left + usable - picture[0], picture
-            shot("general")
+            click("Choose picture")
+            app.pick_file(sample)
+            picture_row("preview", PREVIEW)
+            click("Remove picture")
+            picture_row("placeholder")
+            if kind == "room":
+                app.press_button("Cancel")
+                app.button_bounds("Remove picture")
             app.focus_button("Back to settings")
             key("shift+Tab", GENERAL)
             for stroke, label in [("End", "Advanced"), ("Down", GENERAL), ("Up", "Advanced"), ("Home", GENERAL)]:
@@ -147,12 +200,12 @@ def run(app, room, until):
             check(GENERAL)
             key("Return", SECURITY)
             check(SECURITY)
+            shot("security")
             assert app.button_bounds("Anyone can join")[0::2] == [left, usable]
             if kind == "room":
                 app.button_bounds("Learn about history sharing")
             else:
                 app.checkbox_bounds("Preview space")
-            shot("security")
             key("Tab", "Back to General")
             key("shift+Tab", SECURITY)
             key("Home", GENERAL)
@@ -163,11 +216,12 @@ def run(app, room, until):
                 app.check_focused_text("Linden")
             check(GENERAL)
             if kind == "room":
-                # With the picture actions on one row, shorten the window to force overflow.
+                # Shorten the window to force vertical overflow at every width.
                 app.xdo("windowsize", "--sync", app.window, width, 560)
                 top = app.button_bounds("Room addresses")[1]
                 app.xdo("mousemove", "--window", app.window, left+100, 430, "click", "--repeat", 14, 5)
                 until("General scrolled", lambda: app.button_bounds("Room addresses")[1] < top)
+                shot("scrolled")
                 _, leave_y, _, leave_h = app.button_bounds("Leave room")
                 assert y <= leave_y and leave_y + leave_h <= 560 - 32
                 check(GENERAL)
@@ -199,6 +253,14 @@ def run(app, room, until):
             app.press_button("Cancel")
             app.click("Name", 28)
             app.check_focused_text("Lab")
+            # Lab started with a placeholder. Sync the workshop's saved swatch
+            # into the open space dialog and measure the image inside its button.
+            avatar = matrix(server, session, "rooms/" + quote(room, safe="") + "/state/m.room.avatar")
+            matrix(server, session, "rooms/" + quote(lab, safe="") + "/state/m.room.avatar", avatar)
+            for width, x, y, left, usable in reversed(CHATRIX_SIZES):
+                app.xdo("windowsize", "--sync", app.window, width, 740)
+                check(GENERAL)
+                picture_row("saved", SAVED)
         app.focus_button(SECURITY)
         app.xdo("key", "Escape")
         app.button_bounds("Send message")
