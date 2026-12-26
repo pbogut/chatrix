@@ -21,6 +21,10 @@ async fn guest_session_reads_public_history() -> Result<()> {
     let owner = crate::session::Account::login(owner_data.path(), &server, "alice", PASSWORD).await?;
     let mut request = Request::new();
     request.preset = Some(RoomPreset::PublicChat);
+    // Even when the room permits every member to edit access, guests need an account.
+    request.power_level_content_override = Some(Raw::new(&serde_json::json!({
+        "events": {"m.room.guest_access": 0, "m.room.history_visibility": 0, "m.room.join_rules": 0}
+    }))?.cast_unchecked());
     request.initial_state = [
         ("m.room.guest_access", serde_json::json!({"guest_access":"can_join"})),
         ("m.room.history_visibility", serde_json::json!({"history_visibility":"world_readable"})),
@@ -131,6 +135,13 @@ async fn guest_session_reads_public_history() -> Result<()> {
         ensure!(error.to_string() == "sign in to edit your room profile", "{error}");
     }
     println!("PASS: the backend rejected guest room profile name and picture changes.");
+    for (key, value) in [("guests", "false"), ("history", "shared"), ("join", "invite")] {
+        let error = backend.request(Command::Room(RoomAction::Access {
+            room: room.room_id().to_string(), key: key.into(), value: value.into(),
+        })).await.expect_err("guest changed room access");
+        ensure!(error.to_string() == "sign in to change room access", "{key}: {error}");
+    }
+    println!("PASS: Chatrix rejected guest edits to guest access, history and join rules before checking room powers.");
     for action in [
         MessageAction::Reply("Guest reply".into(), false),
         MessageAction::Thread("Guest thread".into(), false),
