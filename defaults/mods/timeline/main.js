@@ -5,7 +5,7 @@ import { RoomPreview } from "./room-preview.js";
 import { messageReceipts, ReaderMenu } from "./receipts.js";
 import { openForward, openMessageEdits } from "chatrix";
 import { continuesMessage, dateDivider, editedMarker, eventClock } from "./timestamp.js";
-import { v_flex, h_flex, Button, Scrollbar, Input, InputState, TextView } from "gpui-base";
+import { v_flex, h_flex, Button, Scrollbar, Input, InputState, Textarea, TextareaState, TextView } from "gpui-base";
 import { rooms, members, selectedRoom, connection, readThrough, readMarkerRow, readMarkerPosition, advanceReadMarker, timelineLength, timelineItem, timelineIndex, loadEarlier, thumbnail, contactLabel, openProfile, presentation,
   replyTo, replyInThread, editText, toggleReaction, redactMessage, messageLink, retryMessage, retryReactions, cancelMessage, setMessagePinned, reportMessage, setIgnored, voteInPoll, endPoll, downloadAttachment, mediaPreviewVisible,
   mediaPreviewOverride, setMediaPreview, revealPolicyMessage, reportNotice, roomSearchRequest, showRoomSearch, searchRoomHistory, openTimelineEvent, openReadMarker, dismissReadMarker, loadEarlierHistory, timelineNavigation, loadLaterHistory, returnToLive } from "chatrix";
@@ -337,14 +337,23 @@ export default class Timeline extends View {
     cx.bind_keys([{keystroke:"escape", action:"cancel-message-edit", context:"ChatrixMessageEdit > Input"}]);
     this.video = new VideoPlayer();
     this.input = InputState.new({placeholder: "Enter text…"});
-    this.editMentions = new MentionCompletion(this.input, cx, true);
-    this.input.on("change", () => {
+    this.replyMentions = new MentionCompletion(this.input, cx, true);
+    this.input.on("submit", (_, cx) => {
+      if (!["Reply", "Thread"].includes(this.mode) || !this.replyMentions.complete()) this.submit(cx);
+    });
+    // A single-line input strips newlines, invalidating every token after them.
+    this.editInput = TextareaState.new({rows:2, placeholder:"Edit message…"});
+    this.editMentions = new MentionCompletion(this.editInput, cx, true);
+    this.editInput.set_submit_on_enter(true);
+    this.editInput.on("change", () => {
       if (this.mode === "Edit" && this.target && selectedRoom() === this.room) {
-        setMessageEditDraft(this.room, this.eventId, this.input.value(), null, roomTokens(this.input));
+        setMessageEditDraft(this.room, this.eventId, this.editInput.value(), null, roomTokens(this.editInput));
       }
     });
-    this.input.on("submit", (_, cx) => {
-      if (!["Reply", "Thread", "Edit"].includes(this.mode) || !this.editMentions.complete()) this.submit(cx);
+    this.editInput.on("submit", (event, cx) => {
+      if (event.shift || this.mode !== "Edit" || this.editMentions.complete()) return;
+      if (!event.secondary && presentation().ctrlEnterToSend) this.editInput.replace("\n");
+      else this.submit(cx);
     });
     this.reactionPicker = new ReactionPicker(cx);
     this.toolFocus = new MessageToolFocus(cx, "RoomMessageOptions");
@@ -369,8 +378,9 @@ export default class Timeline extends View {
     const actions = {Reply: replyTo, Thread: replyInThread, Edit: editText, React: toggleReaction,
       Remove: redactMessage, Report: reportMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink, "End poll": endPoll,
       Pin: () => setMessagePinned(room, this.eventId, true), Unpin: () => setMessagePinned(room, this.eventId, false)};
-    const value = this.input.value(), action = actions[mode];
-    const positions = ["Reply", "Thread", "Edit"].includes(mode) ? roomTokens(this.input) : null;
+    const input = mode === "Edit" ? this.editInput : this.input;
+    const value = input.value(), action = actions[mode];
+    const positions = ["Reply", "Thread", "Edit"].includes(mode) ? roomTokens(input) : null;
     const ignore = mode === "Report" && this.ignoreSender;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
@@ -402,8 +412,9 @@ export default class Timeline extends View {
       const text = r.editBody ?? r.body;
       this.editMentions.restore(text, r.roomMentions);
       setMessageEditDraft(this.room, r.eventId, text, null, r.roomMentions);
+      this.editInput.focus();
     } else this.input.set_value(name === "React" ? "👍" : "");
-    if (["Reply", "Thread", "Edit"].includes(name)) this.input.focus();
+    if (["Reply", "Thread"].includes(name)) this.input.focus();
     if (name === "React") this.reactionChoices.start(cx);
     if (name === "Copy link" || name === "Retry") this.submit(cx);
     cx.notify();
@@ -460,9 +471,9 @@ export default class Timeline extends View {
           close(cx); focusComposer(this.room);
         }))
       .when(this.mode === "Edit" && !blocked && !this.busy, el => el
-        .on_action("edit-previous", (_, cx) => editKey(this.input, this.room, null, r.eventId, "previous", cx))
+        .on_action("edit-previous", (_, cx) => editKey(this.editInput, this.room, null, r.eventId, "previous", cx))
         .on_action("edit-next", (_, cx) => {
-          if (editKey(this.input, this.room, null, r.eventId, "next", cx) === "composer") focusComposer(this.room);
+          if (editKey(this.editInput, this.room, null, r.eventId, "next", cx) === "composer") focusComposer(this.room);
         }))
       .child(h_flex().items_center().gap(8).child(div().flex_1().child(messageSummary(r).slice(0, 80)))
           .child(button(this.mode === "Edit" ? "Cancel edit" : "Close", close)));
@@ -539,8 +550,12 @@ export default class Timeline extends View {
       .when(!!this.mode, el => el.child(h_flex().items_center().gap(5)
          .when(warn, d => d.child(encryptionWarning("unencrypted-reply", colors, t)))
          .when(!["Copy link", "Retry", "Cancel", "Pin", "Unpin", "End poll"].includes(this.mode), d => {
+           if (this.mode === "Edit") {
+             const edit = Textarea.new(this.editInput).disabled(blocked).h(64).px(6).bg(colors.field);
+             return d.child(this.editMentions.editor(edit, colors, !blocked, null, cx).h(64));
+           }
            const field = Input.new(this.input).disabled(blocked).flex_1().h(34).px(6).bg(colors.field);
-           return d.child(replying || this.mode === "Edit" ? this.editMentions.editor(field, colors, !blocked, null, cx) : field);
+           return d.child(replying ? this.replyMentions.editor(field, colors, !blocked, null, cx) : field);
          })
         .when(!blocked, d => d.child(button("Confirm " + this.mode, cx => this.submit(cx))))))
       .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));
@@ -1133,7 +1148,7 @@ export default class Timeline extends View {
     if (edit?.rowId && (focusEdit || !this.target || this.mode === "Edit" && this.eventId === edit.eventId && this.target !== edit.rowId)) {
       this.mode = "Edit"; this.eventId = edit.eventId; this.target = edit.rowId; this.error = "";
       this.editMentions.restore(edit.text, edit.roomMentions);
-      if (focusEdit) this.input.focus();
+      if (focusEdit) this.editInput.focus();
     }
     if (this.target && (this.mode === "React" && !permissions()?.canReact
         || this.mode === "Vote" && !permissions()?.canVote)) {

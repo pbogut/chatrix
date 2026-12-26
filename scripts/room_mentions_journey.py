@@ -510,6 +510,34 @@ def exercise(alice, bob, server, until, open_element):
 
     layout.write_text(shipped)
     bob.button_bounds("Room info")
+
+    for word, left, parent in [("Brook", 800, root), ("Canyon", 440, None)]:
+        bob.type_message(word, left=left)
+        bob.xdo("key", "shift+Return", "type", "@here")
+        choose("Tab")
+        bob.xdo("type", "Meadow")
+        bob.xdo("key", "Return")
+        original = event(word, everyone)
+        assert original["content"]["body"] == word + "\n@room Meadow", original
+        assert original["content"].get("m.relates_to", {}).get("event_id") == parent
+        received(original)
+        bob.see(word, left=left)
+        bob.type_message("", left=left)
+        bob.xdo("key", "ctrl+Home", "Up")
+        bob.button_bounds("Confirm Edit")
+        bob.check_focused_text(original["content"]["body"])
+        bob.xdo("key", "ctrl+End", "shift+Return", "type", word + "Edit")
+        bob.xdo("key", "Return")
+        until("multiline edit closed", lambda: "Confirm Edit" not in buttons(bob))
+        edited = event(word + "Edit", {}, True)
+        content = edited["content"]
+        assert content["m.relates_to"] == {"rel_type":"m.replace", "event_id":original["event_id"]}
+        assert content["m.new_content"]["body"] == word + "\n@room Meadow\n" + word + "Edit", content
+        assert content["m.new_content"]["m.mentions"] == everyone, content
+        quiet.add(edited["event_id"])
+    assert quiet.isdisjoint(feed())
+    print("PASS: room and thread replacements kept the line break and the selected second-line mention only in m.new_content. Neither edit alerted Alice.", flush=True)
+
     bob.press_button("Close")
     encrypted = "rooms/" + quote(workshop, safe="") + "/"
     set_sender(50, encrypted + "state/m.room.power_levels")
