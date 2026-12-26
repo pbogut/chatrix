@@ -8,7 +8,12 @@ use matrix_sdk::{
         api::{client::state::get_state_event_for_key, error::ErrorKind},
         events::{
             StateEventType,
-            room::power_levels::{RoomPowerLevels, RoomPowerLevelsEventContent, UserPowerLevel},
+            room::{
+                member::MembershipState,
+                power_levels::{
+                    RoomPowerLevels, RoomPowerLevelsEventContent, RoomPowerLevelsSource, UserPowerLevel,
+                },
+            },
         },
     },
 };
@@ -74,23 +79,25 @@ pub(super) async fn read_levels(room: &Room) -> Result<(Value, RoomPowerLevels)>
         StateEventType::RoomPowerLevels,
         String::new(),
     );
+    let rules = room.clone_info().room_version_rules_or_default().authorization;
+    let creators = room.creators().context("room creators unavailable")?;
     let content: Value = match room.client().send(request).await {
         Ok(r) => r.into_content().deserialize_as_unchecked()?,
         Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => {
-            let initial = room.power_levels_or_default().await;
-            serde_json::to_value(RoomPowerLevelsEventContent::try_from(initial)?)?
+            // Only a room without a power event uses the initial levels.
+            // Never authorize a write from a cached event after a failed read.
+            ensure!(
+                room.get_state_event_static::<RoomPowerLevelsEventContent>().await?.is_none(),
+                "power levels unavailable; review the room permissions again"
+            );
+            let initial = RoomPowerLevels::new(RoomPowerLevelsSource::None, &rules, creators);
+            let raw = serde_json::to_value(RoomPowerLevelsEventContent::try_from(initial.clone())?)?;
+            return Ok((raw, initial));
         }
         Err(e) => return Err(e.into()),
     };
     let event: RoomPowerLevelsEventContent = serde_json::from_value(content.clone())?;
-    let levels = RoomPowerLevels::new(
-        event.into(),
-        &room
-            .clone_info()
-            .room_version_rules_or_default()
-            .authorization,
-        room.creators().unwrap_or_default(),
-    );
+    let levels = RoomPowerLevels::new(event.into(), &rules, creators);
     Ok((content, levels))
 }
 
@@ -396,6 +403,7 @@ pub(super) async fn permissions(room: &Room, change: Option<LevelEdit>) -> Resul
     ensure!(room.state() == RoomState::Joined, "join the room to view its permissions");
     let user = room.own_user_id();
     let levels = if let Some(edit) = change {
+        super::membership::check_current(room, user, &MembershipState::Join).await?;
         let (mut raw, levels) = read_levels(room).await?;
         let key = edit.id;
         let value = edit.level;

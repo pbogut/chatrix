@@ -23,7 +23,7 @@ import { ImageViewer } from "./image-viewer.js";
 
 const permissionNames = {
   users_default: "Default role", events_default: "Send messages", state_default: "Change other room settings",
-  invite: "Invite people", kick: "Kick people", ban: "Ban people", redact: "Remove other people's messages",
+  invite: "Invite people", kick: "Remove users", ban: "Ban users", redact: "Remove other people's messages",
   "notifications.room": "Notify the whole room", "m.room.avatar": "Change picture", "m.room.name": "Change name",
   "m.room.topic": "Change topic", "m.room.canonical_alias": "Publish addresses", "m.space.child": "Manage space contents",
   "m.room.history_visibility": "Change history visibility", "m.room.power_levels": "Change permissions",
@@ -742,8 +742,8 @@ export default class Account extends View {
   }
   openMembership(cx, banned) {
     if (this.busy) return;
-    this.membership = { banned, rows:[], revision:null, loading:false };
-    this.expandedReason = null; this.unban = null; this.error = ""; cx.notify();
+    this.membership = { banned, rows:[], revision:null, loading:false, unban:null };
+    this.expandedReason = null; this.error = ""; cx.notify();
   }
   settingsNavigationLocked() {
     // Reads can finish after a tab switch. Keep saves and device actions on their originating page.
@@ -962,7 +962,6 @@ export default class Account extends View {
         if (action === "membershipDecision" && this.membership) {
           this.membership.rows = this.membership.rows.filter(r => r.event !== args[2]);
           this.membership.revision = null;
-          this.unban = null;
         }
         if (action === "roomAccess" && args[1] === "restricted") this.allowed = null;
         if (action === "roomAccess" && args[1] === "encryption") this.confirmEncryption = null;
@@ -2833,35 +2832,49 @@ export default class Account extends View {
       if (page.revision !== s.roomStateRevision && !page.loading && !this.busy) {
         page.revision = s.roomStateRevision; page.loading = true;
         cx.spawn(async cx => {
-          try { page.rows = await perform("membershipList", room, page.banned); }
-          catch (e) { if (this.membership === page) this.error = String(e); }
-          finally { page.loading = false; cx.notify(); }
+          try {
+            page.rows = await perform("membershipList", room, page.banned);
+            // Restoring permission must not revive an earlier confirmation.
+            if (page.unban && !page.rows.some(m => m.unban && m.event === page.unban.event && m.reason === page.unban.reason))
+              page.unban = null;
+          } catch (e) {
+            page.unban = null;
+            if (this.membership === page) this.error = String(e);
+          } finally { page.loading = false; cx.notify(); }
         });
       }
-      const act = (cx, m, action) => this.run(cx, "membershipDecision", room, m.id, m.event, action);
+      const act = (cx, m, action) => {
+        page.unban = null;
+        this.run(cx, "membershipDecision", room, m.id, m.event, action);
+      };
       content.child(button("back", page.banned ? "Back to roles" : "Back to General", cx => {
         if (!this.busy) { this.membership = null; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child(page.banned ? "Banned members" : "People · Join requests"))
+        .child(div().font_semibold().child(page.banned ? "Banned users" : "People · Join requests"))
         .child(button("refresh", "Refresh", cx => { page.revision = null; cx.notify(); }))
-        .when(!page.loading && !page.rows.length, el => el.child(label(page.banned ? "No banned members" : "No pending requests")));
+        .when(!page.loading && !page.rows.length, el => el.child(statusLabel(page.banned ? "No banned users" : "No pending requests")));
       for (const m of page.rows) {
         const photo = m.avatar && thumbnail(m.avatar);
         const long = m.reason?.length > 120, expanded = this.expandedReason === m.event;
         content.child(h_flex().gap(5).items_center().when(!!photo, el => el.child(image(photo).w(42).h(42).rounded(21)))
           .child(div().child(`${m.name} · ${m.id}`)))
           .when(!!m.timestamp, el => el.child(label(new Date(m.timestamp).toLocaleString())))
-          .when(page.banned, el => el.child(label("Banned by " + m.sender)))
-          .when(!!m.reason, el => el.child(label(long && !expanded ? m.reason.slice(0, 120) + "…" : m.reason)))
+          .when(page.banned, el => el.child(statusLabel("Banned by " + m.sender)))
+          .when(!!m.reason, el => el.child(statusLabel(long && !expanded ? m.reason.slice(0, 120) + "…" : m.reason)))
           .when(long, el => el.child(button("reason-" + m.id, expanded ? "See less" : "See more", cx => {
             this.expandedReason = expanded ? null : m.event; cx.notify();
           })))
+          .when(page.banned && !m.unban, el => el.child(statusLabel(m.targetHasLowerPower
+            ? "Unban requires both Remove users and Ban users."
+            : "Your power level must be higher than this user's to unban them.")))
           .child(h_flex().gap(5)
             .when(m.approve, el => el.child(button("approve-" + m.id, "Approve", cx => act(cx, m, "approve"))))
             .when(m.deny, el => el.child(button("deny-" + m.id, "Deny", cx => act(cx, m, "deny"))))
-            .when(m.unban && this.unban !== m.event, el => el.child(button("unban-" + m.id, "Unban", cx => { this.unban = m.event; cx.notify(); })))
-            .when(m.unban && this.unban === m.event, el => el.child(button("confirm-unban", "Confirm unban", cx => act(cx, m, "unban")))
-              .child(button("cancel-unban", "Cancel", cx => { this.unban = null; cx.notify(); }))));
+            .when(m.unban && page.unban?.event !== m.event, el => el.child(button("unban-" + m.id, "Unban", cx => {
+              if (!this.busy) { page.unban = m; this.error = ""; cx.notify(); }
+            })))
+            .when(m.unban && page.unban?.event === m.event, el => el.child(button("confirm-unban", "Confirm unban", cx => act(cx, m, "unban")))
+              .child(button("cancel-unban", "Cancel", cx => { page.unban = null; cx.notify(); }))));
       }
     } else if (this.rolesPage && this.editor) {
       const roles = this.permissions || this.roles;
@@ -2969,7 +2982,7 @@ export default class Account extends View {
         if (group !== "all") matches.sort((a, b) => a.overrideOrder - b.overrideOrder);
         content.child(button("toggle-permissions", this.permissions ? "Member roles" : "Permission levels", cx => {
           this.roleQuery.set_value(""); this.run(cx, this.permissions ? "memberRoles" : "permissions", this.editor.id);
-         })).when(!this.permissions, el => el.child(button("bans", "Banned members", cx => this.openMembership(cx, true))))
+         })).when(!this.permissions, el => el.child(button("bans", "Banned users", cx => this.openMembership(cx, true))))
           .when(!this.permissions && roles.editable, el => el.child(button("add-privileged", "Add privileged members", cx => {
             this.roleGroup = new Map(); this.level.set_value(String(roles.defaultLevel));
             this.roleQuery.set_value(""); this.roleQuery.focus(); cx.notify();
@@ -3836,7 +3849,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || this.preferences || this.about || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.membership || this.rolesPage || this.sessionPage || this.sidebar || this.notificationsPage || this.preferences || this.about || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)

@@ -614,7 +614,11 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Password", 30)
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
-        self.see("Encrypted")
+        if sys.argv[1:] == ["--unban-permissions"]:
+            # The sections announcement can obscure the workshop title.
+            self.button_bounds("Room info: Encrypted workshop")
+        else:
+            self.see("Encrypted")
 
     def login(self, user=None, server=SERVER):
         self.sign_in(user, server)
@@ -1576,6 +1580,17 @@ with ExitStack() as cleanup:
     elif sys.argv[1:] == ["--role-order"]:
         from role_order_journey import chatrix
         chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
+        sys.exit(0)
+    elif sys.argv[1:] == ["--unban-permissions"]:
+        from unban_permissions_journey import chatrix
+        bob = Desktop("bob", root, cleanup)
+        try:
+            chatrix(alice, bob, SERVER, ROOM, until)
+        except Exception:
+            for app in (alice, bob):
+                print(app.name, app.accessible_controls("--text"), flush=True)
+                app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/unban-{app.name}-failure.png")
+            raise
         sys.exit(0)
     else:
         alice.login()

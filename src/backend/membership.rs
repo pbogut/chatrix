@@ -4,7 +4,10 @@ use matrix_sdk::{
     ruma::{
         EventId, UserId,
         api::client::state::get_state_event_for_key,
-        events::{AnyStateEventContent, StateEventType, room::member::MembershipState},
+        events::{
+            AnyStateEventContent, StateEventType,
+            room::member::{MembershipState, RoomMemberEventContent},
+        },
         serde::Raw,
     },
 };
@@ -33,7 +36,8 @@ pub(super) async fn review(
         rows.push(json!({"id":id,"name":m.name(),"sender":event.sender(),"reason":event.reason(),"event":event.event_id(),
             "avatar":media.avatar(m.avatar_url().map(ToOwned::to_owned)), "timestamp":event.origin_server_ts(),
             "approve":!banned && powers.user_can_invite(own),"deny":!banned && powers.user_can_kick_user(own,id),
-            "unban":banned && powers.user_can_unban_user(own,id)}));
+            "unban":banned && powers.user_can_unban_user(own,id),
+            "targetHasLowerPower":powers.for_user(id) < powers.for_user(own)}));
     }
     Ok(json!(rows))
 }
@@ -49,9 +53,29 @@ pub(super) async fn decide(room: &Room, user: &str, event: &str, action: &str) -
         room.state() == RoomState::Joined && member.event().event_id() == Some(event.as_ref()),
         "membership changed; review the current request"
     );
-    check_current(room, &user, member.membership()).await?;
-    let power = room.power_levels_or_default().await;
     let own = room.own_user_id();
+    check_current(room, own, &MembershipState::Join).await?;
+    let (_, power) = super::roles::read_levels(room).await?;
+    // A leave followed by another ban can look identical in a content-only
+    // lookup. Verify the event reviewed in settings immediately before acting.
+    let mut request = get_state_event_for_key::v3::Request::new(
+        room.room_id().to_owned(),
+        StateEventType::RoomMember,
+        user.to_string(),
+    );
+    request.format = get_state_event_for_key::v3::StateEventFormat::Event;
+    let current = room.client().send(request).await?.into_event();
+    ensure!(
+        current.get_field::<String>("event_id")?.as_deref() == Some(event.as_str())
+            && current.get_field::<String>("state_key")?.as_deref() == Some(user.as_str())
+            && current
+                .get_field::<RoomMemberEventContent>("content")?
+                .is_some_and(|content| {
+                    &content.membership == member.membership()
+                        && content.reason.as_deref() == member.event().reason()
+                }),
+        "membership changed; review the current request"
+    );
     match (action, member.membership()) {
         ("approve", MembershipState::Knock) if power.user_can_invite(own) => {
             room.invite_user_by_id(&user).await?

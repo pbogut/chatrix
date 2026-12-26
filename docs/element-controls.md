@@ -210,15 +210,38 @@ Run `scripts/test-synapse --role-order` with the [reference capture dependencies
 | Warning > Continue / Cancel | Appears when the proposed `users` map would contain no entry at exactly 100. | Continue stages the value for Apply. Cancel restores the original. Neither writes immediately. | Gap: last admin and levels above 100. Chatrix warns on self edits or granting your own level. `--roles` checks self-demotion via a member profile and `/deop`. |
 | [Add privileged users][add-privileged] > Search users in this room | Empty query and selection. Choose multiple members at or below the default. Remove a selected user or press Backspace in an empty query to remove the last. | Only with power-level permission. Local until Apply. Chatrix filters editable joined members and keeps selected IDs visible across searches. | In `--roles`, Bob lacks Add privileged members. Alice can type immediately on opening and after selecting Bob. Enter removes Bob even when the filter hides him. Backspace edits the query or, when empty, removes the last pick. Only Charlie gets level 50 on confirmation. Gap: Element's autocomplete suggestions. |
 | Add privileged users > Power level / Apply | Starts at `users_default`. Same presets as the member selector. Element sets no maximum on this picker. Apply disabled without a selection or while submitting. | One update to `users` for the whole selection. Success clears the selection and resets the level. | [`--roles`](../scripts/test-window.py#L2605) cancels, then catches Charlie's intervening promotion without changing either user. Retry sets both to 50 and preserves unrelated fields. Gap: reset after success in Element's inline form. |
-| Banned users > Unban | Only for current bans. Shows name, ID, optional reason and banning user on hover. Element offers Unban at or above `ban`. | Sends an unban immediately. Server checks still apply. Chatrix checks target, kick and ban powers and asks for confirmation. | `--requests` receives a live ban, checks Snowdrops, cancels and then confirms. Bob can knock again. Gap: ban power without kick power. |
+| Banned users > Unban | Element lists current bans with name, ID and optional reason. Hover to see who issued the ban. It offers Unban at or above `ban`. | Element sends immediately. Chatrix shows the moderator's ID inline. Unban requires both permissions, a target below your level and explicit confirmation. | [Room and space results](#unban-with-different-permissions). `--requests` checks Snowdrops, Cancel, confirmation and Bob's next knock. |
 | Chatrix > Find member / Find permission | Empty search. Matches name or ID without regard to case. Shows up to 50 results. | Show all / privileged / muted keeps the query. Switching between members and permissions clears it. | `--role-order` finds Charlie by `sAGe`, follows his promotion with the filter open and checks the order after searching by server name. `--roles` filters permissions to topic. Gap: more than 50 matches. |
 | Chatrix > Refresh | Available on member, permission and ban lists and on People. | Reloads the open list without changing roles or membership. | Gap: manual refresh on each list. `--roles` and `--requests` check automatic updates. |
+
+### Unban with different permissions
+
+Run [`scripts/test-synapse --unban-permissions`](../scripts/unban_permissions_journey.py) with the [reference capture dependencies](../README.md#verify). Element Desktop 1.12.25 and Chatrix used the same encrypted v12 workshop and v11 Lab space on Synapse 1.166.0. For the unban checks Bob had level 50. Alice banned Charlie with reason Borage. The results matched across the two targets.
+
+| Remove users, `kick` | Ban users, `ban` | Charlie | [Element settings][room-roles] | Synapse `POST /unban` | Chatrix settings |
+|---:|---:|---:|---|---|---|
+| 75 | 50 | 0 | Unban, then Failed to unban | 403 | No action |
+| 50 | 75 | 0 | No action | 403 using Bob's session directly | No action |
+| 50 | 50 | 50 or 75 | Unban, then Failed to unban | 403 at both levels | No action |
+| 25 | 50 | 49 | Unban | 200, membership `leave` | Unban, then Confirm unban |
+
+Element hides the section when the last ban ends. Chatrix keeps Banned users available under Member roles and shows an empty list. When Bob lacked permission, the row explained why. The journey saves `element-ban-only-room.png`, `chatrix-ban-only-room.png` and `chatrix-confirm-unban-room.png` in `CHATRIX_TEST_ARTIFACTS`, with matching `space` captures.
+
+On confirmation, [Rust](../src/backend/membership.rs) checks that the moderator is still joined, fetches power levels and requests the target's current `m.room.member` with `format=event`. The event ID distinguishes two bans with identical content. A server that returns only content cannot satisfy this check. The [unban endpoint](https://spec.matrix.org/v1.19/client-server-api/#post_matrixclientv3roomsroomidunban) takes a user ID and has no condition on the reviewed event ID. A ban can still change between the last read and the POST. Synapse makes the final decision.
+
+In both lists, losing either permission, raising Charlie to 50 or 75, or replacing Borage with Mint closed Confirm unban. Restoring access left it closed. With Bob's sync paused, the proxy counted zero unban POSTs after Alice raised `kick` to 75, replaced Mint with another Mint ban or lifted it. A separate proxy check returned 404 for the power lookup. Rust refused to use Bob's cached grant.
+
+For Clover the proxy held the POST after Rust's checks. Alice raised `ban` to 75. Synapse returned `403 M_FORBIDDEN` and kept Clover. At the levels in the last row, Bob reviewed it again. One new POST lifted the ban and left the full power event content intact.
 
 ### Permissions
 
 After the encryption check, every row below uses the [same selector][power-selector]. Start at the saved number or the fallback shown. [Presets][level-names] are Default (`users_default`, normally 0), Restricted (0 when distinct), Moderator (50) and Admin (100). Moderator and Admin take precedence at matching values. Custom level opens a number field, also shown initially for non-preset values. Enter or blur commits the integer parsed by `parseInt`. Invalid input resets.
 
-Element writes on change and restores the control on failure. The selector is disabled without permission to send power levels or when the current threshold exceeds your level. Chatrix calls Default and Admin "Member" and "Administrator". It offers Restricted at 0 when the default differs and rejects fractions and grants above your level. `--roles` rejects 7.5 and accepts 75 on a member profile. Gap: server rejection in settings.
+Element writes on change and restores the control on failure. The selector is disabled without permission to send power levels or when the current threshold exceeds your level. Chatrix calls Default and Admin "Member" and "Administrator". It offers Restricted at 0 when the default differs and rejects fractions and grants above your level. `--roles` rejects 7.5 and accepts 75 on a member profile.
+
+In `--unban-permissions`, Bob could edit power levels at 50. Changing Remove users to 0 in Element omitted the workshop's `m.room.encryption` rule at 100. Synapse returned 403 and Element restored 50. At 100 Bob could change both selectors to 0 and back to 50. In Lab the same edits worked at 50. Chatrix made all four edits in each target at 50. Alice's open settings followed each change. The full state content matched the previous value except for the chosen field, including the encryption rule, `org.example.flower` at 42 and a nested extension.
+
+Cancelling left `ban` at 50. With sync paused, a stale edit to `kick` sent no PUT after Alice changed 50 to 75. Removing Bob from Lab also stopped an edit before PUT. When Alice raised Change permissions to 100 after the PUT left Chatrix, Synapse rejected the change to `ban` in both targets. Bob saw the error and the saved value of 50 after sync.
 
 At a default of 5, Element still labels Charlie's explicit 0 as Default in the member selector. Chatrix's Member button writes 0 there. Under Permission levels, Member selects 5 and Restricted selects 0. Choosing Member for a user leaves an explicit assignment in `users`. `/deop` removes it so the user follows future defaults.
 
@@ -232,8 +255,8 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Send messages | `events_default`, 0 | Room. Minimum for message events without explicit levels. | Gap: compare ordinary messages and an explicit exception. |
 | Invite users | `invite`, 0 | Both. Who can invite or approve a request. | Gap. `--requests` checks approval at the existing level. |
 | Change settings | `state_default`, 50 | Both. Minimum for state events without explicit levels. | Gap: compare an inherited and an explicit state threshold. |
-| Remove users | `kick`, 50 | Both. Who can remove lower-powered members and deny knocks. | Gap. `--moderation` checks the kick action. |
-| Ban users | `ban`, 50 | Both. Who can ban lower-powered users and see Unban. | Gap. `--moderation` checks banning and lifting a ban. |
+| Remove users | `kick`, 50 | Both. Who can remove lower-powered members and deny knocks. Also required to unban. | `--unban-permissions` edits 50 to 0 and back in both clients. Alice sets 75 in Chatrix and Bob sees read-only 75. `--moderation` checks removal. |
+| Ban users | `ban`, 50 | Both. Who can ban lower-powered users and see Unban in Element. Synapse also checks `kick` and target power for unban. | `--unban-permissions` repeats both edits for `ban` independently and restores 50 after 75. `--moderation` checks banning and lifting a ban. |
 | Remove messages sent by others | `redact`, 50 | Room. Who may redact another sender's message. | Gap: change independently of own redactions. |
 | Notify everyone | `notifications.room`, 50 | Room. Power needed for a room-wide mention to notify members. | Gap: compare delivery above and below the threshold. |
 | Change room / space avatar | `events[m.room.avatar]`, state | Both. Upload or clear the shared picture. | Gap. `--spaces` saves an avatar at existing power. |

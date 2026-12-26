@@ -71,6 +71,8 @@ if sys.argv[5:] == ["--upgrade"]:
     version["room_version"] = next(v for v in versions if versions[v] == "unstable" and v.startswith("org.matrix.msc3757."))
 if sys.argv[5:] == ["--role-order"]:
     version = {"room_version": "12", "creation_content": {"additional_creators": ["@fern:chatrix.test"]}}
+if sys.argv[5:] == ["--unban-permissions"]:
+    version = {"room_version": "12"}
 room = api("POST", "createRoom", {**version, "name": "Encrypted workshop", "invite": [b["user_id"]],
            "initial_state": [{"type": "m.room.encryption", "state_key": "",
                               "content": {"algorithm": "m.megolm.v1.aes-sha2"}},
@@ -82,7 +84,7 @@ if sys.argv[5:] == ["--search-index"]:
     member = "rooms/" + quote(room, safe="") + "/state/m.room.member/" + quote(b["user_id"], safe="")
     original = api("GET", member, token=tokens[1])
     api("PUT", member, {**original, "displayname":"Juniper"}, tokens[1])
-if sys.argv[5:] == ["--role-order"]:
+if sys.argv[5:] in (["--role-order"], ["--unban-permissions"]):
     version = {"room_version": "11"}
 space = api("POST", "createRoom", {**version, "name": "Lab", "creation_content": {"type": "m.space"}}, tokens[0])["room_id"]
 if sys.argv[5:] == ["--role-order"]:
@@ -93,9 +95,12 @@ if sys.argv[5:] in (["--roles"], ["--recent-searches"]):
     api("POST", "rooms/" + quote(room, safe="") + "/invite", {"user_id":charlie["user_id"]}, tokens[0])
     api("POST", "join/" + quote(room, safe=""), {}, charlie["access_token"])
     api("POST", "logout", {}, charlie["access_token"])
-if sys.argv[5:] in (["--roles"], ["--general-avatars"], ["--directory-visibility"], ["--alias-validation"]):
+if sys.argv[5:] in (["--roles"], ["--general-avatars"], ["--directory-visibility"], ["--alias-validation"], ["--unban-permissions"]):
     api("POST", "rooms/" + quote(space, safe="") + "/invite", {"user_id": b["user_id"]}, tokens[0])
     api("POST", "join/" + quote(space, safe=""), {}, tokens[1])
+if sys.argv[5:] == ["--unban-permissions"]:
+    from unban_permissions_journey import seed
+    seed(room, space, api, tokens[0])
 if sys.argv[5:] == ["--alias-validation"]:
     for target in (room, space):
         state = "rooms/" + quote(target, safe="") + "/state/"

@@ -587,6 +587,14 @@ Changing Default role from 0 to 5 moved Charlie into Muted and took Amber out of
 
 With Alice's sync paused, `--role-order` confirmed that a pending promotion could not overwrite a new mute or a change to the default that put Charlie below it. A stale reset of Lab's default left the newer 50 intact. Revoking Bob's edit permission closed his open confirmation.
 
+[`--unban-permissions`](docs/element-controls.md#unban-with-different-permissions) compares the workshop and Lab on Synapse 1.166.0. At level 50, Bob saw Unban in Element Desktop 1.12.25 with Ban users at 50 and Remove users at 75. Synapse returned 403. Reversing the thresholds hid the button and Synapse still returned 403. With both at 50, the server rejected targets at 50 and 75.
+
+Bob changed both thresholds from 50 to 0 and back in Chatrix. Alice's open settings followed all eight edits. Her changes to 75 appeared read-only on Bob's desktop. Chatrix preserved the encrypted room's level-100 encryption rule, which Element omitted on a rejected edit, and kept custom fields in both targets.
+
+Chatrix closed Confirm unban when either permission disappeared. With sync paused, Bob sent no unban after a revocation, a replacement ban with the same reason or a lifted ban. Synapse rejected both a permission edit and an unban when Alice revoked access in flight. At `kick` 25 and `ban` 50, Bob confirmed again and unbanned Charlie at 49. Matrix has no conditional unban, so a replacement after the final read can still race the request.
+
+`--requests` restored Bob's ability to knock. `--moderation`, `--roles` and `--role-order` passed the profile, command, permission and override checks. The remaining items in the [per-control checklist](docs/element-controls.md#room-and-space-settings--roles--permissions) stay open.
+
 `--identity` kept Alice's profile open on Bob's device across an identity reset. The 20 px Verified badge changed to Verify User. Comparing the new code restored the badge and Bob's signature covered only the new master key. `--accessibility` showed verification as unavailable for a contact without cross-signing keys.
 
 Both DM windows in `--identity` displayed a verification request with the other person's Matrix ID. The sender saw "You sent a verification request" and the recipient saw "alice wants to verify". Both context menus offered Copy link and omitted Forward.
