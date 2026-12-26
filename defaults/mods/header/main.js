@@ -37,15 +37,14 @@ export default class Header extends View {
       .child(svg("shipped/icons/" + icon + ".svg").w(16).h(16));
     const trust = room?.direct ? selectedDmTrust() : null;
     const history = room?.access.encrypted ? room.access.history : null;
-    const heading = h_flex().items_center().gap(6).min_w(0)
-      .child(div().min_w(0).truncate().font_semibold().child(room?.name ?? t("Choose a room")))
+    const name = (room?.name ?? t("Choose a room")).replace(/[\t\r\n ]+/g, " ");
+    const title = h_flex().items_center().gap(6).min_w(0).flex_1()
+      .child(div().min_w(0).truncate().font_semibold().text_size(17 + fontDelta).line_height(1.5).child(name))
       .when(!room?.direct && room?.access.join === "public", el => el.child(indicator("public", "Public room")))
       .when(trust === "verified", el => el.child(indicator("verified", "Verified", colors.verifiedIcon)))
       .when(trust === "untrusted", el => el.child(indicator("alert", "Untrusted", colors.untrustedIcon)))
       .when(history === "shared", el => el.child(indicator("history", "New members see history")))
       .when(history === "world_readable", el => el.child(indicator("profile", "Anyone can see history")));
-    const title = v_flex().min_w(0).child(heading)
-      .when(!!room?.topic, el => el.child(div().truncate().text_size(12 + fontDelta).text_color(colors.muted).child(room.topic)));
     return h_flex().id("room-header").size_full().items_center().gap(this.tight ? 4 : 12)
       .pl(this.tight ? 8 : 18).pr(this.tight ? 8 : 12).pt(1).bg(colors.background).text_color(colors.text)
       .on_size_change(({width}, cx) => {
@@ -59,7 +58,9 @@ export default class Header extends View {
         // Include the header's top padding in the button without moving the text.
         .min_w(0).flex_1().self_stretch().mt(-1).pt(1).justify_start()
         .when(this.tight, el => el.tooltip(room.name))
-        .hover(el => el.bg(colors.field)).on_click(() => toggle("info")).child(title.w_full()) : title.flex_1())
+        .hover(el => el.bg(colors.field)).on_click(() => toggle("info")).child(title)
+        // Together with the 12 px gap, leave 64 px before actions. Give space back beside an open panel.
+        .child(div().w(52).max_w("25%").flex_none()) : title)
       .when(!!room, el => el.child(iconButton("search", t("Search this room"), "search", roomSearchOpen(),
         () => showRoomSearch(!roomSearchOpen()))))
       .when(!!room && hasRoomPanel(), el => el

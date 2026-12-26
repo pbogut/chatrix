@@ -551,7 +551,7 @@ def capture(root, output, mode):
                         return
                     if mode == "--visual":
                         from visual_journey import capture_element
-                        capture_element(page, shot)
+                        capture_element(page, shot, session)
                         return
                     if mode == "--public-spaces":
                         from public_spaces_journey import element

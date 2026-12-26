@@ -3,11 +3,16 @@ import os
 import json
 import re
 import subprocess
+from urllib.parse import quote
+
+from devtools_journey import matrix
 
 
 WIDTHS = (1120, 640)
 HEIGHT = 740
 ROOM_TITLE_HEIGHT = 63  # The 64 px header has a 1 px bottom border.
+LONG_NAME = "Encrypted workshop for botanical illustrators and gardeners planning the spring exhibition"
+TOPIC = "Wildflowers"
 ADD_PHOTO = "Add a photo so people know it's you."
 MODERATION = ["Mute", "Remove messages", "Remove from room", "Ban from room"]
 MODERATION_ROWS = [[817, y, 277, 40] for y in (676, 716, 756, 796, 861)]
@@ -157,7 +162,44 @@ def check_chatrix_mention(app, bounds, inset=20):
     print(f"PASS: {crop} matched Element's mention and 4 px gap. Accent pixels: icon {len(icon)}, counter {len(counter)}.", flush=True)
 
 
-def capture_element(page, shot):
+def populate_header(session):
+    # Rename the workshop after the other captures so its state events don't move the timeline.
+    state = "rooms/" + quote(os.environ["CHATRIX_TEST_ROOM"], safe="") + "/state/m.room."
+    for field, text in (("topic", TOPIC), ("name", LONG_NAME)):
+        matrix(os.environ["CHATRIX_TEST_SERVER"], session, state + field, {field: text})
+
+
+def pair_header(output, theme, width, left, history_x):
+    basename = f"{theme}-{width}-header.png"
+    images = [output / (client + "-" + basename) for client in ("element", "chatrix")]
+    pair = output / ("pair-" + basename)
+    header_width = width - left
+    subprocess.run(["convert", *images, "-crop", f"{header_width}x64+{left}+0", "+repage", "+append", pair], check=True)
+    pixels = subprocess.check_output(["convert", pair, "-depth", "8", "gray:-"])
+
+    def measure(offset, icon):
+        # Element can reopen the sidebar a few pixels wider. Measure the name from the room picture.
+        background = 18 if theme == "dark" else 255
+        avatar_end = max(x for x in range(10, 70)
+                         if abs(pixels[32 * 2 * header_width + offset + x] - background) > 60) + 1
+        ink = [(x, y) for y in range(ROOM_TITLE_HEIGHT) for x in range(avatar_end + 1, icon)
+               if abs(pixels[y * 2 * header_width + offset + x] - background) > 90]
+        end = max(x for x, y in ink)
+        # The ellipsis paints three dots along the baseline in the last 12 px.
+        dots = {x for x, y in ink if x > end - 12}
+        assert sum(x - 1 not in dots for x in dots) == 3, (pair, offset, dots)
+        assert all(34 <= y <= 38 for x, y in ink if x in dots), (pair, offset)
+        assert 6 <= icon - end <= 20, (pair, offset, icon, end)
+        return min(x for x, y in ink) - avatar_end, min(y for x, y in ink), max(y for x, y in ink)
+
+    # Element has two call buttons where Chatrix has Search, one extra 32 px button and 12 px gap.
+    reference = measure(0, history_x - left - 44)
+    actual = measure(header_width, history_x - left)
+    assert all(abs(a - b) <= 1 for a, b in zip(reference, actual)), (pair, reference, actual)
+    print(f"PASS: {theme} {width} truncated title gap, top, bottom: Element {reference}, Chatrix {actual}.", flush=True)
+
+
+def capture_element(page, shot, session):
     from playwright.sync_api import expect
 
     # A session reminder can arrive between captures and cover the first room.
@@ -165,22 +207,25 @@ def capture_element(page, shot):
     page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
     expect(page.locator("body")).to_have_css("--cpd-font-family-sans", re.compile("Noto Sans"))
 
+    def resize(width):
+        page.set_viewport_size({"width": width, "height": HEIGHT})
+        page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        separator = page.locator(".mx_Separator").first
+        collapsed = separator.get_attribute("data-separator-type") == "bar"
+        if width == 1120 and collapsed:
+            separator.click()
+        if width == 640 and not collapsed:
+            separator.dblclick()
+        expect(separator).to_have_attribute("data-separator-type", "border" if width == 1120 else "bar")
+        if width == 640:
+            # Element updates the separator type before the panel finishes collapsing.
+            page.wait_for_function("el => el.getBoundingClientRect().x === 69", arg=separator.element_handle())
+            bounds = separator.bounding_box()
+            assert bounds["x"] == 69 and bounds["width"] == 13, bounds
+
     def capture_sizes(theme, view):
         for width in WIDTHS:
-            page.set_viewport_size({"width": width, "height": HEIGHT})
-            page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-            separator = page.locator(".mx_Separator").first
-            collapsed = separator.get_attribute("data-separator-type") == "bar"
-            if width == 1120 and collapsed:
-                separator.click()
-            if width == 640 and not collapsed:
-                separator.dblclick()
-            expect(separator).to_have_attribute("data-separator-type", "border" if width == 1120 else "bar")
-            if width == 640:
-                # Element updates the separator type before the panel finishes collapsing.
-                page.wait_for_function("el => el.getBoundingClientRect().x === 69", arg=separator.element_handle())
-                bounds = separator.bounding_box()
-                assert bounds["x"] == 69 and bounds["width"] == 13, bounds
+            resize(width)
             if width == 1120:
                 search = page.get_by_test_id("room-list-search")
                 expect(search).to_have_css("min-height", "64px")
@@ -399,15 +444,18 @@ def capture_element(page, shot):
                 composer.locator("[contenteditable=true]").first.focus()
         page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
 
+    def set_theme(name):
+        page.get_by_role("button", name="User menu").first.click()
+        page.get_by_role("menuitem", name="All settings", exact=True).click()
+        dialog = page.locator(".mx_UserSettingsDialog")
+        dialog.get_by_text("Appearance", exact=True).first.click()
+        dialog.get_by_text(name, exact=True).click()
+        expect(dialog.get_by_role("radio", name=name, exact=True)).to_be_checked()
+        page.keyboard.press("Escape")
+
     for theme in ("dark", "light"):
         if theme == "light":
-            page.get_by_role("button", name="User menu").first.click()
-            page.get_by_role("menuitem", name="All settings", exact=True).click()
-            dialog = page.locator(".mx_UserSettingsDialog")
-            dialog.get_by_text("Appearance", exact=True).first.click()
-            dialog.get_by_text("Light", exact=True).click()
-            expect(dialog.get_by_role("radio", name="Light", exact=True)).to_be_checked()
-            page.keyboard.press("Escape")
+            set_theme("Light")
         page.evaluate("location.hash = '/home'")
         page.locator(".mx_HomePage").get_by_text("Explore Public Rooms").wait_for()
         capture_sizes(theme, "home")
@@ -542,6 +590,40 @@ def capture_element(page, shot):
         button.click()
         expect(workshop).to_be_visible()
     print("PASS: Element cleared empty Unreads, Mentions and Invites filters with the action below each notice.", flush=True)
+
+    workshop.click()
+    populate_header(session)
+    header = page.locator(".mx_RoomHeader")
+    title = header.locator(".mx_RoomHeader_infoWrapper")
+    name = title.locator(".mx_RoomHeader_truncated")
+    expect(name).to_have_text(LONG_NAME)
+    expect(page.locator(".mx_NewRoomIntro")).to_contain_text(TOPIC)
+    expect(header).not_to_contain_text(TOPIC)
+    expect(name).to_have_css("font-size", "17px")
+    expect(name).to_have_css("font-weight", "600")
+    expect(name).to_have_css("-webkit-line-clamp", "1")
+    expect(name).to_have_css("text-overflow", "ellipsis")
+    for theme in ("light", "dark"):
+        if theme == "dark":
+            set_theme("Dark")
+        for width in WIDTHS:
+            resize(width)
+            page.mouse.move(width - 1, HEIGHT - 1)
+            shot(f"{theme}-{width}-header")
+            box = name.bounding_box()
+            history = title.locator(".mx_RoomHeader_icon").bounding_box()
+            action = header.get_by_role("button", name="Video call", exact=True).bounding_box()
+            assert (box["y"], box["height"]) == (18.75, 25.5), box
+            assert name.evaluate("el => el.scrollHeight > el.clientHeight")
+            assert history["x"] - box["x"] - box["width"] == 6, (box, history)
+            assert action["x"] - history["x"] - history["width"] == 64, (history, action)
+            assert title.bounding_box()["height"] == ROOM_TITLE_HEIGHT
+            title.click(position={"x": 12, "y": 2})
+            topic = page.locator(".mx_RoomSummaryCard_topic_container")
+            expect(topic).to_contain_text(TOPIC)
+            title.click(position={"x": 12, "y": ROOM_TITLE_HEIGHT - 3})
+            expect(topic).to_be_hidden()
+        page.set_viewport_size({"width": WIDTHS[0], "height": HEIGHT})
 
 
 def capture_chatrix(app, output, until):
@@ -923,14 +1005,17 @@ def capture_chatrix(app, output, until):
                 print(f"PASS: {theme} {width} {name} title matched Element at {h} px. Both edges toggled Room info.", flush=True)
         app.xdo("windowsize", "--sync", app.window, WIDTHS[0], HEIGHT)
 
+    def set_theme(name):
+        app.open_settings()
+        app.press_button("Appearance")
+        app.click(name)
+        until(f"{name} theme applied", lambda: app.corner() == ("ffffff" if name == "Light" else "101317"))
+        app.click("chat")
+
     app.click("Close", left=800)
     for theme in ("dark", "light"):
         if theme == "light":
-            app.xdo("key", "ctrl+comma")
-            app.click("Appearance")
-            app.click("Light")
-            until("light theme applied", lambda: app.corner() == "ffffff")
-            app.click("chat")
+            set_theme("Light")
         app.xdo("key", "ctrl+alt+h")
         capture_sizes(theme, "home", "Welcome")
         app.click("DM", left=68, right=440)
@@ -1095,3 +1180,33 @@ def capture_chatrix(app, output, until):
         assert not json.loads(app.accessible_controls("--pressed", "Filter by " + name))
     app.see("HomeBadgeDraft", left=440)
     print("PASS: Return cleared each empty activity filter and restored the workshop without disturbing its draft.", flush=True)
+
+    populate_header(app.session()["session"])
+    label = "Room info: " + LONG_NAME
+    app.button_bounds(label)
+    assert int(app.see(TOPIC, left=440)["top"]) >= 64
+    for theme in ("light", "dark"):
+        if theme == "dark":
+            set_theme("Dark")
+        for width in WIDTHS:
+            app.xdo("windowsize", "--sync", app.window, width, HEIGHT)
+            app.xdo("mousemove", "--window", app.window, width - 1, HEIGHT - 1)
+            left = 440 if width == 1120 else 82
+            until("room title after resize", lambda: app.button_bounds(label)[0] == left + 70)
+            x, y, w, h = app.button_bounds(label)
+            assert (y, h) == (0, ROOM_TITLE_HEIGHT)
+            history = json.loads(app.accessible_controls("--image-bounds", "New members see history"))
+            assert history == [x + w - 52 - 16, 24, 16, 16], history
+            for i, action in enumerate(("Search this room", "Threads", "Room info", "2 members")):
+                assert app.button_bounds(action)[:2] == [x + w + 12 + i * 44, 16], action
+            app.run("import", "-window", app.window, str(output / f"chatrix-{theme}-{width}-header.png"))
+            pair_header(output, theme, width, left, history[0])
+            # The extra space before Search belongs to the title button.
+            app.xdo("mousemove", "--window", app.window, x + w - 2, 2, "click", 1)
+            app.button_bounds("Collapse room topic", width - 320, width)
+            app.see(TOPIC, left=width - 320, right=width)
+            app.xdo("mousemove", "--window", app.window, x + 12, h - 3, "click", 1)
+            until("closed Room info", lambda: "Collapse room topic" not in json.loads(app.accessible_controls()))
+            app.type_message("")  # Clear the title focus highlight before the next capture.
+            app.see("HomeBadgeDraft", left=left)
+        app.xdo("windowsize", "--sync", app.window, WIDTHS[0], HEIGHT)

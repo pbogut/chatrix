@@ -717,6 +717,12 @@ The header uses 32 px buttons with 24 px icons and 12 px gaps. `--accessibility`
 
 The room title fills the 63 px above the header border in both clients. `--visual` clicks near the top and bottom of the title to open and close Room info in the DM and encrypted room at 640 and 1120 px, in both themes.
 
+`--visual` set the topic to Wildflowers and gave the workshop a long name. At 1120 and 640 px in both themes, the title pixels ran from y=24 through 41 in both apps. The first letter sat within 1 px of Element's distance from the avatar. Both names ended in an ellipsis. Wildflowers appeared in the group introduction and Room info.
+
+Element Desktop uses 17 px semibold text and leaves 6 px before the history icon and 64 px between the icon and the first action. Chatrix keeps Search where Element has two call buttons, so the name has about 44 px more space. When Room info leaves just 74 px for the title button, Chatrix limits its right padding to a quarter of that width so the name and history icon still fit.
+
+Removing the details slot from a live layout at 1120 and 640 px left a plain title, the history icon, Search and the avatar shortcut. The group introduction still showed Wildflowers and the composer kept `HomeBadgeDraft`.
+
 `--room-settings` checks that Bob sees Alice change the join rule and history visibility independently. `--visual` compares the size and colour of the shared-history icon beside the encrypted room name.
 
 `--identity` checks the DM shield before and after an identity reset and a fresh verification. `--recipients` checks that a verified contact's new unsigned session replaces the shield with a warning and that the group header has neither icon. In the open DM details the red Untrusted badge appeared alongside Unencrypted.
