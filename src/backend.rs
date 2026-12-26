@@ -2693,6 +2693,11 @@ impl Actor {
         if let Command::Message { room, row, action } = c {
             return Box::pin(self.message_action(&room, &row, action)).await;
         }
+        // Sending the first DM opens a timeline before queueing the message.
+        // The extra signed_in_command frame overflows the worker in debug builds.
+        if let Command::People(action) = c {
+            return Box::pin(self.people(action)).await;
+        }
         // History navigation can restore older pages and a saved thread
         // before the room opens. Leave the SDK room on the worker stack.
         if let Command::NavigateHistory { forward } = c {
@@ -2996,7 +3001,7 @@ impl Actor {
                 }
                 return Ok(dialog);
             }
-            Command::Room(_) | Command::Message { .. } | Command::NavigateHistory { .. } =>
+            Command::Room(_) | Command::Message { .. } | Command::People(_) | Command::NavigateHistory { .. } =>
                 unreachable!("dispatched separately"),
             Command::Appearance(key, value) => {
                 ensure!(!account.guest || !matches!(key.as_str(), crate::sections::DATA | crate::sections::ORDER),
@@ -3162,7 +3167,6 @@ impl Actor {
             }
             Command::CheckAccountAvatar => self.check_account_avatar().await?,
             Command::EditProfile(target, edit) => return self.edit_profile(target, edit).await,
-            Command::People(action) => return self.people(action).await,
             Command::ReviewLogout => {
                 use matrix_sdk::encryption::recovery::RecoveryState;
                 let encryption = client.encryption();
