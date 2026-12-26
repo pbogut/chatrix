@@ -3,10 +3,18 @@ import os
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from devtools_journey import matrix
 from identity_journey import check_trust, enable_recovery, open_dm, open_settings, scroll_settings, verify_peers
 
 
 def recipients(alice, desktop, room, until):
+    def workshop_messages():
+        session = alice.session()["session"]
+        path = "rooms/" + quote(room, safe="") + "/messages?dir=b&limit=20"
+        events = matrix(os.environ["CHATRIX_TEST_SERVER"], session, path)["chunk"]
+        return {e["event_id"]: e["type"] for e in events
+                if e["sender"] == session["user_id"] and e["type"] in ("m.room.encrypted", "m.room.message")}
+
     def open_policy(app):
         open_settings(app)
         app.click("Encryption", buttons=True)
@@ -50,6 +58,7 @@ def recipients(alice, desktop, room, until):
     alice.send("Marjoram")
     for app in (bob, other):
         app.see("Marjoram", left=440)
+    before = workshop_messages()
     alice.type_message("Cardamom")
     open_policy(alice)
     alice.click("Cancel", buttons=True)
@@ -58,11 +67,16 @@ def recipients(alice, desktop, room, until):
     alice.apply_and_restart()
     alice.see("Cardamom", left=440)
     assert alice.selected() == room and alice.session()["session"]["device_id"] == device
-    alice.click("Send", left=440)
+    alice.button_bounds("Room info: Encrypted workshop")
+    assert workshop_messages() == before, "Cardamom was sent before clicking Send"
+    x, y, w, h = alice.button_bounds("Send message")
+    alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
     bob.see("Cardamom", left=440)
     other.see("decryption", left=440)
     assert not any(w["text"] == "Cardamom" for w in other.words())
-    print("PASS: both devices read Marjoram. After enabling verified recipients, only the SAS-verified device read the restored Cardamom draft.", flush=True)
+    sent = [kind for event_id, kind in workshop_messages().items() if event_id not in before]
+    assert sent == ["m.room.encrypted"], sent
+    print("PASS: both devices read Marjoram. After restart, Alice sent the restored Cardamom draft once to the workshop. Only the SAS-verified device read it.", flush=True)
     bob.send("Saffron")
     other.see("Saffron", left=440)
     open_policy(alice)
