@@ -218,6 +218,12 @@ pub fn apply(content: &mut RoomMessageEventContentWithoutRelation, sender: &User
     let (body, formatted) = match &mut content.msgtype {
         MessageType::Text(m) => (&mut m.body, &mut m.formatted),
         MessageType::Emote(m) => (&mut m.body, &mut m.formatted),
+        MessageType::_Custom(_) => {
+            // Effect commands use a custom msgtype. Even a literal @room
+            // needs an empty mention object to disable legacy push rules.
+            content.mentions = Some(if notify_room { Mentions::with_room_mention() } else { Mentions::new() });
+            return;
+        }
         _ => return,
     };
     content.mentions = Some(format_mentions(body, formatted, sender, notify_room));

@@ -550,6 +550,31 @@ pub(super) fn composer_action(
     Ok(ComposerAction::Send(message))
 }
 
+#[test]
+fn effect_commands_only_notify_for_selected_argument_tokens() {
+    let sender = matrix_sdk::ruma::user_id!("@me:test");
+    for (argument, selected, expected) in [
+        ("Congratulations @room", vec![16], json!({"room":true})),
+        ("🎉 @room", vec![3], json!({"room":true})),
+        ("Congratulations @room", vec![], json!({})),
+        ("Congratulations @room", vec![15], json!({})),
+        ("> @room", vec![2], json!({})),
+    ] {
+        let prefix = " /confetti  ";
+        let draft = format!("{prefix}{argument}");
+        let start = prefix.encode_utf16().count();
+        let tokens: Vec<_> = selected.into_iter().map(|pos| pos + start).collect();
+        let ComposerAction::Send(mut content) = composer_action(&draft, true, true, Some("!a:test")).unwrap()
+        else { panic!("expected an effect message") };
+        let notify = crate::mentions::intentional_room(&draft, content.msgtype.body(), &tokens);
+        crate::mentions::apply(&mut content, sender, notify);
+        let wire = json!(content);
+        assert_eq!(wire["msgtype"], "nic.custom.confetti");
+        assert_eq!(wire["body"], argument);
+        assert_eq!(wire["m.mentions"], expected, "{wire}");
+    }
+}
+
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 struct Pins {
     pinned: Vec<matrix_sdk::ruma::OwnedEventId>,

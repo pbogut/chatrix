@@ -39,6 +39,11 @@ def element(page, shot):
     for text in ("ElmCode `@room`", "> ElmQuote @room ", "ElmId @room:chatrix.test"):
         type_text(text)
         send()
+    type_text("/confetti ElmParty @ro")
+    expect(suggestion).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(composer).to_contain_text("@room")
+    send()
     for width, prefix in [(1120, "@ro"), (640, "@every")]:
         page.set_viewport_size({"width":width, "height":740})
         type_text(f"MainElm{width} {prefix}")
@@ -125,6 +130,8 @@ def exercise(alice, bob, server, until, open_element):
     everyone = {"room":True}
     for word in ("TypedElm", "ElmCode", "ElmQuote", "ElmId"):
         event(word, {})
+    party = event("ElmParty", everyone)["content"]
+    assert party["msgtype"] == "nic.custom.confetti" and party["body"].strip() == "ElmParty @room", party
     for width in (1120, 640):
         main = event(f"MainElm{width}", everyone)
         assert "m.relates_to" not in main["content"]
@@ -283,6 +290,32 @@ def exercise(alice, bob, server, until, open_element):
         else:
             quiet.add(sent["event_id"])
     print("PASS: the same sender and room flag reached the account feed only when Alice enabled room mentions.", flush=True)
+
+    for word, select, demote, expected in [
+        ("LiteralParty", False, False, {}),
+        ("DemotedParty", True, True, {}),
+        ("Congratulations", True, False, everyone),
+    ]:
+        bob.type_message("/confetti " + word + " @room")
+        if select:
+            choose("Tab")
+            bob.xdo("key", "BackSpace")  # drop the completion's trailing space
+        else:
+            bob.button_bounds(label)
+            bob.xdo("key", "Escape")
+        if demote:
+            set_sender(49)
+        bob.press_button("Send message")
+        party = event(word, expected)
+        assert party["content"]["msgtype"] == "nic.custom.confetti", party
+        assert party["content"]["body"] == word + " @room", party
+        if expected:
+            received(party)
+        else:
+            quiet.add(party["event_id"])
+        if demote:
+            set_sender(50)
+    print("PASS: Element and Chatrix attached room mentions to selected /confetti arguments. Only Congratulations reached Alice, excluding the literal and the demoted sender.", flush=True)
 
     def edit_last(text, first=False, thread=False):
         bob.type_message("", left=800 if thread else 440)
