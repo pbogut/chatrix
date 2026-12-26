@@ -51,6 +51,12 @@ def until(description, probe, timeout=35):
     raise AssertionError(f"Timed out waiting for {description}")
 
 
+def assert_empty_topic(content):
+    assert content["topic"] == "", content
+    text = content["m.topic"]["m.text"]
+    assert len(text) == 1 and text[0]["body"] == "" and text[0].get("mimetype", "text/plain") == "text/plain", content
+
+
 def stop(process):
     if process.poll() is None:
         process.terminate()
@@ -3171,27 +3177,47 @@ with ExitStack() as cleanup:
         alice.button_bounds("Open space menu")
         assert joined() == memberships and selected_space() == before and alice.selected() == ROOM
         print("PASS: with Synapse paused, Choose rooms started empty after All and found children by name and both addresses. Cancel kept all memberships.", flush=True)
+        alice.type_room_draft("IrisDraft")
+        def space_details():
+            return [state(before, event) for event in ("m.room.canonical_alias", "m.room.join_rules",
+                    "m.room.history_visibility", "m.room.power_levels", "m.space.child/" + quote(lab, safe=""))]
+        original_details = space_details()
         space_settings()
         sample = root / "plum.png"
         subprocess.run(["convert", "-size", "48x48", "xc:#9d4671", str(sample)], check=True)
         alice.click("Choose", buttons=True)
         alice.pick_file(sample)
         until("space image preview", lambda: alice.swatch((157, 70, 113)))
-        alice.click("Display", 27)
-        alice.xdo("key", "ctrl+a")
-        alice.xdo("type", "Cancelled")
-        alice.click("Cancel", buttons=True)
-        assert state(before, "m.room.name")["name"] == "Iris" and not alice.swatch((157, 70, 113))
+        alice.click("Name", 27)
+        alice.xdo("key", "ctrl+a", "type", "Cancelled")
+        alice.click("Description", 27)
+        alice.xdo("key", "ctrl+a", "type", "Discard this")
+        alice.press_button("Cancel")
+        until("space preview discarded", lambda: not alice.swatch((157, 70, 113)))
+        alice.click("Description", 27)
+        alice.check_focused_text("Garden notes")
+        alice.click("Name", 27)
+        alice.check_focused_text("Iris")
+        assert state(before, "m.room.name")["name"] == "Iris"
+        assert state(before, "m.room.topic")["topic"] == "Garden notes"
+        assert "Save changes" not in json.loads(alice.accessible_controls())
+        alice.xdo("key", "BackSpace")
+        alice.press_button("Save changes")
+        until("explicit space name cleared", lambda: state(before, "m.room.name")["name"] == "")
+        alice.press_button("Back to chat")
+        alice.button_bounds("garden-iris", 0, 70)
+        space_settings()
+        alice.click("Name", 27)
+        alice.check_focused_text("#garden-iris:chatrix.test")
+        assert "Save changes" not in json.loads(alice.accessible_controls())
         alice.click("Choose", buttons=True)
         alice.pick_file(sample)
         until("space image preview after cancellation", lambda: alice.swatch((157, 70, 113)))
-        alice.click("Display", 27)
-        alice.xdo("key", "ctrl+a")
-        alice.xdo("type", "Lupin")
-        alice.click("topic", 27)
-        alice.xdo("key", "ctrl+a")
-        alice.xdo("type", "Botanical notes")
-        alice.click("Save", buttons=True)
+        alice.click("Name", 27)
+        alice.xdo("key", "ctrl+a", "type", "Lupin")
+        alice.click("Description", 27)
+        alice.xdo("key", "ctrl+a", "type", "Botanical notes")
+        alice.press_button("Save changes")
         def saved_picture():
             try:
                 return state(before, "m.room.avatar").get("url")
@@ -3199,10 +3225,42 @@ with ExitStack() as cleanup:
                 if e.code != 404:
                     raise
         until("space picture published", saved_picture)
+        until("space profile saved", lambda: "Save changes" not in json.loads(alice.accessible_controls()))
         assert state(before, "m.room.name")["name"] == "Lupin"
         assert state(before, "m.room.avatar")["url"] and state(before, "m.room.topic")["topic"] == "Botanical notes"
-        alice.click("chat")
+        # A change consisting solely of padding is still a space rename.
+        padded = "  Lupin  "
+        alice.click("Name", 27)
+        alice.xdo("key", "ctrl+a", "type", padded)
+        alice.press_button("Save changes")
+        until("space name kept both margins", lambda: state(before, "m.room.name")["name"] == padded)
+        until("space name saved", lambda: "Save changes" not in json.loads(alice.accessible_controls()))
+        alice.click("Description", 27)
+        alice.xdo("key", "ctrl+a", "type", "Pending")
+        alice.button_bounds("Save changes")
+        alice.xdo("key", "Escape")
         until("new space image in rail", lambda: alice.color_area((157, 70, 113), "68x740+0+0") > 250)
+        space_settings()
+        alice.click("Name", 27)
+        alice.check_focused_text(padded)
+        alice.click("Description", 27)
+        alice.check_focused_text("Botanical notes")
+        assert "Save changes" not in json.loads(alice.accessible_controls())
+        assert state(before, "m.room.topic")["topic"] == "Botanical notes"
+        alice.xdo("key", "BackSpace")
+        alice.press_button("Save changes")
+        until("description saved", lambda: "Save changes" not in json.loads(alice.accessible_controls()))
+        assert_empty_topic(state(before, "m.room.topic"))
+        alice.press_button("Back to chat")
+        space_settings()
+        alice.click("Description", 27)
+        alice.xdo("type", "Probe")
+        alice.check_focused_text("Probe")
+        alice.press_button("Back to chat")
+        alice.see("IrisDraft", left=440)
+        assert state(before, "m.room.name")["name"] == padded and space_details() == original_details
+        assert selected_space() == before and alice.selected() == ROOM
+        print("PASS: Cancel restored Iris and clearing it exposed the full alias. General and Synapse kept the padding around Lupin. Escape discarded a pending description. Clearing it kept the name and draft.", flush=True)
         alice.click("Fern", right=70)
         space_settings()
         leave_dialog()
@@ -4933,17 +4991,47 @@ with ExitStack() as cleanup:
             return icons
         until("shared history in the encrypted header", lambda:
               set(header_icons(bob)) == {"New members see history"})
+        owner = alice.session()["session"]
+        owner_headers = {"Authorization":"Bearer " + owner["access_token"], "Content-Type":"application/json"}
+        state_url = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/state"
+        def room_state():
+            with urlopen(Request(state_url, headers=owner_headers)) as response:
+                return {e["type"] + "/" + e["state_key"]: e["content"] for e in json.load(response)}
+        def account_name(device):
+            user = quote(device.session()["session"]["user_id"], safe="")
+            with urlopen(Request(SERVER + "/_matrix/client/v3/profile/" + user, headers=owner_headers)) as response:
+                return json.load(response)["displayname"]
+        def general(device):
+            device.click_room_action("Room settings")
+            device.see("General")
+            device.xdo("mousemove", "--window", device.window, 560, 585, "click", "--repeat", 12, 5)
+        original = room_state()
+        names = [account_name(device) for device in (alice, bob)]
         alice.type_message("Unsaved")
         alice.press_button("Room info")
-        alice.click_room_action("Room settings")
-        alice.see("General")
-        alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
+        general(alice)
+        alice.click("Name", 28)
+        alice.xdo("key", "ctrl+a", "type", "Cancelled")
         alice.click("topic", 28)
         alice.xdo("type", "Unsaved topic")
         alice.press_button("Remove picture")
         alice.press_button("Cancel")
         until("original room picture restored", lambda: alice.swatch((237, 74, 163)))
-        assert not any(w["text"] == "Unsaved" for w in alice.words())
+        alice.click("Name", 28)
+        alice.check_focused_text("Encrypted workshop")
+        assert "Save changes" not in json.loads(alice.accessible_controls()) and room_state() == original
+        alice.xdo("type", "Pending")
+        alice.click("topic", 28)
+        alice.xdo("type", "Pending topic")
+        alice.check_focused_text("Pending topic")
+        alice.button_bounds("Save changes")
+        alice.xdo("key", "Escape")
+        alice.see("Unsaved", left=440)
+        general(alice)
+        alice.click("Name", 28)
+        alice.check_focused_text("Encrypted workshop")
+        assert "Save changes" not in json.loads(alice.accessible_controls()) and room_state() == original
+        print("PASS: Cancel restored the picture and both fields. Escape discarded pending edits. Reopening General and reading Synapse confirmed the original room state.", flush=True)
         alice.click("topic", 28)
         alice.xdo("type", "Wildflowers **Crocus**")
         alice.press_button("Save changes")
@@ -4952,11 +5040,9 @@ with ExitStack() as cleanup:
         alice.see("Unsaved", left=440)
         bob.press_button("Room info")
         bob.see("Wildflowers", left=800)
-        topic_url = SERVER + "/_matrix/client/v3/rooms/" + quote(ROOM, safe="") + "/state/m.room.topic/"
-        owner_headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
-        with urlopen(Request(topic_url, headers=owner_headers)) as response:
-            topic = json.load(response)
-        assert topic["topic"].endswith("Wildflowers **Crocus**")
+        topic_url = state_url + "/m.room.topic/"
+        topic = room_state()["m.room.topic/"]
+        assert topic["topic"] == "Wildflowers **Crocus**"
         assert any("<strong>Crocus</strong>" in t["body"] for t in topic["m.topic"]["m.text"] if t.get("mimetype") == "text/html")
         # A distinct HTML rendering lets us distinguish it from the plain fallback on screen.
         topic["m.topic"]["m.text"] = [{"body":topic["topic"]}, {"mimetype":"text/html", "body":"Wildflowers <b>Primrose</b>"}]
@@ -4966,11 +5052,13 @@ with ExitStack() as cleanup:
         until("room info confirms the shared history icon", lambda:
               "New members see history" in json.loads(bob.accessible_controls("--status")))
         assert not any(w["text"] == "Edit" and int(w["left"]) >= 800 for w in bob.words(True, enlarged=True))
-        bob.click_room_action("Room settings")
-        bob.see("General")
-        bob.see("Wildflowers")
-        assert not any(w["text"] == "Save" for w in bob.words(True, enlarged=True))
-        bob.click("Privacy")
+        general(bob)
+        for field in ("Name", "Topic"):
+            bob.click(field, 28)
+            bob.xdo("key", "ctrl+a", "type", "Denied")
+        assert {"Room Name: Encrypted workshop", "Room Topic: Wildflowers **Crocus**"} <= set(json.loads(bob.accessible_controls("--status")))
+        assert "Save changes" not in json.loads(bob.accessible_controls())
+        bob.press_button("Security & Privacy")
         assert not any(w["text"] == "Ask" for w in bob.words())
         opened_help = Path(bob.env["CHATRIX_OPENED_URL"])
         bob.press_button("Learn about history sharing")
@@ -5022,6 +5110,52 @@ with ExitStack() as cleanup:
         alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/restricted-history.png")
         assert not header_icons(alice)
         print("PASS: the member's encrypted header followed shared, invited and world-readable history. The public room icon followed the join rule independently.", flush=True)
+        before = room_state()
+        general(alice)
+        alice.click("Name", 28)
+        alice.xdo("key", "ctrl+a", "type", "  Marigold  ")
+        alice.press_button("Save changes")
+        until("room name saved", lambda: "Save changes" not in json.loads(alice.accessible_controls()))
+        alice.click("Name", 28)
+        alice.check_focused_text("Marigold")
+        renamed = {**before, "m.room.name/": {"name": "Marigold"}}
+        assert room_state() == renamed and renamed["m.room.topic/"] == topic
+        alice.press_button("Back to chat")
+        bob.press_button("Back to chat")
+        bob.button_bounds("Room info: Marigold")
+        powers = before["m.room.power_levels/"]
+        def set_powers(value):
+            with urlopen(Request(state_url + "/m.room.power_levels/", json.dumps(value).encode(), owner_headers, method="PUT")):
+                pass
+        set_powers({**powers, "events": {**powers["events"], "m.room.topic": 0}})
+        bob.button_bounds("Edit topic", 800, 1120)
+        general(bob)
+        bob.click("Name", 28)
+        bob.xdo("key", "ctrl+a", "type", "Denied")
+        assert "Room Name: Marigold" in json.loads(bob.accessible_controls("--status"))
+        assert "Save changes" not in json.loads(bob.accessible_controls())
+        bob.click("Topic", 28)
+        bob.check_focused_text("Wildflowers **Crocus**")
+        bob.xdo("key", "BackSpace")
+        bob.press_button("Save changes")
+        until("empty topic saved", lambda: "Save changes" not in json.loads(bob.accessible_controls()))
+        cleared = room_state()["m.room.topic/"]
+        assert_empty_topic(cleared)
+        bob.press_button("Security & Privacy")
+        set_powers(powers)
+        alice.button_bounds("Add topic", 800, 1120)
+        general(alice)
+        alice.click("Name", 28)
+        alice.check_focused_text("Marigold")
+        alice.click("Topic", 28)
+        # Typing without selecting must leave only the probe in the reopened field.
+        alice.xdo("type", "Probe")
+        alice.check_focused_text("Probe")
+        alice.press_button("Back to chat")
+        alice.see("Unsaved", left=440)
+        assert alice.selected() == ROOM and room_state() == {**renamed, "m.room.topic/": cleared}
+        assert [account_name(device) for device in (alice, bob)] == names
+        print("PASS: General trimmed Marigold and kept the formatted topic. With only topic permission Bob cleared both representations. Reopening kept the name, empty topic, profiles and draft.", flush=True)
         alice.click("Lab", right=70)
         alice.space_menu("Space settings")
         alice.see("General")

@@ -77,11 +77,14 @@ export default class Account extends View {
     this.password = InputState.new({placeholder: t("Account password")});
     this.key = InputState.new({placeholder: "Recovery key"});
     this.displayName = InputState.new({placeholder: "Display name"});
-    this.topic = InputState.new({placeholder: "Room topic"});
+    this.roomName = InputState.new();
+    this.topic = InputState.new();
+    cx.bind_keys([{keystroke:"escape", action:"close-room-general", context:"ChatrixRoomGeneral"}]);
     this.displayName.on("change", (_, cx) => cx.notify());
     this.displayName.on("submit", (_, cx) => {
       if (this.editor?.target === "account" && this.fields.canName) this.saveDisplayName(cx);
     });
+    this.roomName.on("change", (_, cx) => cx.notify());
     this.topic.on("change", (_, cx) => cx.notify());
     this.address = InputState.new({placeholder: "#name:server"});
     this.alternativeAddress = InputState.new({placeholder: "#name:server"});
@@ -318,6 +321,9 @@ export default class Account extends View {
         if (tab === "topic" && this.fields.canTopic) {
           this.editor.topicFirst = true;
           this.topic.focus();
+        } else if (target === "room" && tab === "general") {
+          if (this.fields.space && this.fields.canName) this.roomName.focus();
+          else this.settingsBack.focus();
         }
       }
       catch (e) { this.error = String(e); }
@@ -328,8 +334,10 @@ export default class Account extends View {
   async loadEditor(target, id, title, security) {
     this.fields = await perform("editProfile", target, id, "read");
     this.editor = {target, id, title};
-    this.displayName.set_value(this.fields.name || "");
-    this.topic.set_value(this.fields.topic || "");
+    if (target === "room") {
+      this.roomName.set_value(this.fields.name);
+      this.topic.set_value(this.fields.topic);
+    } else this.displayName.set_value(this.fields.name || "");
     this.draft = null;
     if (security) {
       this.accessPage = true;
@@ -353,8 +361,13 @@ export default class Account extends View {
         for (const [field, value] of changes) {
           const result = await perform("editProfile", this.editor.target, this.editor.id, field, value);
           if (field === "avatar") { this.fields.avatar = result; this.draft = null; }
-          else this.fields[field] = field === "name" ? value.trim() : value;
-          if (field === "name" && this.editor.target === "account") this.displayName.set_value(this.fields.name);
+          else if (field === "name" && this.editor.target === "room") {
+            this.fields.name = result;
+            this.roomName.set_value(result);
+          } else {
+            this.fields[field] = field === "name" ? value.trim() : value;
+            if (field === "name" && this.editor.target === "account") this.displayName.set_value(this.fields.name);
+          }
         }
         this.info = "Saved";
       } catch (e) { this.error = String(e); }
@@ -3048,17 +3061,25 @@ export default class Account extends View {
       const canRemovePicture = this.draft === null ? !!f.avatar : roomProfile && !!this.draft;
       inlineError = !roomProfile && !this.busy && !!this.error;
       const changes = [];
-      if (f.canName && this.displayName.value().trim() !== (f.name || "")) changes.push(["name", this.displayName.value()]);
-      if (f.canTopic && this.topic.value() !== (f.topic || "")) changes.push(["topic", this.topic.value()]);
-      if (this.draft !== null && canAvatar) changes.push(["avatar", this.draft]);
+      if (roomProfile) {
+        content.key_context("ChatrixRoomGeneral").on_action("close-room-general", () => closeSettings());
+        if (f.canName && this.roomName.value() !== f.name) changes.push(["name", this.roomName.value()]);
+        if (f.canTopic && this.topic.value() !== f.topic) changes.push(["topic", this.topic.value()]);
+        if (this.draft !== null && canAvatar) changes.push(["avatar", this.draft]);
+      }
+      const roomField = (title, input, editable) => {
+        if (editable && !this.busy) return field(title, input);
+        const text = input.value() || t("Not set");
+        return v_flex().gap(3).child(label(title)).child(div().min_h(36).p(7).rounded(5).bg(c.field)
+          .text_color(c.muted).child(text).role("status").accessibility_label(title + ": " + text));
+      };
       const topicAndSave = el => el
-        .when(f.canTopic, el => el.child(field("Room topic", this.topic)))
-        .when(!f.canTopic && !!f.topic, el => el.child(label(f.topic)))
-        .when(roomProfile && changes.length > 0, el => el.child(h_flex().gap(6)
+        .child(roomField(f.space ? "Description" : "Room Topic", this.topic, f.canTopic))
+        .when(changes.length > 0, el => el.child(h_flex().gap(6)
           .child(button("save-profile", "Save changes", cx => this.update(cx, ...changes)))
           .child(button("cancel-profile", "Cancel", cx => {
             if (this.busy) return;
-            this.displayName.set_value(f.name || ""); this.topic.set_value(f.topic || "");
+            this.roomName.set_value(f.name); this.topic.set_value(f.topic);
             this.draft = null; this.info = ""; this.error = ""; cx.notify();
           }))));
       content.child(button("back-settings", "Back to settings", cx => {
@@ -3131,7 +3152,8 @@ export default class Account extends View {
               else if (!this.draft) this.update(cx, ["avatar", ""]);
             })))
          .when(inlineError, el => el.child(label(this.error).role("status").accessibility_label(this.error)))
-         .when(f.canName, el => el.child(field("Display name", this.displayName, !!this.busy))
+         .when(roomProfile, el => el.child(roomField(f.space ? "Name" : "Room Name", this.roomName, f.canName)))
+         .when(!roomProfile && f.canName, el => el.child(field("Display name", this.displayName, !!this.busy))
            .when(this.editor.target === "account" && this.displayName.value() !== (f.name || ""), d => d.child(h_flex().gap(6)
              .child(button("save-name", "Save name", cx => this.saveDisplayName(cx))
                .disabled(!!this.busy || this.changedDisplayName() === null))
@@ -3139,12 +3161,11 @@ export default class Account extends View {
                this.displayName.set_value(f.name || ""); this.info = ""; this.error = ""; cx.notify();
              }).disabled(!!this.busy))))
            .when(this.editor.target === "member", d => d.child(button("save-name", "Save name", cx => this.update(cx, ["name", this.displayName.value()])))))
-         .when(!f.canName && !lockedProfile, el => el.child(label(f.name)))
          .when(!f.canName && lockedProfile, el => {
            const name = t("Display name") + ": " + (f.name || t("Not set"));
            return el.child(label(name).role("status").accessibility_label(name));
          })
-         .when(!this.editor.topicFirst, topicAndSave)
+         .when(roomProfile && !this.editor.topicFirst, topicAndSave)
         .when(this.editor.target === "room", el => el.child(button("leave", f.space ? "Leave space" : "Leave room",
           cx => this.run(cx, "leaveOptions", this.editor.id))))
         .when(f.showIdentifiers && s.thirdPartyId, el => el.child(h_flex().gap(6)

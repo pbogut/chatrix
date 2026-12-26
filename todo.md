@@ -941,6 +941,8 @@ Room, space and platform settings:
 
 - [x] **Room settings:** General; People and join requests; Security & Privacy; Roles & Permissions; Notifications; Bridges; Poll History; Advanced. `--addresses`, `--room-settings` and `--room-alternatives` compare what the owner and an ordinary member can change. `--requests` tests knocks and bans; `--roles` follows promotions on the member's open settings page. `--upgrade` reopens Security on the replacement and checks its version and join rule. The [room controls](docs/element-controls.md#room-settings--notifications) cover notification rules and sounds. `--recipients`, `--redactions` and `--membership-events` cover personal overrides.
 
+`--room-settings` cancels pending General edits and reopens after Escape. Alice saves Marigold with spaces on both sides. Synapse stores the trimmed name and keeps the formatted topic. Bob can initially edit neither field. With topic permission alone he clears the text and HTML. General reopens with Marigold and an empty topic. Both account profiles, room memberships and the selected chat draft stay intact.
+
 `--room-alternatives` checks that Cancel and Escape discard a new room's topic. Synapse received no topic for Glasshouse and preserved the exact text submitted with Enter for Seedlings. In Fernery, saving a topic with state encryption enabled sent ciphertext. General showed the decrypted topic after restart.
 
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.
@@ -948,6 +950,9 @@ Room, space and platform settings:
 `--bridges` checks the help URL with and without a card. Atrium and Grove open distinct channel and network URLs. After a replacement card supplies `file:` and `javascript:` URLs, clicking Maple and Grove opens nothing. Manager defaults to the sender. The test checks both profile IDs before and after Alice names Bob as manager and herself as creator. Bob's Labs choice survives an appearance reset and restart. Resetting it and applying a deployment override leave Alice's tab hidden.
 
 - [x] **Space settings:** General, Visibility, Roles & Permissions, Advanced. `--spaces` previews, cancels and saves image/name/topic edits, checks the rail and selects which children to leave. `--room-settings` covers public/private access, restricted joins and directory listing. `--roles` verifies a space moderator's permissions; `--upgrade` checks the replacement space and its children. The [control checklist](docs/element-controls.md) records the deployment and permission conditions.
+
+`--spaces` clears Iris and reopens General with the full alias. Adding only spaces around Lupin changes the name on Synapse. Reopening preserves those spaces after Escape and clearing the description keeps the alias, access rules, child link and workshop draft.
+
 - [ ] **Conditional and desktop controls:** exercise homeserver capabilities, deployment flags, integrations, OS permissions and platform menus with each in-scope prerequisite on and off. Implement a native equivalent for browser/Electron behavior. Record any missing equivalent as an open gap; a hidden or inert control does not count as parity.
 
 ### 6. Acceptance and ongoing parity

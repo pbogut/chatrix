@@ -27,6 +27,14 @@ pub enum ProfileEdit {
     AvatarUrl(OwnedMxcUri),
 }
 
+fn room_profile_name(name: &str, space: bool) -> &str {
+    if space {
+        return name;
+    }
+    // JavaScript String.trim includes BOM and excludes NEXT LINE.
+    name.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
+}
+
 // Some servers advertise Matrix 1.16 but still only send the older per-field
 // restrictions. The SDK infers unrestricted profile fields on those servers.
 #[allow(deprecated)]
@@ -231,8 +239,18 @@ impl Actor {
             let can_avatar = !session.guest && member.can_send_state(StateEventType::RoomAvatar);
             match edit {
                 ProfileEdit::Read => {
+                    // The SDK's display name trims explicit names and shortens aliases.
+                    // Space settings need the full text, including any padding.
+                    let name = match room.name() {
+                        Some(name) => name,
+                        None if !room.is_space() => String::new(),
+                        None => match room.canonical_alias() {
+                            Some(alias) => alias.to_string(),
+                            None => room.display_name().await?.to_string(),
+                        },
+                    };
                     return Ok(
-                        json!({"name":room.name().unwrap_or_default(), "topic":room.topic().unwrap_or_default(), "space":room.is_space(),
+                        json!({"name":name, "topic":room.topic().unwrap_or_default(), "space":room.is_space(),
                     "trustedRecipientOverride":room.trusted_recipient_override().await?,
                     "encryptionHelp":self.deployment.help_encryption_url.as_deref().unwrap_or("https://element.io/help#encryption"),
                     "reportEndpoint":self.deployment.bug_report_endpoint_url,
@@ -240,13 +258,21 @@ impl Actor {
                     );
                 }
                 ProfileEdit::Name(name) if can_name => {
-                    room.set_name(name.trim().into()).await?;
+                    let name = room_profile_name(&name, room.is_space()).to_owned();
+                    room.set_name(name.clone()).await?;
+                    return Ok(Value::String(name));
                 }
                 ProfileEdit::Topic(topic) if can_topic => {
                     // Encrypting state can exhaust the worker stack inside the
                     // command handler. Keep both settings and /topic awaiting the write.
                     tokio::spawn(async move {
-                        room.send_state_event(RoomTopicEventContent::markdown(topic)).await
+                        // The Markdown renderer adds an HTML representation even for "".
+                        let content = if topic.is_empty() {
+                            RoomTopicEventContent::new(topic)
+                        } else {
+                            RoomTopicEventContent::markdown(topic)
+                        };
+                        room.send_state_event(content).await
                     }).await??;
                 }
                 ProfileEdit::Avatar(Some(id)) if can_avatar => {
@@ -267,4 +293,14 @@ impl Actor {
         }
         Ok(Value::Null)
     }
+}
+
+#[test]
+fn only_room_names_use_javascript_trim() {
+    let name = " \u{feff}\u{3000}Mint  garden\u{a0} ";
+    assert_eq!(room_profile_name(name, false), "Mint  garden");
+    assert_eq!(room_profile_name(name, true), name);
+    assert_eq!(room_profile_name(" \u{85} ", false), "\u{85}");
+    assert_eq!(room_profile_name("  ", false), "");
+    assert_eq!(room_profile_name("  ", true), "  ");
 }
