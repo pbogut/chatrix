@@ -36,20 +36,23 @@ def buttons(app):
 
 
 class DelayedSync:
-    """Deliver one unrelated revision, keeping subsequent power events in flight."""
+    """Release one sync, then block the next until the assertions finish."""
 
     def __init__(self):
         self.marker = None
 
-    def intercept(self, response):
+    def intercept(self, response=None):
         if self.marker is None:
             return
         if self.ready.is_set():
             self.next.set()
             assert self.resume.wait(45)
-        elif any(event["type"] == "org.example.marker" and event["content"] == self.marker
-                 for room in response.get("rooms", {}).get("join", {}).values()
-                 for event in room.get("timeline", {}).get("events", [])):
+        # Bob pauses before forwarding a request. Alice pauses after Synapse
+        # has already answered with the marker, before any later edits.
+        elif response is None or any(
+                event["type"] == "org.example.marker" and event["content"] == self.marker
+                for room in response.get("rooms", {}).get("join", {}).values()
+                for event in room.get("timeline", {}).get("events", [])):
             self.ready.set()
             assert self.release.wait(45)
 
@@ -63,7 +66,7 @@ class DelayedSync:
         self.marker = {"tag": tag}
         try:
             matrix(server, owner, state(lab) + "org.example.marker", self.marker)
-            assert self.ready.wait(10), "missing space revision"
+            assert self.ready.wait(10), "missing sync for space revision"
             yield deliver
         finally:
             self.marker = None
@@ -220,8 +223,11 @@ def run(alice, bob, server, root, until):
     sync.set()
     release.set()
     writes, reads = [], []
+    alice_sync, bob_poll = DelayedSync(), DelayedSync()
 
     def intercept(path, body):
+        if path.endswith("/sync"):
+            bob_poll.intercept()
         if not body and path.rstrip("/").endswith(("/state/" + POWER, "/state/m.room.encryption")):
             reads.append(path.rstrip("/").split("/")[-1])
         if body and path.rstrip("/").endswith("/state/" + POWER):
@@ -231,8 +237,7 @@ def run(alice, bob, server, root, until):
     def delay_sync(_):
         assert sync.wait(45)
 
-    delayed = DelayedSync()
-    alice.login(server=matrix_proxy(server, alice.cleanup, lambda *_: None, edit_sync=delayed.intercept))
+    alice.login(server=matrix_proxy(server, alice.cleanup, lambda *_: None, edit_sync=alice_sync.intercept))
     bob.login(server=matrix_proxy(server, bob.cleanup, intercept, edit_sync=delay_sync))
     bob.cleanup.callback(sync.set)
     bob.cleanup.callback(release.set)
@@ -259,11 +264,14 @@ def run(alice, bob, server, root, until):
         app.press_button("Open Garden")
         app.button_bounds("Room info: Garden")
 
+    def hold(app, tag):
+        return (alice_sync if app is alice else bob_poll).hold(server, owner, lab, tag)
+
     def compare(page):
         version = page.evaluate("window.mxPlatformPeg.get().getAppVersion()")
         assert version.lstrip("v") == "1.12.25", version
         for kind, target in (("room", room), ("space", lab)):
-            exercise(page, kind, target, alice, bob, server, until, sync, release, writes, delayed, lab)
+            exercise(page, kind, target, alice, bob, server, until, sync, release, writes, hold)
 
     def after_restart(page):
         for space, target in ((False, room), (True, lab)):
@@ -306,7 +314,7 @@ def run(alice, bob, server, root, until):
         raise
 
 
-def exercise(page, kind, target, alice, bob, server, until, sync, release, writes, delayed, lab):
+def exercise(page, kind, target, alice, bob, server, until, sync, release, writes, hold):
     space = kind == "space"
     path = state(target) + POWER
     member = bob.session()["session"]
@@ -539,7 +547,7 @@ def exercise(page, kind, target, alice, bob, server, until, sync, release, write
     print(f"PASS: {kind} 403 rolled back. Refresh saw revocation before sync. Retry kept the newer extension.", flush=True)
 
     alice.button_bounds(row(CUSTOM, 37))
-    with delayed.hold(server, owner, lab, kind + "-write") as deliver:
+    with hold(alice, kind + "-write") as deliver:
         change(TOPIC, "m.room.topic", 0, 0, True)
         deliver()
         change(SETTINGS, "state_default", 0, 50)
@@ -550,7 +558,7 @@ def exercise(page, kind, target, alice, bob, server, until, sync, release, write
     written = saved()
     refreshed = {**written, "users": {**written["users"], BOB: 51},
                  "events": {**written["events"], FLOWER: 25}}
-    with delayed.hold(server, owner, lab, kind + "-refresh") as deliver:
+    with hold(alice, kind + "-refresh") as deliver:
         put(refreshed)
         alice.press_button("Refresh")
         alice.button_bounds(row(CUSTOM, 25))
@@ -565,13 +573,25 @@ def exercise(page, kind, target, alice, bob, server, until, sync, release, write
         put(written)
     alice.button_bounds(row(CUSTOM, 37))
     print(f"PASS: {kind} consecutive edits and Refresh survived unrelated space revisions. Newer sync replaced them.", flush=True)
-    if space:
-        change(CUSTOM, FLOWER, 37, 25)
-    else:
-        change(MESSAGES, "events_default", 0, 50)
-    review(bob, SETTINGS, 50, 0)
-    change(PERMISSIONS, POWER, 50, 100)
-    readonly(row(PERMISSIONS, 100), row(SETTINGS, 50), row(TOPIC, 0))
+    # A poll that started before Refresh can already contain a newer
+    # revocation. The next poll must not be needed to close this review.
+    with hold(bob, kind + "-revoke") as deliver:
+        if space:
+            change(CUSTOM, FLOWER, 37, 25)
+        else:
+            change(MESSAGES, "events_default", 0, 50)
+        bob.press_button("Member roles")
+        bob.button_bounds("Permission levels")
+        bob.press_button("Refresh")
+        until("member refresh", lambda: bob.accessible_controls("--can-press", "Refresh").strip() == "true")
+        bob.press_button("Permission levels")
+        bob.button_bounds(row(CUSTOM, 25) if space else row(MESSAGES, 50))
+        review(bob, SETTINGS, 50, 0)
+        change(PERMISSIONS, POWER, 50, 100)
+        deliver()
+        readonly(row(PERMISSIONS, 100), row(SETTINGS, 50), row(TOPIC, 0))
+        assert "Confirm change" not in buttons(bob)
+    print(f"PASS: {kind} revocation on a poll started before Member roles Refresh closed Bob's review.", flush=True)
     expect(combo(SETTINGS)).to_be_disabled()
     expect(combo(PERMISSIONS)).to_have_value("100")
     assert "Confirm change" not in buttons(bob)
