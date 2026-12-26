@@ -809,6 +809,10 @@ with ExitStack() as cleanup:
         run(Desktop("bob", root, cleanup), SERVER, ROOM, root, until, cleanup, new_session("Owner"))
         sys.exit(0)
     alice = Desktop("alice", root, cleanup)
+    if sys.argv[1:] == ["--security-tabs"]:
+        from security_tabs_journey import run
+        run(alice, SERVER, until, cleanup)
+        sys.exit(0)
     if sys.argv[1:] == ["--encryption-tabs"]:
         from encryption_tabs_journey import run
         run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until, cleanup)
@@ -1544,13 +1548,19 @@ with ExitStack() as cleanup:
         open_discovery()
         alice.see("https://directory.example.org")
         alice.click("Disconnect", buttons=True)
+        alice.button_bounds("Confirm disconnect")
+        assert not json.loads(alice.accessible_controls("--tabs"))
         second_url = "https://contacts.example.net"
         content = {"base_url":second_url, "x.unrelated":"keep"}
         with urlopen(Request(endpoint, json.dumps(content).encode(), headers, method="PUT")):
             pass
         alice.see(second_url)
+        alice.button_bounds("Disconnect identity server")
+        assert "Confirm disconnect" not in json.loads(alice.accessible_controls())
         alice.click("Disconnect", buttons=True)
         alice.click("Cancel", buttons=True)
+        until("Discovery back button focused", lambda: "Back to Security & Privacy" in json.loads(alice.accessible_controls("--focused")))
+        assert [name for name, selected, *_ in json.loads(alice.accessible_controls("--tabs")) if selected] == ["Security & Privacy"]
         assert account_directory() == content
         alice.click("Disconnect", buttons=True)
         alice.click("Confirm", buttons=True)

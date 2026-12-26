@@ -484,7 +484,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
             **({"UIFeature.advancedSettings":advanced} if mode == "--room-alternatives" else {}),
             **({"UIFeature.allowCreatingPublicSpaces":False} if mode == "--public-spaces" else {}),
             **({"UIFeature.allowCreatingPublicRooms":False} if mode == "--public-rooms" else {})},
-        **({"posthog":{"project_api_key":"fixture", "api_host":server}} if mode in ("--session-records", "--analytics") else {}),
+        **({"posthog":{"project_api_key":"fixture", "api_host":server}} if mode in ("--session-records", "--analytics", "--security-tabs") else {}),
         **({"integrations_rest_url":"https://manager.example", "integrations_ui_url":"https://manager.example/ui"} if mode == "--integration-provisioning" else {}),
         "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir"},
     }))
@@ -541,7 +541,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--encryption-tabs", "--help-tabs", "--recovery-indicator")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--recovery-indicator")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -576,6 +576,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         return
                     if mode == "--notification-tabs":
                         from notification_tabs_journey import element
+                        element(page, shot)
+                        return
+                    if mode == "--security-tabs":
+                        from security_tabs_journey import element
                         element(page, shot)
                         return
                     if mode == "--encryption-tabs":

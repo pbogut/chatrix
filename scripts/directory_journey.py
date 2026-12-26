@@ -8,7 +8,7 @@ import secrets
 import ssl
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -75,6 +75,7 @@ def run(app, root, server, until):
     verifications = {}
     deliveries = []
     email_invitations = []
+    reviewing, release = Event(), Event()
     class Directory(BaseHTTPRequestHandler):
         def reply(self, code, body):
             data = json.dumps(body).encode()
@@ -95,6 +96,8 @@ def run(app, root, server, until):
             if self.path.endswith("/v2") and auth is None:
                 return self.reply(200, {})
             if self.path.endswith("/terms") and auth is None:
+                reviewing.set()
+                assert release.wait(12)
                 if version is None:
                     return self.reply(404, {})
                 return self.reply(200, {"policies":{"privacy":{"version":version, "en":{
@@ -170,6 +173,14 @@ def run(app, root, server, until):
         app.xdo("key", "ctrl+a")
         app.xdo("type", address)
         app.press_button("Check server")
+
+    def cancel_review():
+        assert not json.loads(app.accessible_controls("--tabs"))
+        app.press_button("Cancel")
+        app.button_bounds("Check server")
+        assert [name for name, selected, *_ in json.loads(app.accessible_controls("--tabs")) if selected] == ["Security & Privacy"]
+        until("Discovery back button focused", lambda: "Back to Security & Privacy" in json.loads(app.accessible_controls("--focused")))
+
     with ThreadingHTTPServer((gateway, 0), Directory) as directory:
         base = f"https://{gateway}:{directory.server_port}"
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -185,8 +196,32 @@ def run(app, root, server, until):
             check(base.replace("https:", "http:"))
             app.see("HTTPS")
             check(base)
+            assert reviewing.wait(6)
+            app.press_button("Sessions")
+            app.button_bounds("Refresh sessions")
+            release.set()
+            app.button_bounds("Device details for Chatrix")
+            app.press_button("Security & Privacy")
+            app.press_button("Discovery")
+            app.button_bounds("Check server")
+            reviewing.clear()
+            release.clear()
+            check(base)
+            assert reviewing.wait(6)
+            app.press_button("Appearance")
+            app.press_button("Security & Privacy")
+            app.press_button("Discovery")
+            # Queue a local validation behind the held command. Seeing its
+            # result proves the backend has delivered the first review too.
+            check(base.replace("https:", "http:"))
+            release.set()
+            app.see("HTTPS")
+            app.button_bounds("Check server")
+            assert "Connect without terms" not in json.loads(app.accessible_controls())
+            print("PASS: Sessions opened during a directory lookup. A late reply during a fresh Discovery visit left the new validation error and editor intact.", flush=True)
+            check(base)
             app.see("publishes")
-            app.press_button("Cancel")
+            cancel_review()
             assert not registrations and not get("m.identity_server")
             version = "1.0"
             check(base)
@@ -215,7 +250,8 @@ def run(app, root, server, until):
                                                    hashed("447700900101 msisdn")}
             print("PASS: Discovery distinguished the account's published email, another user's mapping and an unpublished phone. The lookup sent only salted hashes after consent.", flush=True)
             app.press_button("Stop sharing first@chatrix.test")
-            app.press_button("Cancel")
+            app.button_bounds("Confirm stop sharing")
+            cancel_review()
             assert not removals
             app.press_button("Stop sharing first@chatrix.test")
             app.press_button("Confirm stop sharing")
@@ -239,7 +275,8 @@ def run(app, root, server, until):
             app.see("Not")
             assert not any(name.startswith("Stop sharing ") for name in json.loads(app.accessible_controls()))
             app.press_button("Share first@chatrix.test")
-            app.press_button("Cancel")
+            app.button_bounds("Request verification")
+            cancel_review()
             assert not deliveries
             app.press_button("Share first@chatrix.test")
             app.press_button("Request verification")
@@ -368,6 +405,7 @@ def run(app, root, server, until):
             assert get("m.identity_server") == {"base_url":base, "custom":1}
             print("PASS: UIFeature.identityServer=false blocked email invites in the form and composer. Matrix ID invites remained available and the directory stayed connected.", flush=True)
         finally:
+            release.set()
             directory.shutdown()
             thread.join()
     print("PASS: cancelling shared no identity, changed terms required a new review, and the approved HTTPS directory verified the Matrix OpenID token. The directory and room draft survived restart.", flush=True)

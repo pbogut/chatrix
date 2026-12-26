@@ -881,7 +881,7 @@ Start the settings store with the first theme or notification preference. Add th
 - [ ] Implement a typed Rust settings store with Element's effective scopes: default, deployment config, platform, device, account, room, per-account-in-room and per-device-in-room. Match precedence, inheritance/reset and locked values. Use interoperable Matrix account data, push rules and room state where Element does. Keep personal layouts intact on upgrade.
 - [ ] Build app-owned user, room and space settings navigation, including direct links from the relevant panel. Give mods typed access to effective presentation preferences. Keep credentials, exported keys, device trust, and sensitive OS or account operations in app-owned flows.
 
-Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Encryption and Help & About share [user settings tabs](docs/element-controls.md#user-settings-navigation). `--keyboard` checks All settings, Ctrl+/, keyboard and pointer switches, and Back to settings. It measures 220 × 40 px tabs at 1120 px and 40 × 40 px icons at 640 px. The Sessions list has 638 and 466 px for content at those widths.
+Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption and Help & About share [user settings tabs](docs/element-controls.md#user-settings-navigation). `--keyboard` checks All settings, Ctrl+/, keyboard and pointer switches, and Back to settings. It measures 220 × 40 px tabs at 1120 px and 40 × 40 px icons at 640 px. The Sessions list has 638 and 466 px for content at those widths.
 
 `--session-reminders` checks direct entry from new and unverified login prompts. Leaving Sessions clears the selection, filter, expanded cards, draft name and scroll position. `--keyboard` leaves during refresh and `--login-qr` leaves during Link new device. Neither reply changes the new page. QR login, verification and sign-out confirmations stay separate.
 
@@ -897,13 +897,19 @@ Neither a late rules error nor a late push targets error appeared on Sidebar. Bo
 
 `--recovery-indicator` compared the 8 px dot on Encryption in both clients and themes. At 1120 px it sits 16 px from the right edge, vertically centred. At 640 px it sits 4 px from the top and right. Setup on another device cleared the dot, rotation and restart kept it hidden, and deleting the default secret storage key brought it back. The test also covered an unverified device, backup without recovery, offline restart, guest access and switching accounts.
 
+`--security-tabs` measured Security & Privacy at (62, 420) and (44, 415) in Chatrix at 1120 and 640 px. Element's Voice & Video puts the tab 40 px lower. The integration form in Element measured 638 and 480 px wide. Chatrix's button measured 638 and 466 px. The account menu and disabled integration manager opened the same tab. Scrolling kept the tabs fixed. Down and Enter opened Encryption. Escape from the tabs after Ctrl+/ restored typing in the original draft.
+
+Element allowed tab switches during an integration permission save. Chatrix kept navigation open during the offline device check and locked it during the save. Both clients kept the original permission after a 403. Chatrix keeps the tabs on Discovery, analytics information, search management and safety. Element shows Discovery inline, opens analytics over settings and closes settings after Done in message search. Both clients retained the saved 725 ms interval.
+
+`--discovery` switched to Sessions during a lookup. On a second lookup it returned to Discovery before the old reply arrived. The new validation error stayed visible. Cancelling directory consent, unsharing or verification restored focus to Back to Security & Privacy. These decisions, analytics consent and changes that restart local search stay outside the tabs.
+
 `--encryption-tabs` measured the selected Encryption tab at (62, 460) in Chatrix and (62, 500) in Element at 1120 px. At 640 px it starts at (44, 455) and (44, 495). Element includes Voice & Video above it. On an unverified session Element offers only verification. Chatrix also shows backup and recovery controls. The verification button spans 638 and 466 px in Chatrix and about 192 px in Element.
 
 Enter opened [Encryption](docs/element-controls.md#user-settings--encryption), Space switched away and clicking the tab reset the scroll position. Back restored the Sessions filter or returned to Security & Privacy. A late status error stayed off Sidebar. Saving locked both exits until the status refresh began. Recovery, verification, key files and confirmations opened in separate app-owned screens.
 
 `--help-tabs` measured [Help & About](docs/element-controls.md#user-settings--help--about) at (62, 540) and (44, 535) in Chatrix, one row above Element at both widths. The update button measured 638 and 466 px wide. The tabs stayed fixed while Help scrolled. Reentry reset the scroll position and cleared the release link and copy notice. Switching tabs, closing settings, cancelling a cache reload and returning from Debug logs all concealed the token.
 
-Security & Privacy and Labs still need persistent tabs. Element's conditional Labs and Mjolnir tabs remain open.
+Labs and the conditional Mjolnir page still need persistent tabs. Chatrix always lists Labs, while Element shows it only for exposed flags or beta features.
 
 User settings, one checkbox per in-scope Element tab:
 

@@ -254,7 +254,7 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.settingsBack = cx.focus_handle();
-    this.preferencesScroll = ScrollHandle.new();
+    this.settingsScroll = ScrollHandle.new();
     this.securityEncryption = cx.focus_handle();
     this.shortcuts = new KeyboardPage();
     const page = open => (cx, p) => {
@@ -281,6 +281,10 @@ export default class Account extends View {
         this.mediaSafetyPage = false;
         this.languagesOpen = this.spellingLanguages = this.spellingDictionary = false;
       }
+      if (this.security) {
+        this.leaveSecuritySubpage();
+        this.security = null;
+      }
       if (this.appearance || this.sidebar || this.preferences) this.error = this.info = "";
       this.appearance = this.sidebar = this.preferences = this.keyboard = false;
       this.settingsBack.focus();
@@ -292,7 +296,7 @@ export default class Account extends View {
     this.openPreferences = page((cx, p) => {
       for (const {key, input} of this.delays) input.set_value(String(p[key]));
       // Ctrl+/ retains GPUI scroll positions while the dialog covers chat.
-      this.preferencesScroll.scroll_to_y(0);
+      this.settingsScroll.scroll_to_y(0);
       this.error = this.info = "";
       this.preferences = true; cx.notify();
     });
@@ -305,6 +309,20 @@ export default class Account extends View {
       this.sessionPage = true;
       this.run(cx, "listSessions");
     });
+    this.openSecurity = page(cx => {
+      this.managerPage = false;
+      this.settingsScroll.scroll_to_y(0);
+      this.error = this.info = "";
+      // This optional read must not block navigation or overwrite a later visit.
+      const security = this.security = {loading:true};
+      cx.notify();
+      cx.spawn(async cx => {
+        try { security.offlineDevice = await perform("offlineDevice"); }
+        catch (err) { security.error = String(err.message ?? err); }
+        security.loading = false;
+        if (this.security === security) cx.notify();
+      });
+    });
     this.settingsTabs = new SettingsTabs(cx, [
       {name:"Account", icon:"account", open:this.openAccount},
       {name:"Sessions", icon:"devices", request:true, open:sessions},
@@ -316,9 +334,7 @@ export default class Account extends View {
       {name:"Preferences", icon:"preferences", open:this.openPreferences},
       {name:"Keyboard", icon:"keyboard", open:this.openKeyboard},
       {name:"Sidebar", icon:"sidebar", open:page(cx => { this.sidebar = true; cx.notify(); })},
-      {name:"Security & Privacy", icon:"lock", request:true, open:page(cx => {
-        this.security = true; this.offlineDevice = null; this.run(cx, "offlineDevice");
-      })},
+      {name:"Security & Privacy", icon:"lock", open:this.openSecurity},
       {name:"Encryption", icon:"key", request:true, open:page(cx => this.openEncryption(cx))},
       {name:"Labs", icon:"labs", open:page(cx => { this.labs = true; cx.notify(); })},
       {name:"Help & About", icon:"help", request:true, open:page(cx => {
@@ -334,10 +350,7 @@ export default class Account extends View {
       this.linkDevice = initial.linkDeviceSettings;
       sessions(cx);
     }
-    if (initial.securitySettings && !initial.guest) {
-      this.security = true;
-      this.run(cx, "offlineDevice");
-    }
+    if (initial.securitySettings && !initial.guest) this.openSecurity(cx);
     if (initial.feedbackSettings) {
       const comment = TextareaState.new();
       comment.on("change", (_, cx) => cx.notify());
@@ -747,7 +760,7 @@ export default class Account extends View {
   }
   settingsNavigationLocked() {
     // Reads can finish after a tab switch. Keep saves and device actions on their originating page.
-    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.encryption || this.about)
+    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security || this.encryption || this.about)
       && this.busy && !this.refreshingSessions && !this.readingNotifications && !this.readingEncryption && !this.readingHelp);
   }
   openEncryption(cx, from = "Account") {
@@ -783,13 +796,45 @@ export default class Account extends View {
       this.sessionTrustRevision = null;
       this.settingsBack.focus();
     } else {
-      this.security = true;
-      if (status) this.offlineDevice = status.offlineDevice;
-      // The shortcut cannot receive focus while the status request is outstanding.
-      if (this.busy) this.settingsBack.focus();
-      else this.securityEncryption.focus();
+      // During a refresh the shortcut is disabled. Start a new visit focused on Back.
+      if (this.busy) return this.openSecurity(cx);
+      if (status) this.security = {loading:false, error:status.offlineError, offlineDevice:status.offlineDevice};
+      else this.openSecurity(cx);
+      this.securityEncryption.focus();
     }
     cx.notify();
+  }
+  leaveSecuritySubpage() {
+    this.mediaSafetyPage = this.analyticsDetails = this.confirmSearchStorage = false;
+    this.manageSearch = this.discoveryPage = null;
+    this.disconnectServer = this.directoryReview = this.unshare = this.addressStatus = this.shareEntry = null;
+    this.directoryAddress.set_value("");
+    this.phoneCountry.set_value("");
+    this.emailCode.set_value("");
+    this.error = this.info = "";
+  }
+  reviewDirectory(cx, address, previous, lookup = false) {
+    const page = this.discoveryPage;
+    if (!page || page.loading || this.busy) return;
+    const current = () => this.discoveryPage === page && details().identityServer === previous;
+    this.error = this.info = "";
+    page.loading = true;
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const result = await perform("reviewIdentityServer", address);
+        if (current()) {
+          this.directoryReview = {result, previous, lookup};
+          this.settingsScroll.scroll_to_y(0);
+          this.settingsBack.focus();
+        }
+      } catch (err) {
+        if (current()) this.error = String(err.message ?? err);
+      } finally {
+        page.loading = false;
+        if (this.discoveryPage === page) cx.notify();
+      }
+    });
   }
   leaveSessions() {
     this.sessionRefresh?.cancel();
@@ -893,7 +938,6 @@ export default class Account extends View {
         if ((action === "resetIdentity" && !result) || ["recover", "enableRecovery", "changeRecoveryKey", "keyStorage"].includes(action)) {
           // The write is complete. Clear private fields before the user can leave during refresh.
           this.readingEncryption = true;
-          this.offlineDevice = null;
           encryption.status = null;
           this.finishEncryptionStep(cx);
           status = await perform("encryptionStatus");
@@ -905,15 +949,12 @@ export default class Account extends View {
           if (action === "recover") this.info = "Recovery complete.";
           if (action === "enableRecovery" || action === "changeRecoveryKey") this.info = "Recovery key saved";
         }
-        if (status && this.security && encryption.from === "Security & Privacy") this.offlineDevice = status.offlineDevice;
-        if (action === "offlineDevice") this.offlineDevice = result;
         if (action === "crawlerDelay" && this.manageSearch) this.manageSearch.input.set_value(String(details().crawlerDelay ?? 3000));
         if (action === "appearance") {
           const delay = this.delays.find(({key}) => key === args[0]);
           if (delay) delay.input.set_value(String(details().presentation[delay.key]));
         }
         if (action === "disconnectIdentityServer") { this.disconnectServer = null; this.addressStatus = null; }
-        if (action === "reviewIdentityServer") this.directoryReview = {result, previous:args[1] || null, lookup:args[2]};
         if (action === "addressSharingStatus") {
           this.addressStatus = {url:this.directoryReview.previous, review:this.directoryReview.result, entries:result};
           this.directoryReview = null;
@@ -936,6 +977,7 @@ export default class Account extends View {
           this.directoryReview = null; this.addressStatus = null; this.directoryAddress.set_value("");
           this.info = "Identity server connected";
         }
+        if (this.discoveryPage && !this.shareEntry) this.settingsBack.focus();
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") this.notificationMode = result;
         if (action === "roomTimelineSettings" && this.timelinePage) this.timelinePage.settings = result;
@@ -1092,14 +1134,10 @@ export default class Account extends View {
         if (action === "keyStorage" && this.deleteStorage) {
           // Removing the offline device can succeed even if disabling backup fails.
           encryption.status = null;
-          this.offlineDevice = null;
         }
         if (action === "recover" && this.recovering) {
           this.recoveryFailed = this.error.endsWith(": RECOVERY_KEY_UNAVAILABLE");
-          if (!this.recoveryFailed) {
-            this.encryption.status = null;
-            this.offlineDevice = null;
-          }
+          if (!this.recoveryFailed) this.encryption.status = null;
           this.error = this.recoveryFailed ? "Unable to recover keys. Check your recovery key."
             : this.error.endsWith(": RECOVERY_OFFLINE_DEVICE") ? "Keys recovered. Try again to collect messages from your offline device."
             : "Recovery did not finish. Check your connection and try again.";
@@ -1149,9 +1187,9 @@ export default class Account extends View {
       .when(id === "back-settings", el => el.track_focus(this.settingsBack))
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
-    const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!this.busy);
-    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.encryption || this.about
-      || (this.security && this.readingEncryption) ? accountButton : makeButton;
+    const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!(this.busy || this.discoveryPage?.loading));
+    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security || this.encryption || this.about
+      ? accountButton : makeButton;
     const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
       const names = {en:"English", pl:"Polski"};
@@ -1492,15 +1530,15 @@ export default class Account extends View {
     const displayNavigation = (title = t("Back to settings"), back = this.openAccount) => h_flex().flex_wrap().gap(8)
       .child(makeButton("back-settings", title, back).disabled(this.settingsNavigationLocked()))
       .child(makeButton("back-chat", t("Back to chat"), () => closeSettings())
-        .disabled(!!(this.sidebar || this.preferences || this.about) && this.settingsNavigationLocked()));
+        .disabled(!!(this.sidebar || this.preferences || this.security || this.about) && this.settingsNavigationLocked()));
     const displayPage = (id, title, back) => v_flex()
       .id(id).h_full().gap(8).pr(14).overflow_y_scrollbar()
-      .when(!!this.preferences, el => el.track_scroll(this.preferencesScroll))
+      .when(!!(this.preferences || this.security), el => el.track_scroll(this.settingsScroll))
       .child(displayNavigation(title, back));
-    const openPreferenceSubpage = open => cx => {
+    const openSubpage = open => cx => {
       if (this.settingsNavigationLocked()) return;
       this.error = this.info = "";
-      this.preferencesScroll.scroll_to_y(0);
+      this.settingsScroll.scroll_to_y(0);
       open();
       this.settingsBack.focus();
       cx.notify();
@@ -1534,11 +1572,20 @@ export default class Account extends View {
       settingsTab = "Preferences";
       return displayPage(id, title, cx => this.openPreferences(cx, p));
     };
+    const backToSecurity = openSubpage(() => this.leaveSecuritySubpage());
+    const securitySubpage = (id, title = "Back to Security & Privacy") => {
+      settingsTab = "Security & Privacy";
+      return displayPage(id, title, backToSecurity);
+    };
+    const confirmIndex = openSubpage(() => { this.confirmSearchStorage = true; });
+    const cancelIndex = () => button("cancel-search-storage", "Cancel",
+      openSubpage(() => { this.confirmSearchStorage = false; })).track_focus(this.settingsBack);
     let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
          : this.editor?.target === "room" ? this.editor.title : t(this.sessionPage ? "Sessions" : s.user ? "Account settings" : "Sign in to Chatrix")));
     if (!s.ready) content.child(label(t("Restoring session…")));
     else if (s.analyticsAvailable && (s.analyticsPrompt || this.analyticsDetails) && s.user) {
+      if (!s.analyticsPrompt) content = securitySubpage("security-analytics");
       content.child(div().font_semibold().child("Usage analytics"))
         .child(label(`${s.analyticsOwner} uses ${s.analyticsHost} to count room visits. Chatrix sends a random account ID, app version, platform and whether the room is a DM.`))
         .child(label("Messages, room names and Matrix IDs are excluded. You can turn analytics off in Security & Privacy."))
@@ -1546,10 +1593,7 @@ export default class Account extends View {
         .when(s.analyticsPrompt && s.analyticsConsent == null, el => el
           .child(button("analytics-enable", "Enable analytics", cx => this.run(cx, "analyticsConsent", true, s.device)))
           .when(s.legacyAnalytics === true, row => row.child(button("analytics-stop", "Stop sending analytics", cx => this.run(cx, "analyticsConsent", false, s.device)))))
-        .child(button("analytics-close", s.analyticsPrompt ? "Close" : "Back to Security & Privacy", cx => {
-          if (s.analyticsPrompt) closeSettings();
-          else { this.analyticsDetails = false; cx.notify(); }
-        }));
+        .when(s.analyticsPrompt, el => el.child(button("analytics-close", "Close", () => closeSettings()).disabled(this.busy)));
     } else if (this.stickersPage && s.user) {
       const picker = s.stickerPicker;
       content.child(div().font_semibold().child(picker ? picker.name : "No stickers yet"))
@@ -1566,9 +1610,7 @@ export default class Account extends View {
       } else if (!s.integrationProvisioning) {
         content.child(div().font_semibold().child("Integrations are disabled"))
           .child(label("Enable the integration manager in Security & Privacy to add extensions."))
-          .child(button("manager-settings", "Settings", cx => {
-            this.managerPage = false; this.security = true; this.run(cx, "offlineDevice");
-          }));
+          .child(button("manager-settings", "Settings", this.openSecurity).disabled(this.busy));
       } else if (this.managerTerms) {
         content.child(div().font_semibold().child("Integration manager terms"))
           .child(label("Review the policies for " + dest.api + "."))
@@ -1970,9 +2012,7 @@ export default class Account extends View {
         .when(!s.mjolnirLocked && !s.mjolnirInherited, el => el.child(button("reset-mjolnir", "Reset moderation feature",
           cx => this.run(cx, "appearance", "feature_mjolnir", ""))));
     } else if (this.mediaSafetyPage) {
-      if (this.preferences) content = preferenceSubpage("preferences-safety");
-      else content.child(button("back-media", "Back to Security & Privacy", cx => { this.mediaSafetyPage = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()));
+      content = this.preferences ? preferenceSubpage("preferences-safety") : securitySubpage("security-safety");
       content.child(div().font_semibold().child("Moderation and safety"))
         .child(button("invite-avatars", s.hideInviteAvatars ? "Show invitation avatars" : "Hide invitation avatars",
           cx => this.run(cx, "inviteAvatars", s.hideInviteAvatars ? "on" : "off")))
@@ -1982,15 +2022,26 @@ export default class Account extends View {
             cx => this.run(cx, "blockInvites", !s.invitesBlocked)));
     } else if (this.discoveryPage) {
       const url = s.identityServer;
-      content.child(button("back-security", "Back to Security & Privacy", cx => {
-        if (!this.busy) {
-          this.discoveryPage = false; this.disconnectServer = null; this.directoryReview = null; this.directoryAddress.set_value("");
-          if (this.shareEntry) this.run(cx, "cancelAddressSharing");
-          this.unshare = null; this.addressStatus = null; this.error = ""; this.info = ""; cx.notify();
-        }
-      })).child(div().font_semibold().child("Discovery"))
-        .child(label(url || "No identity server connected"));
+      if (!this.busy) {
+        // A change on a second device invalidates decisions about the old directory.
+        if (this.directoryReview?.previous !== url) this.directoryReview = null;
+        if (this.disconnectServer !== url) this.disconnectServer = null;
+        if (this.unshare?.url !== url) this.unshare = null;
+        if (this.addressStatus?.url !== url) this.addressStatus = null;
+      }
       const review = this.directoryReview;
+      // Only the directory editor belongs in the tab panel. Keep consent,
+      // verification and removal decisions in their own app-owned view.
+      if (review || this.shareEntry || this.unshare || this.disconnectServer) {
+        content.child(button("back-settings", "Back to Security & Privacy", cx => {
+          if (this.busy) return;
+          const cancel = this.shareEntry;
+          backToSecurity(cx);
+          if (cancel) this.run(cx, "cancelAddressSharing");
+        }));
+      } else content = securitySubpage("security-discovery");
+      content.child(div().font_semibold().child("Discovery"))
+        .child(label(url || "No identity server connected"));
       if (review && review.previous === url) {
         const server = review.result;
         content.child(div().font_semibold().child((review.lookup ? "Check address sharing at " : "Use ") + server.url + "?"))
@@ -2002,9 +2053,10 @@ export default class Account extends View {
           .child(review.lookup ? button("check-sharing", "Agree and check sharing", cx => this.run(cx, "addressSharingStatus", JSON.stringify(server)))
             : button("connect", server.terms.length ? "Agree and connect" : "Connect without terms",
               cx => this.run(cx, "connectIdentityServer", url || "", JSON.stringify(server))))
-          .child(button("cancel-connect", "Cancel", cx => {
-            if (!this.busy) { this.directoryReview = null; this.error = ""; cx.notify(); }
-          }));
+          .child(button("cancel-connect", "Cancel", openSubpage(() => { this.directoryReview = null; })));
+      } else if (this.shareEntry && (this.shareEntry.url !== url || !this.addressStatus)) {
+        content.child(label("The identity server changed."))
+          .child(button("cancel-share", "Cancel", cx => this.run(cx, "cancelAddressSharing")));
       } else if (url && this.shareEntry?.url === url) {
         const {medium, address, requested} = this.shareEntry;
         const phone = medium === "msisdn";
@@ -2024,49 +2076,44 @@ export default class Account extends View {
         const {medium, address} = this.unshare;
         content.child(label(`Stop sharing ${address} with ${url}? It will stay on your Matrix account.`))
           .child(button("confirm-unshare", "Confirm stop sharing", cx => this.run(cx, "unshareAddress", url, medium, address)))
-          .child(button("cancel-unshare", "Cancel", cx => { if (!this.busy) { this.unshare = null; cx.notify(); } }));
+          .child(button("cancel-unshare", "Cancel", openSubpage(() => { this.unshare = null; })));
       } else if (url && this.disconnectServer === url) {
         content.child(label("Disconnecting stops this account from using this identity server. Email addresses and phone numbers you already shared may still be discoverable there."))
           .child(button("confirm-disconnect", "Confirm disconnect", cx => this.run(cx, "disconnectIdentityServer", url)))
-          .child(button("cancel-disconnect", "Cancel", cx => {
-            if (!this.busy) { this.disconnectServer = null; cx.notify(); }
-          }));
+          .child(button("cancel-disconnect", "Cancel", openSubpage(() => { this.disconnectServer = null; })));
       } else {
         if (url) {
-          content.child(button("review-sharing", "Check address sharing", cx => this.run(cx, "reviewIdentityServer", url, url, true)));
+          content.child(button("review-sharing", "Check address sharing", cx => this.reviewDirectory(cx, url, url, true)));
           if (this.addressStatus?.url === url) {
             const entries = this.addressStatus.entries;
             if (!entries.length) content.child(label("No email addresses or phone numbers on this account."));
             for (const entry of entries) {
               content.child(label(`${entry.address}: ${entry.shared ? "Shared" : "Not shared"}`));
               if (entry.shared) content.child(button("unshare-" + entry.address, "Stop sharing " + entry.address,
-                cx => { if (!this.busy) { this.unshare = {...entry, url}; this.info = ""; this.error = ""; cx.notify(); } }));
-              else content.child(button("share-" + entry.address, "Share " + entry.address, cx => {
-                if (!this.busy) {
-                  this.shareEntry = {...entry, url}; this.emailCode.set_value(""); this.info = ""; this.error = ""; cx.notify();
-                }
-              }));
+                openSubpage(() => { this.unshare = {...entry, url}; })));
+              else content.child(button("share-" + entry.address, "Share " + entry.address, openSubpage(() => {
+                this.shareEntry = {...entry, url}; this.emailCode.set_value("");
+              })));
             }
           }
         }
-        content.child(field("Identity server address", this.directoryAddress))
-          .child(button("check-directory", "Check server", cx => this.run(cx, "reviewIdentityServer", this.directoryAddress.value(), url || "")))
-          .when(!!url, el => el.child(button("disconnect", "Disconnect identity server", cx => {
-            if (!this.busy) { this.directoryReview = null; this.disconnectServer = url; cx.notify(); }
-          })));
+        content.child(field("Identity server address", this.directoryAddress, !!(this.busy || this.discoveryPage.loading)))
+          .child(button("check-directory", "Check server", cx => this.reviewDirectory(cx, this.directoryAddress.value(), url)))
+          .when(!!url, el => el.child(button("disconnect", "Disconnect identity server",
+            openSubpage(() => { this.disconnectServer = url; }))));
       }
     } else if (this.security && this.confirmSearchStorage && !s.scopedSettings.enableEventIndexing.effective) {
       content.child(div().font_semibold().child("Enable local message search?"))
         .child(label("Chatrix will restart and index incoming messages in memory, including decrypted messages."))
         .child(button("apply-indexing", "Apply and restart", cx => this.run(cx, "eventIndexing", true)))
-        .child(button("cancel-indexing", "Cancel", cx => { if (!this.busy) { this.confirmSearchStorage = false; cx.notify(); } }));
+        .child(cancelIndex());
     } else if (this.security && this.confirmSearchStorage) {
       const remove = s.persistentSearch || !!s.searchStorageError;
       content.child(div().font_semibold().child(remove ? "Remove the encrypted search index?" : "Save a search index on this device?"))
         .child(label(remove ? "Chatrix will restart and delete the index. Your messages and room keys stay on this device."
           : "Chatrix will restart and index saved messages, then download up to three months of history for local search."))
         .child(button("apply-search-storage", "Apply and restart", cx => this.run(cx, "searchStorage", !remove)))
-        .child(button("cancel-search-storage", "Cancel", cx => { if (!this.busy) { this.confirmSearchStorage = false; cx.notify(); } }));
+        .child(cancelIndex());
     } else if (this.security && this.manageSearch && s.persistentSearch) {
       const progress = s.searchCrawl, page = this.manageSearch;
       if (!page.loading && page.revision !== progress.revision) {
@@ -2074,10 +2121,11 @@ export default class Account extends View {
         cx.spawn(async cx => {
           try { page.stats = await perform("searchIndexStats"); page.error = ""; }
           catch (e) { page.error = String(e); }
-          finally { page.loading = false; cx.notify(); }
+          finally { page.loading = false; if (this.manageSearch === page) cx.notify(); }
         });
       }
-      content.child(div().font_semibold().child("Manage message search"))
+      content = securitySubpage("security-search", "Done")
+        .child(div().font_semibold().child("Manage message search"))
         .child(label(progress.room ? "Indexing: " + progress.room : "Indexing idle"))
         .child(label(`Rooms completed: ${progress.completed} of ${progress.total}`))
         .child(label(`Rooms pending: ${progress.total - progress.completed}`))
@@ -2085,17 +2133,15 @@ export default class Account extends View {
           .child(label(page.stats.bytes == null ? "Disk usage unavailable" : `Disk usage: ${page.stats.bytes} bytes`)))
         .when(!!page.error, el => el.child(label(page.error)))
         .child(button("refresh-index", "Refresh index statistics", cx => { page.revision = null; cx.notify(); }))
-        .child(field("Time between history downloads (ms)", page.input))
+        .child(field("Time between history downloads (ms)", page.input, !!this.busy))
         .child(label("Downloads wait at least 100 ms between pages."))
         .child(button("save-delay", "Save download interval", cx => this.run(cx, "crawlerDelay", page.input.value())))
         .when(s.crawlerDelay != null, el => el.child(button("reset-delay", "Use default download interval",
           cx => this.run(cx, "crawlerDelay"))))
-        .child(button("remove-index", "Remove encrypted index", cx => { this.confirmSearchStorage = true; cx.notify(); }))
-        .child(button("close-index", "Done", cx => { this.manageSearch = false; cx.notify(); }));
+        .child(button("remove-index", "Remove encrypted index", confirmIndex));
     } else if (this.security) {
-      content.child(makeButton("back-settings", "Back to settings", cx => { this.security = false; cx.notify(); }))
-        .child(makeButton("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Security & Privacy"))
+      settingsTab = "Security & Privacy";
+      content = displayPage("security-page")
         .when(s.widgetsAvailable, el => el.child(div().font_semibold().child("Manage integrations"))
           .child(label(s.managerHost ? "Integration manager: " + s.managerHost : "No integration manager configured"))
           .when(s.managerHost && s.managerApiHost !== s.managerHost, row => row.child(label("Manager API: " + s.managerApiHost)))
@@ -2105,34 +2151,33 @@ export default class Account extends View {
         .when(s.analyticsAvailable, el => el.child(div().font_semibold().child("Analytics"))
           .child(button("analytics-consent", "Send analytics data: " + (s.analyticsConsent ? "on" : "off"),
             cx => this.run(cx, "analyticsConsent", !s.analyticsConsent, s.device)))
-          .child(button("analytics-details", "Learn more about analytics", cx => { this.analyticsDetails = true; cx.notify(); }))
+          .child(button("analytics-details", "Learn more about analytics", openSubpage(() => { this.analyticsDetails = true; })))
           .child(div().font_semibold().child("Sessions"))
           .child(button("record-client-info", "Record session application details: " + (s.recordClientInfo ? "on" : "off"),
             cx => this.run(cx, "accountPreference", "deviceClientInformationOptIn", String(!s.recordClientInfo))))
           .child(label("Show the client name, version and web address, when available, in your session manager."))
           .when(s.recordClientInfo != null, row => row.child(button("reset-client-info", "Use default session recording",
             cx => this.run(cx, "accountPreference", "deviceClientInformationOptIn", "")))))
-        .when(s.thirdPartyId, el => el.child(button("discovery", "Discovery", cx => {
-          this.discoveryPage = true; this.disconnectServer = null; cx.notify();
-        })))
-        .when(!!this.offlineDevice, el => el.child(div().font_semibold().child("Secure backup"))
-          .child(label("Offline device receiving room keys: " + this.offlineDevice)))
-        .child(accountButton("open-encryption", t("Open Encryption"), cx => {
-          this.security = false;
+        .when(s.thirdPartyId, el => el.child(button("discovery", "Discovery", openSubpage(() => { this.discoveryPage = {}; }))))
+        .when(this.security.loading, el => el.child(statusLabel(t("Working…"))))
+        .when(!!this.security.error, el => el.child(statusLabel(this.security.error)))
+        .when(!!this.security.offlineDevice, el => el.child(div().font_semibold().child("Secure backup"))
+          .child(label("Offline device receiving room keys: " + this.security.offlineDevice)))
+        .child(button("open-encryption", t("Open Encryption"), cx => {
+          if (this.busy) return;
+          this.security = null;
           this.openEncryption(cx, "Security & Privacy");
         }).track_focus(this.securityEncryption))
-        .child(button("media-safety", "Moderation and safety", cx => { this.mediaSafetyPage = true; cx.notify(); }))
+        .child(button("media-safety", "Moderation and safety", openSubpage(() => { this.mediaSafetyPage = true; })))
         .child(div().font_semibold().child("Message search"))
-        .when(s.persistentSearch, el => el.child(button("manage-index", "Manage message search", cx => {
+        .when(s.persistentSearch, el => el.child(button("manage-index", "Manage message search", openSubpage(() => {
           this.manageSearch = {input:InputState.new()};
-          this.manageSearch.input.set_value(String(s.crawlerDelay ?? 3000)); cx.notify();
-        })))
+          this.manageSearch.input.set_value(String(s.crawlerDelay ?? 3000));
+        }))))
         .when(!!s.searchStorageError, el => el.child(label("Search storage unavailable: " + s.searchStorageError)))
         .child(button("search-storage", !s.scopedSettings.enableEventIndexing.effective ? "Enable local message search"
-          : s.persistentSearch || s.searchStorageError ? "Remove encrypted index" : "Enable encrypted index", cx => {
-          this.confirmSearchStorage = true; cx.notify();
-        }))
-        .child(div().child("Ignored users"))
+          : s.persistentSearch || s.searchStorageError ? "Remove encrypted index" : "Enable encrypted index", confirmIndex));
+      if (s.advancedSettings) content.child(div().child("Ignored users"))
         .when(!s.ignoredUsers.length, el => el.child(label("You are not ignoring anyone.")))
         .children(s.ignoredUsers.map(id => h_flex().gap(8).items_center()
           .child(div().flex_1().child(id))
@@ -2553,7 +2598,7 @@ export default class Account extends View {
       content = displayPage("preferences-page")
         .child(h_flex().flex_wrap().gap(6)
           .child(button("view-shortcuts", t("View shortcuts"), cx => this.openKeyboard(cx)))
-          .child(button("media-safety", t("Moderation and safety"), openPreferenceSubpage(() => { this.mediaSafetyPage = true; }))))
+          .child(button("media-safety", t("Moderation and safety"), openSubpage(() => { this.mediaSafetyPage = true; }))))
         .child(div().font_semibold().child(t("General")))
         .map(languageMenu)
         .when(p.spellcheckAvailable.length > 0, el => el
@@ -2579,7 +2624,7 @@ export default class Account extends View {
           .when(p.spellcheckOverride, box => box.child(button("reset-spelling", "Restore default spell check",
             cx => this.run(cx, "appearance", "resetSpellcheck", "")))))
         .when(p.spellcheckAvailable.length === 0, el => el.child(label("Spell check unavailable: install a supported local dictionary and restart.")))
-        .child(button("choose-timezone", "Set timezone", openPreferenceSubpage(() => {
+        .child(button("choose-timezone", "Set timezone", openSubpage(() => {
           this.zones = timezones().sort();
           this.zoneLimit = 30;
           this.zoneSearch = InputState.new({placeholder:"City or timezone"});
@@ -2652,7 +2697,7 @@ export default class Account extends View {
         .when(!s.reducedMotion && s.chatEffectsDeviceOverride, el => el.child(label("Show chat effects on this device: " + (s.accountChatEffects ? "on" : "off")))
           .child(button("inherit-chat-effects", "Use account chat effects",
             cx => this.run(cx, "roomTimelineSettings", "", "device", "showChatEffects", ""))))
-        .child(button("device-timeline", "Device timeline overrides", openPreferenceSubpage(() => {
+        .child(button("device-timeline", "Device timeline overrides", openSubpage(() => {
           this.timelinePage = {scope:"device", revision:null};
         })))
         .map(el => {
@@ -3848,8 +3893,8 @@ export default class Account extends View {
         .child(pairing());
       content.child(signOut());
     }
-    const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.membership || this.rolesPage || this.sessionPage || this.sidebar || this.notificationsPage || this.preferences || this.about || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    const message = this.busy || this.discoveryPage?.loading ? t("Working…") : (this.error || this.info || s.notice || "");
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.membership || this.rolesPage || this.sessionPage || this.sidebar || this.notificationsPage || this.preferences || this.security || this.about || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)
