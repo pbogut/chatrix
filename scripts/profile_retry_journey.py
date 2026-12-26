@@ -9,6 +9,7 @@ from urllib.request import Request, urlopen
 
 from devtools_journey import matrix
 from room_loading_journey import matrix_proxy
+from room_tabs_journey import SIZES
 
 
 def picture(path, color):
@@ -152,13 +153,16 @@ def run(app, server, workshop, root, until, owner):
     def buttons():
         return json.loads(app.accessible_controls())
 
+    def scroll_down():
+        app.xdo("mousemove", "--window", app.window, 560, 580, "click", "--repeat", 12, 5)
+
     def general(space=False):
         if space:
             app.space_menu("Space settings")
         else:
             app.press_button("Open room settings")
         app.button_bounds("Choose picture")
-        app.xdo("mousemove", "--window", app.window, 560, 580, "click", "--repeat", 12, 5)
+        scroll_down()
 
     def restart():
         app.xdo("key", "alt+F4")
@@ -166,7 +170,7 @@ def run(app, server, workshop, root, until, owner):
         app.start()
 
     def focus(label):
-        # The error also names the fields. Click the label below the error.
+        # Match the capitalized field label, not a field named in the error.
         def locate():
             for contrast in (False, True):
                 for word in reversed(app.words(contrast, enlarged=True)):
@@ -190,22 +194,51 @@ def run(app, server, workshop, root, until, owner):
         app.pick_file(path)
         until("picture preview", lambda: app.swatch(color))
 
-    def save(failure=None):
+    def visible(box):
+        # The form shares the tab list's top and ends above the 32 px bottom inset.
+        top, left, usable = next(size[2:] for size in SIZES if size[0] == width)
+        x, y, w, h = box
+        return w > 0 and h > 0 and left <= x <= left + usable - w and top <= y <= 740 - 32 - h
+
+    def click_action(label, *, initial=False):
+        box = app.button_bounds(label)
+        if initial and not visible(box):
+            scroll_down()
+            box = app.button_bounds(label)
+        assert visible(box), (kind, width, label, box)
+        x, y, w, h = box
+        app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+
+    def check_feedback(reason):
+        save_box, cancel_box = app.button_bounds("Save changes"), app.button_bounds("Cancel")
+        statuses = json.loads(app.accessible_controls("--status"))
+        messages = [s for s in statuses if "Not saved:" in s or "no longer have permission" in s]
+        assert messages, statuses
+        bounds = [json.loads(app.accessible_controls("--status-bounds", s)) for s in messages]
+        print(f"Chatrix {kind} {width} after {reason}: Save {save_box}, Cancel {cancel_box}, "
+              f"feedback {bounds}, requests {writes}", flush=True)
+        artifact = Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / f"{kind}-{width}-{reason}-{'-'.join(writes)}.png"
+        app.run("import", "-window", app.window, str(artifact))
+        assert all(visible(box) for box in [save_box, cancel_box, *bounds]), (save_box, cancel_box, bounds)
+
+    def check_keys():
+        for key, label in [("Tab", "Save changes"), ("Tab", "Cancel"), ("shift+Tab", "Save changes")]:
+            app.xdo("key", key)
+            until("focus on " + label, lambda: label in json.loads(app.accessible_controls("--focused")), 5)
+            assert visible(app.button_bounds(label)), (kind, width, label)
+
+    def save(failure=None, *, initial=False):
         nonlocal reject
         reject = failure
         writes.clear()
-        app.press_button("Save changes")
+        click_action("Save changes", initial=initial)
         if failure:
             until(failure + " error", lambda: failure in writes and failure + " refused" in app.accessible_controls("--status"))
-            save_box, cancel_box = app.button_bounds("Save changes"), app.button_bounds("Cancel")
-            for x, y, w, h in [save_box, cancel_box]:
-                assert 0 <= x <= 1120 - w and 0 <= y <= 740 - h, (kind, failure, x, y, w, h)
-            print(f"Chatrix {kind} after {failure} failure: Save {save_box}, Cancel {cancel_box}, requests {writes}", flush=True)
-            artifact = Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / f"{kind}-{'-'.join(writes)}.png"
-            app.run("import", "-window", app.window, str(artifact))
+            check_feedback(failure)
         else:
             until("saved", lambda: "Save changes" not in buttons())
 
+    width = 1120
     for kind, target, topic in [("room", workshop, "Topic"), ("space", lab, "Description")]:
         state = "rooms/" + quote(target, safe="") + "/state/m.room."
 
@@ -217,17 +250,20 @@ def run(app, server, workshop, root, until, owner):
         avatar = read("avatar")
         initial = read("name")["name"]
         general(target == lab)
+        before = app.button_bounds("Choose picture")
         edit("Name", "  Fern  ")
         edit(topic, "Garden")
+        assert app.button_bounds("Choose picture") == before
         pick(sample, orange)
         saved = "Fern" if kind == "room" else "  Fern  "
-        save("avatar")
+        save("avatar", initial=True)
         assert "Saved: name. Not saved: picture, " + topic.lower() in app.accessible_controls("--status")
         assert writes == ["name", "upload", "avatar"], writes
         assert read("name")["name"] == saved and read("avatar") == avatar and not read("topic")["topic"]
         check("Name", saved)
         check(topic, "Garden")
         assert app.swatch(orange)
+        check_keys()
         save("topic")
         assert "Saved: picture. Not saved: " + topic.lower() in app.accessible_controls("--status")
         assert writes == ["avatar", "topic"], writes
@@ -258,7 +294,7 @@ def run(app, server, workshop, root, until, owner):
         edit(topic, "Discard")
         pick(replacement, purple)
         sync.clear()
-        save("topic")
+        save("topic", initial=True)
         assert writes == ["name", "upload", "avatar", "topic"], writes
         saved_picture = read("avatar")
         assert urls[-1] != urls[-2] and saved_picture == {"url": urls[-1]}
@@ -269,7 +305,7 @@ def run(app, server, workshop, root, until, owner):
         save("topic")
         assert writes == ["name", "topic"], writes
         writes.clear()
-        app.press_button("Cancel")
+        click_action("Cancel")
         until("discarded text", lambda: "Save changes" not in buttons())
         check("Name", "Sorrel")
         check(topic, "Garden **notes**")
@@ -278,20 +314,32 @@ def run(app, server, workshop, root, until, owner):
         assert read("name")["name"] == "Sorrel" and read("topic")["topic"] == "Garden **notes**"
         print(f"PASS: {kind} corrected Iris back to Sorrel before sync. Cancel kept the correction and picture and discarded only the failed text.", flush=True)
 
+        width = 640
+        app.xdo("windowsize", "--sync", app.window, width, 740)
+        scroll_down()
+        before = app.button_bounds("Choose picture")
         edit("Name", "Willow")
         edit(topic, "Pending")
+        assert app.button_bounds("Choose picture") == before
         pick(sample, orange)
-        save("avatar")
+        save("avatar", initial=True)
         assert writes == ["name", "upload", "avatar"], writes
+        check(topic, "Pending")
+        check_keys()
+        save("avatar")
+        assert writes == ["avatar"] and urls[-1] == urls[-2], writes
         powers = read("power_levels")
         matrix(server, owner, state + "power_levels", {**powers, "events": {**powers["events"], "m.room.topic": 50}})
         until("text permission withdrawn", lambda: "no longer have permission to save this text" in app.accessible_controls("--status"))
+        check_feedback("text-permission")
         assert app.accessible_controls("--can-press", "Save changes").strip() == "false"
         assert "Pending" in app.accessible_controls("--status") and app.swatch(orange)
         matrix(server, laptop, state + "name", {"name": "Laurel"})
         check("Name", "Laurel")
+        artifact = Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / f"{kind}-{width}-permission.png"
+        app.run("import", "-window", app.window, str(artifact))
         writes.clear()
-        app.press_button("Cancel")
+        click_action("Cancel")
         until("discarded picture", lambda: not app.swatch(orange) and app.swatch(purple))
         assert "Save changes" not in buttons() and not writes
         matrix(server, owner, state + "power_levels", powers)
@@ -305,7 +353,7 @@ def run(app, server, workshop, root, until, owner):
         edit("Name", "  Sage  ")
         edit(topic, "Meadow")
         app.press_button("Remove picture")
-        save("name")
+        save("name", initial=True)
         assert writes == ["name"], writes
         matrix(server, laptop, state + "name", {"name": "Sage"})
         if kind == "room":
@@ -319,7 +367,7 @@ def run(app, server, workshop, root, until, owner):
         assert writes == ["topic"] and read("avatar") == {} and read("topic")["topic"] == "Meadow"
         assert read("name")["name"] == ("Sage" if kind == "room" else "  Sage  ")
         pick(replacement, purple)
-        save("avatar")
+        save("avatar", initial=True)
         assert writes == ["upload", "avatar"], writes
         # Simulate sync confirming the exact upload despite a failed reply.
         saved_picture = {"url": urls[-1]}
@@ -338,12 +386,14 @@ def run(app, server, workshop, root, until, owner):
         if kind == "space":
             focus("Name")
             app.xdo("key", "ctrl+a", "BackSpace")
-            save("name")
+            save("name", initial=True)
             matrix(server, laptop, state + "name", {"name": ""})
             until("space name cleared", lambda: "Save changes" not in buttons())
             assert writes == ["name"] and read("name")["name"] == ""
         print(f"PASS: {kind} skipped the laptop's matching edits on retry and preserved name spacing rules.", flush=True)
 
+        width = 1120
+        app.xdo("windowsize", "--sync", app.window, width, 740)
         edit("Name", initial)
         edit(topic, "Orchard")
         pick(sample, orange)
@@ -352,16 +402,19 @@ def run(app, server, workshop, root, until, owner):
         sync.clear()
         writes.clear()
         reject = None
-        app.press_button("Save changes")
+        click_action("Save changes", initial=True)
         until("upload held", uploading.is_set)
         assert app.accessible_controls("--can-press", "Save changes").strip() == "false"
         matrix(server, owner, state + "power_levels", {**powers, "events": {**powers["events"], "m.room.avatar": 50}})
         resume_upload.set()
         until("refused before avatar PUT", lambda: "your role cannot change" in app.accessible_controls("--status"))
+        check_feedback("revoked")
         assert writes == ["name", "upload"], writes
         assert read("name")["name"] == initial and read("avatar") == saved_picture
         sync.set()
-        until("permission withdrawn", lambda: "Choose picture" not in buttons())
+        until("permission withdrawn", lambda: "no longer have permission to change this picture" in app.accessible_controls("--status"))
+        assert "Choose picture" not in buttons()
+        check_feedback("picture-permission")
         assert app.swatch(orange) and "Cancel" in buttons()
         assert app.accessible_controls("--can-press", "Save changes").strip() == "false"
         matrix(server, owner, state + "power_levels", powers)
@@ -397,7 +450,7 @@ def run(app, server, workshop, root, until, owner):
     edit("Name", "Arbour")
     edit("Topic", "Maidenhair")
     pick(replacement, purple)
-    save("topic")
+    save("topic", initial=True)
     assert writes == ["name", "upload", "avatar", "topic"], writes
     save()
     assert writes == ["topic"] and encrypted == [(k, True) for k in ("name", "avatar", "topic", "topic")]

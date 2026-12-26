@@ -105,11 +105,28 @@ With sync replies paused, Chatrix accepted a click on the Hide circle, Right to 
 
 Chatrix stops at the first failure. The [open form](../defaults/frame/main.js#L647) reports which fields succeeded and which remain. Save changes retries the pending fields. Cancel restores the latest saved values, including changes from another device. A successful upload stays with the current picture selection in that room and session. Choosing another file starts a new upload on Save.
 
-In both Chatrix forms, the first save sent the name, one upload and the rejected avatar write. The room showed "Saved: name. Not saved: picture, topic." The space kept both margins around `Fern` and called the last field "description". In the capture before the side tabs, Save changes and Cancel stayed visible, 30 px high at y = 666 in the room and y = 508 in the space.
+In both Chatrix forms, the first save sent the name, one upload and the rejected avatar write. The room showed "Saved: name. Not saved: picture, topic." The space kept both margins around `Fern` and called the last field "description".
 
 Retry sent the avatar with the original upload URL, then the topic. After the test rejected the topic, Bob changed the name and picture on his laptop. Correcting the text in either form sent one `m.room.topic` and kept both laptop changes. When the laptop published the pending picture itself, Chatrix skipped the duplicate avatar write even with room sync paused.
 
 With sync paused during a new upload, Alice revoked Bob's picture permission. Chatrix [checked membership and power levels](../src/backend/profile_editor.rs#L38) after upload and sent no avatar or topic. After sync resumed, Save changes stayed disabled until Alice restored permission. Cancel remained available. In a separate room with state encryption enabled, retry sent only an encrypted topic. The laptop saw ciphertext and Chatrix reopened with the saved name, picture and topic after restart.
+
+#### Profile actions after a refusal
+
+Before the side tabs, the 30 px buttons sat at y=666 in the room and y=508 in the space. With room media radios above the picture, a two-line error pushed the room buttons to y=711. Their bottom edge fell one pixel outside the 740 px window. The earlier scroll fix brought them to y=652.
+
+General now scrolls its tab panel just far enough to show the error, permission warnings and both actions together. Typing leaves the fields in place. You may need to scroll to reach Save changes before the first attempt.
+
+With the side tabs visible, `--profile-retry` measured these Chatrix bounds in pixels after the avatar refusal, with Noto Sans at 1×. The error took 42 px at the wider size and 63 px at the narrower size. The room buttons ended at the panel's bottom edge, 32 px above the bottom of the window.
+
+| General | Window | Save changes `[x, y, width, height]` | Cancel `[x, y, width, height]` |
+|---|---|---|---|
+| Room | 1120 × 740 | `[342, 678, 117, 30]` | `[465, 678, 64, 30]` |
+| Room | 640 × 740 | `[324, 678, 117, 30]` | `[447, 678, 64, 30]` |
+| Space | 1120 × 740 | `[342, 507, 117, 30]` | `[465, 507, 64, 30]` |
+| Space | 640 × 740 | `[324, 543, 117, 30]` | `[447, 543, 64, 30]` |
+
+At both widths, Tab moved from the last text field to Save changes and then Cancel. Shift+Tab returned to Save changes. The test clicked both actions in each form. At 640 px, losing text permission disabled Save changes. The 42 px warning fit alongside the full error and both actions. Cancel discarded the pending picture and text and kept the laptop's rename to `Laurel`.
 
 ### Additional controls in Chatrix room General
 

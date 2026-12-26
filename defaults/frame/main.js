@@ -4097,14 +4097,13 @@ export default class Account extends View {
         return el.child(row.child(v_flex().flex_1().min_w(0).gap(5)
           .when(!!preview, d => d.child(label("New picture preview")))
           .when(canAvatar, d => d.child(h_flex().flex_wrap().gap(6).child(choosePicture())
-            .when(canRemovePicture, actions => actions.child(removePicture()))))
-          .when(blockedPicture, d => d.child(statusLabel(t("You no longer have permission to change this picture."))))));
+            .when(canRemovePicture, actions => actions.child(removePicture()))))));
       };
       inlineError = !this.busy && !!this.error;
       if (roomProfile) {
         this.refreshProfile(cx, s.roomStateRevision);
         roomTab = "General";
-        content = this.roomTabs.panel(this.busy || this.editor.savingMedia);
+        content = v_flex().flex_none().gap(8);
       }
       const roomField = (title, input, editable) => {
         if (editable && !this.busy) return field(title, input);
@@ -4112,16 +4111,28 @@ export default class Account extends View {
         return v_flex().gap(3).child(label(title)).child(div().min_h(36).p(7).rounded(5).bg(c.field)
           .text_color(c.muted).child(text).role("status").accessibility_label(title + ": " + text));
       };
-      const topicAndSave = el => el
-        .child(roomField(f.space ? "Description" : "Room Topic", this.topic, f.canTopic))
-        .when(blockedText, el => el.child(statusLabel("You no longer have permission to save this text.")))
-        .when(changes.length > 0, el => el.child(h_flex().gap(6)
-          .child(button("save-profile", "Save changes", cx => this.update(cx, ...changes)).disabled(!!this.busy || blockedPicture || blockedText))
-          .child(button("cancel-profile", "Cancel", cx => {
-            if (this.busy) return;
-            this.roomName.set_value(f.name); this.topic.set_value(f.topic);
-            this.draft = null; this.info = ""; this.error = ""; cx.notify();
-          }).disabled(!!this.busy))));
+      const topicAndSave = form => {
+        form.child(roomField(f.space ? "Description" : "Room Topic", this.topic, f.canTopic));
+        const panel = this.roomTabs.panel(this.busy || this.editor.savingMedia).child(form);
+        // Keep even a long read-only topic outside the block we reveal.
+        // Ordinary edits leave the user's scroll position alone.
+        const feedback = !this.busy && (inlineError || blockedPicture || blockedText)
+          && `${this.error}:${blockedPicture}:${blockedText}`;
+        if (feedback && feedback !== this.editor.feedback) this.roomTabs.body.scroll_to_item(1);
+        this.editor.feedback = feedback;
+        if (!changes.length && !inlineError) return panel;
+        return panel.child(v_flex().flex_none().gap(8)
+          .when(inlineError, el => el.child(statusLabel(this.error).text_color(c.criticalText)))
+          .when(blockedPicture, el => el.child(statusLabel(t("You no longer have permission to change this picture."))))
+          .when(blockedText, el => el.child(statusLabel("You no longer have permission to save this text.")))
+          .when(changes.length > 0, el => el.child(h_flex().gap(6)
+            .child(button("save-profile", "Save changes", cx => this.update(cx, ...changes)).disabled(!!this.busy || blockedPicture || blockedText))
+            .child(button("cancel-profile", "Cancel", cx => {
+              if (this.busy) return;
+              this.roomName.set_value(f.name); this.topic.set_value(f.topic);
+              this.draft = null; this.info = ""; this.error = ""; cx.notify();
+            }).disabled(!!this.busy)))));
+      };
       const navigation = roomProfile ? h_flex().flex_wrap().gap(8) : content;
       const backButton = roomProfile ? accountButton : button;
       navigation.child(backButton("back-settings", "Back to settings", cx => {
@@ -4132,7 +4143,7 @@ export default class Account extends View {
       })).when(roomProfile || s.avatarSettings, el => el.child(backButton("back-chat",
          s.avatarSettings && !s.room ? "Back to Home" : "Back to chat", () => closeSettings())));
       if (roomProfile) content.child(navigation);
-      content.child(div().font_semibold().child(roomProfile ? t("General") : this.editor.title))
+      content = content.child(div().font_semibold().child(roomProfile ? t("General") : this.editor.title))
          .when(lockedProfile, el => el.child(label(restriction).role("status").accessibility_label(restriction)))
          .when(this.editor.topicFirst, topicAndSave)
          .when(roomProfile && !f.space, el => el.child(h_flex().flex_wrap().gap(5)
@@ -4170,7 +4181,7 @@ export default class Account extends View {
                 this.draft = null; this.error = ""; this.info = ""; cx.notify();
               }).disabled(!!this.busy))))
          .when(!roomProfile && canAvatar && canRemovePicture, row => row.child(removePicture()))
-          .when(inlineError, el => el.child(statusLabel(this.error).when(roomProfile, d => d.text_color(c.criticalText))))
+         .when(!roomProfile && inlineError, el => el.child(statusLabel(this.error)))
          .when(roomProfile, el => el.child(roomField(f.space ? "Name" : "Room Name", this.roomName, f.canName)))
          .when(!roomProfile && f.canName, el => el.child(field("Display name", this.displayName, !!this.busy))
            .when(this.editor.target === "account" && this.displayName.value() !== (f.name || ""), d => d.child(h_flex().gap(6)

@@ -1058,6 +1058,10 @@ Alice's account, her other room and Bob's separate override stayed intact. Chatr
 
 [`--profile-retry`](scripts/profile_retry_journey.py) rejected the room avatar after the rename and upload succeeded. Element Desktop 1.12.25 disabled Save and Cancel. Editing the topic enabled Save. Saving again repeated the rename and upload. Chatrix kept `Fern` and the picture preview. Retry reused the upload and sent only the avatar and topic. After the test rejected the topic, Bob's laptop changed the name and picture. Saving the corrected Markdown topic left both laptop edits intact.
 
+Before the side tabs, a refused avatar write could push the last pixel of Save changes and Cancel below the window. General now scrolls the [profile actions](docs/element-controls.md#profile-actions-after-a-refusal) into view with the error or permission warning. Typing leaves the fields in place.
+
+With the tabs visible, `--profile-retry` measured both 30 px buttons at y=678 in the room at 1120 × 740 and 640 × 740. In the space they started at y=507 and y=543 respectively. Tab reached both buttons at each width. Clicking Save changes at 640 px reused the upload and sent only the avatar. After Alice withdrew text permission, Cancel discarded the picture and pending text and kept the laptop's rename to `Laurel` in both forms.
+
 Bob corrected Iris back to Sorrel before sync delivered the first rename. Cancel kept Sorrel and the saved picture. When Alice revoked picture permission during a later upload with sync paused, Chatrix checked the live power levels and stopped before the avatar write. Once Alice restored permission, Bob saved the picture and topic without uploading again. Restart kept both and the workshop draft.
 
 `--room-alternatives` checks that Cancel and Escape discard a new room's topic. Synapse received no topic for Glasshouse and preserved the exact text submitted with Enter for Seedlings. In Fernery, saving a topic with state encryption enabled sent ciphertext. General showed the decrypted topic after restart.
