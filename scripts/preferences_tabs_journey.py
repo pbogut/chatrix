@@ -14,7 +14,7 @@ def element(page, output):
     zone = dialog.locator(".mx_dropdownUserTimezone")
     composer = page.locator(".mx_MessageComposer [contenteditable=true]").first
     for width, size, value in [(1120, 220, "431"), (640, 40, "672")]:
-        page.keyboard.press("Escape")
+        dialog.get_by_role("button", name="Close dialog", exact=True).click()
         expect(dialog).to_be_hidden()
         page.set_viewport_size({"width":width, "height":740})
         composer.press("Control+/")
