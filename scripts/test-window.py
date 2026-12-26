@@ -763,6 +763,10 @@ with ExitStack() as cleanup:
             return Desktop(name, root, cleanup)
         run(desktop, SERVER, ROOM, until, cleanup, new_session("Owner"))
         sys.exit(0)
+    if sys.argv[1:] == ["--alias-validation"]:
+        from alias_validation_journey import run
+        run(Desktop("bob", root, cleanup), SERVER, ROOM, until, new_session("Owner"))
+        sys.exit(0)
     if sys.argv[1:] in (["--room-settings"], ["--upgrade"], ["--requests"]):
         config = root / "alice" / "config"
         config.mkdir(parents=True)
@@ -2934,6 +2938,7 @@ with ExitStack() as cleanup:
         alice.see("Create", buttons=True)
         alice.click("Enter", 27)
         alice.xdo("type", "meadow")
+        alice.check_focused_text("meadow")
         alice.click("Create", buttons=True)
         until("alias resolves for the peer", lambda: resolve() == ROOM)
         until("first address published as main", lambda: published().get("alias") == alias)

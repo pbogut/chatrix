@@ -16,7 +16,7 @@ import { SessionFilter } from "./session-filter.js";
 import { SessionOptions } from "./session-menu.js";
 import { linkNewDevice, sessionAdvice, sessionDetails, sessionLink, sessionTrust } from "./session-details.js";
 import { sessionSelection, translator } from "./language.js";
-import { canCreateKnockRoom, checkRoomAddress, passwordStrength, sessionActivity, timezones } from "account";
+import { canCreateKnockRoom, checkRoomAddress, hasLocalAddress, passwordStrength, sessionActivity, timezones } from "account";
 import { widgetPermission, answerWidget } from "account";
 import { imageViewer } from "account";
 import { ImageViewer } from "./image-viewer.js";
@@ -97,8 +97,14 @@ export default class Account extends View {
     });
     this.roomName.on("change", (_, cx) => cx.notify());
     this.topic.on("change", (_, cx) => cx.notify());
-    this.address = InputState.new({placeholder: "#name:server"});
-    this.alternativeAddress = InputState.new({placeholder: "#name:server"});
+    this.address = InputState.new({placeholder: "name"});
+    this.alternativeAddress = InputState.new({placeholder: "name:server"});
+    for (const input of [this.address, this.alternativeAddress]) {
+      input.on("change", (_, cx) => {
+        if (!this.aliasPage) return;
+        this.aliasCheck = null; this.error = ""; cx.notify();
+      });
+    }
     this.address.on("submit", (_, cx) => this.addAddress(cx, true));
     this.alternativeAddress.on("submit", (_, cx) => this.addAddress(cx, false));
     this.roleQuery = InputState.new({placeholder: "Filter by name"});
@@ -615,14 +621,38 @@ export default class Account extends View {
   }
   openAliases(cx) {
     if (this.busy) return;
+    this.aliasCheck = this.addressCheck = null;
     this.aliases = null; this.aliasPage = true; this.aliasRemoval = null; this.localAddressesOpen = false;
     this.address.set_value(""); this.alternativeAddress.set_value("");
     this.run(cx, "roomAddresses", this.editor.id, "read", "published");
   }
+  aliasAccess(id, guest) {
+    if (guest || !this.aliasPage || this.editor?.id !== id) return null;
+    const access = roomAccess(id);
+    return this.fields.space && access?.join !== "public" ? null : access;
+  }
   addAddress(cx, local) {
-    if (!this.aliasPage || !this.editor || !(local ? this.localAddressesOpen : this.aliases?.canPublish)) return;
-    this.run(cx, "roomAddresses", this.editor.id, local ? "add" : "advertise",
-      (local ? this.address : this.alternativeAddress).value());
+    if (this.busy || this.aliasCheck || !this.aliasPage || !this.aliases || !this.editor) return;
+    const id = this.editor.id, input = local ? this.address : this.alternativeAddress;
+    const available = () => {
+      const access = this.aliasAccess(id, details().guest);
+      return access && (local ? this.localAddressesOpen : access.canEditCanonicalAlias);
+    };
+    if (!available()) return;
+    const address = input.value(), check = this.aliasCheck = {local};
+    this.error = ""; cx.notify();
+    cx.spawn(async cx => {
+      let error;
+      try {
+        if (local) await checkRoomAddress(address);
+        else await checkRoomAddress(address, id);
+      } catch (e) { error = String(e.message ?? e); }
+      if (this.aliasCheck !== check) return;
+      this.aliasCheck = null;
+      if (!available() || input.value() !== address) { cx.notify(); return; }
+      if (error !== undefined) { this.error = error; input.focus(); cx.notify(); return; }
+      this.run(cx, "roomAddresses", id, local ? "add" : "advertise", address);
+    });
   }
   openMembership(cx, banned) {
     if (this.busy) return;
@@ -832,7 +862,6 @@ export default class Account extends View {
         if (action === "roomAddresses") {
           if (!this.aliases && result.local?.length === 0) this.localAddressesOpen = true;
           this.aliases = result;
-          if (this.addressCheck?.room === args[0] && result.local) this.addressCheck.missing = !result.local.length;
           if (args[1] === "add") this.address.set_value("");
           if (args[1] === "advertise") this.alternativeAddress.set_value("");
           this.aliasRemoval = null;
@@ -885,6 +914,10 @@ export default class Account extends View {
         if ((action !== "listSessions" || this.sessionPage) && (!this.readingNotifications || this.notificationsPage === notificationPage))
           this.error = String(err.message ?? err);
         if (action === "createRoom" && this.newRoom?.join === "public") this.newRoom.address.focus();
+        if (action === "roomAddresses" && this.aliasPage) {
+          if (args[1] === "add") this.address.focus();
+          if (args[1] === "advertise") this.alternativeAddress.focus();
+        }
         // A successful rename closes the editor before reloading the list.
         // A failed reload belongs to the page, not the name field.
         if (action === "renameSession" && this.sessionEdit?.id === args[0]) {
@@ -2973,8 +3006,23 @@ export default class Account extends View {
               .child(button("cancel-upgrade", "Cancel", command ? () => closeSettings() : rule ? back : cx => { this.confirmUpgrade = false; cx.notify(); }).disabled(!!this.busy))));
       }
     } else if (this.aliasPage && this.editor) {
-      const a = this.aliases;
-      const change = (cx, action, address = "") => this.run(cx, "roomAddresses", this.editor.id, action, address);
+      const a = this.aliases, id = this.editor.id, access = this.aliasAccess(id, s.guest);
+      const canPublish = access?.canEditCanonicalAlias;
+      if (!access || (!canPublish && !this.aliasCheck?.local)) this.aliasCheck = null;
+      if (!access || (!canPublish && this.aliasRemoval?.action === "unlist")) this.aliasRemoval = null;
+      const button = (key, title, action) => accountButton(key, title, cx => {
+        this.aliasCheck = null;
+        action(cx);
+      });
+      const change = (cx, action, address = "") => this.run(cx, "roomAddresses", id, action, address);
+      const addressField = local => {
+        const title = local ? "Enter local address" : "Alternative address";
+        const suffix = s.user.slice(s.user.indexOf(":"));
+        return v_flex().gap(3).child(label(title)).child(h_flex().items_center().child(label("#"))
+          .child(Input.new(local ? this.address : this.alternativeAddress).accessibility_label(title)
+            .flex_1().min_w(0).h(36).p(7).rounded(5).bg(c.field).text_color(c.text).disabled(!!this.busy))
+          .when(local, row => row.child(label(suffix).max_w(210).truncate().tooltip(suffix))));
+      };
       const remove = (action, alias) => {
         const local = action === "delete";
         const title = local ? "Delete local address" : "Unlist alternative";
@@ -2982,32 +3030,36 @@ export default class Account extends View {
           const confirm = local ? "Confirm deletion" : "Confirm unlisting";
           return h_flex().gap(5)
             .child(button("confirm-" + action, confirm, cx => change(cx, action, alias))
-              .accessibility_label(confirm + ": " + alias).disabled(!!this.busy))
-            .child(button("cancel-" + action, "Cancel", cx => { this.aliasRemoval = null; cx.notify(); }).disabled(!!this.busy));
+              .accessibility_label(confirm + ": " + alias))
+            .child(button("cancel-" + action, "Cancel", cx => { this.aliasRemoval = null; cx.notify(); }));
         }
         return button(action + "-" + alias, title, cx => {
           this.aliasRemoval = {action, alias}; cx.notify();
-        }).accessibility_label(title + ": " + alias).disabled(!!this.busy);
+        }).accessibility_label(title + ": " + alias);
       };
       content.child(button("back", this.fields.space ? "Back to Visibility" : this.accessPage ? "Back to Security & Privacy" : "Back to General", cx => {
         if (!this.busy) { this.aliasPage = false; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room addresses"))
         .child(button("refresh-addresses", "Refresh addresses", cx => change(cx, "read", this.localAddressesOpen ? "" : "published")));
-      if (a) {
+      inlineError = !!this.error;
+      if (inlineError) content.child(statusLabel(this.error.replace(/^`account\.\w+`: /, "")).text_color(c.criticalText));
+      if (this.aliasCheck) content.child(statusLabel("Checking room address…"));
+      if (!access) content.child(statusLabel("Address editing is unavailable."));
+      else if (a) {
         content.child(statusLabel("Main address: " + (a.main || "None")))
-          .when(a.main && a.canPublish, el => el.child(button("clear-main", "Clear main address", cx => change(cx, "clear"))
+          .when(a.main && canPublish, el => el.child(button("clear-main", "Clear main address", cx => change(cx, "clear", a.main))
             .accessibility_label("Clear main address: " + a.main)))
-          .when(a.canPublish, el => el.child(field("Alternative address", this.alternativeAddress))
-            .child(button("publish-alias", "Add alternative", cx => this.addAddress(cx, false))));
-        const known = new Set([...a.alternatives, ...(a.canPublish && a.local ? a.local : [])]);
+          .when(canPublish, el => el.child(addressField(false))
+            .child(accountButton("publish-alias", "Add alternative", cx => this.addAddress(cx, false)).disabled(!!this.busy || !!this.aliasCheck)));
+        const known = new Set([...a.alternatives, ...(canPublish && a.local ? a.local : [])]);
         for (const alias of known) {
           const alternative = a.alternatives.includes(alias);
           content.child(alternative ? statusLabel(alias + " · alternative") : label(alias))
             .child(h_flex().gap(5).flex_wrap()
-              .when(a.canPublish && a.main !== alias, el => el.child(button("main-" + alias, "Set as main", cx => change(cx, "main", alias))
+              .when(canPublish && a.main !== alias, el => el.child(button("main-" + alias, "Set as main", cx => change(cx, "main", alias))
                 .accessibility_label("Set as main: " + alias)))
-              .when(a.canPublish && alternative, el => el.child(remove("unlist", alias))));
+              .when(canPublish && alternative, el => el.child(remove("unlist", alias))));
         }
         content.child(button("toggle-local", this.localAddressesOpen ? "Hide local addresses" : "Show local addresses", cx => {
           if (this.busy) return;
@@ -3016,9 +3068,9 @@ export default class Account extends View {
           else cx.notify();
         }));
         if (this.localAddressesOpen) {
-          content.child(field("Enter local address", this.address))
-            .child(button("new-local", "Create local address", cx => this.addAddress(cx, true)))
-            .when(a.localError, el => el.child(label("Could not load local addresses: " + a.localError)));
+          content.child(addressField(true))
+            .child(accountButton("new-local", "Create local address", cx => this.addAddress(cx, true)).disabled(!!this.busy || !!this.aliasCheck))
+            .when(a.localError, el => el.child(statusLabel("Could not load local addresses: " + a.localError)));
           for (const alias of a.local || []) content.child(label(alias)).child(remove("delete", alias));
         }
       }
@@ -3054,16 +3106,13 @@ export default class Account extends View {
       if (!entry?.confirm) content.child(accountButton("refresh", "Refresh listing", cx => this.run(cx, "directoryVisibility", id)));
     } else if (this.accessPage && this.editor) {
       const id = this.editor.id, space = this.fields.space, access = roomAccess(id);
-      if (!space && access?.join === "public" && this.addressCheck?.room !== id) {
+      if (space || access?.join !== "public") this.addressCheck = null;
+      else if (this.addressCheck?.room !== id) {
         const check = this.addressCheck = {room:id};
         cx.spawn(async cx => {
-           try {
-             const addresses = await perform("roomAddresses", id, "read", "");
-             check.error = addresses.localError;
-             check.missing = addresses.local?.length === 0;
-           }
-          catch (error) { check.error = String(error); }
-          cx.notify();
+          try { check.missing = !(await hasLocalAddress(id)); }
+          catch { check.error = true; }
+          if (this.addressCheck === check) cx.notify();
         });
       }
       const set = (cx, key, value) => this.run(cx, "roomAccess", id, key, String(value));
@@ -3214,6 +3263,7 @@ export default class Account extends View {
           .child(statusLabel("Who can join · " + join))
           .when(!space && access.join === "public", el => el
             .when(access.history === "world_readable", d => d.child(label("Making this room private also restricts who can read new messages.")))
+            .when(this.addressCheck?.missing == null && !this.addressCheck?.error, d => d.child(statusLabel("Checking room addresses…")))
             .when(!!this.addressCheck?.missing, d => d.child(label("This public room has no local address."))
               .child(button("add-room-address", "Add a room address", cx => this.openAliases(cx))))
             .when(!!this.addressCheck?.error, d => d.child(button("retry-addresses", "Could not check room addresses. Retry", cx => {

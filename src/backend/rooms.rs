@@ -18,6 +18,19 @@ pub(super) fn supports_space_listing(versions: &matrix_sdk::ruma::api::Supported
         || versions.features.iter().any(|f| f.as_str() == "org.matrix.msc3827.stable")
 }
 
+pub(super) async fn current_join_rule(room: &matrix_sdk::Room) -> Result<matrix_sdk::ruma::room::JoinRule> {
+    use matrix_sdk::ruma::{
+        api::client::state::get_state_event_for_key,
+        events::{StateEventType, room::join_rules::RoomJoinRulesEventContent},
+    };
+    let request = get_state_event_for_key::v3::Request::new(
+        room.room_id().to_owned(), StateEventType::RoomJoinRules, String::new(),
+    );
+    let content: RoomJoinRulesEventContent =
+        room.client().send(request).await?.into_content().deserialize_as_unchecked()?;
+    Ok(content.join_rule)
+}
+
 pub(super) async fn link_content(
     space_or_room: &matrix_sdk::Room,
     kind: matrix_sdk::ruma::events::StateEventType,
@@ -694,17 +707,14 @@ impl Actor {
                 action,
                 address,
             } => {
+                ensure!(!account.guest || action == "read", "sign in to change room addresses");
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
                 return super::aliases::addresses(&room, &action, &address).await;
             }
             RoomAction::DirectoryVisibility { room, published } => {
-                use matrix_sdk::ruma::{
-                    api::client::state::get_state_event_for_key,
-                    events::{StateEventType, room::join_rules::RoomJoinRulesEventContent},
-                    room::JoinRule,
-                };
+                use matrix_sdk::ruma::{events::StateEventType, room::JoinRule};
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
@@ -729,14 +739,7 @@ impl Actor {
                 if room.is_space() || published == Some(true) {
                     // Synapse accepts listings for invite-only rooms. Sync can lag behind a rule change.
                     let rule = if published.is_some() {
-                        let request = get_state_event_for_key::v3::Request::new(
-                            room.room_id().to_owned(),
-                            StateEventType::RoomJoinRules,
-                            String::new(),
-                        );
-                        let content: RoomJoinRulesEventContent =
-                            client.send(request).await?.into_content().deserialize_as_unchecked()?;
-                        content.join_rule
+                        current_join_rule(&room).await?
                     } else {
                         room.join_rule().unwrap_or(JoinRule::Invite)
                     };

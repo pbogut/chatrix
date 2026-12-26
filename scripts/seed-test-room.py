@@ -86,9 +86,21 @@ if sys.argv[5:] in (["--roles"], ["--recent-searches"]):
     api("POST", "rooms/" + quote(room, safe="") + "/invite", {"user_id":charlie["user_id"]}, tokens[0])
     api("POST", "join/" + quote(room, safe=""), {}, charlie["access_token"])
     api("POST", "logout", {}, charlie["access_token"])
-if sys.argv[5:] in (["--roles"], ["--general-avatars"], ["--directory-visibility"]):
+if sys.argv[5:] in (["--roles"], ["--general-avatars"], ["--directory-visibility"], ["--alias-validation"]):
     api("POST", "rooms/" + quote(space, safe="") + "/invite", {"user_id": b["user_id"]}, tokens[0])
     api("POST", "join/" + quote(space, safe=""), {}, tokens[1])
+if sys.argv[5:] == ["--alias-validation"]:
+    for target in (room, space):
+        state = "rooms/" + quote(target, safe="") + "/state/"
+        api("PUT", state + "m.room.join_rules/", {"join_rule": "public"}, tokens[0])
+        powers = api("GET", state + "m.room.power_levels", token=tokens[0])
+        powers["events"].update({"m.room.topic": 0, "m.room.canonical_alias": 0})
+        api("PUT", state + "m.room.power_levels/", powers, tokens[0])
+    cedar = "#cedar:chatrix.test"
+    api("PUT", "directory/room/" + quote(cedar, safe=""), {"room_id": space}, tokens[0])
+    api("PUT", "rooms/" + quote(space, safe="") + "/state/m.room.canonical_alias/",
+        {"alias": cedar, "alt_aliases": [cedar]}, tokens[0])
+    api("PUT", "directory/list/room/" + quote(space, safe=""), {"visibility": "public"}, tokens[0])
 if sys.argv[5:] == ["--general-avatars"]:
     api("PUT", "rooms/" + quote(space, safe="") + "/state/m.room.avatar/",
         {"url": upload_swatch(tokens[0], (157, 70, 113))}, tokens[0])

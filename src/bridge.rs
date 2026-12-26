@@ -1911,6 +1911,7 @@ pub fn account(
     let sound_media = media.clone();
     let room_settings = state.clone();
     let room_directory = backend.clone();
+    let local_addresses = backend.clone();
     let knock_support = backend.clone();
     let history = state.clone();
     let space_choices = state.clone();
@@ -2223,7 +2224,20 @@ pub fn account(
         .async_function("checkRoomAddress", move |args| {
             let backend = room_directory.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
-            let request = Lookup::RoomAddress(args.string(0)?.to_owned());
+            let address = args.string(0)?.to_owned();
+            let request = if args.len() > 1 {
+                Lookup::PublishedAddress { room: args.string(1)?.to_owned(), address }
+            } else {
+                Lookup::RoomAddress(address)
+            };
+            Ok(async move {
+                backend.lookup(session, request).await.map(host).map_err(|e| HostError::new(e.to_string()))
+            })
+        })
+        .async_function("hasLocalAddress", move |args| {
+            let backend = local_addresses.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            let request = Lookup::HasLocalAddress(args.string(0)?.to_owned());
             Ok(async move {
                 backend.lookup(session, request).await.map(host).map_err(|e| HostError::new(e.to_string()))
             })

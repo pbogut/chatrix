@@ -13,6 +13,8 @@ use super::{Backend, State};
 pub enum Lookup {
     People(Option<String>),
     RoomAddress(String),
+    PublishedAddress { room: String, address: String },
+    HasLocalAddress(String),
     KnockSupport,
     Networks,
     Rooms {
@@ -57,6 +59,20 @@ impl Lookup {
                 ensure!(active(), "session changed");
                 ensure!(available, super::room_creation::ADDRESS_TAKEN);
                 Ok(Value::Null)
+            }
+            Self::PublishedAddress { room, address } => {
+                let room = matrix_sdk::ruma::RoomId::parse(room)?;
+                let alias = super::aliases::published_address(&address)?;
+                super::aliases::check_target(client, &room, &alias).await?;
+                ensure!(active(), "session changed");
+                Ok(Value::Null)
+            }
+            Self::HasLocalAddress(room) => {
+                use matrix_sdk::ruma::api::client::room::aliases;
+                let request = aliases::v3::Request::new(matrix_sdk::ruma::RoomId::parse(room)?);
+                let response = client.send(request).with_request_config(client.request_config().disable_retry()).await?;
+                ensure!(active(), "session changed");
+                Ok(json!(!response.aliases.is_empty()))
             }
             Self::Networks => {
                 use matrix_sdk::ruma::api::client::thirdparty::get_protocols;

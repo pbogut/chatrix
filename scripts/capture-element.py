@@ -624,6 +624,10 @@ def capture(root, output, mode, resume_device=None):
                         from directory_visibility_journey import element
                         element(page, server, session, os.environ["CHATRIX_TEST_ROOM"], shot)
                         return
+                    if mode == "--alias-validation":
+                        from alias_validation_journey import element
+                        element(page, shot)
+                        return
                     if mode == "--settings-explorer":
                         from settings_explorer_journey import element
                         element(page)
