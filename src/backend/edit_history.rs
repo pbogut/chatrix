@@ -224,14 +224,9 @@ pub(super) async fn execute(handle: &Backend, session: &str, room: Room, row: St
             let event = room.event(&edit, Some(room.client().request_config().disable_retry())).await?;
             ensure!(event.event_id().as_deref() == Some(&*edit) && replacement(&event).is_some(),
                 "this edit is no longer available");
-            let user = room.own_user_id();
-            let power = room.power_levels().await?;
-            let allowed = if sender == user.as_str() {
-                power.user_can_redact_own_event(user)
-            } else {
-                power.user_can_redact_event_of_other(user)
-            };
-            ensure!(allowed, "your role cannot remove this edit");
+            let (_, levels) = super::roles::read_levels(&room).await?;
+            ensure!(super::messages::can_redact(&levels, room.own_user_id(), &sender),
+                "your role cannot remove this edit");
             ensure!(current()? == (id, sender), "edited message changed");
             room.redact(&edit, None, None).await?;
             return Ok(Value::Null);

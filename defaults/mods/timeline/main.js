@@ -429,7 +429,9 @@ export default class Timeline extends View {
       .bg(colors.field).hover(el => el.bg(colors.selected)).rounded(4)
       .on_click((_, cx) => { if (!this.busy) action(cx); }).child(title);
     const permissions = rooms().find(room => room.id === this.room);
-    const blocked = (replying || this.mode === "Edit") && !permissions?.canSendMessages;
+    const mayRedact = r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers;
+    const blocked = (replying || this.mode === "Edit") && !permissions?.canSendMessages
+      || this.mode === "Remove" && !mayRedact;
     const actions = [];
     if (this.selection?.text) actions.push("Copy");
     if (this.canQuote && (isGuest() || permissions?.canSendMessages)) actions.push("Quote");
@@ -452,7 +454,6 @@ export default class Timeline extends View {
        actions.push("Copy link", "Share", "View source");
        if (r.relatedEvent && presentation().developerMode) actions.push("View related event");
       if (!r.own) actions.push("Report");
-      const mayRedact = r.own ? permissions?.canRedactOwn : permissions?.canRedactOthers;
       if (r.poll && !r.poll.ended && mayRedact) actions.push("End poll");
       if ((r.message || r.poll) && !isGuest() && permissions?.canPin) actions.push(permissions.pinnedEvents.includes(r.eventId) ? "Unpin" : "Pin");
       if ((r.message || r.poll) && mayRedact) actions.push("Remove");

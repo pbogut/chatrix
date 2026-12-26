@@ -162,13 +162,15 @@ pub(super) async fn execute(
         review.messages.append(&mut review.system);
     }
     ensure!(!review.messages.is_empty(), "no messages selected");
-    let (_, levels) = super::roles::read_levels(&room).await?;
-    ensure!(
-        levels.user_can_redact_event_of_other(room.own_user_id()),
-        "room permissions changed"
-    );
     let mut removed = 0;
     for event in review.messages {
+        let (_, levels) = super::roles::read_levels(&room)
+            .await
+            .with_context(|| format!("stopped after {removed} removals"))?;
+        ensure!(
+            levels.user_can_redact_event_of_other(room.own_user_id()),
+            "room permissions changed after {removed} removals"
+        );
         let (active, _) = current().with_context(|| format!("stopped after {removed} removals"))?;
         ensure!(active == lookup, "profile changed after {removed} removals");
         room.redact(&event, None, None)

@@ -5,14 +5,53 @@ use matrix_sdk::{
         edit::EditedContent,
         reply::{EnforceThread, Reply},
     },
-    ruma::events::room::message::{
-        AddMentions, LocationMessageEventContent, ReplyWithinThread, RoomMessageEventContentWithoutRelation,
+    ruma::{
+        UserId,
+        events::room::{
+            message::{AddMentions, LocationMessageEventContent, ReplyWithinThread, RoomMessageEventContentWithoutRelation},
+            power_levels::RoomPowerLevels,
+        },
     },
 };
 use matrix_sdk_ui::timeline::SendTarget;
 use serde_json::{Value, json};
 
 mod rainbow;
+
+pub(super) fn can_redact(levels: &RoomPowerLevels, user: &UserId, sender: &str) -> bool {
+    if sender == user.as_str() {
+        levels.user_can_redact_own_event(user)
+    } else {
+        // Ruma checks both sending m.room.redaction and the redact threshold.
+        levels.user_can_redact_event_of_other(user)
+    }
+}
+
+#[test]
+fn redaction_requires_send_power_even_when_redact_is_lower() {
+    use matrix_sdk::ruma::{
+        events::room::power_levels::RoomPowerLevelsEventContent, room_version_rules::AuthorizationRules,
+        user_id,
+    };
+    let owner = user_id!("@owner:example.org");
+    let member = user_id!("@member:example.org");
+    let moderator = user_id!("@mod:example.org");
+    let check = |events: Value, redact, user: &UserId| {
+        let content: RoomPowerLevelsEventContent = serde_json::from_value(json!({
+            "users": {"@mod:example.org": 50}, "events_default": 10,
+            "events": events, "redact": redact,
+        })).unwrap();
+        let levels = RoomPowerLevels::new(content.into(), &AuthorizationRules::V12, [owner.to_owned()]);
+        (can_redact(&levels, user, user.as_str()), can_redact(&levels, user, owner.as_str()))
+    };
+    assert_eq!(check(json!({}), 0, member), (false, false));
+    assert_eq!(check(json!({"m.room.redaction": 0}), 0, member), (true, true));
+    assert_eq!(check(json!({"m.room.redaction": 0}), 50, member), (true, false));
+    assert_eq!(check(json!({"m.room.redaction": 51}), 0, moderator), (false, false));
+    assert_eq!(check(json!({"m.room.redaction": 50}), 50, moderator), (true, true));
+    assert_eq!(check(json!({}), 51, moderator), (true, false));
+    assert_eq!(check(json!({}), 49, moderator), (true, true));
+}
 
 pub(super) struct ForwardTarget {
     room: String,
@@ -828,19 +867,31 @@ impl Actor {
             MessageAction::React(key) => {
                 ensure!(!key.trim().is_empty(), "enter a reaction");
                 let room = timeline.room();
-                let power = room.power_levels().await?;
-                if event
+                if let Some(reaction) = event
                     .reactions()
                     .get(&key)
-                    .is_some_and(|users| users.contains_key(room.own_user_id()))
+                    .and_then(|users| users.get(room.own_user_id()))
                 {
+                    use matrix_sdk_ui::timeline::EventSendState;
+                    let sent = matches!(reaction.send_state, None | Some(EventSendState::Sent { .. }));
+                    let power = if sent {
+                        super::roles::read_levels(room).await?.1
+                    } else {
+                        room.power_levels().await?
+                    };
                     ensure!(
                         power.user_can_redact_own_event(room.own_user_id()),
                         "your role cannot remove this reaction"
                     );
+                    if sent {
+                        // Don't turn a removal into an addition if sync removed it during the lookup.
+                        ensure!(timeline.item_by_event_id(&event_id()?).await.is_some_and(|item|
+                            item.reactions().get(&key).is_some_and(|users| users.contains_key(room.own_user_id()))),
+                            "reaction is no longer available");
+                    }
                 } else {
                     ensure!(
-                        power.user_can_send_message(
+                        room.power_levels().await?.user_can_send_message(
                             room.own_user_id(),
                             matrix_sdk::ruma::events::MessageLikeEventType::Reaction,
                         ),
@@ -858,29 +909,36 @@ impl Actor {
                 }
                 return Ok(json!(added));
             }
-            MessageAction::EndPoll | MessageAction::Remove(_) => {
+            MessageAction::Remove(reason) => {
+                let room = timeline.room();
+                let reason = (!reason.is_empty()).then_some(reason.as_str());
+                if let Some(target) = event.event_id() {
+                    let (_, levels) = super::roles::read_levels(room).await?;
+                    ensure!(can_redact(&levels, room.own_user_id(), event.sender().as_str()),
+                        "your role cannot remove this message");
+                    ensure!(timeline.item_by_event_id(target).await.is_some_and(|item| !item.content().is_redacted()),
+                        "message is no longer available");
+                    // Await Synapse's decision so a refusal keeps the confirmation open for retry.
+                    room.redact(target, reason, None).await?;
+                } else {
+                    // Only the SDK can abort a pending echo and handle a racing send.
+                    ensure!(room.power_levels().await?.user_can_redact_own_event(room.own_user_id()),
+                        "your role cannot remove this message");
+                    timeline.redact(&id, reason).await?;
+                }
+            }
+            MessageAction::EndPoll => {
                 let room = timeline.room();
                 let power = room.power_levels().await?;
-                let allowed = if event.is_own() {
-                    power.user_can_redact_own_event(room.own_user_id())
-                } else {
-                    power.user_can_redact_event_of_other(room.own_user_id())
-                };
-                if let MessageAction::Remove(reason) = action {
-                    ensure!(allowed, "your role cannot remove this message");
-                    timeline
-                        .redact(&id, Some(reason.as_str()).filter(|s| !s.is_empty()))
-                        .await?;
-                } else {
-                    ensure!(allowed, "your role cannot end this poll");
-                    let poll = event
-                        .content()
-                        .as_poll()
-                        .context("this message is not a poll")?;
-                    room.send_queue()
-                        .send(super::polls::end(poll.results(), event_id()?)?.into())
-                        .await?;
-                }
+                ensure!(can_redact(&power, room.own_user_id(), event.sender().as_str()),
+                    "your role cannot end this poll");
+                let poll = event
+                    .content()
+                    .as_poll()
+                    .context("this message is not a poll")?;
+                room.send_queue()
+                    .send(super::polls::end(poll.results(), event_id()?)?.into())
+                    .await?;
             }
             MessageAction::Permalink => {
                 return Ok(json!(
