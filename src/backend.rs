@@ -78,7 +78,7 @@ pub(crate) mod login_qr;
 mod timeline_filter;
 pub use people::{People, Profile};
 pub use profile_editor::{EditTarget, ProfileEdit};
-pub use rooms::{OtherRoom, ReadPosition, RoomAction, SpaceLink};
+pub use rooms::{NewRoomAccess, OtherRoom, ReadPosition, RoomAction, SpaceLink};
 
 use crate::{
     config::{SavedRoomPanel, Selection, write_file},
@@ -1080,6 +1080,7 @@ pub enum Command {
 pub struct Backend {
     pub password_policy: crate::session::PasswordPolicy,
     pub guests_enabled: bool,
+    ask_to_join_enabled: bool,
     pub login_language_selector: bool,
     pub media: crate::media::Media,
     pub help_url: Arc<str>,
@@ -1103,6 +1104,7 @@ impl Backend {
         let handle = Self {
             password_policy: crate::session::PasswordPolicy::new(rt, &deployment),
             guests_enabled: !deployment.disable_guests,
+            ask_to_join_enabled: deployment.feature_enabled("feature_ask_to_join"),
             login_language_selector: !deployment.disable_login_language_selector,
             media: crate::media::Media::new(rt.clone(), wake.clone()),
             help_url: deployment.help_url.as_deref().unwrap_or("https://github.com/pbogut/chatrix#readme").into(),

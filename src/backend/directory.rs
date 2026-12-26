@@ -13,6 +13,7 @@ use super::{Backend, State};
 pub enum Lookup {
     People(Option<String>),
     RoomAddress(String),
+    KnockSupport,
     Networks,
     Rooms {
         query: String,
@@ -38,6 +39,16 @@ impl Lookup {
         ensure!(active(), "session changed");
         match self {
             Self::People(query) => super::people::lookup(backend, client, session, query).await,
+            Self::KnockSupport => {
+                if !backend.ask_to_join_enabled || backend.state.read().unwrap().guest {
+                    return Ok(json!(false));
+                }
+                use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::Request;
+                let response = client.send(Request::new())
+                    .with_request_config(client.request_config().disable_retry()).await?;
+                ensure!(active(), "session changed");
+                Ok(json!(super::room_creation::knock_version(&response.capabilities.room_versions).is_some()))
+            }
             Self::RoomAddress(localpart) => {
                 let server = client.user_id().context("sign in first")?.server_name();
                 let alias = super::room_creation::local_address(&localpart, server)?;

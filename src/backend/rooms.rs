@@ -278,6 +278,14 @@ pub enum ReadPosition {
     FullyRead,
 }
 
+pub enum NewRoomAccess {
+    /// The chat mod API delegates guest access and history to the server preset.
+    Preset { public: bool },
+    Invite,
+    Public { alias: String },
+    Knock { listed: bool },
+}
+
 pub enum RoomAction {
     Report { room: String, reason: String },
     CreateSection { name: String, space: String },
@@ -336,10 +344,9 @@ pub enum RoomAction {
     },
     Create {
         name: String,
-        public: bool,
+        access: NewRoomAccess,
         encrypted: bool,
         topic: Option<String>,
-        alias: Option<String>,
     },
     CreateSpace {
         name: String,
@@ -952,12 +959,17 @@ impl Actor {
             }
             RoomAction::Create {
                 name,
-                public,
+                access,
                 encrypted,
                 topic,
-                alias,
             } => {
+                use matrix_sdk::ruma::events::room::{
+                    guest_access::{GuestAccess, RoomGuestAccessEventContent},
+                    history_visibility::{HistoryVisibility, RoomHistoryVisibilityEventContent},
+                    join_rules::{JoinRule, RoomJoinRulesEventContent},
+                };
                 ensure!(!account.guest, "sign in to create a room");
+                let public = matches!(access, NewRoomAccess::Public { .. } | NewRoomAccess::Preset { public: true });
                 ensure!(!public || self.deployment.setting_defaults.allow_public_rooms != Some(false),
                     "public room creation disabled by deployment");
                 ensure!(!name.trim().is_empty(), "enter a room name");
@@ -973,13 +985,35 @@ impl Actor {
                 } else {
                     create_room::v3::RoomPreset::PrivateChat
                 });
-                if public {
+                if public || matches!(access, NewRoomAccess::Knock { listed: true }) {
                     request.visibility = Visibility::Public;
-                    if let Some(localpart) = alias {
-                        let server = client.user_id().context("sign in first")?.server_name();
-                        super::room_creation::local_address(&localpart, server)?;
-                        request.room_alias_name = Some(localpart);
+                }
+                // Listing a knock room changes discovery only. It still needs an invitation.
+                if !matches!(access, NewRoomAccess::Preset { .. }) {
+                    request.initial_state.push(InitialStateEvent::with_empty_state_key(
+                        RoomGuestAccessEventContent::new(if public { GuestAccess::Forbidden } else { GuestAccess::CanJoin }),
+                    ).to_raw_any());
+                    if !public {
+                        request.initial_state.push(InitialStateEvent::with_empty_state_key(
+                            RoomHistoryVisibilityEventContent::new(HistoryVisibility::Invited),
+                        ).to_raw_any());
                     }
+                }
+                if let NewRoomAccess::Public { alias: localpart } = access {
+                    let server = client.user_id().context("sign in first")?.server_name();
+                    super::room_creation::local_address(&localpart, server)?;
+                    request.room_alias_name = Some(localpart);
+                } else if let NewRoomAccess::Knock { .. } = access {
+                    ensure!(self.handle.ask_to_join_enabled, "Ask to join is disabled");
+                    let versions = account.capabilities().await?.room_versions;
+                    let version = super::room_creation::knock_version(&versions)
+                        .context("your server does not support Ask to join")?;
+                    if version != versions.default {
+                        request.room_version = Some(version);
+                    }
+                    request.initial_state.push(InitialStateEvent::with_empty_state_key(
+                        RoomJoinRulesEventContent::new(JoinRule::Knock),
+                    ).to_raw_any());
                 }
                 if encrypted {
                     request.initial_state.push(

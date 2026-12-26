@@ -1,6 +1,6 @@
 use crate::backend::{
     Backend, Command, EditRequest, EditTarget, IdentifierEdit, MessageAction, PasswordReset, People, ProfileEdit,
-    InviteRule, Lookup, RoomAction,
+    InviteRule, Lookup, NewRoomAccess, RoomAction,
 };
 use crate::media::AttachmentTarget;
 use async_channel::Sender;
@@ -1036,10 +1036,9 @@ pub fn chat(
             let action = match name {
                 "createRoom" => RoomAction::Create {
                     name: id,
-                    public: args.boolean(1)?,
+                    access: NewRoomAccess::Preset { public: args.boolean(1)? },
                     encrypted: args.boolean(2)?,
                     topic: creation_topic(args, 3)?,
-                    alias: None,
                 },
                 "createRoomListSection" => RoomAction::CreateSection {
                     name: id,
@@ -1912,6 +1911,7 @@ pub fn account(
     let sound_media = media.clone();
     let room_settings = state.clone();
     let room_directory = backend.clone();
+    let knock_support = backend.clone();
     let history = state.clone();
     let space_choices = state.clone();
     let account_home = matches!(initial_page, FramePage::Account);
@@ -2213,6 +2213,13 @@ pub fn account(
             let state = room_settings.read().unwrap();
             Ok(host(json!(state.rooms.iter().find(|r| r.id == id).map(|r| &r.access))))
         })
+        .async_function("canCreateKnockRoom", move |_| {
+            let backend = knock_support.clone();
+            let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
+            Ok(async move {
+                backend.lookup(session, Lookup::KnockSupport).await.map(host).map_err(|e| HostError::new(e.to_string()))
+            })
+        })
         .async_function("checkRoomAddress", move |args| {
             let backend = room_directory.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
@@ -2467,9 +2474,14 @@ pub fn account(
                 "visitRoom" => Command::Room(RoomAction::Join(arg(1)?, None)),
                 "visitPredecessor" => Command::Room(RoomAction::OpenLink(arg(1)?)),
                 "createRoom" => Command::Room(RoomAction::Create {
-                    name:arg(1)?, public:args.boolean(2)?, encrypted:args.boolean(3)?,
+                    name:arg(1)?, encrypted:args.boolean(3)?,
                     topic:creation_topic(args, 4)?,
-                    alias:if args.boolean(2)? { Some(arg(5)?) } else { None },
+                    access:match args.string(2)? {
+                        "invite" => NewRoomAccess::Invite,
+                        "public" => NewRoomAccess::Public { alias:arg(5)? },
+                        "knock" => NewRoomAccess::Knock { listed:args.boolean(5)? },
+                        _ => return Err(HostError::new("unknown room visibility")),
+                    },
                 }),
                 "leaveOptions" | "leaveSelection" => Command::Room(RoomAction::LeaveFromSettings {
                     room:arg(1)?,children:if args.string(0)? == "leaveSelection" { Some((2..args.len()).map(arg).collect::<Result<_,_>>()?) } else { None },

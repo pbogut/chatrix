@@ -9,8 +9,13 @@ from room_loading_journey import matrix_proxy
 
 def run(alice, server, original, until):
     checks, creates = [], []
-    holds = {local: Event() for local in ("discard", "stale", "hidden")}
+    holds = {local: Event() for local in ("discard", "stale", "hidden", "abandoned")}
     create_release = Event()
+    versions = None
+
+    def capabilities(reply):
+        if versions is not None:
+            reply["capabilities"]["m.room_versions"] = versions
 
     def intercept(path, body):
         if "/directory/room/" in path:
@@ -26,7 +31,7 @@ def run(alice, server, original, until):
             if request.get("room_alias_name") == "sprout":
                 assert create_release.wait(45)
 
-    alice.login(server=matrix_proxy(server, alice.cleanup, intercept))
+    alice.login(server=matrix_proxy(server, alice.cleanup, intercept, edit_capabilities=capabilities))
     for release in [*holds.values(), create_release]:
         alice.cleanup.callback(release.set)
 
@@ -42,6 +47,7 @@ def run(alice, server, original, until):
     owner = alice.session()["session"]["access_token"]
     bob = api("login", body={"type":"m.login.password", "identifier":{"type":"m.id.user","user":"bob"},
                               "password":"chatrix-test-password"})["access_token"]
+    guest = api("register?kind=guest", body={})
 
     def state(room):
         events = api("rooms/" + quote(room, safe="") + "/state", owner)
@@ -57,6 +63,14 @@ def run(alice, server, original, until):
     def status(text):
         until(text, lambda: text in json.loads(alice.accessible_controls("--status")))
 
+    def selected(label):
+        until(label + " selected", lambda: alice.accessible_controls("--pressed", label).strip() == "true")
+
+    directory = "Make this room visible in the public room directory."
+    def listing(value):
+        expected = "" if value is None else json.dumps(value)
+        until(f"directory checkbox {value}", lambda: alice.accessible_controls("--checked", directory).strip() == expected)
+
     def replace(text):
         alice.xdo("key", "ctrl+a")
         alice.xdo("type", text)
@@ -71,13 +85,33 @@ def run(alice, server, original, until):
             assert saved["m.room.topic"]["topic"] == topic
         return room
 
-    def cannot_join(room):
+    def cannot_join(room, token=bob):
         try:
-            api("join/" + quote(room, safe=""), bob, {})
+            api("join/" + quote(room, safe=""), token, {})
         except HTTPError as error:
             assert error.code == 403
         else:
-            raise AssertionError("Bob joined a private room without an invitation")
+            raise AssertionError("Unexpected join without an invitation")
+
+    def access(room, join, listed, encrypted):
+        saved = state(room)
+        path = quote(room, safe="")
+        assert saved["m.room.join_rules"]["join_rule"] == join
+        assert api("directory/list/room/" + path, bob)["visibility"] == ("public" if listed else "private")
+        assert saved["m.room.guest_access"]["guest_access"] == ("forbidden" if join == "public" else "can_join")
+        assert saved["m.room.history_visibility"]["history_visibility"] == ("shared" if join == "public" else "invited")
+        if encrypted:
+            assert saved["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
+        else:
+            assert "m.room.encryption" not in saved
+        if join != "public":
+            assert "m.room.canonical_alias" not in saved and "room_alias_name" not in creates[-1]
+            assert api("rooms/" + path + "/aliases", owner)["aliases"] == []
+            cannot_join(room)
+        cannot_join(room, guest["access_token"])
+        if join != "public":
+            api("rooms/" + path + "/invite", owner, {"user_id":guest["user_id"]})
+            assert api("join/" + path, guest["access_token"], {})["room_id"] == room
 
     alice.type_message("Bluebell")
     open_access()
@@ -102,9 +136,16 @@ def run(alice, server, original, until):
     assert set(api("joined_rooms", owner)["joined_rooms"]) == before
     alice.press_button("Anyone can join")
     alice.press_button("Create a public room instead")
-    options = json.loads(alice.accessible_controls())
-    assert "Public and listed" in options and "Encryption: off" in options
+    selected("Public and listed")
+    status("Encryption: off")
+    status("Room visibility")
+    assert "Ask to join" not in json.loads(alice.accessible_controls())
+    listing(None)
     holds["discard"].set()
+    alice.press_button("Private")
+    alice.button_bounds("Encryption: off")
+    alice.press_button("Public and listed")
+    status("Encryption: off")
     alice.click("Topic", 28)
     alice.xdo("key", "Return")
     status("Enter a room name")
@@ -159,12 +200,11 @@ def run(alice, server, original, until):
     assert set(api("joined_rooms", owner)["joined_rooms"]) == before | {public}
     assert state(public)["m.room.canonical_alias"]["alias"] == "#glasshouse:chatrix.test"
     assert api("directory/room/%23glasshouse%3Achatrix.test", bob)["room_id"] == public
-    assert api("directory/list/room/" + quote(public, safe=""), bob)["visibility"] == "public"
+    access(public, "public", True, False)
     assert state(original).get("m.room.topic") == original_topic
     assert state(original)["m.room.join_rules"]["join_rule"] == "invite"
     assert state(original)["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
     assert api("join/" + quote(public, safe=""), bob, {})["room_id"] == public
-    assert "m.room.encryption" not in state(public)
 
     open_access()
     alice.press_button("Anyone, including guests")
@@ -186,29 +226,29 @@ def run(alice, server, original, until):
     assert set(api("joined_rooms", owner)["joined_rooms"]) == before | {public}
     alice.press_button("Enable encryption")
     alice.press_button("Create a private room instead")
-    options = json.loads(alice.accessible_controls())
-    assert "Private" in options and "Encryption: on" in options
+    selected("Private")
+    alice.button_bounds("Encryption: on")
+    status("Room visibility")
+    assert "Ask to join" not in json.loads(alice.accessible_controls())
     alice.xdo("type", "Seedlings")
-    alice.press_button("Private")
+    alice.press_button("Public and listed")
+    status("Encryption: off")
     alice.press_button("Create room")
     status("Enter a room address.")
     alice.xdo("type", "hidden")
     alice.xdo("key", "Return")
     until("pending check before switching to private", lambda: "#hidden:chatrix.test" in checks)
-    alice.press_button("Public and listed")
-    alice.button_bounds("Private")
+    alice.press_button("Private")
+    alice.button_bounds("Encryption: on")
     holds["hidden"].set()
     alice.click("Topic", 28)
     alice.xdo("type", "  First shoots  ")
     alice.xdo("key", "Return")
     private = created("Seedlings", public, "  First shoots  ")
-    assert len(creates) == 3 and "room_alias_name" not in creates[2]
-    assert "m.room.canonical_alias" not in state(private)
-    assert api("rooms/" + quote(private, safe="") + "/aliases", owner)["aliases"] == []
-    assert state(private)["m.room.encryption"]["algorithm"] == "m.megolm.v1.aes-sha2"
+    assert len(creates) == 3
+    access(private, "invite", False, True)
     assert "m.room.topic" not in state(public)
     print("PASS: Cancel and Escape discarded the topic. Synapse had no topic event for Glasshouse and kept the exact topic submitted with Enter for Seedlings.", flush=True)
-    cannot_join(private)
     assert "m.room.encryption" not in state(public)
     api("rooms/" + quote(original, safe="") + "/leave", bob, {})
     cannot_join(original)
@@ -216,6 +256,84 @@ def run(alice, server, original, until):
     alice.click("Encrypted", left=70, right=438)
     alice.see("Bluebell", left=440)
     print("PASS: cancelling creation kept the room list. Bob joined the new public Glasshouse without an invitation but could not join the encrypted Seedlings or rejoin the workshop. The workshop kept its draft and Glasshouse stayed unencrypted.", flush=True)
+    print("PASS: With Ask to join off, Public to Private retained encryption off. Private to Public to Private restored encryption on. The guest could only join Seedlings after an invitation and could not join Glasshouse.", flush=True)
+
+    alice.xdo("key", "alt+F4")
+    assert alice.app.wait(timeout=15) == 0
+    (alice.config / "config.json").write_text(json.dumps({"features":{"feature_ask_to_join":True}}))
+    alice.start()
+    alice.see("Bluebell", left=440)
+    open_access()
+    alice.press_button("Anyone can join")
+    alice.press_button("Create a public room instead")
+    selected("Public and listed")
+    alice.xdo("type", "Arbour")
+    alice.press_button("Create room")
+    status("Enter a room address.")
+    alice.xdo("type", "abandoned")
+    alice.xdo("key", "Return")
+    until("pending check before Ask to join", lambda: "#abandoned:chatrix.test" in checks)
+    alice.press_button("Ask to join")
+    listing(True)
+    holds["abandoned"].set()
+    alice.press_checkbox(directory)
+    listing(False)
+    alice.press_button("Encryption: off")
+    alice.press_button("Public and listed")
+    listing(None)
+    status("Encryption: off")
+    alice.press_button("Private")
+    alice.press_button("Encryption: on")
+    alice.press_button("Ask to join")
+    listing(False)
+    alice.button_bounds("Encryption: off")
+    assert len(creates) == 3
+    # A server change after the form opened must not silently create an invite room.
+    versions = {"default":"6", "available":{"6":"stable"}}
+    alice.press_button("Create room")
+    status("your server does not support Ask to join")
+    assert len(creates) == 3
+    versions = None
+    alice.press_button("Create room")
+    arbour = created("Arbour", original)
+    assert len(creates) == 4 and "room_version" not in creates[-1]
+    access(arbour, "knock", False, False)
+    print("PASS: Ask to join cancelled the pending public address check and started listed. The unchecked box and encryption choice survived visibility changes. Removing server support blocked creation. Retry created one unlisted, unencrypted Arbour without an alias.", flush=True)
+
+    alice.click("Glasshouse", left=70, right=438)
+    alice.button_bounds("Room info: Glasshouse")
+    open_access()
+    alice.press_button("Enable encryption")
+    alice.press_button("Create a private room instead")
+    alice.xdo("type", "Orangery")
+    alice.press_button("Ask to join")
+    listing(False)
+    alice.press_checkbox(directory)
+    listing(True)
+    alice.button_bounds("Encryption: on")
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/room-knock.png")
+    versions = {"default":"6", "available":{"6":"stable", "7":"stable"}}
+    alice.press_button("Create room")
+    orangery = created("Orangery", public)
+    versions = None
+    assert len(creates) == 5 and creates[-1]["room_version"] == "7"
+    assert state(orangery)["m.room.create"]["room_version"] == "7"
+    access(orangery, "knock", True, True)
+    assert checks.count("#abandoned:chatrix.test") == 1
+    path = quote(orangery, safe="")
+    def membership():
+        return api("rooms/" + path + "/state/m.room.member/%40bob%3Achatrix.test", owner)["membership"]
+    api("knock/" + path, bob, {"reason":"Seed exchange"})
+    assert membership() == "knock"
+    alice.press_button("Open room settings")
+    alice.press_button("People")
+    alice.press_button("Approve")
+    until("Alice admitted Bob", lambda: membership() == "invite")
+    assert api("join/" + path, bob, {})["room_id"] == orangery and membership() == "join"
+    alice.press_button("Back to chat")
+    assert state(original)["m.room.join_rules"]["join_rule"] == "invite"
+    assert set(api("joined_rooms", owner)["joined_rooms"]) == before | {public, private, arbour, orangery}
+    print("PASS: The private form started unlisted. Checking the box created an encrypted, listed v7 Orangery without an alias. Both knock rooms admitted an invited guest. Bob could not join directly. He knocked, Alice approved in People and Bob joined.", flush=True)
 
     fernery = api("createRoom", owner, {"name":"Fernery", "initial_state":[{
         "type":"m.room.encryption", "state_key":"", "content":{"algorithm":"m.megolm.v1.aes-sha2",
@@ -239,6 +357,7 @@ def run(alice, server, original, until):
     alice.press_button("Back to chat")
     alice.xdo("key", "alt+F4")
     assert alice.app.wait(timeout=15) == 0
+    versions = {"default":"6", "available":{"6":"stable"}}
     alice.start()
     alice.press_button("Open room settings")
     alice.see("General")
@@ -247,6 +366,19 @@ def run(alice, server, original, until):
     alice.press_button("Security & Privacy")
     until("restored state encryption indicator", shows_encrypted_state)
     print("PASS: only Fernery showed state encryption. Saving its topic sent an encrypted state event; after restart General displayed Maidenhair.", flush=True)
+    alice.press_button("Anyone can join")
+    alice.press_button("Create a public room instead")
+    selected("Public and listed")
+    status("Room visibility")
+    assert "Ask to join" not in json.loads(alice.accessible_controls())
+    alice.press_button("Cancel")
+    versions = None
+    alice.press_button("Anyone can join")
+    alice.press_button("Create a public room instead")
+    selected("Public and listed")
+    alice.button_bounds("Ask to join")
+    alice.press_button("Cancel")
+    print("PASS: With the feature enabled but only v6 advertised, the new-room form omitted Ask to join. Reopening after the server restored support brought it back.", flush=True)
 
     alice.press_button("Back to chat")
     pavilion = api("createRoom", bob, {"name":"Pavilion", "preset":"public_chat",

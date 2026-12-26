@@ -1,9 +1,21 @@
 use anyhow::{Result, ensure};
-use matrix_sdk::{Client, ruma::{OwnedRoomAliasId, RoomAliasId, ServerName, api::SupportedVersions}};
+use matrix_sdk::{Client, ruma::{
+    OwnedRoomAliasId, RoomAliasId, RoomVersionId, ServerName,
+    api::{SupportedVersions, client::discovery::get_capabilities::v3::RoomVersionsCapability},
+}};
 use serde::Serialize;
 use serde_json::Value;
 
 pub(super) const ADDRESS_TAKEN: &str = "This room address is already in use.";
+
+// Creation depends on the homeserver's default, not the room that opened Settings.
+pub(super) fn knock_version(versions: &RoomVersionsCapability) -> Option<RoomVersionId> {
+    if versions.default.rules().is_some_and(|rules| rules.authorization.knocking) {
+        Some(versions.default.clone())
+    } else {
+        versions.available.contains_key(&RoomVersionId::V7).then_some(RoomVersionId::V7)
+    }
+}
 
 pub(super) fn local_address(localpart: &str, server: &ServerName) -> Result<OwnedRoomAliasId> {
     ensure!(!localpart.is_empty(), "Enter a room address.");
@@ -63,6 +75,17 @@ impl RoomCreationPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knock_uses_the_server_default_or_an_available_version_seven() {
+        use matrix_sdk::ruma::api::client::discovery::get_capabilities::v3::RoomVersionStability;
+        let mut versions = RoomVersionsCapability::default();
+        assert_eq!(knock_version(&versions), None);
+        versions.available.insert(RoomVersionId::V7, RoomVersionStability::Stable);
+        assert_eq!(knock_version(&versions), Some(RoomVersionId::V7));
+        versions.default = RoomVersionId::V11;
+        assert_eq!(knock_version(&versions), Some(RoomVersionId::V11));
+    }
 
     #[test]
     fn public_room_address_includes_the_local_server_and_port() {

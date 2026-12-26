@@ -1,4 +1,4 @@
-use crate::backend::{Backend, Command, State};
+use crate::backend::{Backend, Command, NewRoomAccess, State};
 use anyhow::{Context, Result, ensure};
 use std::{path::Path, time::Duration};
 
@@ -165,7 +165,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     println!("PASS: the backend rejected guest DM creation and group invitations.");
     for (command, reason) in [
         (Command::Room(RoomAction::Create {
-            name: "Guest room".into(), public: false, encrypted: false, topic: None, alias: None,
+            name: "Guest room".into(), access: NewRoomAccess::Preset { public: false }, encrypted: false, topic: None,
         }), "create a room"),
         (Command::Room(RoomAction::CreateSpace {
             name: "Guest space".into(), public: false, alias: String::new(),
@@ -766,10 +766,9 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
     let created = alice
         .request(Command::Room(RoomAction::Create {
             name: "Orchard".into(),
-            public: true,
+            access: NewRoomAccess::Preset { public: true },
             encrypted: true,
             topic: None,
-            alias: None,
         }))
         .await?
         .as_str()
