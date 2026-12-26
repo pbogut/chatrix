@@ -377,7 +377,7 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Remove users | `kick`, 50 | Both. Who can remove lower-powered members and deny knocks. Also required to unban. | `--unban-permissions` edits 50 to 0 and back in both clients. Alice sets 75 in Chatrix and Bob sees read-only 75. `--moderation` checks removal. |
 | Ban users | `ban`, 50 | Both. Who can ban lower-powered users and see Unban in Element. Synapse also checks `kick` and target power for unban. | `--unban-permissions` repeats both edits for `ban` independently and restores 50 after 75. `--moderation` checks banning and lifting a ban. |
 | Remove messages sent by others | `redact`, 50 | Room. Who may redact another sender's message. | Gap: change independently of own redactions. |
-| Notify everyone | `notifications.room`, 50 | Room. Power needed for a room-wide mention to notify members. | Gap: compare delivery above and below the threshold. |
+| Notify everyone | `notifications.room`, 50 | Room. Power needed for a room-wide mention to notify members. | `--room-mentions` reads 50 in Element Desktop. Alice changes 50 to 0 and back in Chatrix, reopening after restart. Synapse keeps every other field, including a sibling in `notifications`. Bob's open picker follows both changes. See [Room mentions](#room-mentions). |
 | Change room / space avatar | `events[m.room.avatar]`, state | Both. Upload or clear the shared picture. | Gap. `--spaces` saves an avatar at existing power. |
 | Change room / space name | `events[m.room.name]`, state | Both. Rename the room or space. | Gap. `--spaces` checks the rename. |
 | Change main address for the room / space | `events[m.room.canonical_alias]`, state | Both. Edit main and other published addresses. | Gap. `--addresses` checks different roles without editing the threshold. |
@@ -673,7 +673,7 @@ With read-receipt sharing disabled, the receiver then chooses **Mark all as read
 | Encrypted group messages | Off, On, Noisy | Account, `.m.rule.encrypted` | Send encrypted messages to a group and a DM with different settings. |
 | My username / user mention | Off, On, Noisy | Account; username rule and `.m.rule.is_user_mention` when present | Compare a structured mention and ordinary prose. |
 | My display name | Off, On, Noisy | Account, `.m.rule.contains_display_name` when offered by the server | Send a legacy message containing the receiver's display name; compare an unrelated name. |
-| `@room` | Off, On, Noisy | Account; room mention rules and sender permission | Try the same room mention from a moderator and ordinary member. |
+| `@room` | Off, On, Noisy | Account; room mention rules and sender permission | `--room-mentions` disables generic message alerts and checks Alice's `/notifications` by event ID. At threshold 50 Bob's alerts arrive at 50 and 51. A forced room flag at 49 stays silent. Disabling `.m.rule.is_room_mention` stops delivery at 50. |
 | Keywords / add / remove | Off, On, Noisy; empty keyword list initially | Account, content rules | Add two keywords, remove one, check delivery for both and preserve rules from another client. |
 | Invitations | Off, On, Noisy | Account, `.m.rule.invite_for_me` | `--event-notifications` checks all three account rules. `--grouped-notifications` checks a muted invitation and an enabled one. Activating the banner opens the specific invitation; Accept opens the joined room. |
 | Incoming calls | Off, On, Noisy | Account, `.m.rule.call` | Compare a call invite with a text message; check ringing separately. |
@@ -1133,6 +1133,20 @@ Element's [Matrix developer tools](https://github.com/element-hq/element-web/blo
 | Settings explorer > Save setting value | Enter JSON or `null` to inherit. Cancel discards the edit. | One writable level at a time in the inspected room. Shared timeline defaults require state permission. | `--devtools` rejects invalid input, changes five levels and checks inheritance after restart. The open DM explorer follows remote changes and redactions while another chat stays selected. Losing permission disables Save without losing the text. |
 
 `--devtools` also shows a custom reply in its thread. Editing an ordinary reply replaces its text, and reacting updates its count. Neither the reaction nor the edit fallback appears as a separate room message. Ignoring the sender of a custom room event removes that row and suppresses their next event. In `--mjolnir`, subscribing to a moderation list conceals the custom Jasmine event; unsubscribing reveals it again.
+
+### Room mentions
+
+`scripts/test-synapse --room-mentions` compares Element Desktop and Chatrix on the same Workshop DM, with Noto Sans at 1120 × 740 and 640 × 740. The [pinned completion provider](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/autocomplete/NotifProvider.tsx) checks the sender's room power. A case-sensitive prefix of `@room`, `@channel`, `@everyone` or `@here` longer than `@` offers one **Room Notification** choice. Selecting it inserts `@room` and a space. Element's [`attachMentions`](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/utils/messages.ts) distinguishes this choice from a typed word.
+
+In the room, Enter selected `@ro` at 1120 px and a click selected `@every` at 640 px. Escape followed by Enter sent a literal `@room` with `m.mentions: {}`. Inline code, a Markdown quotation and `@room:chatrix.test` also carried empty mentions. In the thread, Element accepted `@channel` with Tab and `@here` by pointer. At both widths Element clipped both labels in the thread suggestion. Chatrix fit both labels in the thread panel. The DM avatar differed between accounts. Element showed a red pill on sent messages. Chatrix shows the pill in the composer and uses its existing row highlight for incoming mentions.
+
+With generic notifications off, the fixture compares events on Synapse with Alice's account feed. At power 50 Bob selected `@here`. Dropping to 49 closed his next suggestion, and sending kept `@room` as text without a room flag. Back at 50, selecting Alice and `@channel` produced both `user_ids` and `room: true`. Adding a room mention to an edit notified Alice. Editing it again kept `room: true` in `m.new_content`, with an empty top-level `m.mentions`.
+
+Element's [edit parser](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/editor/deserialize.ts) turns a literal `@room` into a pill. Adding a word to `TypedElm` produced `room: true` on the replacement. Chatrix keeps a literal unselected. It stores the selected positions with the local draft. Matrix sends one room flag per event. When several words could match that flag, Chatrix leaves them plain in the edit box until the author selects a mention again. Chatrix also skips room notifications in drafts with raw HTML, where an HTML quotation or code block can span several Markdown nodes.
+
+After restart, `PlainDraft @room` kept its text and sent empty mentions. Up and Tab chose the room from `@ch` alongside matching members. That room draft and a separate thread selection both survived restart. Bob's thread picker closed at 49 and returned at 50. Alice received `ThreadDraft` under `CedarRoot` and `RoomDraft` in the room. Editing the thread reply kept its room flag inside `m.new_content`.
+
+In Encrypted workshop, Synapse stored `m.room.encrypted` events with no visible `m.mentions`. The reply retained its thread relation. With generic encrypted notifications off, none of the three event IDs appeared in Alice's server feed. After decryption her desktop delivered `SecretBell` and `SecretThread` to Dunst and skipped `HiddenPlain`.
 
 ## Audio attachment player
 

@@ -1,0 +1,440 @@
+"""Compare intentional room mentions and the recipient's actual push events."""
+import json
+import os
+import time
+from urllib.parse import quote
+
+from devtools_journey import matrix
+
+
+def element(page, shot):
+    from playwright.sync_api import expect
+
+    later = page.get_by_role("button", name="Later", exact=True)
+    page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
+    room = page.locator(".mx_RoomView_body")
+    composer = room.locator(".mx_MessageComposer [contenteditable=true]").first
+    suggestion = page.get_by_text("Notify the whole room", exact=True)
+    page.get_by_role("button", name="Open room settings").click()
+    page.get_by_role("tab", name="Roles & Permissions").click()
+    level = page.get_by_role("combobox", name="Notify everyone", exact=True)
+    expect(level).to_have_value("50")
+    level.scroll_into_view_if_needed()
+    shot("notify-everyone")
+    page.get_by_role("button", name="Close dialog", exact=True).click()
+
+    def type_text(text):
+        composer.click()
+        page.keyboard.type(text)
+
+    def send():
+        page.keyboard.press("Enter")
+        expect(composer).to_have_text("")
+
+    type_text("TypedElm @room")
+    expect(suggestion).to_be_visible()
+    page.keyboard.press("Escape")
+    send()
+    for text in ("ElmCode `@room`", "> ElmQuote @room ", "ElmId @room:chatrix.test"):
+        type_text(text)
+        send()
+    for width, prefix in [(1120, "@ro"), (640, "@every")]:
+        page.set_viewport_size({"width":width, "height":740})
+        type_text(f"MainElm{width} {prefix}")
+        expect(suggestion).to_be_visible()
+        shot(f"room-mention-{width}")
+        if width == 1120:
+            page.keyboard.press("Enter")
+        else:
+            suggestion.click()
+        expect(composer).to_contain_text("@room")
+        expect(suggestion).to_be_hidden()
+        send()
+    page.set_viewport_size({"width":1120, "height":740})
+    for prefix in ("@ch", "@h"):
+        type_text(prefix)
+        expect(suggestion).to_be_visible()
+        page.keyboard.press("Escape")
+        page.keyboard.press("Control+a")
+        page.keyboard.press("Backspace")
+    for word, suffix in (("MainElm640", "revised"), ("TypedElm", "PlainEdit")):
+        original = room.locator(".mx_EventTile").filter(has_text=word)
+        original.hover()
+        original.get_by_role("button", name="Edit", exact=True).click()
+        edit = page.get_by_role("textbox", name="Edit message")
+        edit.press("End")
+        page.keyboard.type(" " + suffix)
+        edit.press("Enter")
+        original.locator("[data-textual-body-edited-marker]").wait_for()
+    tile = room.locator(".mx_EventTile").filter(has_text="TypedElm")
+    tile.locator(".mx_EventTile_line").hover()
+    tile.get_by_role("button", name="Reply in thread", exact=True).click()
+    composer = page.locator(".mx_ThreadView .mx_MessageComposer [contenteditable=true]").first
+    for width, prefix in [(1120, "@channel"), (640, "@here")]:
+        page.set_viewport_size({"width":width, "height":740})
+        type_text(f"ThreadElm{width} {prefix}")
+        expect(suggestion).to_be_visible()
+        shot(f"thread-mention-{width}")
+        if width == 1120:
+            page.keyboard.press("Tab")
+        else:
+            suggestion.click()
+        expect(composer).to_contain_text("@room")
+        send()
+        expect(page.locator(".mx_ThreadView .mx_EventTile").filter(has_text=f"ThreadElm{width}")).to_be_visible()
+
+
+def run(alice, bob, server, until, open_element):
+    try:
+        exercise(alice, bob, server, until, open_element)
+    except Exception:
+        for app in (alice, bob):
+            if app.app.poll() is None:
+                print(app.name, app.accessible_controls("--text"), flush=True)
+                capture(app, app.name + "-failure")
+        raise
+
+
+def capture(app, name):
+    app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/chatrix-{name}.png")
+
+
+def exercise(alice, bob, server, until, open_element):
+    owner = alice.session()["session"]
+    workshop = alice.selected()
+    alice.click("DM", left=70, right=438)
+    alice.see("Welcome", left=440)
+    dm = alice.selected()
+    prefix = "rooms/" + quote(dm, safe="") + "/"
+    peer = open_element("--room-mentions", CHATRIX_TEST_ROOM=dm)
+    bob.login()
+    bob.click("DM", left=70, right=438)
+    bob.see("Welcome", left=440)
+    assert peer.wait(timeout=100) == 0
+
+    def history():
+        return matrix(server, owner, prefix + "messages?dir=b&limit=60")["chunk"]
+
+    def event(word, mentions, edit=False):
+        found = until(word, lambda: next((e for e in history() if word in e["content"].get("body", "")
+                     and ("m.new_content" in e["content"]) == edit), None))
+        assert found["content"].get("m.mentions") == mentions, (word, found["content"])
+        return found
+
+    everyone = {"room":True}
+    for word in ("TypedElm", "ElmCode", "ElmQuote", "ElmId"):
+        event(word, {})
+    for width in (1120, 640):
+        main = event(f"MainElm{width}", everyone)
+        assert "m.relates_to" not in main["content"]
+        relation = event(f"ThreadElm{width}", everyone)["content"]["m.relates_to"]
+        assert relation["rel_type"] == "m.thread" and relation["event_id"] == event("TypedElm", {})["event_id"]
+    assert event("revised", {}, True)["content"]["m.new_content"]["m.mentions"] == everyone
+    assert event("PlainEdit", everyone, True)["content"]["m.new_content"]["m.mentions"] == everyone
+    print("PASS: Element sent empty mentions for Escape, code, quote and a Matrix ID. Enter, Tab and click selected @room in the room and thread. Editing retained it only in m.new_content.", flush=True)
+
+    def buttons(app):
+        return json.loads(app.accessible_controls())
+
+    power = prefix + "state/m.room.power_levels"
+    initial = matrix(server, owner, power)
+    initial["notifications"] = {"room":50, "com.example.other":27}
+    initial["com.example.keep"] = {"test":True}
+    matrix(server, owner, power, initial)
+
+    def roles():
+        if "Open room settings" not in buttons(alice):
+            alice.press_button("Room info")
+        alice.press_button("Open room settings")
+        alice.press_button("Roles & Permissions")
+        alice.press_button("Permission levels")
+        alice.button_bounds("Member roles")
+        alice.click("Find", 26)
+        alice.xdo("type", "Notify")
+
+    def change_permission(label, role, level):
+        alice.press_button("Notify everyone · " + label)
+        alice.press_button(role)
+        alice.press_button("Confirm change")
+        expected = {**initial, "notifications":{**initial["notifications"], "room":level}}
+        until("only notifications.room changed", lambda: matrix(server, owner, power) == expected)
+
+    def restart(app):
+        app.xdo("key", "alt+F4")
+        assert app.app.wait(timeout=15) == 0
+        app.start()
+        app.button_bounds("Send message")
+
+    def set_sender(level, path=power):
+        state = matrix(server, owner, path)
+        state.setdefault("users", {})["@bob:chatrix.test"] = level
+        matrix(server, owner, path, state)
+
+    label = "@room: Notify the whole room"
+    roles()
+    alice.button_bounds("Notify everyone · Moderator 50")
+    capture(alice, "notify-everyone")
+    bob.type_message("@roo")
+    time.sleep(.5)
+    assert label not in buttons(bob)
+    change_permission("Moderator 50", "Member", 0)
+    bob.button_bounds(label)
+    restart(alice)
+    roles()
+    change_permission("Member 0", "Moderator", 50)
+    until("lost permission while picker open", lambda: label not in buttons(bob))
+    bob.xdo("key", "ctrl+a", "BackSpace")
+    restart(alice)
+    roles()
+    alice.button_bounds("Notify everyone · Moderator 50")
+    alice.press_button("Back to chat")
+    print("PASS: Notify everyone alone changed 50 to 0 and back across restarts. Bob's open picker followed both changes.", flush=True)
+
+    # Disable generic message rules so a successful check needs a mention.
+    push = "pushrules/global/"
+    for rule in ("room_one_to_one", "message", "encrypted_room_one_to_one", "encrypted"):
+        matrix(server, owner, push + "underride/.m.rule." + rule + "/actions", {"actions":[]})
+
+    def feed():
+        return {n["event"]["event_id"]:n["actions"] for n in matrix(server, owner, "notifications?limit=80")["notifications"]}
+
+    quiet = set()
+
+    def received(sent):
+        actions = until("room alert in account feed", lambda: feed().get(sent["event_id"]), 10)
+        assert "notify" in actions and quiet.isdisjoint(feed()), (quiet, feed())
+
+    def choose(key="Return"):
+        x, y, w, h = bob.button_bounds(label)
+        if key == "click":
+            bob.xdo("mousemove", "--window", bob.window, x + w // 2, y + h // 2, "click", 1)
+        else:
+            bob.xdo("key", key)
+        until("room mention selected", lambda: label not in buttons(bob), 5)
+
+    set_sender(49)
+    bob.send("Below @room")
+    quiet.add(event("Below", {})["event_id"])
+    # Isolate the homeserver's own power check, even for a noncompliant sender.
+    forced = matrix(server, bob.session()["session"], prefix + "send/m.room.message/forced",
+                    {"msgtype":"m.text", "body":"Forced @room", "m.mentions":everyone})
+    quiet.add(forced["event_id"])
+    set_sender(50)
+    bob.type_message("Literal @room")
+    bob.button_bounds(label)
+    bob.xdo("key", "Escape", "Return")
+    quiet.add(event("Literal", {})["event_id"])
+    for word, text in [("CodeSample", "CodeSample `@room`"), ("Quotation", "> Quotation @room"), ("LocalId", "LocalId @room:chatrix.test")]:
+        bob.type_message(text)
+        time.sleep(.4)
+        assert label not in buttons(bob)
+        bob.press_button("Send message")
+        quiet.add(event(word, {})["event_id"])
+    for width, level, term, key in [(1120, 50, "@ro", "Return"), (640, 51, "@every", "click")]:
+        set_sender(level)
+        bob.xdo("windowsize", "--sync", bob.window, width, 740)
+        word = f"Threshold{level}"
+        bob.type_message(f"{word} {term}")
+        bob.button_bounds(label)
+        capture(bob, f"room-mention-{width}")
+        choose(key)
+        bob.xdo("type", "Bloom")
+        bob.xdo("key", "Return")
+        sent = event(word, everyone)
+        assert sent["content"]["body"] == f"{word} @room Bloom", sent
+        received(sent)
+    bob.xdo("windowsize", "--sync", bob.window, 1120, 740)
+    print("PASS: Synapse and the recipient feed excluded 49, including a forced room flag, typed text, code, quote and Matrix ID. At 50 and 51 the keyboard and pointer selections both delivered.", flush=True)
+
+    set_sender(50)
+    bob.type_message("PowerLoss @here")
+    choose("Tab")
+    bob.xdo("type", "@chan")
+    bob.button_bounds(label)
+    set_sender(49)
+    until("sender demotion hid completion", lambda: label not in buttons(bob))
+    bob.press_button("Send message")
+    assert event("PowerLoss", {})["content"]["body"] == "PowerLoss @room @chan"
+    quiet.add(event("PowerLoss", {})["event_id"])
+    set_sender(50)
+    bob.type_message("Mixed @ali")
+    member = "Mention alice @alice:chatrix.test"
+    bob.button_bounds(member)
+    bob.xdo("key", "Return")
+    until("Alice mention inserted", lambda: member not in buttons(bob))
+    bob.xdo("type", "@chan")
+    choose()
+    bob.press_button("Send message")
+    received(event("Mixed", {"room":True, "user_ids":[owner["user_id"]]}))
+    print("PASS: demotion after selecting @here kept the text without a room flag. A subsequent @channel completion and Alice's user link reached the same event.", flush=True)
+
+    # Check the receiver's account rule independently of the sender's power.
+    rule = push + "override/.m.rule.is_room_mention/enabled"
+    for enabled in (False, True):
+        matrix(server, owner, rule, {"enabled":enabled})
+        word = "EnabledBell" if enabled else "DisabledBell"
+        bob.type_message(word + " @room")
+        choose()
+        bob.xdo("key", "Return")
+        sent = event(word, everyone)
+        if enabled:
+            received(sent)
+        else:
+            quiet.add(sent["event_id"])
+    print("PASS: the same sender and room flag reached the account feed only when Alice enabled room mentions.", flush=True)
+
+    def edit_last(text, first=False, thread=False):
+        bob.type_message("", left=800 if thread else 440)
+        bob.xdo("key", "ctrl+Home", "Up")
+        bob.button_bounds("Confirm Edit")
+        bob.xdo("key", "ctrl+End", "type", " " + text)
+        if first:
+            bob.xdo("type", " @room")
+            choose()
+        bob.press_button("Confirm Edit")
+        until("edit closed", lambda: "Confirm Edit" not in buttons(bob))
+
+    bob.type_message("LiteralSeed @room")
+    bob.button_bounds(label)
+    bob.xdo("key", "Escape", "Return")
+    quiet.add(event("LiteralSeed", {})["event_id"])
+    bob.see("LiteralSeed", left=440)
+    edit_last("LiteralEdit")
+    plain_edit = event("LiteralEdit", {}, True)
+    assert plain_edit["content"]["m.new_content"]["m.mentions"] == {}
+    quiet.add(plain_edit["event_id"])
+    print("PASS: Element converted the literal to a mention on edit. Chatrix kept the literal unselected and silent.", flush=True)
+
+    bob.send("EditSeed")
+    root = event("EditSeed", {})["event_id"]
+    bob.see("EditSeed", left=440)
+    edit_last("NewAlert", True)
+    added = event("NewAlert", everyone, True)
+    assert added["content"]["m.new_content"]["m.mentions"] == everyone
+    received(added)
+    bob.see("NewAlert", left=440)
+    edit_last("StillThere")
+    retained = event("StillThere", {}, True)
+    assert retained["content"]["m.new_content"]["m.mentions"] == everyone
+    assert retained["content"]["m.relates_to"]["event_id"] == root
+    quiet.add(retained["event_id"])
+    print("PASS: adding @room to an edit populated both mention objects. A later edit retained it only inside m.new_content.", flush=True)
+
+    bob.type_message("DoubleBell @room and @channel")
+    choose()
+    bob.xdo("key", "Return")
+    received(event("DoubleBell", everyone))
+    bob.see("DoubleBell", left=440)
+    edit_last("Ambiguous")
+    ambiguous = event("Ambiguous", {}, True)
+    replacement = ambiguous["content"]["m.new_content"]
+    assert replacement["body"].count("@room") == 2 and replacement["m.mentions"] == {}
+    quiet.add(ambiguous["event_id"])
+
+    bob.type_message("PlainDraft @room")
+    bob.button_bounds(label)
+    bob.xdo("key", "Escape")
+    restart(bob)
+    bob.see("PlainDraft", left=440)
+    bob.press_button("Send message")
+    plain_draft = event("PlainDraft", {})
+    assert plain_draft["content"]["body"] == "PlainDraft @room"
+    quiet.add(plain_draft["event_id"])
+    print("PASS: the ambiguous edit kept both words plain. A dismissed suggestion stayed literal through restart.", flush=True)
+
+    def open_thread(word):
+        row = bob.see(word, left=440)
+        bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+        bob.press_button("Reply in thread")
+        bob.button_bounds("Send", 800, 1120)
+
+    bob.send("CedarRoot")
+    root = event("CedarRoot", {})["event_id"]
+    bob.type_message("RoomDraft @ch")
+    bob.button_bounds(label)
+    bob.button_bounds(member)
+    bob.xdo("key", "Up")
+    choose("Tab")
+    open_thread("CedarRoot")
+    bob.type_message("ThreadDraft @channel", left=800)
+    bob.button_bounds(label)
+    capture(bob, "thread-mention-1120")
+    bob.xdo("windowsize", "--sync", bob.window, 640, 740)
+    bob.button_bounds(label, 0, 640)
+    capture(bob, "thread-mention-640")
+    choose("click")
+    bob.xdo("windowsize", "--sync", bob.window, 1120, 740)
+    bob.button_bounds("Send", 800, 1120)
+    bob.press_button("Close")
+    until("thread panel closed", lambda: "Thread options" not in buttons(bob))
+    bob.xdo("key", "ctrl+period")
+    bob.button_bounds("Send", 800, 1120)
+    bob.see("ThreadDraft", left=800)
+    restart(bob)
+    bob.see("ThreadDraft", left=800)
+    bob.see("RoomDraft", left=440, right=800)
+    # Resume sync before submitting the restored draft. The SDK pauses the
+    # send queue while the desktop catches up with changes made offline.
+    bob.type_message("", left=800)
+    bob.xdo("key", "ctrl+End", "type", "@roo")
+    bob.button_bounds(label)
+    set_sender(49)
+    until("thread picker hidden after restart", lambda: label not in buttons(bob))
+    set_sender(50)
+    bob.button_bounds(label)
+    bob.xdo("key", "Escape", "BackSpace", "BackSpace", "BackSpace", "BackSpace")
+    bob.press_button("Send")
+    reply = event("ThreadDraft", everyone)
+    assert reply["content"]["body"].strip() == "ThreadDraft @room", reply["content"]
+    relation = reply["content"]["m.relates_to"]
+    assert relation["rel_type"] == "m.thread" and relation["event_id"] == root, relation
+    received(reply)
+    bob.see("ThreadDraft", left=800)
+    edit_last("ThreadEdit", thread=True)
+    assert event("ThreadEdit", {}, True)["content"]["m.new_content"]["m.mentions"] == everyone
+    bob.press_button("Send message")
+    restored = event("RoomDraft", everyone)
+    assert restored["content"]["body"].strip() == "RoomDraft @room"
+    received(restored)
+    print("PASS: both selected tokens survived reopening and restart. ThreadDraft delivered under CedarRoot and ThreadEdit kept the canonical room flag.", flush=True)
+
+    bob.press_button("Close")
+    encrypted = "rooms/" + quote(workshop, safe="") + "/"
+    set_sender(50, encrypted + "state/m.room.power_levels")
+    bob.click("Encrypted", left=70, right=438)
+    until("encrypted workshop selected", lambda: bob.selected() == workshop)
+    if "Back to room info" in buttons(bob):
+        bob.press_button("Close")
+
+    def native():
+        alice.run("dunstctl", "close-all")
+        return alice.run("dunstctl", "history").stdout
+
+    def encrypted_events():
+        return [e for e in matrix(server, owner, encrypted + "messages?dir=b&limit=20")["chunk"]
+                if e["type"] == "m.room.encrypted" and e["sender"] == "@bob:chatrix.test"]
+
+    def encrypted_send(word, thread=False, notify=True):
+        before = {e["event_id"] for e in encrypted_events()}
+        bob.type_message(word + " @room", left=800 if thread else 440)
+        if notify:
+            choose("click" if thread else "Tab")
+        else:
+            bob.button_bounds(label)
+            bob.xdo("key", "Escape")
+        bob.xdo("key", "Return")
+        sent = until(word, lambda: next((e for e in encrypted_events() if e["event_id"] not in before), None))
+        assert "m.mentions" not in sent["content"] and word not in json.dumps(sent["content"]), sent
+        if notify:
+            until("decrypted " + word + " in Dunst", lambda: word in native(), 15)
+        return sent
+
+    native()
+    hidden = encrypted_send("HiddenPlain", notify=False)
+    root = encrypted_send("SecretBell")
+    open_thread("SecretBell")
+    reply = encrypted_send("SecretThread", thread=True)
+    assert reply["content"]["m.relates_to"]["event_id"] == root["event_id"]
+    assert "HiddenPlain" not in native()
+    assert {hidden["event_id"], root["event_id"], reply["event_id"]}.isdisjoint(feed())
+    print("PASS: Synapse stored ciphertext with a thread relation and no visible mention. The account feed stayed quiet with encrypted defaults off. Alice's Dunst history contained SecretBell and SecretThread after decryption, excluding HiddenPlain.", flush=True)

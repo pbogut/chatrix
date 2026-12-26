@@ -251,7 +251,8 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
                                       stdout=subprocess.PIPE, text=True)
             cleanup.callback(stop, portal)
             assert portal.stdout.readline().strip() == "ready"
-        if (name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"])) or (
+        if (name == "alice" and sys.argv[1:] == ["--room-mentions"]) or (
+                name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"])) or (
                 sys.argv[1:] == ["--notification-prompt"] and name in ("bob", "laptop")):
             dunst_config = root / "dunstrc"
             dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
@@ -1678,7 +1679,7 @@ with ExitStack() as cleanup:
         from sticker_picker_journey import run
         run(alice, Desktop("bob", root, cleanup), SERVER, until)
         sys.exit(0)
-    if sys.argv[1:] in (["--settings-explorer"], ["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--sticker-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"], ["--code-blocks"], ["--analytics"], ["--gif-autoplay"], ["--mention-images"], ["--historical-profiles"]):
+    if sys.argv[1:] in (["--settings-explorer"], ["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--sticker-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"], ["--code-blocks"], ["--analytics"], ["--gif-autoplay"], ["--mention-images"], ["--room-mentions"], ["--historical-profiles"]):
         def open_element(mode="--sections", **env):
             peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
                                      os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
@@ -1725,6 +1726,9 @@ with ExitStack() as cleanup:
         elif sys.argv[1:] == ["--code-blocks"]:
             from code_block_journey import run
             run(alice, SERVER, until, open_element)
+        elif sys.argv[1:] == ["--room-mentions"]:
+            from room_mentions_journey import run
+            run(alice, Desktop("bob", root, cleanup), SERVER, until, open_element)
         elif sys.argv[1:] == ["--mention-images"]:
             from mention_image_journey import run
             run(alice, SERVER, until, open_element)

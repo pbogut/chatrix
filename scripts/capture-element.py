@@ -547,7 +547,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -712,6 +712,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     if mode == "--code-blocks":
                         from code_block_journey import element
                         element(page)
+                        return
+                    if mode == "--room-mentions":
+                        from room_mentions_journey import element
+                        element(page, shot)
                         return
                     if mode == "--mention-images":
                         from mention_image_journey import element
