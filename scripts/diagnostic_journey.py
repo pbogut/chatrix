@@ -12,7 +12,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 def reports(alice, root, until):
     def help_page():
         alice.xdo("key", "ctrl+comma")
-        alice.click("About")
+        alice.press_button("Help & About")
+        alice.button_bounds("Copy versions")
+
+    def report_status(message):
+        until(message, lambda: message in alice.accessible_controls("--status"))
 
     def restart(endpoint, enabled=True):
         alice.xdo("key", "alt+F4")
@@ -43,13 +47,13 @@ def reports(alice, root, until):
     alice.press_button("Debug logs")
     alice.button_bounds("Download logs")
     assert "Send logs" not in json.loads(alice.accessible_controls())
-    alice.click("Download")
+    alice.press_button("Download logs")
     alice.pick_file(None, save=True)
-    alice.see("Cancelled")
-    alice.click("Download")
+    report_status("Cancelled")
+    alice.press_button("Download logs")
     path = root / "workshop.log.gz"
     alice.pick_file(path, save=True)
-    alice.see("saved")
+    report_status("Diagnostic log saved")
     log = gzip.decompress(path.read_bytes()).decode()
     for value in ("Chatrix ", "Matrix crypto ", "matrix_sdk::http_client:"):
         assert value in log, f"missing {value} in downloaded log"
@@ -59,6 +63,7 @@ def reports(alice, root, until):
     print("PASS: with local reporting enabled, cancelled a native save and then opened the saved gzip log. It contained SDK warning locations and omitted the message and session identifiers.", flush=True)
 
     posts = []
+    release = threading.Event()
     class Receiver(BaseHTTPRequestHandler):
         def do_POST(self):
             assert self.path == "/reports" and not self.headers.get("Authorization")
@@ -67,6 +72,8 @@ def reports(alice, root, until):
                 b"Content-Type: " + self.headers["Content-Type"].encode() + b"\r\n\r\n" + raw)
             posts.append({p.get_param("name", header="content-disposition"): p.get_payload(decode=True)
                           for p in message.iter_parts()})
+            if len(posts) == 1:
+                assert release.wait(15)
             code, body = (403, {"errcode":"REJECTED", "error":"Fixture rejection", "policy_url":origin + "/policy"}
                           ) if len(posts) == 1 else (200, {"report_url":origin + "/reports/accepted"})
             self.send_response(code)
@@ -88,33 +95,43 @@ def reports(alice, root, until):
         assert not posts
         print("PASS: local reporting and UIFeature.feedback=false hid Feedback. Help still offered the configured diagnostic actions.", flush=True)
         restart(origin + "/reports")
-        alice.click("Debug")
-        alice.click("Back")
-        alice.click("Debug")
-        alice.click("Send", buttons=True)
-        alice.see("describe")
+        alice.press_button("Debug logs")
+        alice.press_button("Back to Help")
+        alice.press_button("Debug logs")
+        alice.press_button("Send logs")
+        report_status("describe what happened")
         assert not posts
         alice.click("URL", dy=28)
         alice.xdo("type", "https://example.org/issues/7")
         alice.click("context", dy=28)
         alice.xdo("type", "Window stutter")
-        alice.click("Send", buttons=True)
-        alice.see("rejection")
-        alice.click("policy")
-        alice.see("Download")
-        assert opened.read_text().strip() == origin + "/policy"
-        alice.click("Send", buttons=True)
-        alice.see("Homeserver")
+        alice.press_button("Send logs")
+        try:
+            until("first diagnostic submission", lambda: len(posts) == 1, 8)
+            assert not json.loads(alice.accessible_controls("--tabs"))
+            for name in ("Back to Help", "Download logs", "Working…"):
+                assert alice.accessible_controls("--can-press", name).strip() == "false", name
+        finally:
+            release.set()
+        report_status("Fixture rejection")
+        alice.press_button("Reporting policy")
+        until("collector policy", lambda: opened.exists() and opened.read_text().strip() == origin + "/policy")
+        alice.press_button("Send logs")
+        report_status("Report sent")
+        assert "Back to settings" in json.loads(alice.accessible_controls("--focused"))
+        assert [name for name, active, *_ in json.loads(alice.accessible_controls("--tabs")) if active] == ["Help & About"]
         assert len(posts) == 2
         for post in posts:
             assert post["app"] == b"chatrix" and post["version"]
             assert post["text"].decode() == "Window stutter\n\nIssue: https://example.org/issues/7"
             log = gzip.decompress(post["compressed-log"]).decode()
             assert "Recent warnings" in log and identity["access_token"] not in log
-        alice.click("Back")
-        alice.click("chat")
+        alice.press_button("Back to settings")
+        alice.button_bounds("My profile")
+        alice.press_button("Back to chat")
         alice.send("/rageshake Wobbly text")
         alice.see("Wobbly")
+        assert not json.loads(alice.accessible_controls("--tabs"))
         alice.click("chat")
         alice.see("MarshMarigold", left=440)
         assert len(posts) == 2
@@ -133,6 +150,7 @@ def reports(alice, root, until):
         until("Feedback focused", lambda: "Feedback" in json.loads(alice.accessible_controls("--focused")))
         alice.xdo("key", "Return")
         alice.button_bounds("You may contact me: off")
+        assert not json.loads(alice.accessible_controls("--tabs"))
         for action, suffix in (("Existing issues", ""), ("New issue", "/new")):
             alice.press_button(action)
             until(action, lambda: opened.read_text().strip() == "https://example.org/bugs" + suffix)

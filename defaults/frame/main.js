@@ -266,6 +266,7 @@ export default class Account extends View {
         this.error = this.info = "";
       }
       if (this.sessionPage) this.leaveSessions();
+      if (this.about) this.leaveHelp();
       if (this.notificationsPage) {
         this.leaveNotifications();
         // A tab switch leaves the room editor too. Only the explicit back
@@ -286,6 +287,8 @@ export default class Account extends View {
       open(cx, p);
     };
     this.openAccount = page(cx => this.settingsTabs.focus(0, cx));
+    // Help's Back button keeps focus on Back to chat on the Account page.
+    this.backFromHelp = page(cx => cx.notify());
     this.openPreferences = page((cx, p) => {
       for (const {key, input} of this.delays) input.set_value(String(p[key]));
       // Ctrl+/ retains GPUI scroll positions while the dialog covers chat.
@@ -318,7 +321,10 @@ export default class Account extends View {
       })},
       {name:"Encryption", icon:"key", request:true, open:page(cx => this.openEncryption(cx))},
       {name:"Labs", icon:"labs", open:page(cx => { this.labs = true; cx.notify(); })},
-      {name:"Help & About", icon:"help", request:true, open:page(cx => this.run(cx, "about"))},
+      {name:"Help & About", icon:"help", request:true, open:page(cx => {
+        this.about = {scroll:ScrollHandle.new()};
+        this.run(cx, "about");
+      })},
     ]);
     if (initial.keyboardSettings) this.openKeyboard(cx);
     else if (initial.accountSettings && initial.user && !initial.guest) this.openAccount(cx);
@@ -615,6 +621,12 @@ export default class Account extends View {
     this.keyword.set_value("");
     this.error = this.info = "";
   }
+  leaveHelp() {
+    // An update check can still hold the old page after navigation.
+    delete this.about.token;
+    this.about = null;
+    this.error = this.info = "";
+  }
   openReport(endpoint, cx) {
     this.report = {endpoint, issue:InputState.new(), context:InputState.new()};
     this.info = ""; this.error = ""; cx.notify();
@@ -632,7 +644,10 @@ export default class Account extends View {
           this.report = null;
           if (!report) this.commandInfo = {title:"Feedback sent", text:"Thank you for your feedback."};
           else if (this.commandInfo || this.feedback) this.commandInfo = {title:"Report sent", text:"The collector accepted your diagnostic report."};
-          else this.info = "Report sent";
+          else {
+            this.info = "Report sent";
+            if (this.about) this.settingsBack.focus();
+          }
         } else {
           this.error = result.error; form.policy = result.policy;
         }
@@ -732,8 +747,8 @@ export default class Account extends View {
   }
   settingsNavigationLocked() {
     // Reads can finish after a tab switch. Keep saves and device actions on their originating page.
-    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.encryption)
-      && this.busy && !this.refreshingSessions && !this.readingNotifications && !this.readingEncryption);
+    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.encryption || this.about)
+      && this.busy && !this.refreshingSessions && !this.readingNotifications && !this.readingEncryption && !this.readingHelp);
   }
   openEncryption(cx, from = "Account") {
     if (this.busy) return;
@@ -844,6 +859,8 @@ export default class Account extends View {
     const notificationPage = this.notificationsPage;
     this.readingEncryption = action === "encryptionStatus";
     const encryption = this.encryption;
+    const about = this.about;
+    this.readingHelp = !!about && (action === "about" || action === "revealAccessToken");
     if (action === "listSessions") {
       this.refreshingSessions = true;
       this.sessionRefresh?.cancel();
@@ -1011,9 +1028,9 @@ export default class Account extends View {
           if (this.feedback) {
             this.feedback.links = result;
             this.feedback.comment.focus();
-          } else this.about = result;
+          } else if (about && this.about === about) about.data = result;
         }
-        if (action === "revealAccessToken" && this.about) this.about.token = result;
+        if (action === "revealAccessToken" && about && this.about === about) about.token = result;
         if (action === "endSessions" || action === "renameSession") {
           if (action === "renameSession") this.sessionEdit = null;
           else { this.endDevices = null; this.selectedDevices.clear(); }
@@ -1022,7 +1039,8 @@ export default class Account extends View {
         }
       } catch (err) {
         if ((action !== "listSessions" || this.sessionPage) && (!this.readingNotifications || this.notificationsPage === notificationPage)
-          && (!this.readingEncryption || this.encryption === encryption))
+          && (!this.readingEncryption || this.encryption === encryption)
+          && (!this.readingHelp || this.about === about))
           this.error = String(err.message ?? err);
         if (action === "createRoom" && this.newRoom?.join === "public") this.newRoom.address.focus();
         if (action === "roomAddresses" && this.aliasPage) {
@@ -1102,6 +1120,7 @@ export default class Account extends View {
       this.refreshingSessions = false;
       this.readingNotifications = false;
       this.readingEncryption = false;
+      this.readingHelp = false;
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
       if (action === "changePassword" || action === "register") this.clearNewPassword();
       cx.notify();
@@ -1132,7 +1151,7 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!this.busy);
-    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.encryption
+    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.encryption || this.about
       || (this.security && this.readingEncryption) ? accountButton : makeButton;
     const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
@@ -1474,7 +1493,7 @@ export default class Account extends View {
     const displayNavigation = (title = t("Back to settings"), back = this.openAccount) => h_flex().flex_wrap().gap(8)
       .child(makeButton("back-settings", title, back).disabled(this.settingsNavigationLocked()))
       .child(makeButton("back-chat", t("Back to chat"), () => closeSettings())
-        .disabled(!!(this.sidebar || this.preferences) && this.settingsNavigationLocked()));
+        .disabled(!!(this.sidebar || this.preferences || this.about) && this.settingsNavigationLocked()));
     const displayPage = (id, title, back) => v_flex()
       .id(id).h_full().gap(8).pr(14).overflow_y_scrollbar()
       .when(!!this.preferences, el => el.track_scroll(this.preferencesScroll))
@@ -2126,13 +2145,15 @@ export default class Account extends View {
       content.child(div().font_semibold().child("Clear timeline cache and reload?"))
         .child(label("Chatrix will fetch room history again. Cached messages will be unavailable until it reconnects."))
         .child(button("clear", "Apply and restart", cx => this.run(cx, "clearTimelineCache")))
-        .child(button("cancel", "Cancel", cx => { this.clearTimelines = false; this.error = ""; cx.notify(); }));
+        .child(button("cancel", "Cancel", cx => {
+          this.clearTimelines = false; this.error = ""; this.settingsBack.focus(); cx.notify();
+        }).track_focus(this.settingsBack));
     } else if (this.report) {
       const report = this.report, remote = report.endpoint !== "local";
       content.child(div().font_semibold().child("Debug logs"))
         .child(label("The report includes app and crypto versions, OS, sync status, room count and recent warning and error locations."))
         .when(remote, el => el.child(label("Collector: " + report.endpoint))
-          .child(field("Issue URL", report.issue)).child(field("Additional context", report.context))
+          .child(field("Issue URL", report.issue, !!this.busy)).child(field("Additional context", report.context, !!this.busy))
           .child(button("submit", this.busy ? "Working…" : "Send logs", cx => this.submitReport(cx)))
           .when(!!report.policy, box => box.child(button("policy", "Reporting policy", cx => cx.open_url(report.policy)))))
         .child(button("download", "Download logs", cx => {
@@ -2147,8 +2168,12 @@ export default class Account extends View {
         .child(button("cancel-report", this.commandInfo ? "Back to chat" : this.feedback ? "Back to Feedback" : this.versionPage ? "Back to upgrade" : "Back to Help", cx => {
           if (this.busy) return;
           if (this.commandInfo) closeSettings();
-          else { this.report = false; this.info = ""; this.error = ""; cx.notify(); }
-        }));
+          else {
+            this.report = null; this.info = ""; this.error = "";
+            if (this.about) this.settingsBack.focus();
+            cx.notify();
+          }
+        }).when(!!this.about, el => el.track_focus(this.settingsBack)));
     } else if (this.feedback) {
       const {links, comment, contact, policy} = this.feedback;
       content.child(div().font_semibold().child("Feedback"))
@@ -2168,50 +2193,61 @@ export default class Account extends View {
         .child(button("cancel-feedback", "Cancel", () => closeSettings()).disabled(this.busy));
     } else if (this.about) {
       const a = this.about;
-      const app = `Chatrix version: ${a.version}`, crypto = `Matrix crypto version: ${a.crypto}`;
-      const link = (id, name, url) => button(id, name, cx => {
-        try { cx.open_url(url); } catch (e) { this.error = String(e); cx.notify(); }
-      });
-      content.child(button("back-settings", "Back to settings", cx => { this.about = null; this.error = ""; this.info = ""; cx.notify(); }))
-        .child(div().font_semibold().child("Help & About"))
-        .child(label(app)).child(label(crypto))
-        .when(a.canCheckUpdates, box => box
-          .child(button("check-updates", a.checking ? "Checking for updates…" : "Check for updates", cx => {
-            if (a.checking) return;
-            a.checking = true; delete a.update; delete a.updateError; cx.notify();
-            cx.spawn(async cx => {
-              try { a.update = await checkUpdates(); }
-              catch (err) { a.updateError = String(err.message ?? err); }
-              finally { a.checking = false; cx.notify(); }
-            });
-          }))
-          .when(a.update === null, el => el.child(label("Chatrix is up to date.")))
-          .when(!!a.update, el => el.child(link("release", `View release ${a.update.version}`, a.update.page)))
-          .when(!!a.updateError, el => el.child(label("Update check failed: " + a.updateError))))
-        .when(a.reporting, el => el.child(button("debug-logs", "Debug logs", cx => this.openReport(a.reportEndpoint, cx))))
-        .child(button("copy-versions", "Copy versions", cx => {
-          cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
-        }))
-        .child(div().child("Homeserver")).child(label(a.homeserver))
-        .when(!!s.identityServer, el => el.child(div().child("Identity server")).child(label(s.identityServer)))
-        .child(button("clear-cache", "Clear timeline cache and reload", cx => {
-          this.clearTimelines = true; this.info = ""; this.error = ""; cx.notify();
-        }))
-        .child(button("reveal-token", a.token ? "Hide access token" : "Reveal access token", cx => {
-          if (a.token) { delete a.token; this.info = ""; cx.notify(); }
-          else this.run(cx, "revealAccessToken");
-        }))
-        .when(!!a.token, el => el.child(label("This token grants access to your account."))
-          .child(div().text_size(13 + p.fontDelta).child(a.token))
-          .child(button("copy-token", "Copy token to clipboard", cx => {
-            cx.write_to_clipboard(a.token); this.info = "Token copied"; cx.notify();
+      settingsTab = "Help & About";
+      content = displayPage("help-page", t("Back to settings"), this.backFromHelp).track_scroll(a.scroll);
+      if (a.data) {
+        const {data} = a;
+        const app = `Chatrix version: ${data.version}`, crypto = `Matrix crypto version: ${data.crypto}`;
+        const review = cx => {
+          this.leaveHelp();
+          this.about = {data, scroll:ScrollHandle.new()};
+          this.settingsBack.focus();
+          cx.notify();
+        };
+        const link = (id, name, url) => button(id, name, cx => {
+          try { cx.open_url(url); } catch (e) { this.error = String(e); cx.notify(); }
+        });
+        content.child(label(app)).child(label(crypto))
+          .when(data.canCheckUpdates, box => box
+            .child(button("check-updates", a.checking ? "Checking for updates…" : "Check for updates", cx => {
+              if (a.checking) return;
+              a.checking = true; delete a.update; delete a.updateError; cx.notify();
+              cx.spawn(async cx => {
+                try { a.update = await checkUpdates(); }
+                catch (err) { a.updateError = String(err.message ?? err); }
+                finally { a.checking = false; cx.notify(); }
+              });
+            }))
+            .when(a.update === null, el => el.child(label("Chatrix is up to date.")))
+            .when(!!a.update, el => el.child(link("release", `View release ${a.update.version}`, a.update.page)))
+            .when(!!a.updateError, el => el.child(statusLabel("Update check failed: " + a.updateError))))
+          .when(data.reporting, el => el.child(button("debug-logs", "Debug logs", cx => {
+            review(cx); this.openReport(data.reportEndpoint, cx);
           })))
-        .child(link("help", "Help and documentation", a.help))
-        .child(link("emoji-credit", "Twemoji Mozilla font · Apache 2.0", "https://github.com/matrix-org/twemoji-colr"))
-        .child(link("emoji-art", "Twemoji artwork · CC BY 4.0", "https://github.com/twitter/twemoji#license"))
-        .when(a.reporting, el => el.child(link("security", "Report a Matrix security issue", "https://matrix.org/security-disclosure-policy/")))
-        .when(a.legal.length > 0, el => el.child(div().child("Legal"))
-          .children(a.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
+          .child(button("copy-versions", "Copy versions", cx => {
+            cx.write_to_clipboard(`${app}\n${crypto}`); this.info = "Versions copied"; cx.notify();
+          }))
+          .child(div().child("Homeserver")).child(label(data.homeserver))
+          .when(!!s.identityServer, el => el.child(div().child("Identity server")).child(label(s.identityServer)))
+          .child(button("clear-cache", "Clear timeline cache and reload", cx => {
+            this.clearTimelines = true; review(cx);
+          }))
+          .child(button("reveal-token", a.token ? "Hide access token" : "Reveal access token", cx => {
+            if (a.token) { delete a.token; this.info = ""; cx.notify(); }
+            else this.run(cx, "revealAccessToken");
+          }))
+          .when(!!a.token, el => el.child(label("This token grants access to your account."))
+            .child(div().text_size(13 + p.fontDelta).child(a.token))
+            .child(button("copy-token", "Copy token to clipboard", cx => {
+              cx.write_to_clipboard(a.token); this.info = "Token copied"; cx.notify();
+            })))
+          .child(link("help", "Help and documentation", data.help))
+          .child(link("emoji-credit", "Twemoji Mozilla font · Apache 2.0", "https://github.com/matrix-org/twemoji-colr"))
+          .child(link("emoji-art", "Twemoji artwork · CC BY 4.0", "https://github.com/twitter/twemoji#license"))
+          .when(data.reporting, el => el.child(link("security", "Report a Matrix security issue", "https://matrix.org/security-disclosure-policy/")))
+          .when(data.legal.length > 0, el => el.child(div().child("Legal"))
+            .children(data.legal.map((entry, i) => link("terms-" + i, entry.text, entry.url))));
+      }
     } else if (this.sessionPage && this.sessionVerification) {
       const {device, flow, current} = this.sessionVerification;
       const matches = flow && flow === v.id && (!v.device || v.device === device);
@@ -3800,7 +3836,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || this.preferences || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || this.preferences || this.about || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)

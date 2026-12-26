@@ -765,6 +765,10 @@ with ExitStack() as cleanup:
     BINARY = Path(binary_dir) / "chatrix"
     BINARY.hardlink_to(BUILD_BINARY)
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
+    if sys.argv[1:] == ["--help-tabs"]:
+        from help_tabs_journey import run
+        run(lambda: Desktop("alice", root, cleanup), root, SERVER, until, cleanup)
+        sys.exit(0)
     if sys.argv[1:] == ["--directory-visibility"]:
         from directory_visibility_journey import run
         def desktop(name):
@@ -1475,10 +1479,9 @@ with ExitStack() as cleanup:
             sys.exit(0)
         def discovered_identity():
             alice.open_settings()
-            alice.click("About")
+            alice.press_button("Help & About")
             alice.see("https://directory.example.org")
-            alice.click("Back")
-            alice.click("chat")
+            alice.press_button("Back to chat")
         def discovery_policy(app, locked=True):
             app.all_rooms()
             app.click("DM", left=70, right=438)
@@ -7399,9 +7402,15 @@ with ExitStack() as cleanup:
         from datetime import date, datetime, timedelta
         from update_feed_fixture import ReleaseFeed
         versions = {p["name"]: p["version"] for p in tomllib.loads(Path("Cargo.lock").read_text())["package"]}
+        def open_help():
+            alice.button_bounds("My profile")
+            alice.press_button("Help & About")
+            alice.button_bounds("Reveal access token")
+            assert "Copy token to clipboard" not in json.loads(alice.accessible_controls())
+
         alice.open_settings()
-        alice.click("About")
-        alice.click("Copy")
+        open_help()
+        alice.press_button("Copy versions")
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == (
             f"Chatrix version: {versions['chatrix']}\nMatrix crypto version: {versions['matrix-sdk-crypto']}")
         alice.see("Homeserver")
@@ -7409,17 +7418,20 @@ with ExitStack() as cleanup:
         assert not any(w["text"] == "updates" for w in alice.words(True, enlarged=True))
         assert not any(w["text"] == "Legal" for w in alice.words())
         assert "Report a Matrix security issue" not in json.loads(alice.accessible_controls())
-        alice.click("Reveal", buttons=True)
-        alice.click("clipboard", buttons=True)
-        token = alice.run("xclip", "-selection", "clipboard", "-o").stdout
-        with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",
-                             headers={"Authorization": "Bearer " + token})) as response:
-            identity = json.load(response)
+        # OCR captures the entire window, including on failure. Only address
+        # controls by accessible name until the page is concealed again.
+        alice.press_button("Reveal access token")
+        alice.press_button("Copy token to clipboard")
+        try:
+            alice.button_bounds("Hide access token")
+            with urlopen(Request(SERVER + "/_matrix/client/v3/account/whoami",
+                                 headers={"Authorization": "Bearer " + alice.run("xclip", "-selection", "clipboard", "-o").stdout})) as response:
+                identity = json.load(response)
+        finally:
+            alice.press_button("Copy versions")
         assert identity["user_id"] == "@alice:chatrix.test" and identity["device_id"] == alice.session()["session"]["device_id"]
-        alice.click("Back", buttons=True)
-        alice.click("About", buttons=True)
-        alice.see("Reveal", buttons=True)
-        assert not any(w["text"] == "clipboard" for w in alice.words(True, enlarged=True))
+        alice.press_button("Back to settings")
+        open_help()
         print("PASS: explicitly revealed and copied the current session token. Synapse identified the device and reopening Help concealed the token.", flush=True)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
@@ -7466,7 +7478,7 @@ with ExitStack() as cleanup:
         alice.see("Encrypted")
         assert dismiss not in json.loads(alice.accessible_controls())
         alice.open_settings()
-        alice.click("About")
+        open_help()
         alice.see(identity_server)
         assert feed.requests == ["v99.9.0"] * 2
         feed.tag = versions["chatrix"]
@@ -7485,28 +7497,29 @@ with ExitStack() as cleanup:
         def identity_preference(value):
             path = "/_matrix/client/v3/user/%40alice%3Achatrix.test/account_data/m.identity_server"
             with urlopen(Request(SERVER + path, method="PUT", data=json.dumps({"base_url": value}).encode(),
-                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})):
+                                 headers={"Authorization": "Bearer " + alice.session()["session"]["access_token"], "Content-Type": "application/json"})):
                 pass
             def reopened():
-                alice.click("Back")
-                alice.click("About")
+                alice.press_button("Back to settings")
+                open_help()
                 alice.see("Homeserver")
                 words = [w["text"] for w in alice.words()]
                 return value in words if value else "Identity" not in words
             until("synced identity server preference", reopened)
         identity_preference("https://directory.example.org")
         identity_preference(None)
-        for name, url in [("documentation", SERVER + "/faq"),
-                          ("Mozilla", "https://github.com/matrix-org/twemoji-colr"),
-                          ("artwork", "https://github.com/twitter/twemoji#license"), *[(v["text"], v["url"]) for v in links]]:
-            alice.click(name)
+        for name, url in [("Help and documentation", SERVER + "/faq"),
+                          ("Twemoji Mozilla font · Apache 2.0", "https://github.com/matrix-org/twemoji-colr"),
+                          ("Twemoji artwork · CC BY 4.0", "https://github.com/twitter/twemoji#license"), *[(v["text"], v["url"]) for v in links]]:
+            alice.press_button(name)
             until("dispatched " + name, lambda: opened.exists() and url in opened.read_text().splitlines())
         alice.press_button("Report a Matrix security issue")
         until("system opened the disclosure policy", lambda: "https://matrix.org/security-disclosure-policy/" in opened.read_text().splitlines())
         assert "Copy versions" in json.loads(alice.accessible_controls())
-        alice.click("Back")
-        alice.click("Encryption", buttons=True)
-        alice.click("help", buttons=True)
+        alice.press_button("Back to settings")
+        alice.button_bounds("My profile")
+        alice.press_button("Encryption")
+        alice.press_button("Key storage help")
         until("opened the deployment key storage guide", lambda: SERVER + "/recovery" in opened.read_text().splitlines())
         alice.click("Back", buttons=True)
         alice.click("chat")
@@ -7541,8 +7554,7 @@ with ExitStack() as cleanup:
         alice.press_button(dismiss)
         until("newer release could prompt", lambda: json.loads(deferral.read_text())[0] == "99.11.0")
         alice.open_settings()
-        alice.press_button("Help & About")
-        until("Help reopened", lambda: "Copy versions" in json.loads(alice.accessible_controls()))
+        open_help()
         assert {"Terms", "Policy", "Report a Matrix security issue", "Debug logs"}.isdisjoint(json.loads(alice.accessible_controls()))
         alice.press_button("Back to settings")
         alice.press_button("Back to chat")

@@ -1,21 +1,27 @@
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 
 
 class ReleaseFeed:
     def __init__(self, cleanup, release_site, tag):
         self.tag = tag
         self.requests = []
+        self.hold = None
+        self.rejected = Event()
         feed = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 assert self.path == "/latest" and self.headers.get("Authorization") is None
                 tag = feed.tag
+                hold = feed.hold
                 feed.requests.append(tag)
+                if hold:
+                    assert hold.wait(15)
                 if tag is None:
                     self.send_error(503)
+                    feed.rejected.set()
                     return
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")

@@ -479,6 +479,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
         "default_server_config": {"m.homeserver": {"base_url": server, "server_name": "chatrix.test"}},
         **({"default_federate":federate} if federate is not None else {}),
         "force_verification": False, "default_theme": "dark", "disable_guests": True,
+        **({"bug_report_endpoint_url":"local"} if mode == "--help-tabs" else {}),
         "show_labs_settings": True, "setting_defaults": {"analyticsOptIn": False,
             **({"UIFeature.advancedSettings":advanced} if mode == "--room-alternatives" else {}),
             **({"UIFeature.allowCreatingPublicSpaces":False} if mode == "--public-spaces" else {}),
@@ -540,7 +541,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--encryption-tabs", "--recovery-indicator")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--encryption-tabs", "--help-tabs", "--recovery-indicator")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -569,6 +570,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     page.evaluate("location.hash = '/home'")
                     page.locator(".mx_HomePage").wait_for()
                     shot("home")
+                    if mode == "--help-tabs":
+                        from help_tabs_journey import element
+                        element(page, shot)
+                        return
                     if mode == "--notification-tabs":
                         from notification_tabs_journey import element
                         element(page, shot)
@@ -1164,6 +1169,8 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     page.locator(".mx_UserSettingsDialog").wait_for()
                     shot("settings")
                 except Exception:
+                    if mode == "--help-tabs":
+                        raise  # Never dump the Help panel or its disclosure on failure.
                     page.screenshot(path=str(output / "element-failure.png"))
                     print(page.locator("body").inner_text()[:2500])
                     raise
