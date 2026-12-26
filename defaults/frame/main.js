@@ -253,6 +253,7 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.settingsBack = cx.focus_handle();
+    this.preferencesScroll = ScrollHandle.new();
     this.shortcuts = new KeyboardPage();
     const page = open => (cx, p) => {
       if (this.settingsNavigationLocked()) return;
@@ -266,14 +267,25 @@ export default class Account extends View {
           this.editor = this.draft = null;
         }
       }
-      if (this.appearance || this.sidebar) this.error = this.info = "";
-      this.appearance = this.sidebar = this.keyboard = false;
+      if (this.preferences) {
+        this.zoneSearch = this.timelinePage = null;
+        this.mediaSafetyPage = false;
+        this.languagesOpen = this.spellingLanguages = this.spellingDictionary = false;
+      }
+      if (this.appearance || this.sidebar || this.preferences) this.error = this.info = "";
+      this.appearance = this.sidebar = this.preferences = this.keyboard = false;
       this.settingsBack.focus();
       open(cx, p);
     };
     this.openAccount = page(cx => this.settingsTabs.focus(0, cx));
+    this.openPreferences = page((cx, p) => {
+      for (const {key, input} of this.delays) input.set_value(String(p[key]));
+      // Ctrl+/ retains GPUI scroll positions while the dialog covers chat.
+      this.preferencesScroll.scroll_to_y(0);
+      this.error = this.info = "";
+      this.preferences = true; cx.notify();
+    });
     this.openKeyboard = page(cx => {
-      this.preferences = false;
       this.keyboard = true;
       this.shortcuts.scroll.scroll_to_y(0);
       cx.notify();
@@ -290,10 +302,7 @@ export default class Account extends View {
         this.font.set_value(p.systemFont); cx.notify();
       })},
       {name:"Notifications", icon:"notifications", request:true, open:page(cx => this.openNotifications(cx))},
-      {name:"Preferences", icon:"preferences", open:page((cx, p) => {
-        for (const {key, input} of this.delays) input.set_value(String(p[key]));
-        this.preferences = true; cx.notify();
-      })},
+      {name:"Preferences", icon:"preferences", open:this.openPreferences},
       {name:"Keyboard", icon:"keyboard", open:this.openKeyboard},
       {name:"Sidebar", icon:"sidebar", open:page(cx => { this.sidebar = true; cx.notify(); })},
       {name:"Security & Privacy", icon:"lock", request:true, open:page(cx => {
@@ -661,7 +670,7 @@ export default class Account extends View {
   }
   settingsNavigationLocked() {
     // Reads can finish after a tab switch. Keep saves and device actions on their originating page.
-    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage)
+    return !!((this.sessionPage || this.appearance || this.sidebar || this.notificationsPage || this.preferences)
       && this.busy && !this.refreshingSessions && !this.readingNotifications);
   }
   leaveSessions() {
@@ -1006,7 +1015,7 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!this.busy);
-    const button = this.appearance || this.sidebar || this.notificationsPage ? accountButton : makeButton;
+    const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences ? accountButton : makeButton;
     const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
       const names = {en:"English", pl:"Polski"};
@@ -1344,11 +1353,24 @@ export default class Account extends View {
           cx => this.run(cx, "mediaPreviews", room, ""))));
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
-    const displayNavigation = () => h_flex().flex_wrap().gap(8)
-      .child(makeButton("back-settings", t("Back to settings"), this.openAccount).disabled(this.settingsNavigationLocked()))
-      .child(makeButton("back-chat", t("Back to chat"), () => closeSettings()).disabled(this.sidebar && this.settingsNavigationLocked()));
-    let inlineError = false;
+    const displayNavigation = (title = t("Back to settings"), back = this.openAccount) => h_flex().flex_wrap().gap(8)
+      .child(makeButton("back-settings", title, back).disabled(this.settingsNavigationLocked()))
+      .child(makeButton("back-chat", t("Back to chat"), () => closeSettings())
+        .disabled(!!(this.sidebar || this.preferences) && this.settingsNavigationLocked()));
+    const displayPage = (id, title, back) => v_flex()
+      .id(id).h_full().gap(8).pr(14).overflow_y_scrollbar()
+      .when(!!this.preferences, el => el.track_scroll(this.preferencesScroll))
+      .child(displayNavigation(title, back));
+    const openPreferenceSubpage = open => cx => {
+      if (this.settingsNavigationLocked()) return;
+      this.error = this.info = "";
+      this.preferencesScroll.scroll_to_y(0);
+      open();
+      this.settingsBack.focus();
+      cx.notify();
+    };
     let settingsTab;
+    let inlineError = false;
     const notificationPanel = () => {
       settingsTab = "Notifications";
       inlineError = !!(this.busy || this.error);
@@ -1371,6 +1393,10 @@ export default class Account extends View {
         .child(h_flex().gap(8).items_center().child(div().font_semibold().child(this.notificationsPage))
           .when(!!this.busy, el => el.child(statusLabel(t("Working…")))))
         .when(!!this.error, el => el.child(statusLabel(this.error.replace(/^`account\.perform`: /, "")).text_color(c.criticalText)));
+    };
+    const preferenceSubpage = (id, title = "Back to Preferences") => {
+      settingsTab = "Preferences";
+      return displayPage(id, title, cx => this.openPreferences(cx, p));
     };
     let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
@@ -1808,9 +1834,10 @@ export default class Account extends View {
         .when(!s.mjolnirLocked && !s.mjolnirInherited, el => el.child(button("reset-mjolnir", "Reset moderation feature",
           cx => this.run(cx, "appearance", "feature_mjolnir", ""))));
     } else if (this.mediaSafetyPage) {
-      content.child(button("back-media", this.security ? "Back to Security & Privacy" : "Back to Preferences", cx => { this.mediaSafetyPage = false; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Moderation and safety"))
+      if (this.preferences) content = preferenceSubpage("preferences-safety");
+      else content.child(button("back-media", "Back to Security & Privacy", cx => { this.mediaSafetyPage = false; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()));
+      content.child(div().font_semibold().child("Moderation and safety"))
         .child(button("invite-avatars", s.hideInviteAvatars ? "Show invitation avatars" : "Hide invitation avatars",
           cx => this.run(cx, "inviteAvatars", s.hideInviteAvatars ? "on" : "off")))
         .child(previewControls(""))
@@ -2330,8 +2357,7 @@ export default class Account extends View {
     } else if (this.preferences && this.zoneSearch) {
       const query = this.zoneSearch.value().trim().toLowerCase();
       const matches = this.zones.filter(zone => zone.toLowerCase().includes(query));
-      content.child(button("zone-back", "Back to preferences", cx => { this.zoneSearch = null; cx.notify(); }))
-        .child(button("zone-chat", "Back to chat", () => closeSettings()))
+      content = preferenceSubpage("preferences-timezone", "Back to preferences")
         .child(label("Timezone: " + (p.userTimezone || "System default")))
         .when(s.timezonePublishingSupported || s.timezonePublishing === true, el => el.child(
           button("publish-zone", "Publish timezone on public profile: " + (s.timezonePublishing ? "on" : "off"),
@@ -2339,7 +2365,7 @@ export default class Account extends View {
         .when(s.timezoneRemovalPending, el => el.child(button("remove-zone", "Retry timezone removal",
           cx => this.run(cx, "appearance", "userTimezonePublish", s.timezonePublishing == null ? "" : "false")).disabled(!!this.busy)))
         .when(s.timezonePublishingSupported === false, el => el.child(label("Your homeserver does not allow publishing a timezone.")))
-        .child(field("Search timezones", this.zoneSearch))
+        .child(field("Search timezones", this.zoneSearch, !!this.busy))
         .child(button("system-zone", "Use system timezone", cx => this.run(cx, "appearance", "userTimezone", "")))
         .children(matches.slice(0, this.zoneLimit).map(zone => button("zone-" + zone, zone,
           cx => this.run(cx, "appearance", "userTimezone", zone))))
@@ -2367,10 +2393,11 @@ export default class Account extends View {
         if (override) el.child(button("inherit-" + key, "Use account " + name, cx => this.run(cx, "appearance", storedKey, "")));
         return el;
       };
-      content.child(button("back-settings", t("Back to settings"), cx => { this.preferences = false; cx.notify(); }))
-        .child(h_flex().flex_wrap().gap(6).child(button("back-chat", t("Back to chat"), () => closeSettings()))
+      settingsTab = "Preferences";
+      content = displayPage("preferences-page")
+        .child(h_flex().flex_wrap().gap(6)
           .child(button("view-shortcuts", t("View shortcuts"), cx => this.openKeyboard(cx)))
-          .child(button("media-safety", t("Moderation and safety"), cx => { this.mediaSafetyPage = true; cx.notify(); })))
+          .child(button("media-safety", t("Moderation and safety"), openPreferenceSubpage(() => { this.mediaSafetyPage = true; }))))
         .child(div().font_semibold().child(t("General")))
         .map(languageMenu)
         .when(p.spellcheckAvailable.length > 0, el => el
@@ -2396,15 +2423,14 @@ export default class Account extends View {
           .when(p.spellcheckOverride, box => box.child(button("reset-spelling", "Restore default spell check",
             cx => this.run(cx, "appearance", "resetSpellcheck", "")))))
         .when(p.spellcheckAvailable.length === 0, el => el.child(label("Spell check unavailable: install a supported local dictionary and restart.")))
-        .child(button("choose-timezone", "Set timezone", cx => {
+        .child(button("choose-timezone", "Set timezone", openPreferenceSubpage(() => {
           this.zones = timezones().sort();
           this.zoneLimit = 30;
           this.zoneSearch = InputState.new({placeholder:"City or timezone"});
           this.zoneSearch.on("change", (_, cx) => { this.zoneLimit = 30; cx.notify(); });
-          cx.notify();
-        }))
+        })))
         .children(this.delays.map(({key, title, input}) => v_flex().gap(4)
-          .child(field(title + " (milliseconds)", input))
+          .child(field(title + " (milliseconds)", input, !!this.busy))
           .child(button("apply-" + key, "Save " + title.toLowerCase(), cx =>
             this.run(cx, "appearance", key, input.value().trim())).disabled(this.busy || !input.value().trim()))
           .when(!p[key + "Inherited"], el => el.child(button("reset-" + key, "Use default " + title.toLowerCase(),
@@ -2422,7 +2448,7 @@ export default class Account extends View {
             .when(s.urlPreviews.device != null, d => d.child(button("reset-url-previews", "Use account preview setting",
               cx => this.run(cx, "appearance", "urlPreviewsEnabled", ""))))
             .child(button("encrypted-url-previews", "Enable previews in encrypted rooms: " + (s.urlPreviews.encrypted ? "on" : "off"),
-              cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", String(!s.urlPreviews.encrypted))).disabled(!s.urlPreviews.enabled))
+              cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", String(!s.urlPreviews.encrypted))).disabled(this.busy || !s.urlPreviews.enabled))
             .child(label("Enabling previews in encrypted rooms sends those links to your homeserver."))
             .when(s.urlPreviews.encryptedOverride, d => d.child(button("reset-encrypted-url-previews", "Use default encrypted previews",
               cx => this.run(cx, "appearance", "urlPreviewsEnabled_e2ee", ""))))))
@@ -2470,9 +2496,9 @@ export default class Account extends View {
         .when(!s.reducedMotion && s.chatEffectsDeviceOverride, el => el.child(label("Show chat effects on this device: " + (s.accountChatEffects ? "on" : "off")))
           .child(button("inherit-chat-effects", "Use account chat effects",
             cx => this.run(cx, "roomTimelineSettings", "", "device", "showChatEffects", ""))))
-        .child(button("device-timeline", "Device timeline overrides", cx => {
-          this.timelinePage = {scope:"device", revision:null}; cx.notify();
-        }))
+        .child(button("device-timeline", "Device timeline overrides", openPreferenceSubpage(() => {
+          this.timelinePage = {scope:"device", revision:null};
+        })))
         .map(el => {
           for (const [key, title, shown, inherited, reset] of [
             ["hideRedactions", "Show a placeholder for removed messages", p.showRedactions, p.redactionsInherited, "Restore default removed message visibility"],
@@ -2832,9 +2858,10 @@ export default class Account extends View {
           finally { page.loading = false; cx.notify(); }
         });
       }
-      content.child(button("back-timeline", id ? "Back to General" : "Back to Preferences", cx => { this.timelinePage = null; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Timeline visibility"));
+      if (this.preferences) content = preferenceSubpage("preferences-timeline");
+      else content.child(button("back-timeline", "Back to General", cx => { this.timelinePage = null; cx.notify(); }))
+        .child(button("back-chat", "Back to chat", () => closeSettings()));
+      content.child(div().font_semibold().child("Timeline visibility"));
       if (!page.settings && !page.loading) content.child(button("retry", "Retry", cx => { page.revision = null; cx.notify(); }));
       if (page.settings) {
         // Regaining permission must not turn a personal edit into a shared one.
@@ -3620,7 +3647,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || this.preferences || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)

@@ -6,6 +6,8 @@ import time
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from identity_journey import reveal_settings_button
+
 
 def run(app, laptop, until, server):
     def api(path, method="GET", data=None, token=None):
@@ -36,6 +38,8 @@ def run(app, laptop, until, server):
     def preferences(device):
         device.xdo("key", "ctrl+comma")
         device.press_button("Preferences")
+        # Leave room for the reset button that appears after saving the first delay.
+        reveal_settings_button(device, "Save read marker lifetime offscreen", until, margin=80)
     def save_delay(label, value):
         save = "Save read marker lifetime " + label
         x, y, width, _ = until(save, lambda: json.loads(app.accessible_controls("--bounds", save).strip() or "null"))

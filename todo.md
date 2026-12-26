@@ -451,7 +451,7 @@ The explorer also edits `MessageComposerInput.surroundWith` and `MessageComposer
 
 The explorer also edits `scrollToBottomOnMessageSent`. `--send-scroll` enables its device override through the explorer, restarts with a disabled deployment default and verifies that sending jumps to the new message. Clearing the device override in Preferences and the account override in the explorer restores the deployment behavior. `--settings-explorer` checks account edits in both directions with Element and removes the override.
 
-The explorer's numeric `autocompleteDelay` control exposes only device editing. `--autocomplete-delay` rejects booleans, strings, negative numbers, fractions and overflow without changing saved preferences. A 2400 ms delay survives restart while a second device keeps the default. Reset with `null` restores the 900 ms deployment value. The measured first suggestions were 0.98 s, 3.20 s, 0.97 s and 1.58 s respectively, including capture overhead.
+The explorer's numeric `autocompleteDelay` control exposes only device editing. `--autocomplete-delay` rejects booleans, strings, negative numbers, fractions and overflow without changing saved preferences. The first suggestion appeared in the accessibility tree after 0.95 s by default and 3.24 s after saving 2400 ms and restarting. A second device kept the default at 0.96 s. Reset with `null` restored the 900 ms deployment value, with the first suggestion at 1.75 s. The test checks the avatar separately.
 
 `--read-markers` checks the two-pixel "Read up to here" line between Rosemary and Welcome. If the room has no `m.fully_read`, the initial divider uses the user's receipt on entry. It stays there when the public receipt advances and disappears when the fully-read marker reaches the live end.
 
@@ -867,11 +867,13 @@ Start the settings store with the first theme or notification preference. Add th
 - [ ] Implement a typed Rust settings store with Element's effective scopes: default, deployment config, platform, device, account, room, per-account-in-room and per-device-in-room. Match precedence, inheritance/reset and locked values. Use interoperable Matrix account data, push rules and room state where Element does. Keep personal layouts intact on upgrade.
 - [ ] Build app-owned user, room and space settings navigation, including direct links from the relevant panel. Give mods typed access to effective presentation preferences. Keep credentials, exported keys, device trust, and sensitive OS or account operations in app-owned flows.
 
-Account, Sessions, Appearance, Notifications, Keyboard and Sidebar share [user settings tabs](docs/element-controls.md#user-settings-navigation). `--keyboard` checks All settings, Ctrl+/, keyboard and pointer switches, and Back to settings. It measures 220 × 40 px tabs at 1120 px and 40 × 40 px icons at 640 px. The Sessions list has 638 and 466 px for content at those widths.
+Account, Sessions, Appearance, Notifications, Preferences, Keyboard and Sidebar share [user settings tabs](docs/element-controls.md#user-settings-navigation). `--keyboard` checks All settings, Ctrl+/, keyboard and pointer switches, and Back to settings. It measures 220 × 40 px tabs at 1120 px and 40 × 40 px icons at 640 px. The Sessions list has 638 and 466 px for content at those widths.
 
 `--session-reminders` checks direct entry from new and unverified login prompts. Leaving Sessions clears the selection, filter, expanded cards, draft name and scroll position. `--keyboard` leaves during refresh and `--login-qr` leaves during Link new device. Neither reply changes the new page. QR login, verification and sign-out confirmations stay separate.
 
 `--keyboard` opened Appearance and Sidebar in both clients at 1120 and 640 px. Chatrix kept all 11 tabs in place while Appearance scrolled. The content columns measured 638 and 466 px wide. Enter selected Light and Dark on this device. Space opened Sidebar. Changing Other updated the account while Show all rooms in Home changed only on this device. Clicking Appearance returned to the top with the chosen theme.
+
+`--keyboard` opened Preferences from the Keyboard tab at both widths. Element and Chatrix kept the saved autocomplete delays of 431 and 672 ms after switching tabs and cleared the Honolulu search. In Chatrix, Set timezone, Device timeline overrides and Moderation and safety kept Preferences selected. Back restored the saved value after a rejected edit. A pending timestamp save blocked tab switches until Synapse replied.
 
 `--fonts` switched to Sidebar before Apply font and found the original empty field on return. The applied family survived restart. `--themes` checked Quick settings and palette inheritance. `--element-appearance` and `--element-sidebar` checked separate account and device choices for image size, layout and sidebar groups. `--layout` returned from Ctrl+/ to the same draft and caret.
 
@@ -881,7 +883,7 @@ Neither a late rules error nor a late push targets error appeared on Sidebar. Bo
 
 `--recovery-indicator` compared the 8 px dot on Encryption in both clients and themes. At 1120 px it sits 16 px from the right edge, vertically centred. At 640 px it sits 4 px from the top and right. Chatrix omits Voice & Video, so Encryption sits 40 px higher here. Setup on another device cleared the dot, rotation and restart kept it hidden, and deleting the default secret storage key brought it back. The test also covered an unverified device, backup without recovery, offline restart, guest access and switching accounts.
 
-Preferences, Security & Privacy, Encryption, Labs and Help & About still need persistent tabs. Element's conditional Labs and Mjolnir tabs remain open.
+Security & Privacy, Encryption, Labs and Help & About still need persistent tabs. Element's conditional Labs and Mjolnir tabs remain open.
 
 User settings, one checkbox per in-scope Element tab:
 
@@ -921,6 +923,8 @@ The two settings explorers exchanged `layout` and `Images.size` in both directio
 
 - [x] **Notifications:** desktop, sound and email delivery; push rules, keywords, mentions, DMs, encrypted messages, per-room overrides and notification testing. The [notification journeys](docs/element-controls.md#user-settings--notifications) compare delivered and suppressed events in the account feed, desktop banners, recorded audio and two email inboxes. The device test covers independent channels, session silence and account mute.
 - [ ] **Preferences:** language, spellcheck, clock/time zone, read receipts, typing, timeline events, composer behavior, link previews, autoplay, directory and advanced preferences. Include desktop startup, window, graphics and content-protection options where Element offers them.
+
+Element saves numeric delays as you type. Chatrix still uses Save buttons and separate pages for the timezone list, device timeline overrides and safety controls. The [navigation checks](docs/element-controls.md#user-settings-navigation) cover those differences.
 
 `--startup` checks the same Linux startup entry in Preferences and the explorer. Three Openbox logins show a visible window, a minimised window and no window after resetting `Electron.autoLaunch`.
 

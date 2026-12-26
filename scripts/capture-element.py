@@ -908,6 +908,8 @@ def capture(root, output, mode, resume_device=None):
                             keyboard.press("Space")
                             expect(keyboard).to_have_attribute("aria-selected", "true")
                             print(f"PASS: Element opened Appearance, Sidebar and Keyboard at {width} px.", flush=True)
+                        from preferences_tabs_journey import element as preferences_tabs
+                        preferences_tabs(page, output)
                         # The compact layout remounts the tab labels on resize.
                         tabs.last.press("Enter")
                         expect(tabs.last).to_have_attribute("aria-selected", "true")

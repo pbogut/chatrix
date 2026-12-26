@@ -6938,6 +6938,9 @@ with ExitStack() as cleanup:
             click_tab("Account", 1120)
             for name in ("Sessions", "Find my other devices", "Sign out", "My profile"):
                 assert alice.accessible_controls("--can-press", name).strip() == "false", name
+            click_tab("Preferences", 1120)
+            assert alice.accessible_controls("--can-press", "Save autocomplete delay").strip() == "false"
+            assert alice.accessible_controls("--can-press", "Back to settings").strip() == "true"
             click_tab("Appearance", 1120)
             assert alice.accessible_controls("--can-press", "Light").strip() == "false"
             click_tab("Sidebar", 1120)
@@ -7054,6 +7057,8 @@ with ExitStack() as cleanup:
             alice.press_button("Back to chat")
             alice.button_bounds("Send message")
             print(f"PASS: at {width} px, Enter opened Appearance, Space switched to Sidebar and clicks reopened both. The {w} px panel scrolled independently. {theme} and Home stayed local, Other synced.", flush=True)
+        from preferences_tabs_journey import chatrix as preferences_tabs
+        preferences_tabs(alice, output, until, check_tabs, click_tab, focus_key, web_settings)
         alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
         alice.type_message("Ced")
         def room_landmarks():
@@ -7099,6 +7104,7 @@ with ExitStack() as cleanup:
             alice.button_bounds("Matrix ID copied")
             assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == "@bob:chatrix.test"
             alice.xdo("key", "Escape")
+            until("contact profile closed", lambda: "Share profile" not in json.loads(alice.accessible_controls()))
             alice.xdo("type", "FernDraft")
             alice.see("FernDraft", left=440)
             assert not any("whois" in w["text"] for w in alice.words() if int(w["left"]) > 440)

@@ -12,11 +12,13 @@ def run(alice, laptop, until):
         app.type_message("Draft ")
         start = time.monotonic()
         app.xdo("type", "@bo")
-        until("Bob's avatar in the suggestion menu",
-              lambda: app.color_area((42, 191, 206), "550x100+550+550") > 240)
+        x, y, w, h = app.button_bounds("Mention bob @bob:chatrix.test")
+        # Measure the suggestion itself. Loading its thumbnail can take longer.
         elapsed = time.monotonic() - start
+        region = f"{w}x{h}+{x}+{y}"
+        until("Bob's avatar in the suggestion menu", lambda: app.color_area((42, 191, 206), region) > 240)
         app.xdo("key", "Escape", "ctrl+a", "BackSpace")
-        until("suggestions closed", lambda: app.color_area((42, 191, 206), "550x100+550+550") < 240)
+        until("suggestions closed", lambda: app.color_area((42, 191, 206), region) < 240)
         return elapsed
 
     def explorer():
