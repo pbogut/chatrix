@@ -53,6 +53,7 @@ pub(crate) mod panel_history;
 mod space_people;
 mod space_tree;
 mod search;
+mod secret_storage;
 mod send_failures;
 mod send_timing;
 pub(crate) mod source_editor;
@@ -448,6 +449,7 @@ pub struct State {
     pub device: String,
     pub devices: Vec<String>,
     pub session_reminders: session_reminders::Reminders,
+    default_key: secret_storage::DefaultKey,
     pub verified: bool,
     pub can_pair_qr: bool,
     pub login_qr_availability: login_qr::Availability,
@@ -473,6 +475,10 @@ pub enum RoomPanel {
 }
 
 impl State {
+    pub fn missing_recovery_key(&self) -> bool {
+        self.default_key == secret_storage::DefaultKey::Missing
+    }
+
     // The pinned timeline can lag behind room state during a fetch, or
     // retain its previous rows if none of the new pins can be loaded.
     pub fn loaded_pins(&self) -> impl Iterator<Item = &Arc<Row>> {
@@ -1934,6 +1940,7 @@ impl Actor {
             s.connection = "syncing";
             s.user = client.user_id().unwrap().to_string();
             s.guest = guest;
+            s.default_key = Default::default();
             match contacts {
                 Ok(labels) => {
                     s.contacts = labels;
@@ -2061,13 +2068,11 @@ impl Actor {
             let mut settings = SyncSettings::default()
                 .filter(filter.into())
                 .timeout(Duration::from_secs(25));
-            let has_token = client
+            let token = client
                 .state_store()
                 .get_kv_data(matrix_sdk::store::StateStoreDataKey::SyncToken)
-                .await
-                .ok()
-                .flatten()
-                .is_some();
+                .await;
+            let has_token = matches!(token, Ok(Some(_)));
             const SUMMARY_FILTER: &[u8] = b"chatrix.sync.member_summaries.v1";
             let needs_summaries = has_token
                 && client
@@ -2082,6 +2087,15 @@ impl Actor {
                 settings = settings.token(matrix_sdk::config::SyncToken::NoToken);
             }
             let resuming = has_token && !needs_summaries;
+            let initial_sync = needs_summaries || matches!(token, Ok(None));
+            let mut key_lookup = futures_util::future::OptionFuture::from(
+                (!guest && !initial_sync).then(|| Box::pin(secret_storage::DefaultKey::restore(&client))),
+            );
+            let set_default_key = |key| activity_handle.edit(|s| {
+                if s.device == device && Some(s.user.as_str()) == client.user_id().map(|u| u.as_str()) {
+                    s.default_key = key;
+                }
+            });
             let mut stream = Box::pin(client.sync_stream(settings).await);
             let mut first = true;
             let mut retry_capabilities = None;
@@ -2095,6 +2109,11 @@ impl Actor {
             loop {
                 let requested = *sync_started.get_or_insert_with(std::time::Instant::now);
                 let response = tokio::select! {
+                    Some(key) = &mut key_lookup => {
+                        key_lookup = None.into();
+                        set_default_key(key);
+                        continue;
+                    }
                     Some(()) = trust_changes.next() => {
                         let _ = tx.send(Event::TrustChanged(device.clone()));
                         continue;
@@ -2150,6 +2169,10 @@ impl Actor {
                 sync_started = None;
                 let event = match response {
                     Ok(r) => {
+                        if !guest && let Some(key) = secret_storage::DefaultKey::from_sync(&r.account_data, first && initial_sync) {
+                            key_lookup = None.into();
+                            set_default_key(key);
+                        }
                         activity_handle.apply_search_redactions(&device, &client, &r.rooms);
                         activity_handle.check_poll_redactions(&device, &client, &r.rooms);
                         if first || r.account_data.iter().any(|e|

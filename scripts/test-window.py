@@ -7528,11 +7528,18 @@ with ExitStack() as cleanup:
         from recipient_journey import recipients
         recipients(alice, lambda name: Desktop(name, root, cleanup), ROOM, until)
         sys.exit(0)
-    if sys.argv[1:] in (["--rotate"], ["--dehydration"], ["--identity"]):
+    if sys.argv[1:] in (["--rotate"], ["--dehydration"], ["--identity"], ["--recovery-indicator"]):
         dehydration = sys.argv[1:] == ["--dehydration"]
         alice.send("Coriander")
         alice.see("Coriander", left=440)
+        indicator = None
+        if sys.argv[1:] == ["--recovery-indicator"]:
+            from recovery_indicator_journey import Indicator
+            indicator = Indicator(Desktop("laptop", root, cleanup), SERVER, root, until, cleanup)
+            indicator.check("missing")
         alice.open_settings()
+        if indicator:
+            indicator.check_local(alice, True)
         alice.click("Encryption")
         alice.click("Enable")
         def account_api(path):
@@ -7568,6 +7575,11 @@ with ExitStack() as cleanup:
             return value
         original = save_key(None)
         alice.see("active")
+        if indicator:
+            indicator.check("setup")
+            alice.press_button("Back to settings")
+            indicator.check_local(alice, False)
+            alice.press_button("Encryption")
         if sys.argv[1:] == ["--identity"]:
             from identity_journey import reset_identity
             reset_identity(alice, Desktop("bob", root, cleanup), account_api, default_key, original, SERVER, ROOM, until)
@@ -7581,6 +7593,13 @@ with ExitStack() as cleanup:
         alice.click("Change")
         replacement = save_key(first_id, original if dehydration else None)
         assert replacement != original
+        if indicator:
+            indicator.check("rotated")
+            indicator.restart()
+            indicator.check("restarted")
+            alice.press_button("Back to settings")
+            indicator.check_local(alice, False)
+            alice.press_button("Encryption")
         print("PASS: setup and rotation rejected a mismatched key without changing secret storage. Cancelling preserved the old key; confirming the copied key changed it.", flush=True)
         backup = account_api("room_keys/version")
         if dehydration:
@@ -7640,6 +7659,8 @@ with ExitStack() as cleanup:
         alice.see("Allow", buttons=True)
         assert account_api("room_keys/version") is None and default_key() is None
         assert account_api(data_path + "m.key_backup") == {"enabled":False}
+        if indicator:
+            indicator.check("deleted")
         if dehydration:
             assert account_api(data_path + "org.matrix.msc3814") == {"encrypted":{}}
             try:
@@ -7660,6 +7681,9 @@ with ExitStack() as cleanup:
         assert account_api(data_path + "m.key_backup") == {"enabled":True}
         print("PASS: cancelling preserved the backup. Confirming deleted the backup and recovery key, but local encrypted history survived restart. Allow key storage created a new version.", flush=True)
         alice.click("Back")
+        if indicator:
+            indicator.check_local(alice, True)
+            indicator.finish()
         alice.click("chat")
         assert alice.selected() == ROOM
         sys.exit(0)

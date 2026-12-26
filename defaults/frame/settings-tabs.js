@@ -12,7 +12,7 @@ export class SettingsTabs {
     this.scroll.scroll_to_item(index);
     cx.notify();
   }
-  render(active, panel, p, t, busy, locked = false) {
+  render(active, panel, {presentation:p, missingRecoveryKey}, t, busy, locked = false) {
     const {colors:c, fontDelta} = p;
     const compact = window.viewport_size().width <= 1024;
     const width = compact ? 40 : 220;
@@ -45,9 +45,17 @@ export class SettingsTabs {
         .when(!compact, el => el.px(10).gap(12))
         .child(svg(`shipped/icons/${icon}.svg`).w(20).h(20).flex_none())
         .when(!compact, el => el.child(div().min_w(0).truncate().child(label)));
-      tabs.child(hint ? Popup.new("settings-hint", tab).anchor("left_center").flex_none()
+      let item = tab;
+      if (name === "Encryption" && missingRecoveryKey) {
+        // Paint above the rounded focus border, which crosses the compact dot.
+        const inset = compact ? 4 : 16;
+        if (!compact) tab.pr(30);
+        item = div().relative().flex_none().child(tab)
+          .child(div().absolute().right(inset).top(inset).w(8).h(8).rounded(4).bg(c.untrustedIcon));
+      }
+      tabs.child(hint ? Popup.new("settings-hint", item).anchor("left_center").flex_none()
         .content(div().pl(6).child(div().rounded(4).px(12).py(7).bg(c.text).text_color(c.background)
-          .text_size(12 + fontDelta).child(label))) : tab);
+          .text_size(12 + fontDelta).child(label))) : item);
     }
     return h_flex().size_full().justify_center().bg(c.background).text_color(c.text).text_size(16 + fontDelta)
       .child(v_flex().size_full().max_w(1060).px(compact ? 44 : 32).pt(compact ? 69 : 74).pb(32).gap(36)

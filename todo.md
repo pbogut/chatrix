@@ -879,7 +879,9 @@ Account, Sessions, Appearance, Notifications, Keyboard and Sidebar share [user s
 
 Neither a late rules error nor a late push targets error appeared on Sidebar. Both Chatrix editors locked navigation during saves. Switching tabs cleared the rejected keyword Sorrel. Saving Mint and reopening showed the new rule. Element allows tab changes during saves and keeps the controls on one page. Its grouped editor needs the older mention rules for [the write comparison](docs/element-controls.md#user-settings--notifications). Synapse 1.99.0 supplied them and 1.166.0 returned 404.
 
-Preferences, Security & Privacy, Encryption, Labs and Help & About still need persistent tabs. Element's conditional Labs and Mjolnir tabs and its Encryption recovery indicator remain open.
+`--recovery-indicator` compared the 8 px dot on Encryption in both clients and themes. At 1120 px it sits 16 px from the right edge, vertically centred. At 640 px it sits 4 px from the top and right. Chatrix omits Voice & Video, so Encryption sits 40 px higher here. Setup on another device cleared the dot, rotation and restart kept it hidden, and deleting the default secret storage key brought it back. The test also covered an unverified device, backup without recovery, offline restart, guest access and switching accounts.
+
+Preferences, Security & Privacy, Encryption, Labs and Help & About still need persistent tabs. Element's conditional Labs and Mjolnir tabs remain open.
 
 User settings, one checkbox per in-scope Element tab:
 

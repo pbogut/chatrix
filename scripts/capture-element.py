@@ -463,15 +463,16 @@ def compare_policies(page):
     print("PASS: Element hid the message revealed only in Chatrix, read its personal rule, published a server rule and saw Chatrix remove it.", flush=True)
 
 
-def capture(root, output, mode):
+def capture(root, output, mode, resume_device=None):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
         "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets", "--widget-permissions") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
-    with urlopen(login, timeout=15) as response:
-        session = json.load(response)
+    if not resume_device:
+        with urlopen(login, timeout=15) as response:
+            session = json.load(response)
     profile = root / "profile"
     config = root / "config.json"
     config.write_text(json.dumps({
@@ -497,13 +498,15 @@ def capture(root, output, mode):
                             "sine=frequency=810:sample_rate=48000:duration=5", str(wav)], check=True)
             microphone = ["--mute-audio", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
                           "--use-file-for-fake-audio-capture=" + str(wav)]
+        portfile = profile / "DevToolsActivePort"
+        if resume_device:
+            portfile.unlink(missing_ok=True)
         proc = subprocess.Popen(["element-desktop", *microphone, f"--config={config}", "--storage-mode=force-plaintext",
                                  f"--profile-dir={profile}", "--user-data-dir=" + str(profile),
                                  "--remote-debugging-port=0", "--ozone-platform=x11", "--force-device-scale-factor=1"],
                                 env=env, stdout=log, stderr=log)
         try:
             with sync_playwright() as playwright:
-                portfile = profile / "DevToolsActivePort"
                 for _ in range(200):
                     if portfile.exists(): break
                     assert proc.poll() is None, "Element exited; see element.log"
@@ -520,6 +523,12 @@ def capture(root, output, mode):
                     subprocess.run(["xdotool", "windowsize", "--sync", window, "1120", "740"], check=True)
                 else:
                     page.set_viewport_size({"width": 1120, "height": 740})
+                if resume_device:
+                    from recovery_indicator_journey import element
+                    page.locator(".mx_LeftPanel").wait_for(timeout=45000)
+                    assert page.evaluate("window.mxMatrixClientPeg.get().getDeviceId()") == resume_device
+                    element(page, output, restarted=True)
+                    return
                 # Same session keys as Element's own Playwright login fixture.
                 page.evaluate("values => { for (const [k,v] of Object.entries(values)) localStorage.setItem(k,v) }", {
                     "mx_hs_url": server, "mx_user_id": session["user_id"], "mx_device_id": session["device_id"],
@@ -529,7 +538,7 @@ def capture(root, output, mode):
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs")
+                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--notification-tabs", "--recovery-indicator")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -562,6 +571,10 @@ def capture(root, output, mode):
                         from notification_tabs_journey import element
                         element(page, shot)
                         return
+                    if mode == "--recovery-indicator":
+                        from recovery_indicator_journey import element
+                        element(page, output)
+                        return session["device_id"]
                     if mode == "--section-announcement":
                         later = page.get_by_role("button", name="Later", exact=True)
                         page.add_locator_handler(later, lambda: later.click())
@@ -1145,4 +1158,7 @@ if __name__ == "__main__":
     output.mkdir(parents=True, exist_ok=True)
     print("Reference output:", output, flush=True)
     with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
-        capture(Path(tmp), output, next(iter(sys.argv[1:]), None))
+        mode = next(iter(sys.argv[1:]), None)
+        device = capture(Path(tmp), output, mode)
+        if mode == "--recovery-indicator":
+            capture(Path(tmp), output, mode, resume_device=device)

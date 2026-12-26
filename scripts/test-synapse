@@ -41,7 +41,7 @@ if [[ ${1:-} == --presence ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrc_presence:\n  per_user: {per_second: 10, burst_count: 20}\nexperimental_features:\n  msc3026_enabled: true\n" >> /data/homeserver.yaml'
 fi
-if [[ ${1:-} == --guest-session || ${1:-} == --guest || ${1:-} == --room-settings || ${1:-} == --room-alternatives ]]; then
+if [[ ${1:-} == --guest-session || ${1:-} == --guest || ${1:-} == --room-settings || ${1:-} == --room-alternatives || ${1:-} == --recovery-indicator ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nallow_guest_access: true\n" >> /data/homeserver.yaml'
 fi
@@ -277,7 +277,7 @@ elif [[ ${1:-} == --guest-session ]]; then
     audio=$(mktemp)
     echo 'pcm.!default { type null }' > "$audio"
     ALSA_CONFIG_PATH="$audio" cargo test --locked -p chatrix guest_session_reads_public_history -- --ignored --nocapture
-elif [[ ${1:-} == --guest || ${1:-} == --guest-denied || ${1:-} == --session-push || ${1:-} == --general-avatars ]]; then
+elif [[ ${1:-} == --guest || ${1:-} == --guest-denied || ${1:-} == --session-push || ${1:-} == --general-avatars || ${1:-} == --recovery-indicator ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

@@ -3572,7 +3572,7 @@ export default class Account extends View {
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
     if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || this.sidebar || this.notificationsPage || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
-    if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy, this.settingsNavigationLocked());
+    if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked());
     return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)
       .overflow_y_scrollbar().child(content);
   }
