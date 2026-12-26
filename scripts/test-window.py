@@ -5214,31 +5214,10 @@ with ExitStack() as cleanup:
         assert alice.selected() == ROOM
         alice.click_room_action("Room settings")
         alice.click("Privacy")
-        alice.click("members", buttons=True)
-        alice.click("Apply")
-        alice.see("restricted")
-        room_path = quote(ROOM, safe="")
-        def peer_post(path):
-            with urlopen(Request(SERVER + "/_matrix/client/v3/" + path, data=b"{}", headers=peer_headers)) as response:
-                return json.load(response)
-        peer_post("rooms/" + space_path + "/leave")
-        peer_post("rooms/" + room_path + "/leave")
-        try:
-            peer_post("join/" + room_path)
-            raise AssertionError("a nonmember of the allowed space joined without an invite")
-        except HTTPError as e:
-            assert e.code == 403
-        peer_post("join/" + space_path)
-        assert peer_post("join/" + room_path)["room_id"] == ROOM
-        alice.click("members", buttons=True)
-        alice.click("Lab", buttons=True)
-        alice.click("Apply")
-        alice.see("invite")
-        alice.click("chat")
-        alice.see("Unsaved", left=440)
+        from allowed_spaces_journey import run as check_allowed_spaces
+        check_allowed_spaces(alice, bob, SERVER, ROOM, space_id, until)
         print("PASS: room and space panels opened their General settings; moderator topic reached the member's read-only page, draft and room retained", flush=True)
         print("PASS: history and join rules synced to the member; public-room confirmation cancelled, peer knocked then joined the space and saw its guest policy", flush=True)
-        print("PASS: the restricted room rejected the outsider and admitted the same user after joining the allowed space; clearing the list restored invitation-only access", flush=True)
         alice.xdo("key", "alt+F4")
         assert alice.app.wait(timeout=15) == 0
         (alice.config / "config.json").write_text(json.dumps({"help_encryption_url": SERVER + "/encryption-guide", "setting_defaults": {

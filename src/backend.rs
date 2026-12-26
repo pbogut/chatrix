@@ -177,6 +177,8 @@ pub struct Room {
     #[serde(rename = "activeMemberCount")]
     pub active_member_count: u64,
     #[serde(skip)]
+    pub joined_member_count: u64,
+    #[serde(skip)]
     pub show_media_previews: bool,
     #[serde(skip)]
     pub media_preview_override: media_policy::Policy,
@@ -4581,6 +4583,7 @@ impl Actor {
                     canonical_alias: room.canonical_alias().map(|alias| alias.to_string()),
                     alt_aliases: room.alt_aliases(),
                     active_member_count: room.active_members_count(),
+                    joined_member_count: room.joined_members_count(),
                     id: room.room_id().to_string(),
                     name: room.display_name().await?.to_string(),
                     space: room.is_space(),

@@ -76,7 +76,7 @@ pub struct RoomAccess {
     state_encrypted: bool,
     #[serde(flatten)]
     join_versions: JoinRuleVersions,
-    allowed_spaces: Vec<OwnedRoomId>,
+    pub(crate) allowed_spaces: Vec<OwnedRoomId>,
     can_join_rule: bool,
     can_edit_topic: bool,
     pub(crate) can_edit_avatar: bool,
@@ -184,9 +184,14 @@ impl RoomAccess {
         deployment: &crate::config::Deployment,
     ) -> Result<()> {
         let policy = room.client().cached_room_encryption_policy().await?;
+        let power = if matches!(key, "join" | "restricted") {
+            super::roles::read_levels(room).await?.1
+        } else {
+            room.power_levels_or_default().await
+        };
         let access = Self::read(
             room,
-            &room.power_levels_or_default().await,
+            &power,
             deployment,
             policy["force_disable"] == true,
         );
@@ -233,8 +238,10 @@ impl RoomAccess {
                         if access.join_versions.restricted_supported
                             || access.join == "restricted" =>
                     {
-                        let selected: std::collections::BTreeSet<OwnedRoomId> =
-                            serde_json::from_str(ids)?;
+                        // The first four known spaces are shown in allow-list order.
+                        let mut selected: Vec<OwnedRoomId> = serde_json::from_str(ids)?;
+                        let mut seen = std::collections::HashSet::new();
+                        selected.retain(|id| seen.insert(id.clone()));
                         let client = room.client();
                         for id in &selected {
                             ensure!(
@@ -271,6 +278,11 @@ impl RoomAccess {
                     settings
                         .update_room_history_visibility(HistoryVisibility::Shared)
                         .await?;
+                    let (_, power) = super::roles::read_levels(room).await?;
+                    ensure!(
+                        power.user_can_send_state(room.own_user_id(), StateEventType::RoomJoinRules),
+                        "your role cannot change who can join"
+                    );
                 }
                 settings.update_join_rule(rule).await?;
             }

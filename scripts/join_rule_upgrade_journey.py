@@ -45,8 +45,8 @@ def run(alice, bob, server, request, state, until):
     alice.press_button("Security & Privacy")
     restricted = upgrade("Space members", "9", knocking)
     alice.press_button("Space members")
-    alice.press_button("Lab")
-    alice.press_button("Apply selection")
+    alice.press_checkbox("Lab")
+    alice.press_button("Confirm")
     def allowed():
         rule = state(restricted, "m.room.join_rules")
         return rule["join_rule"] == "restricted" and any(

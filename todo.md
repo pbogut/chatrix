@@ -965,6 +965,8 @@ Room, space and platform settings:
 
 `--room-alternatives` checks that Cancel and Escape discard a new room's topic. Synapse received no topic for Glasshouse and preserved the exact text submitted with Enter for Seedlings. In Fernery, saving a topic with state encryption enabled sent ciphertext. General showed the decrypted topic after restart.
 
+In [`--room-settings`](scripts/allowed_spaces_journey.py), Manage spaces grouped Lab and its parent Orchard above an unknown ID and three other spaces. Search worked with Synapse paused. Cancel kept the original `m.room.join_rules` event ID. Confirm saved six entries while only Sage was visible. Reopening showed four names, **& 2 more** and all six checks. Revoking Bob's permission removed Confirm. He could join through Lab until Alice cleared the list and confirmed the invite-only warning. Marigold kept the draft `Unsaved`.
+
 `--polls` checks active and past polls from another room's settings, votes on a live poll and opens an older poll in context without losing the original room's draft.
 
 `--bridges` checks the help URL with and without a card. Atrium and Grove open distinct channel and network URLs. After a replacement card supplies `file:` and `javascript:` URLs, clicking Maple and Grove opens nothing. Manager defaults to the sender. The test checks both profile IDs before and after Alice names Bob as manager and herself as creator. Bob's Labs choice survives an appearance reset and restart. Resetting it and applying a deployment override leave Alice's tab hidden.

@@ -1,10 +1,11 @@
 import { View, div, image } from "gpui-kit";
 import { Button, Input, InputState, ScrollHandle, Textarea, TextareaState, v_flex, h_flex } from "gpui-base";
 import { LoginCode, VerificationCode, scanQrImage, messageSource, exportRoomName, roomExportLocks, saveRoomExport, cancelRoomExport, roomExportProgress } from "account";
-import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, joinedSpaces, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
+import { details, perform, closeSettings, chooseAvatar, chooseRoomSound, thumbnail, transferRoomKeys, roomAccess, stageRecoveryKey, roomPollHistory, downloadDiagnostics, sendDiagnostics, checkUpdates } from "account";
 import { sendSourceEdit, composerInfo, leaveSearchKey, confirmDeviceFingerprint, confirmEmailInvite, sendFeedback } from "account";
 import { TextView } from "gpui-base";
 import { RoomState } from "./room-state.js";
+import { authorisedSpaces, ManageSpaces } from "./allowed-spaces.js";
 import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { SettingsTabs } from "./settings-tabs.js";
@@ -80,6 +81,7 @@ export default class Account extends View {
     this.roomName = InputState.new();
     this.topic = InputState.new();
     cx.bind_keys([{keystroke:"escape", action:"close-room-general", context:"ChatrixRoomGeneral"}]);
+    cx.bind_keys([{keystroke:"escape", action:"cancel-spaces", context:"ChatrixManageSpaces"}]);
     this.displayName.on("change", (_, cx) => cx.notify());
     this.displayName.on("submit", (_, cx) => {
       if (this.editor?.target === "account" && this.fields.canName) this.saveDisplayName(cx);
@@ -3005,26 +3007,28 @@ export default class Account extends View {
           }))
           .child(button("cancel-encryption", "Cancel", cx => { if (!this.busy) { this.confirmEncryption = null; cx.notify(); } }));
       } else if (this.allowed) {
-        const choices = new Map(joinedSpaces().filter(r => r.id !== id).map(r => [r.id, r.name]));
-        for (const room of access.allowedSpaces) if (!choices.has(room)) choices.set(room, room);
-        const q = this.roleQuery.value().trim().toLowerCase();
-        content.child(label("Members of any selected space can join without an invitation."))
-          .child(field("Find space", this.roleQuery))
-          .child(h_flex().gap(5)
-            .child(button("apply-spaces", "Apply selection", cx => set(cx, "restricted", JSON.stringify([...this.allowed]))))
-            .child(button("cancel-spaces", "Cancel", cx => { if (!this.busy) { this.allowed = null; cx.notify(); } })))
-          .when(!this.allowed.size, el => el.child(label("With no spaces selected, joining requires an invitation.")))
-          .children([...choices].filter(([rid, name]) => (name + rid).toLowerCase().includes(q)).map(([rid, name]) =>
-            button("allow-" + rid, `${this.allowed.has(rid) ? "✓ " : ""}${name}`, cx => {
-              if (this.busy) return;
-              if (!this.allowed.delete(rid)) this.allowed.add(rid);
-              cx.notify();
-            })));
+        const cancel = cx => {
+          if (this.busy) return;
+          this.allowed = null; this.error = ""; cx.notify();
+        };
+        const confirm = cx => {
+          const current = roomAccess(id);
+          if (this.busy || !current?.canJoinRule) return;
+          const selected = this.allowed.selected;
+          if (!selected.size && current.join === "invite") return cancel(cx);
+          if (selected.size && current.join === "restricted" && selected.size === current.allowedSpaces.length &&
+              current.allowedSpaces.every(id => selected.has(id))) return cancel(cx);
+          set(cx, "restricted", JSON.stringify([...selected]));
+        };
+        return this.allowed.render(this.fields.name, p, button, statusLabel, {
+          busy:!!this.busy, error:this.error, cancel, confirm:access.canJoinRule ? confirm : null,
+        });
       } else if (this.confirmPublic) content.child(label("Anyone will be able to join this encrypted room."))
         .child(button("create-public", "Create a public room instead", cx => createInstead(true, cx)))
         .child(button("confirm-public", "Make public", cx => { this.confirmPublic = false; set(cx, "join", "public"); }))
         .child(button("cancel", "Cancel", cx => { this.confirmPublic = false; cx.notify(); }));
       else {
+        const join = access.join === "restricted" && !access.allowedSpaces.length ? "invite" : access.join;
         content.when(!space, el => el.child(access.encrypted === false && access.canEnableEncryption
           ? button("enable-encryption", "Enable encryption", cx => {
             this.confirmEncryption = access.join === "public" ? "public" : "enable"; cx.notify();
@@ -3039,7 +3043,7 @@ export default class Account extends View {
               .child(option("recipients", "verified", "Verified devices only", choice === true, true))
               .child(option("recipients", "all", "Allow unverified devices", choice === false, true));
           })
-          .child(label("Who can join · " + access.join))
+          .child(statusLabel("Who can join · " + join))
           .when(!space && access.join === "public", el => el
             .when(access.history === "world_readable", d => d.child(label("Making this room private also restricts who can read new messages.")))
             .when(!!this.addressCheck?.missing, d => d.child(label("This public room has no local address."))
@@ -3047,18 +3051,22 @@ export default class Account extends View {
             .when(!!this.addressCheck?.error, d => d.child(button("retry-addresses", "Could not check room addresses. Retry", cx => {
               this.addressCheck = null; cx.notify();
             }))))
-          .child(option("join", "invite", "Invitation only", access.join === "invite", access.canJoinRule))
+          .child(option("join", "invite", "Invitation only", join === "invite", access.canJoinRule))
           .child(option("join", "public", "Anyone can join", access.join === "public", access.canJoinRule))
           .when(access.restrictedUpgrade && access.join !== "restricted", el => el.child(upgrade("restricted", "Space members")))
           .when(access.knockUpgrade, el => el.child(upgrade("knock", "Ask to join")))
           .when(access.restrictedSupported || access.join === "restricted", el => {
-            const spaces = joinedSpaces(), names = access.allowedSpaces.map(id => spaces.find(r => r.id === id)?.name ?? id);
-            const text = "Space members" + (names.length ? ": " + names.join(", ") : "");
-            return el.child(access.canJoinRule ? button("allow-spaces", text, cx => {
-              this.roleQuery.set_value("");
-              this.allowed = new Set(access.allowedSpaces.length || !spaces.some(r => r.id === s.space && r.id !== id) ? access.allowedSpaces : [s.space]);
+            const restricted = join === "restricted";
+            if (restricted) el.child(label("✓ Space members"))
+              .child(label("Anyone in authorised spaces can join without an invitation."));
+            if (access.canJoinRule) el.child(button("allow-spaces", restricted ? "Manage spaces" : "Space members", cx => {
+              this.error = "";
+              this.allowed = new ManageSpaces(id, s.space, access.allowedSpaces, space);
               cx.notify();
-            }) : label(text));
+            }).disabled(!!this.busy));
+            else if (!restricted) el.child(label("Space members"));
+            if (restricted) el.child(authorisedSpaces(id, access.allowedSpaces, c, statusLabel));
+            return el;
           })
           .when(access.knockSupported, el => el.child(option("join", "knock", "Ask to join", access.join === "knock", access.canJoinRule))
             .when(access.join === "knock", d => d.child(button("knock-directory", "Room directory", cx => this.openDirectory(cx)))));

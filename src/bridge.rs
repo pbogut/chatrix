@@ -2173,9 +2173,33 @@ pub fn account(
             *key_draft.borrow_mut() = key;
             Ok(host(json!(encoded)))
         })
-        .function("joinedSpaces", move |_| {
+        .function("accessSpaces", move |args| {
+            let id = args.string(0)?;
+            let picker = args.boolean(1)?;
             let state = space_choices.read().unwrap();
-            Ok(host(json!(state.rooms.iter().filter(|r| r.space).map(|r| json!({"id":r.id,"name":r.name})).collect::<Vec<_>>())))
+            let Some(room) = state.rooms.iter().find(|r| r.id == id) else {
+                return Ok(host(json!([])));
+            };
+            let allowed = room.access.allowed_spaces.iter().map(|id| id.as_str())
+                .collect::<std::collections::HashSet<_>>();
+            let child_rooms = picker.then(|| state.rooms.iter().filter(|r| !r.space)
+                .map(|r| &r.id)
+                .chain(state.visible_other_rooms().filter(|r| !r.space && r.membership == "invited").map(|r| &r.id))
+                .collect::<std::collections::HashSet<_>>());
+            let joined = state.rooms.iter()
+                .filter(|r| (picker && r.space && r.id != id) || allowed.contains(r.id.as_str()))
+                .map(|r| json!({
+                    "id":r.id, "name":r.name, "avatar":r.avatar, "space":r.space,
+                    "members":r.joined_member_count,
+                    "rooms":child_rooms.as_ref().map(|ids| r.children.iter().filter(|id| ids.contains(id)).count()),
+                    "children":picker.then_some(&r.children),
+                }));
+            let other = state.visible_other_rooms().filter(|r| allowed.contains(r.id.as_str()))
+                .map(|r| json!({
+                    "id":r.id, "name":r.name, "avatar":r.avatar, "space":r.space,
+                    "members":r.joined_member_count,
+                }));
+            Ok(host(json!(joined.chain(other).collect::<Vec<_>>())))
         })
         .function("roomAccess", move |args| {
             let id = args.string(0)?;

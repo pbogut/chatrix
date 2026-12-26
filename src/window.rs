@@ -231,6 +231,10 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/room-state.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("allowed-spaces.js"),
+            include_bytes!("../defaults/frame/allowed-spaces.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("keyboard.js"),
             include_bytes!("../defaults/frame/keyboard.js"),
         )?;
