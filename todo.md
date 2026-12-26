@@ -631,6 +631,12 @@ Both DM windows in `--identity` displayed a verification request with the other 
 
 `--bulk-redaction` removed two encrypted messages without removing Bob's join, Alice's message or a message Bob sent after review began. At 640 px, clearing Preserve system messages included the join in the next removal. Reopening then showed no recent messages. Demoting Bob during a separate review closed it without removing Alice's message.
 
+[`--redaction-levels`](docs/element-controls.md#removing-your-own-and-other-peoples-messages) changed both removal controls independently in Element Desktop 1.12.25 and Chatrix on Synapse 1.166.0. Lowering `redact` to 0 left both messages protected from a member while sending `m.room.redaction` required 50. At 50, Bob could remove his own message with `redact` at 100. At 50 for both, he could also remove Alice's.
+
+Rust reads current power levels before removing a sent message, edit or reaction and before each removal in a bulk review. With sync held, four stale confirmations and a failed lookup sent no redaction PUTs. A revocation after the read returned 403. Chatrix kept Mint visible and retry removed it once. Both accounts agreed on all 21 redaction IDs and targets across the two clients.
+
+Element kept stale Remove actions until Bob reopened the menu or edit history. Chatrix updated them live and showed the original thread replies after removing their edits. Element showed blank bodies until reload. Both kept the moderator's own-only permission after restart. With Synapse paused and neither permission, Bob cancelled Tulip locally. Magnolia arrived once. The wider Roles & Permissions checklist remains open.
+
 `--visual` measured Mute, Remove messages, Remove from room, Ban from room and Ignore in both themes. Element and Chatrix placed the 277 × 40 px actions at x=817 and y=676, 716, 756, 796 and 861 before scrolling. The captures also check the red text and icons in each row.
 
 `--privacy` pressed Escape on Ignore and checked that Bob's invitation stayed visible. Confirming hid it in the room list and in the second device's bulk invitation actions. The account event kept Ivy's entry and nested fields. After restart, Unignore on the other device restored the invitation and Bob's next message.

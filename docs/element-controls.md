@@ -412,7 +412,7 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Change settings | `state_default`, 50 | Both. Minimum for state events without explicit levels. | [`--permission-defaults`](#inherited-and-explicit-permissions) raises 0 to 50. Synapse rejects the inherited topic write and accepts avatar state at explicit 0. Element's edit back to 0 leaves topic at 50. |
 | Remove users | `kick`, 50 | Both. Who can remove lower-powered members and deny knocks. Also required to unban. | `--unban-permissions` edits 50 to 0 and back in both clients. Alice sets 75 in Chatrix and Bob sees read-only 75. `--moderation` checks removal. |
 | Ban users | `ban`, 50 | Both. Who can ban lower-powered users and see Unban in Element. Synapse also checks `kick` and target power for unban. | `--unban-permissions` repeats both edits for `ban` independently and restores 50 after 75. `--moderation` checks banning and lifting a ban. |
-| Remove messages sent by others | `redact`, 50 | Room. Who may redact another sender's message. | Gap: change independently of own redactions. |
+| Remove messages sent by others | `redact`, 50 | Room. Removing another sender's event requires both this level and permission to send a redaction. | [Redaction checks](#removing-your-own-and-other-peoples-messages) change `redact` from 50 to 0 while the send level stays at 50. A member still cannot remove either message. |
 | Notify everyone | `notifications.room`, 50 | Room. Power needed for a room-wide mention to notify members. | `--room-mentions` reads 50 in Element Desktop. Alice changes 50 to 0 and back in Chatrix, reopening after restart. Synapse keeps every other field, including a sibling in `notifications`. Bob's open picker follows both changes. See [Room mentions](#room-mentions). |
 | Change room / space avatar | `events[m.room.avatar]`, state | Both. Upload or clear the shared picture. | Gap. `--spaces` saves an avatar at existing power. |
 | Change room / space name | `events[m.room.name]`, state | Both. Rename the room or space. | Gap. `--spaces` checks the rename. |
@@ -426,7 +426,7 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Change server ACLs | `events[m.room.server_acl]`, state | Room only. Who can change the server allow and deny lists. | Gap: verify an authorised and a rejected ACL change. |
 | Manage pinned events | `events[m.room.pinned_events]`, state | Room only. Who can pin or unpin. | Gap. `--polls` grants pin power through the server and checks the menu. |
 | Send reactions | `events[m.reaction]`, message | Room only. Who may add a reaction. | Gap. `--roles` changes this via server state and checks React disappears. |
-| Remove messages sent by me | `events[m.room.redaction]`, message | Room only. Minimum for sending a redaction, including your own messages. | Gap: raise it and attempt to remove your own message. |
+| Remove messages sent by me | `events[m.room.redaction]`, message | Room only. Minimum for sending any redaction. This level alone governs your own messages. | [Redaction checks](#removing-your-own-and-other-peoples-messages) raise 0 to 50 with `redact` at 50, then restore 0 with `redact` at 0. |
 | Start Element Call calls | `events[org.matrix.msc3401.call]`, state | Room only. Create call state. Uses the configured brand, or the generic event label when calls are disabled. | Gap. `--room-calls` changes it through Voice & Video. |
 | Join Element Call calls | `events[org.matrix.msc3401.call.member]`, state | Room only. Send call membership. Same branding and generic label rule. | Gap. `--room-calls` checks membership writes through Voice & Video. |
 | Modify widgets | `events[im.vector.modular.widgets]`, state | Room only. Add, update or remove shared widgets. | Gap: change the threshold and retry a widget edit. |
@@ -473,6 +473,35 @@ After restart, Bob reviewed **Send messages** at 0 in Garden. The composer used 
 
 `cargo test --locked -p chatrix backend::roles::tests` covers missing defaults, explicit values equal to each fallback, hidden rows, the encrypted composer's event type and a change to the editor's own level. It also checks two event names that the SDK treats as aliases. Editing `org.matrix.call.sdp_stream_metadata_changed` keeps the separate `m.call.sdp_stream_metadata_changed` level, and replacing one key with the other invalidates the review.
 
+### Removing your own and other people's messages
+
+[`--redaction-levels`](../scripts/redaction_levels_journey.py) uses the unencrypted Workshop DM on Synapse 1.166.0. Bob opened Roles & Permissions in Element Desktop 1.12.25 at level 100. He changed the two selectors with Home and Down. Each change left the other threshold intact. In Chatrix, Alice filtered Permission levels by `redact` and clicked Remove own messages and Remove other people's messages. The test compared the full power event before and after each Chatrix confirmation. Only the chosen field changed. Both clients gave Bob these choices:
+
+| Bob's level | Send `m.room.redaction` | `redact` | Remove on a newly opened menu |
+|---|---|---|---|
+| Member 0 | 0 | 50 | Own only |
+| Member 0 | 50 | 0 | Neither |
+| Member 0 | 0 | 0 | Both |
+| Member 0 | -1 | -1 | Both |
+| Moderator 50 | 100 | 50 | Neither |
+| Moderator 50 | 50 | 100 | Own only |
+| Moderator 50 | 50 | 50 | Both |
+| Moderator 50 | 0 | 0 | Both |
+
+Element kept Remove in Bob's open [message menu][redaction-menu] when Alice raised the send level above his. Reopening the menu picked up the change. The same thing happened in [edit history][redaction-history]. Chatrix updated the open Options and right-click menus, thread actions and edit history as soon as the change synced. At 50/100, leaving the DM and returning, then restarting on the same device, kept Remove available only on Bob's own messages in both clients.
+
+With sync held, Bob confirmed removal of Mint after Alice raised `redact` above his level. Element sent the request. Synapse returned `403 M_FORBIDDEN`. Element showed an error dialog, a deletion placeholder and Retry all. Both accounts could still read Mint from Synapse. Retry all succeeded after Alice restored permission.
+
+Before sending a redaction, [Rust](../src/backend/messages.rs) reads the current power event. This check also covers [edits](../src/backend/edit_history.rs), sent reactions and [each message in a bulk removal](../src/backend/bulk_redaction.rs). With sync held, the proxy recorded a fresh read and zero redaction PUTs for Bob's Basil, Alice's Mint and both authors' edits after revocation. A failed power lookup also stopped Basil's removal.
+
+Permission can still change after the read. The proxy held Bob's PUT for Mint while Alice raised `redact` from 0 to 50. Synapse returned 403. Chatrix kept Mint visible with the error in the confirmation. At 0/0, one retry removed it. For all 21 successful removals across both clients, Alice and Bob fetched the same redaction ID and verified its sender and target.
+
+Removing the edits Linden and Juniper left the original replies Laurel and Cedar on Synapse. Element showed blank bodies in the open thread. Both replies were readable after restart. Chatrix immediately showed the originals, which Bob then removed separately. With both thresholds at 100 and Synapse paused, Bob at 50 could still delete the pending Tulip locally. Magnolia arrived once after reconnection.
+
+The runner saves 11 `pair-redaction-*.png` files in `CHATRIX_TEST_ARTIFACTS`, with Element on the left and Chatrix on the right. Each window uses Noto Sans at 1120 × 740. See `send` and `levels` for the selectors, `member-own`, `member-peer`, `live` and `thread` for the menus, `stale` and `refused` for the two denial paths, and `edit`, `restored-Laurel` and `restored-Cedar` for edit history and the surviving replies.
+
+[redaction-menu]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/context_menus/MessageContextMenu.tsx
+[redaction-history]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/messages/EditHistoryMessage.tsx
 [room-roles]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/RolesRoomSettingsTab.tsx
 [user-level]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/PowerLevelSelector.tsx
 [add-privileged]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/AddPrivilegedUsers.tsx
