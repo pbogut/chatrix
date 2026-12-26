@@ -437,6 +437,7 @@ pub struct State {
     pub navigation: navigation::TimelineNavigation,
     read_marker: Option<navigation::ReadMarker>,
     pub poll_history: Option<polls::History>,
+    history_votes: polls::HistoryVotes,
     poll_watch: Option<polls::Watch>,
     pub room_search_request: Option<RoomSearchRequest>,
     pub draft: Option<drafts::TextDraft>,
@@ -956,7 +957,7 @@ pub enum Command {
     PollPermalink(String, String),
     ShowPollInRoom(String, String),
     EarlierPolls(String),
-    VoteFromHistory(String, String, Vec<String>),
+    VoteFromHistory { room: String, event: String, key: String, answers: Vec<String> },
     ClosePollHistory,
     ReturnToLive(String),
     Later(String),
@@ -3262,13 +3263,13 @@ impl Actor {
                 self.save_selection()?;
             }
             Command::EarlierPolls(room) => self.earlier_polls(&room)?,
-            Command::VoteFromHistory(room, event, answers) => {
-                self.vote_from_history(&room, &event, answers).await?
+            Command::VoteFromHistory { room, event, key, answers } => {
+                Box::pin(self.vote_from_history(&room, &event, &key, answers)).await?
             }
             Command::ClosePollHistory => {
                 self.poll_load = Default::default();
                 self.poll_history = None;
-                self.handle.edit(|s| s.poll_history = None);
+                self.handle.edit(State::close_poll_history);
             }
             Command::Later(room) => self.later_events(&room).await?,
             Command::ReturnToLive(room) => {
@@ -4757,6 +4758,7 @@ impl Actor {
                     s.selection.space.clear();
                 }
                 s.rooms = rooms;
+                s.check_history_permission();
                 s.clear_disabled_typing();
                 s.room_creation = room_creation;
                 s.update_room_mutes();

@@ -6,6 +6,7 @@ import subprocess
 import time
 from pathlib import Path
 from threading import Event
+from urllib.error import HTTPError
 from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
 
@@ -31,6 +32,14 @@ def open_history(app, name="DM"):
     app.xdo("mousemove", "--window", app.window, int(other["left"])+4, int(other["top"])+4, "click", 3)
     app.click("settings", left=70, right=438)
     app.press_button("Poll history")
+
+
+def check_private(app, selected, other):
+    app.button_bounds("Selected: ✓ " + selected)
+    labels = json.loads(app.accessible_controls("--text"))
+    assert other in labels and "Submit vote" not in labels
+    assert "Results will be visible when the poll is ended" in labels
+    assert not any(" vote" in label.lower() or "Final result" in label for label in labels), labels
 
 
 def polls(alice, bob, api, until):
@@ -276,15 +285,46 @@ def polls(alice, bob, api, until):
     alice.button_bounds("Pear")
     assert "1 vote cast. Vote to see the results" in json.loads(alice.accessible_controls("--status"))
     assert results() == []
+    assert "Submit vote" not in buttons()
+    def click_choice(label):
+        x, y, w, h = alice.button_bounds(label)
+        alice.xdo("mousemove", "--window", alice.window, x+w//2, y+h//2, "click", 1)
+    def harvest_votes():
+        return [e for e in reversed(responses(disclosed)) if e["sender"] == "@alice:chatrix.test"]
+    click_choice("Apple")
+    click_choice("Selected: ✓ Apple · 1 vote")
+    alice.focus_button("Pear · 1 vote")
+    alice.xdo("key", "Return", "Return")
+    alice.button_bounds("Selected: ✓ Pear · 2 votes")
+    click_choice("Selected: ✓ Pear · 2 votes")
+    alice.button_bounds("Apple · 0 votes")
+    assert alice.accessible_controls("--can-press", "Selected: ✓ Pear · 2 votes").strip() == "false"
+    assert "Based on 2 votes" in json.loads(alice.accessible_controls("--status"))
+    assert alice.selected() == original
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/history-vote.png")
+    first, replacement = harvest_votes()
+    for ballot, answer in ((first, "a"), (replacement, "p")):
+        assert ballot["content"]["m.relates_to"] == {"rel_type":"m.reference", "event_id":disclosed}
+        assert ballot["content"][poll_type+"response"]["answers"] == [answer]
+    redact(replacement["event_id"], "undo-pear")
+    alice.button_bounds("Selected: ✓ Apple · 1 vote")
+    assert [v["event_id"] for v in harvest_votes()] == [first["event_id"]]
+    redact(first["event_id"], "undo-apple")
+    alice.button_bounds("Apple")
+    alice.button_bounds("Pear")
+    assert not harvest_votes()
+    assert "1 vote cast. Vote to see the results" in json.loads(alice.accessible_controls("--status"))
+    print("PASS: pointer Apple then Enter on Pear sent exactly two Harvest responses despite repeats. Bob read both references. Removing Pear restored Apple, and removing Apple concealed the counts.", flush=True)
     alice.press_button("Back to polls")
     trellis = start("Trellis", "undisclosed")
     alice.press_button("Trellis")
     alice.press_button("Apple")
-    alice.press_button("Submit vote")
     vote_event, = until("vote cast from the other room's settings", lambda: responses(trellis))
     assert vote_event["sender"] == "@alice:chatrix.test"
     assert vote_event["content"][poll_type+"response"]["answers"] == ["a"]
-    alice.button_bounds("Selected: ✓ Apple")
+    until("Trellis vote synced", lambda: "Sending vote…" not in json.loads(alice.accessible_controls("--status")))
+    check_private(alice, "Apple", "Pear")
+    click_choice("Selected: ✓ Apple")
     assert private in json.loads(alice.accessible_controls("--status")) and results() == []
     permalink(trellis)
     alice.focus_button(view)
@@ -518,8 +558,27 @@ def polls(alice, bob, api, until):
     bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/poll-multiple.png")
     room_history()
     alice.press_button("Meadow")
+    alice.press_button("Choose multiple answers")
+    alice.press_button("Clover")
     alice.press_button("Poppy")
+    assert len(responses(multiple)) == 1
     alice.press_button("Submit vote")
+    alice.button_bounds("Retry vote")
+    alice.button_bounds("Clover")
+    alice.button_bounds("Poppy")
+    assert len(responses(multiple)) == 1 and "Submit vote" not in buttons()
+    alice.press_button("Back to polls")
+    alice.press_button("Meadow")
+    alice.press_button("Retry vote")
+    alice.button_bounds("Selected: ✓ Clover · 2 votes")
+    alice.button_bounds("Selected: ✓ Poppy · 2 votes")
+    extra, = [e for e in responses(multiple) if e["sender"] == "@alice:chatrix.test"]
+    assert extra["content"][poll_type+"response"]["answers"] == ["a", "b"]
+    print("PASS: after a rejected multi-answer vote, Meadow restored the previous marks. Retry after Back submitted Clover and Poppy together in one response.", flush=True)
+    redact(extra["event_id"], "undo-both")
+    alice.button_bounds("Poppy")
+    assert "Submit vote" not in buttons()
+    alice.press_button("Poppy")
     until("three choices from two accounts", lambda: len(responses(multiple)) == 2)
     votes = responses(multiple)
     assert {e["sender"]:e["content"][poll_type+"response"]["answers"] for e in votes} == {
@@ -574,16 +633,21 @@ def polls(alice, bob, api, until):
     alice.press_button("Post poll")
     workshop = quote(original, safe="")
     def ciphertext():
-        return [e for e in api(alice, f"rooms/{workshop}/messages?dir=b&limit=12")["chunk"]
-                if e["type"] == "m.room.encrypted"]
+        events = api(alice, f"rooms/{workshop}/messages?dir=b&limit=12")["chunk"]
+        assert not any(e["type"].startswith(poll_type) for e in events)
+        return [e for e in events if e["type"] == "m.room.encrypted"]
     until("encrypted question reached Synapse", ciphertext)
     bob.all_rooms()
     open_history(bob, "Encrypted")
     bob.press_button("Canopy")
     bob.press_button("Elm")
-    bob.press_button("Submit vote")
-    bob.button_bounds("Selected: ✓ Elm")
     until("encrypted ballot reached Synapse", lambda: len(ciphertext()) == 2)
+    response, start_event = ciphertext()
+    assert response["sender"] == "@bob:chatrix.test"
+    assert response["content"]["ciphertext"] and poll_type+"response" not in response["content"]
+    assert response["content"]["m.relates_to"] == {"rel_type":"m.reference", "event_id":start_event["event_id"]}
+    until("Canopy vote synced", lambda: "Sending vote…" not in json.loads(bob.accessible_controls("--status")))
+    check_private(bob, "Elm", "Ash")
     assert private in json.loads(bob.accessible_controls("--status"))
     assert not any(s.startswith("Final result") for s in json.loads(bob.accessible_controls("--status")))
     question = alice.see("Canopy", left=440)
@@ -637,9 +701,33 @@ def check_paging(app, server, cleanup, until):
     messages(60, 2)
 
     requests = []
+    attempts = []
+    refused_multiple = set()
+    changing, send_change, rejected = Event(), Event(), Event()
     pending, release, refused = Event(), Event(), Event()
     hold = False
     def intercept(url, body):
+        if f"/send/{poll}response/" in unquote(url):
+            response = json.loads(body)
+            root = response["m.relates_to"]["event_id"]
+            if len(response[poll+"response"]["answers"]) > 1 and root not in refused_multiple:
+                refused_multiple.add(root)
+                return 403, {"errcode":"M_FORBIDDEN", "error":"Refused multi-answer vote"}
+        if f"/rooms/{room}/send/{poll}response/" in unquote(url):
+            attempts.append((url, json.loads(body)))
+            if len(attempts) == 1:
+                return 403, {"errcode":"M_FORBIDDEN", "error":"Refused first vote"}
+            if len(attempts) == 3:
+                changing.set()
+                assert send_change.wait(45)
+                try:
+                    api("PUT", path + "send/" + poll + "response/" + url.rsplit("/", 1)[1], json.loads(body), token)
+                except HTTPError as error:
+                    assert error.code == 403
+                    rejected.set()
+                    return error.code, json.load(error)
+                raise AssertionError("Synapse accepted a vote without permission")
+            return
         if not unquote(url).endswith(f"/rooms/{room}/messages"):
             return
         requests.append(url)
@@ -652,6 +740,7 @@ def check_paging(app, server, cleanup, until):
         return 403, {"errcode":"M_FORBIDDEN", "error":"Fixture refused this page"}
     app.login(server=matrix_proxy(server, cleanup, intercept))
     cleanup.callback(release.set)
+    cleanup.callback(send_change.set)
     original = app.selected()
     token = app.session()["session"]["access_token"]
     api("POST", path + "join", {}, token)
@@ -672,8 +761,38 @@ def check_paging(app, server, cleanup, until):
     app.press_button("Rain")
     status("Results will be visible when the poll is ended")
     app.press_button("Pear")
-    app.press_button("Submit vote")
-    app.button_bounds("Selected: ✓ Pear")
+    status("Could not send vote")
+    app.button_bounds("Pear")
+    app.press_button("Retry vote")
+    until("Rain vote synced", lambda: len(attempts) == 2 and "Sending vote…" not in json.loads(app.accessible_controls("--status")))
+    assert attempts[0] == attempts[1]
+    check_private(app, "Pear", "Apple")
+    def ballots():
+        history = api("GET", path + "messages?dir=b&limit=20")
+        return [e["content"][poll+"response"]["answers"] for e in history["chunk"]
+                if e["type"] == poll+"response" and e["sender"] == "@alice:chatrix.test"
+                and e["content"].get("m.relates_to") == rain]
+    assert ballots() == [["p"]]
+    app.focus_button("Apple")
+    app.xdo("key", "Return", "Return")
+    assert changing.wait(10)
+    status("Sending vote…")
+    app.button_bounds("Selected: ✓ Apple")
+    assert app.accessible_controls("--can-press", "Selected: ✓ Apple").strip() == "false"
+    app.press_button("Back to polls")
+    app.press_button("Rain")
+    status("Sending vote…")
+    power = path + "state/m.room.power_levels"
+    levels = api("GET", power)
+    api("PUT", power, {**levels, "events":{**levels.get("events", {}), poll+"response":50}})
+    status("Option 2, Pear, selected")
+    assert not {"Submit vote", "Apple", "Retry vote"}.intersection(buttons())
+    send_change.set()
+    assert rejected.wait(10)
+    api("PUT", power, levels)
+    check_private(app, "Pear", "Apple")
+    assert len(attempts) == 3 and ballots() == [["p"]]
+    print("PASS: Retry reused Pear's transaction. Synapse rejected one held Apple replacement after permission loss. Reopening Rain kept Pear, with no stale error or counts.", flush=True)
     assert not any(line.startswith("Final result") for line in buttons())
     opened = Path(app.env["CHATRIX_OPENED_URL"])
     x, y, w, h = app.button_bounds("View poll in timeline")

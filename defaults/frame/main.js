@@ -361,9 +361,63 @@ export default class Account extends View {
   openPolls(cx, room) {
     if (this.busy) return;
     this.pollsPage = room;
-    this.pollId = null;
+    this.pollDetail = null;
     this.pastPolls = false;
     this.run(cx, "openPollHistory", room);
+  }
+  pollAnswers(content, room, row, vote, button, statusLabel, t, colors) {
+    const poll = row.poll;
+    const detail = this.pollDetail;
+    const current = poll.answers.filter(a => a.selected).map(a => a.id);
+    const pending = detail.sending || (vote && !vote.failed && vote.choices);
+    const choices = detail.choices;
+    const submit = (cx, answers) => {
+      if (this.pollDetail !== detail || detail.sending || pending) return;
+      detail.sending = answers;
+      detail.choices = detail.error = null;
+      cx.notify();
+      cx.spawn(async cx => {
+        try { await perform("voteFromHistory", room, row.eventId, row.voteKey, answers); }
+        catch { detail.error = answers; }
+        finally { detail.sending = null; cx.notify(); }
+      });
+    };
+    content.child(div().font_semibold().child(row.body));
+    for (const [i, answer] of poll.answers.entries()) {
+      const selected = pending ? pending.includes(answer.id) : choices ? choices.has(answer.id) : answer.selected;
+      const votes = answer.votes == null ? "" : " · " + t(answer.votes === 1 ? "1 vote" : "{count} votes", {count:answer.votes});
+      const text = (selected ? "Selected: ✓ " : "") + answer.text + votes;
+      content.child(button("vote-" + i, text, cx => {
+        if (this.pollDetail !== detail || pending || detail.sending) return;
+        if (!choices) {
+          if (!answer.selected) submit(cx, [answer.id]);
+          return;
+        }
+        if (!choices.delete(answer.id) && choices.size < poll.maxSelections) choices.add(answer.id);
+        cx.notify();
+      }).disabled(!!pending || (!choices && selected)));
+    }
+    content.child(statusLabel(pollStatus(poll, t)));
+    if (pending) {
+      content.child(statusLabel("Sending vote…"));
+      return;
+    }
+    const failed = detail.error || (vote?.failed && vote.choices);
+    if (!choices && failed) {
+      content.child(statusLabel("Could not send vote").text_color(colors.criticalText))
+        .child(button("retry-vote", "Retry vote", cx => submit(cx, failed)));
+    }
+    if (poll.maxSelections > 1) {
+      content.child(button("multiple-answers", choices ? "Cancel" : "Choose multiple answers", cx => {
+        detail.choices = choices ? null : new Set(current);
+        cx.notify();
+      }));
+      if (choices) {
+        const changed = choices.size !== current.length || current.some(id => !choices.has(id));
+        content.child(statusLabel(`Choose up to ${poll.maxSelections} answers`))
+          .child(button("submit-vote", "Submit vote", cx => submit(cx, [...choices])).disabled(!choices.size || !changed));
+      }
+    }
   }
   edit(cx, target, id, title, tab = "general") {
     if (this.busy) return;
@@ -917,7 +971,6 @@ export default class Account extends View {
         }
         if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "closePollHistory") this.pollsPage = false;
-        if (action === "voteFromHistory" && args[1] === this.pollId) this.pollChoices = null;
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
         if (action === "leaveSelection") closeSettings();
         if (action === "confirmOwnRole") closeSettings();
@@ -3026,8 +3079,9 @@ export default class Account extends View {
       }
     } else if (this.pollsPage) {
       const room = this.pollsPage, history = roomPollHistory(room);
-      const poll = this.pollId && history?.items.find(r => r.eventId === this.pollId);
-      const back = cx => { this.pollId = null; cx.notify(); };
+      const poll = this.pollDetail && history?.items.find(r => r.eventId === this.pollDetail.eventId);
+      if (!poll) this.pollDetail = null;
+      const back = cx => { this.pollDetail = null; cx.notify(); };
       if (poll) content.child(button("back-polls", "Back to polls", back));
       else if (this.editor) content.child(button("back-general", "Back to General", cx => this.run(cx, "closePollHistory")));
       content.child(button("back-chat", t("Back to chat"), () => closeSettings()));
@@ -3039,29 +3093,12 @@ export default class Account extends View {
         const results = poll.poll;
         content.child(label(poll.name || poll.sender))
           .child(statusLabel(results.ended ? "Poll ended" : "Active poll"));
-        if (results.ended || !history.canVote) {
-          this.pollChoices = null;
+        const key = !results.ended && history.canVote ? poll.voteKey : null;
+        if (this.pollDetail.key !== key) this.pollDetail = {eventId:poll.eventId, key};
+        if (!key) {
           content.child(pollCard(poll, false, p, t));
         } else {
-          const choices = this.pollChoices ?? new Set(results.answers.filter(a => a.selected).map(a => a.id));
-          content.child(div().font_semibold().child(poll.body));
-          for (const answer of results.answers) {
-            const votes = answer.votes == null ? "" : " · " + t(answer.votes === 1 ? "1 vote" : "{count} votes", {count:answer.votes});
-            const text = (answer.selected ? "✓ " : "") + answer.text + votes;
-            content.child(button("vote-" + answer.id,
-              (choices.has(answer.id) ? "Selected: " : "") + text, cx => {
-                if (this.busy) return;
-                if (!choices.delete(answer.id)) {
-                  if (results.maxSelections === 1) choices.clear();
-                  if (choices.size < results.maxSelections) choices.add(answer.id);
-                }
-                this.pollChoices = choices;
-                cx.notify();
-              }));
-          }
-          content.child(statusLabel(pollStatus(results, t)))
-            .when(choices.size > 0, el => el.child(button("submit-vote", "Submit vote",
-              cx => this.run(cx, "voteFromHistory", room, poll.eventId, [...choices]))));
+          this.pollAnswers(content, room, poll, history.votes[poll.eventId], button, statusLabel, t, c);
         }
         const view = "View poll in timeline";
         content.child(Button.new("show-poll").accessibility_label(view).justify_start().p(7)
@@ -3076,13 +3113,12 @@ export default class Account extends View {
         const period = history.atStart ? "in this room" : days > 0
           ? (days === 1 ? "for the past day" : `for the past ${days} days`) : "in loaded history";
         const open = (cx, row) => {
-          this.pollId = row.eventId;
-          this.pollChoices = null;
+          this.pollDetail = {eventId:row.eventId};
           cx.notify();
         };
         content.child(h_flex().gap(6).children(["Active polls", "Past polls"].map((name, index) =>
           button("poll-tab-" + index, (this.pastPolls === !!index ? "✓ " : "") + name, cx => {
-            this.pastPolls = !!index; this.pollId = null; cx.notify();
+            this.pastPolls = !!index; this.pollDetail = null; cx.notify();
           }))))
           .when(!polls.length && !history.loading && !history.failed,
             el => el.child(statusLabel(`There are no ${category} polls ${period}`)))

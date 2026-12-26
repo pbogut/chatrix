@@ -2633,7 +2633,9 @@ pub fn account(
                 "bridgeCards" => Command::Room(RoomAction::Bridges(arg(1)?)),
                 "showBridgeUser" => Command::People(People::Open(arg(1)?)),
                 "earlierPolls" => Command::EarlierPolls(arg(1)?),
-                "voteFromHistory" => Command::VoteFromHistory(arg(1)?, arg(2)?, string_array(args.value(3)?)?),
+                "voteFromHistory" => Command::VoteFromHistory {
+                    room: arg(1)?, event: arg(2)?, key: arg(3)?, answers: string_array(args.value(4)?)?,
+                },
                 "closePollHistory" => Command::ClosePollHistory,
                 "pollPermalink" => Command::PollPermalink(arg(1)?, arg(2)?),
                 "showPollInRoom" => Command::ShowPollInRoom(arg(1)?, arg(2)?),
