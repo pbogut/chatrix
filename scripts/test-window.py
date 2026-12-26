@@ -185,7 +185,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.yad = False
         if (sys.argv[1:] in (["--attachments"], ["--guest"], ["--element-media"], ["--audio"], ["--video"], ["--pin-media"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
                 or (sys.argv[1:] in (["--avatar-commands"], ["--stickers"]) and name == "alice")
-                or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"], ["--general-avatars"]))
+                or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"], ["--general-avatars"], ["--profile-retry"]))
                 or (name == "fresh" and sys.argv[1:] == ["--login-qr"])):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
@@ -807,6 +807,10 @@ with ExitStack() as cleanup:
     if sys.argv[1:] == ["--general-avatars"]:
         from general_avatar_journey import run
         run(Desktop("bob", root, cleanup), SERVER, ROOM, root, until, cleanup, new_session("Owner"))
+        sys.exit(0)
+    if sys.argv[1:] == ["--profile-retry"]:
+        from profile_retry_journey import run
+        run(Desktop("bob", root, cleanup), SERVER, ROOM, root, until, new_session("Owner"))
         sys.exit(0)
     alice = Desktop("alice", root, cleanup)
     if sys.argv[1:] == ["--security-tabs"]:

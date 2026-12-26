@@ -1,7 +1,7 @@
 use super::Actor;
 use anyhow::{Context, Result, bail, ensure};
 use matrix_sdk::ruma::{
-    OwnedMxcUri, RoomId,
+    OwnedEventId, OwnedMxcUri, RoomId,
     api::client::{discovery::get_capabilities::v3::Capabilities, profile::{AvatarUrl, DisplayName}},
     events::{
         StateEventType,
@@ -33,6 +33,78 @@ fn room_profile_name(name: &str, space: bool) -> &str {
     }
     // JavaScript String.trim includes BOM and excludes NEXT LINE.
     name.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
+}
+
+async fn check_room_edit(room: &matrix_sdk::Room, kind: StateEventType) -> Result<()> {
+    // Sync can still show the old role after a slow upload or an earlier write.
+    let own = room.own_user_id();
+    super::membership::check_current(room, own, &MembershipState::Join).await?;
+    let (_, levels) = super::roles::read_levels(room).await?;
+    ensure!(
+        levels.user_can_send_state(own, kind)
+            && (!room.encryption_state().is_state_encrypted()
+                || levels.user_can_send_state(own, "m.room.encrypted".into())),
+        "your role cannot change this room setting"
+    );
+    Ok(())
+}
+
+async fn write_room_field(
+    room: matrix_sdk::Room,
+    kind: StateEventType,
+    content: Value,
+) -> Result<OwnedEventId> {
+    check_room_edit(&room, kind.clone()).await?;
+    // State encryption needs more stack than the command handler leaves.
+    // Await the SDK write, but don't replay it later under stale permissions.
+    let sent = tokio::spawn(async move {
+        room.send_state_event_raw(&kind.to_string(), "", content)
+            .with_request_config(room.client().request_config().disable_retry())
+            .await
+    }).await??;
+    Ok(sent.event_id)
+}
+
+async fn synced_event(room: &matrix_sdk::Room, kind: StateEventType) -> Result<Option<String>> {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync;
+    Ok(match room.get_state_event(kind, "").await? {
+        Some(Sync(raw)) => raw.get_field("event_id")?,
+        _ => None,
+    })
+}
+
+// On retry the upload may already be published, even before the next sync.
+async fn published_avatar(
+    room: &matrix_sdk::Room,
+    uri: &OwnedMxcUri,
+) -> Result<Option<OwnedEventId>> {
+    use matrix_sdk::ruma::{
+        api::{client::state::get_state_event_for_key::v3::{Request, StateEventFormat}, error::ErrorKind},
+        events::room::encrypted::OriginalSyncRoomEncryptedEvent,
+    };
+    let encrypted = room.encryption_state().is_state_encrypted();
+    let (kind, key) = if encrypted {
+        ("m.room.encrypted".into(), "m.room.avatar:".to_owned())
+    } else {
+        (StateEventType::RoomAvatar, String::new())
+    };
+    let mut request = Request::new(room.room_id().to_owned(), kind, key);
+    request.format = StateEventFormat::Event;
+    let raw = match room.client().send(request).await {
+        Ok(response) => response.into_event(),
+        Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let content: Option<Value> = if encrypted {
+        let clear = room.decrypt_event(raw.cast_ref_unchecked::<OriginalSyncRoomEncryptedEvent>(), None).await?;
+        clear.raw().get_field("content")?
+    } else {
+        raw.get_field("content")?
+    };
+    if content.is_some_and(|c| c["url"] == uri.as_str()) {
+        return Ok(raw.get_field("event_id")?);
+    }
+    Ok(None)
 }
 
 // Some servers advertise Matrix 1.16 but still only send the older per-field
@@ -98,10 +170,15 @@ impl Actor {
         });
         Ok(())
     }
-    async fn upload_avatar(&self, client: &matrix_sdk::Client, id: &str) -> Result<OwnedMxcUri> {
+    async fn upload_avatar(
+        &self,
+        client: &matrix_sdk::Client,
+        id: &str,
+        config: Option<matrix_sdk::config::RequestConfig>,
+    ) -> Result<OwnedMxcUri> {
         let bytes = self.handle.media.avatar_draft(id)?;
         let size = bytes.len();
-        let request = client.media().upload(&mime::IMAGE_PNG, bytes, None);
+        let request = client.media().upload(&mime::IMAGE_PNG, bytes, config);
         let mut progress = request.subscribe_to_send_progress();
         let upload = request.into_future();
         tokio::pin!(upload);
@@ -168,7 +245,7 @@ impl Actor {
                     }
                     ProfileEdit::Topic(_) => bail!("only rooms have topics"),
                     ProfileEdit::Avatar(Some(id)) => {
-                        let uri = self.upload_avatar(client, &id).await?;
+                        let uri = self.upload_avatar(client, &id, None).await?;
                         self.check_account_avatar().await?;
                         Some(uri)
                     }
@@ -209,7 +286,7 @@ impl Actor {
                 }
                 ProfileEdit::Avatar(id) => {
                     ("avatar_url", match id {
-                        Some(id) => Some(self.upload_avatar(client, &id).await?.to_string()),
+                        Some(id) => Some(self.upload_avatar(client, &id, None).await?.to_string()),
                         None => None,
                     })
                 }
@@ -239,9 +316,16 @@ impl Actor {
             let can_avatar = !session.guest && member.can_send_state(StateEventType::RoomAvatar);
             match edit {
                 ProfileEdit::Read => {
+                    let events = json!({
+                        "name": synced_event(&room, StateEventType::RoomName).await?,
+                        "avatar": synced_event(&room, StateEventType::RoomAvatar).await?,
+                        "topic": synced_event(&room, StateEventType::RoomTopic).await?,
+                    });
                     // The SDK's display name trims explicit names and shortens aliases.
                     // Space settings need the full text, including any padding.
-                    let name = match room.name() {
+                    let explicit_name = room.name();
+                    let has_name = explicit_name.is_some();
+                    let name = match explicit_name {
                         Some(name) => name,
                         None if !room.is_space() => String::new(),
                         None => match room.canonical_alias() {
@@ -249,43 +333,64 @@ impl Actor {
                             None => room.display_name().await?.to_string(),
                         },
                     };
+                    let avatar = room.avatar_url();
+                    // A state PUT can reach the server even if its response is lost.
+                    let published = self.handle.media.room_avatar_upload(room.room_id())
+                        .filter(|(_, uri)| avatar.as_ref() == Some(uri))
+                        .map(|(draft, _)| draft);
                     return Ok(
-                        json!({"name":name, "topic":room.topic().unwrap_or_default(), "space":room.is_space(),
+                        json!({"name":name, "hasName":has_name, "topic":room.topic().unwrap_or_default(), "space":room.is_space(), "events":events,
                     "trustedRecipientOverride":room.trusted_recipient_override().await?,
                     "encryptionHelp":self.deployment.help_encryption_url.as_deref().unwrap_or("https://element.io/help#encryption"),
                     "reportEndpoint":self.deployment.bug_report_endpoint_url,
-                    "avatar":self.handle.media.avatar(room.avatar_url()), "canName":can_name, "canTopic":can_topic, "canAvatar":can_avatar}),
+                    "avatar":self.handle.media.avatar(avatar), "publishedDraft":published,
+                    "canName":can_name, "canTopic":can_topic, "canAvatar":can_avatar}),
                     );
                 }
                 ProfileEdit::Name(name) if can_name => {
                     let name = room_profile_name(&name, room.is_space()).to_owned();
-                    room.set_name(name.clone()).await?;
-                    return Ok(Value::String(name));
+                    let event = write_room_field(room, StateEventType::RoomName, json!({"name":name})).await?;
+                    return Ok(json!({"event":event, "value":name}));
                 }
                 ProfileEdit::Topic(topic) if can_topic => {
-                    // Encrypting state can exhaust the worker stack inside the
-                    // command handler. Keep both settings and /topic awaiting the write.
-                    tokio::spawn(async move {
-                        // The Markdown renderer adds an HTML representation even for "".
-                        let content = if topic.is_empty() {
-                            RoomTopicEventContent::new(topic)
-                        } else {
-                            RoomTopicEventContent::markdown(topic)
-                        };
-                        room.send_state_event(content).await
-                    }).await??;
+                    // The Markdown renderer adds an HTML representation even for "".
+                    let content = if topic.is_empty() {
+                        RoomTopicEventContent::new(topic)
+                    } else {
+                        RoomTopicEventContent::markdown(topic)
+                    };
+                    let event = write_room_field(room, StateEventType::RoomTopic, serde_json::to_value(content)?).await?;
+                    return Ok(json!({"event":event}));
                 }
                 ProfileEdit::Avatar(Some(id)) if can_avatar => {
-                    let uri = self.upload_avatar(client, &id).await?;
-                    room.set_avatar_url(&uri, None).await?;
-                    return Ok(json!(self.handle.media.avatar(Some(uri))));
+                    let media = &self.handle.media;
+                    let (uri, published) = match media.room_avatar_upload(room.room_id()) {
+                        Some((draft, uri)) if draft == id => {
+                            let event = published_avatar(&room, &uri).await?;
+                            (uri, event)
+                        }
+                        _ => {
+                            check_room_edit(&room, StateEventType::RoomAvatar).await?;
+                            // Keep the SDK's five minute timeout for the bounded PNG.
+                            let config = client.request_config().disable_retry().timeout(std::time::Duration::from_secs(300));
+                            let uri = self.upload_avatar(client, &id, Some(config)).await?;
+                            media.remember_room_avatar(&id, room.room_id(), &uri)?;
+                            (uri, None)
+                        }
+                    };
+                    let event = match published {
+                        Some(event) => event,
+                        None => write_room_field(room, StateEventType::RoomAvatar, json!({"url":uri})).await?,
+                    };
+                    return Ok(json!({"event":event, "value":media.avatar(Some(uri))}));
                 }
                 ProfileEdit::Avatar(None) if can_avatar => {
                     // The SDK's remove_avatar serializes {"url":null}. Element clears the event with {}.
-                    room.send_state_event_raw("m.room.avatar", "", json!({})).await?;
+                    let event = write_room_field(room, StateEventType::RoomAvatar, json!({})).await?;
+                    return Ok(json!({"event":event, "value":null}));
                 }
                 ProfileEdit::AvatarUrl(uri) if can_avatar => {
-                    room.set_avatar_url(&uri, None).await?;
+                    write_room_field(room, StateEventType::RoomAvatar, json!({"url":uri})).await?;
                 }
                 _ => bail!("your role cannot change this room setting"),
             }

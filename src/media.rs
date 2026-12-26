@@ -4,7 +4,7 @@ use matrix_sdk::{
     Client,
     attachment::BaseAudioInfo,
     media::{MediaFormat, MediaRequestParameters, MediaThumbnailSettings},
-    ruma::{OwnedMxcUri, TransactionId, events::room::MediaSource},
+    ruma::{OwnedMxcUri, OwnedRoomId, RoomId, TransactionId, events::room::MediaSource},
 };
 use std::{
     borrow::Cow,
@@ -134,11 +134,19 @@ struct Session {
     downloads: HashMap<String, Download>,
     link_previews: link_preview::Cache,
     ready_bytes: usize,
-    draft: Option<(String, Vec<u8>)>,
+    draft: Option<AvatarDraft>,
     attachments: HashMap<AttachmentTarget, Attachment>,
     voice_clocks: audio::VoiceClocks,
     playback: Option<audio::Playback>,
     video: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+struct AvatarDraft {
+    id: String,
+    png: Vec<u8>,
+    // Upload and publication are separate requests. Only this room can
+    // reuse its upload, and only while this selection is still current.
+    uploaded: Option<(OwnedRoomId, OwnedMxcUri)>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -382,7 +390,7 @@ impl Media {
             .filter(|s| s.id == session)
             .ok_or_else(|| anyhow::anyhow!("account changed"))?;
         let id = TransactionId::new().to_string();
-        s.draft = Some((id.clone(), png));
+        s.draft = Some(AvatarDraft { id: id.clone(), png, uploaded: None });
         Ok(id)
     }
 
@@ -507,9 +515,25 @@ impl Media {
             .unwrap()
             .as_ref()
             .and_then(|s| s.draft.as_ref())
-            .filter(|(key, _)| key == id)
-            .map(|(_, bytes)| bytes.clone())
+            .filter(|draft| draft.id == id)
+            .map(|draft| draft.png.clone())
             .ok_or_else(|| anyhow::anyhow!("choose an image first"))
+    }
+
+    pub fn room_avatar_upload(&self, room: &RoomId) -> Option<(String, OwnedMxcUri)> {
+        let guard = self.session.lock().unwrap();
+        let draft = guard.as_ref()?.draft.as_ref()?;
+        let (target, uri) = draft.uploaded.as_ref()?;
+        (target == room).then(|| (draft.id.clone(), uri.clone()))
+    }
+
+    pub fn remember_room_avatar(&self, id: &str, room: &RoomId, uri: &OwnedMxcUri) -> Result<()> {
+        let mut guard = self.session.lock().unwrap();
+        let draft = guard.as_mut().and_then(|s| s.draft.as_mut())
+            .filter(|draft| draft.id == id)
+            .ok_or_else(|| anyhow::anyhow!("picture selection changed"))?;
+        draft.uploaded = Some((room.to_owned(), uri.clone()));
+        Ok(())
     }
 
     pub fn avatar(&self, uri: Option<OwnedMxcUri>) -> Option<String> {
@@ -724,8 +748,8 @@ impl Media {
 
 impl Session {
     fn local_preview(&self, id: &str) -> Option<&Vec<u8>> {
-        if let Some((_, image)) = self.draft.as_ref().filter(|(key, _)| key == id) {
-            return Some(image);
+        if let Some(draft) = self.draft.as_ref().filter(|draft| draft.id == id) {
+            return Some(&draft.png);
         }
         self.attachments
             .values()
