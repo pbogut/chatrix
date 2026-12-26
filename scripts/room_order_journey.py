@@ -467,6 +467,7 @@ def element_sections(page, server, session):
     from playwright.sync_api import expect
     from urllib.parse import quote, unquote
     from urllib.request import Request, urlopen
+    from visual_journey import check_element_mention
 
     later = page.get_by_role("button", name="Later", exact=True)
     page.add_locator_handler(later, lambda: later.click())
@@ -491,6 +492,12 @@ def element_sections(page, server, session):
     expect(willow).to_be_focused()
     page.keyboard.press("ArrowLeft")
     expect(header).to_be_focused()
+    page.get_by_role("button", name="Collapse all sections").press("Enter")
+    chats = page.get_by_role("button", name="Toggle Chats section").first
+    expect(chats).to_have_attribute("aria-expanded", "false")
+    check_element_mention(chats, invitation=True)
+    page.get_by_role("button", name="Expand all sections").press("Enter")
+    expect(chats.get_by_test_id("notification-decoration")).to_have_count(0)
     def settings():
         page.get_by_role("button", name="User menu").first.click()
         page.get_by_role("menuitem", name="All settings", exact=True).click()
@@ -656,6 +663,7 @@ def section_keys(alice, server, until):
 
 def chatrix_sections(alice, until, open_element, new_desktop):
     from session_record_journey import account_data
+    from visual_journey import check_chatrix_mention
     def controls():
         return json.loads(alice.accessible_controls())
     def trees():
@@ -730,8 +738,12 @@ def chatrix_sections(alice, until, open_element, new_desktop):
     assert alice.button_bounds("Collapse all sections")[2:] == [28, 28]
     alice.press_button("Collapse all sections")
     until("all rows collapsed", lambda: not trees())
+    summary = alice.button_bounds("Expand Chats, invitation, mentions, 1 unread")
+    check_chatrix_mention(alice, summary, inset=8)
     alice.press_button("Expand all sections")
     until("all rows restored", lambda: len(trees()) == 3)
+    assert badge_area("Collapse Chats") == 0
+    alice.button_bounds("Workshop DM, 1 mentions")
     peer = open_element()
     def flat_list():
         assert peer.poll() is None, "Element exited before disabling sections"

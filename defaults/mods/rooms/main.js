@@ -1249,7 +1249,8 @@ export default class Rooms extends View {
     const badges = ({failed, invited, mentioned, count, markedUnread, activity, muted}) => h_flex().items_center().gap(4).text_color(colors.brand)
       .when(failed, el => el.child(svg("shipped/icons/alert.svg").w(20).h(20).text_color(colors.critical)))
       .when(invited, el => el.child(svg("shipped/icons/invitation.svg").w(20).h(20)))
-      .when(mentioned, el => el.child(div().font_semibold().text_size(18 + fontDelta).child("@")))
+      // Mentions and online presence both use Compound's --cpd-color-icon-accent-primary.
+      .when(mentioned, el => el.child(svg("shipped/icons/mention.svg").w(20).h(20).flex_none().text_color(colors.onlineIcon)))
       .when(count > 0 || markedUnread, el => el.child(h_flex().min_w(20).min_h(20).px(4).justify_center().items_center()
         .rounded(12).bg(colors.brand).text_color(colors.background).font_semibold().text_size(12 + fontDelta)
         .when(count > 0, counter => counter.child(count > 99 ? "99+" : String(count)))))

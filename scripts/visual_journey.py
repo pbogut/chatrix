@@ -123,6 +123,40 @@ def pair_files(output, theme):
     print(f"PASS: {theme} empty Files background differed by at most {delta} per channel. Hint starts: {left}.", flush=True)
 
 
+def check_element_mention(row, *, invitation=False):
+    from playwright.sync_api import expect
+
+    badge = row.get_by_test_id("notification-decoration")
+    expect(badge).to_have_text("1")
+    # A collapsed section can also have an invitation before the mention.
+    icons = badge.locator("svg")
+    expect(icons).to_have_count(2 if invitation else 1)
+    icon = icons.last
+    expect(icon).to_have_css("fill", "rgb(18, 154, 120)")
+    mention = icon.bounding_box()
+    counter = badge.get_by_text("1", exact=True).bounding_box()
+    assert mention["width"] == mention["height"] == counter["width"] == counter["height"] == 20, (mention, counter)
+    assert counter["x"] - mention["x"] == 24 and counter["y"] == mention["y"], (mention, counter)
+    print("Element mention and unread counter:", mention, counter, flush=True)
+
+
+def check_chatrix_mention(app, bounds, inset=20):
+    x, y, w, h = bounds
+    # The shipped SVG has a 2-unit inset in its 24-unit viewBox. At 20 px
+    # the opaque strokes span 16 px, centred 24 px before the counter.
+    crop = f"44x{h}+{x + w - inset - 44}+{y}"
+    pixels = subprocess.check_output(["import", "-window", app.window, "-crop", crop, "-depth", "8", "rgb:-"], env=app.env)
+    ink = [(i % 44, i // 44) for i, rgb in enumerate(zip(pixels[::3], pixels[1::3], pixels[2::3]))
+           if rgb == (18, 154, 120)]
+    icon = [(x, y) for x, y in ink if x < 20]
+    counter = [(x, y) for x, y in ink if x >= 24]
+    assert len(icon) >= 20 and len(counter) > 180, (crop, len(icon), len(counter))
+    assert len(icon) + len(counter) == len(ink), f"paint in the 4 px gap: {crop}"
+    xs, ys = zip(*icon)
+    assert (min(xs), max(xs), max(ys) - min(ys) + 1) == (2, 17, 16), (crop, icon)
+    print(f"PASS: {crop} matched Element's mention and 4 px gap. Accent pixels: icon {len(icon)}, counter {len(counter)}.", flush=True)
+
+
 def capture_element(page, shot):
     from playwright.sync_api import expect
 
@@ -167,9 +201,13 @@ def capture_element(page, shot):
                 expect(filters.get_by_role("option")).to_have_text(["Unreads", "People", "Rooms", "Mentions"])
                 expect(filters.get_by_role("listbox")).to_have_css("gap", "8px")
                 expect(filters).to_have_css("padding-bottom", "20px")
-            if theme == "dark" and width == 1120 and view == "home":
+            if width == 1120 and view in ("home", "dm"):
                 item = page.locator(".mx_RoomListItemView").filter(has_text="Workshop DM")
-                expect(item.get_by_test_id("notification-decoration")).to_contain_text("1")
+                expect(item).to_be_visible()
+                if view == "dm" or theme == "light":
+                    expect(item.get_by_test_id("notification-decoration")).to_have_count(0)
+            if theme == "dark" and width == 1120 and view == "home":
+                check_element_mention(item)
                 item.hover()
                 more = item.get_by_role("button", name="More Options")
                 bell = item.get_by_role("button", name="Notification options")
@@ -633,15 +671,19 @@ def capture_chatrix(app, output, until):
                 assert (w, h) == (52, 52)
                 ink = (128,137,148) if theme == "dark" else (101,109,119)
                 until("camera on the account avatar", lambda: app.color_area(ink, f"16x16+{x+37}+{y+37}") > 55)
-            if width == 1120 and view == "home":
-                dm = app.see("DM", left=70, right=410)
-                badge_area = f"52x28+377+{int(dm['top']) - 6}"
-                if theme == "dark":
+            if width == 1120 and view in ("home", "dm"):
+                unread = view == "home" and theme == "dark"
+                before = app.button_bounds("Workshop DM, 1 mentions" if unread else "Workshop DM", 68, 440)
+                x, y, w, h = before
+                badge_area = f"52x{h}+{x + w - 68}+{y}"
+                if unread:
+                    dm = app.see("DM", left=70, right=410)
                     until("unread DM has the green notification counter",
                           lambda: app.color_area((18, 154, 120), badge_area) > 180)
+                    check_chatrix_mention(app, before)
                     app.xdo("mousemove", "--window", app.window, int(dm["left"]), int(dm["top"]))
                     bx, by, bw, bh = app.button_bounds("Notification options: Workshop DM")
-                    until("hover replaced the unread count", lambda: app.color_area((18, 154, 120), badge_area) == 0)
+                    until("hover replaced both mention and count", lambda: app.color_area((18, 154, 120), badge_area) == 0)
                     app.run("import", "-window", app.window, str(output / "chatrix-room-actions.png"))
                     app.xdo("mousemove", "--window", app.window, bx + 2, by + 3, "click", 1)
                     for i, label in enumerate(["Match default settings", "All messages", "Mentions and keywords", "Mute room"]):
@@ -653,7 +695,6 @@ def capture_chatrix(app, output, until):
                     until("leaving the row restored its count", lambda: app.color_area((18, 154, 120), badge_area) > 180)
                     app.xdo("mousemove", "--window", app.window, int(dm["left"]), int(dm["top"]))
                     mx, my, mw, mh = app.button_bounds("More Options: Workshop DM")
-                    before = app.button_bounds("Workshop DM, 1 mentions")
                     app.xdo("mousemove", "--window", app.window, mx + mw - 2, my + 2, "click", 1)
                     for offset, label in [(0, "Mark Workshop DM as read"), (40, "Favourite Workshop DM"),
                                           (80, "Set low priority for Workshop DM"), (121, "Move Workshop DM to section"),
@@ -665,6 +706,7 @@ def capture_chatrix(app, output, until):
                     app.run("import", "-window", app.window, str(output / "chatrix-room-more-options.png"))
                     app.xdo("mousemove", "--window", app.window, width - 8, 8, "click", 1)
                     until("leaving More Options restored the count", lambda: app.color_area((18, 154, 120), badge_area) > 180)
+                    check_chatrix_mention(app, before)
                     print("PASS: More Options opened below the DM button. All five actions fit without moving the row. Outside dismissal restored its mention.", flush=True)
                     rx, ry = before[0] + 90, before[1] + 20
                     app.xdo("mousemove", "--window", app.window, rx, ry, "click", 3)
@@ -725,7 +767,8 @@ def capture_chatrix(app, output, until):
                     app.press_button("Show message previews: on")
                     until("DM preview hidden", lambda: "Welcome" not in preview_words())
                 else:
-                    assert app.color_area((0, 122, 97), badge_area) == 0, "the read DM still has a counter"
+                    accent = (18, 154, 120) if theme == "dark" else (0, 122, 97)
+                    assert app.color_area(accent, badge_area) == 0, "the read DM still has a mention or counter"
             assert app.button_bounds("Account menu") == [18, 12, 36, 36]
             rail_ink = (128,137,148) if theme == "dark" else (101,109,119)
             for label, top in (("Thread activity centre", 652), ("Quick settings", 696)):

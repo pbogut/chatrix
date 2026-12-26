@@ -523,7 +523,9 @@ Move to opens a submenu beside the room menu. `--visual` compares the 200 px pan
 
 The invitation's More Options menu copies a link, clears a manual unread flag without sending a receipt and opens confirmation before declining. Invitation sync omits room tags, so Rust caches them and refreshes them on menu open and after edits. `--invites` moves Aster through Favourites, Low priority and Wildflowers, checks a remote favourite and preserves an unrelated tag. `--visual` compares both shortcuts and six actions with Element.
 
-`--visual` gives each client a copy of the same seeded homeserver before either reads the DM. Both show a count of one on the DM and two on the Home rail badge, including the invitation. Opening the DM clears its list badge, reduces Home's count to one and shows the mentioned message on a highlighted background. The test checks the colors and counts in both themes at both widths. Opening the remaining invitation from Chatrix's Home badge and declining clears the badge without losing the workshop draft. The selected room has a separate edge marker in the list.
+`--visual` gives each client a copy of the same seeded homeserver before either reads the DM. In both 1120 px dark windows, Workshop DM's 20 px accent-colored mention icon starts at x=375. The counter shows one at x=399, leaving a 4 px gap. The test checks the icon separately from the counter. `--sections` checks the same pair beside the invitation in collapsed Chats. Expanding Chats removes the badges from the heading and restores the DM row.
+
+Opening the DM clears both the icon and the counter, reduces Home's count from two to one and shows the mentioned message on a highlighted background. `--visual` checks the Home count and message highlight in both themes at both widths. Opening the remaining invitation from Chatrix's Home badge and declining clears the badge without losing the workshop draft. The selected room has a separate edge marker in the list.
 
 `--themes` measures the text color of a link in the timeline. Switching between dark, light and a configured theme changes the link to the corresponding accent. Restart restores the configured color.
 
