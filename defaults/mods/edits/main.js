@@ -87,7 +87,8 @@ export default class EditHistory extends View {
       .on_action("edits-tab", cycle).on_action("edits-shift-tab", cycle)
       .child(div().font_semibold().child(t("Remove this edit?")))
       .child(div().truncate().child(version.body))
-      .when(!!page.removeError, el => el.child(div().text_color(colors.critical).child(page.removeError)))
+      .when(!!page.removeError, el => el.child(div().role("status").accessibility_label(page.removeError)
+        .text_color(colors.critical).child(page.removeError)))
       .child(h_flex().gap(8).justify_end()
         .child(action("cancel-remove", "Cancel", this.cancelFocus, cancel))
         .child(action("confirm-remove", "Remove", this.removeFocus, remove).text_color(colors.critical)));

@@ -559,7 +559,9 @@ export default class Timeline extends View {
            return d.child(replying ? this.replyMentions.editor(field, colors, !blocked, null, cx) : field);
          })
         .when(!blocked, d => d.child(button("Confirm " + this.mode, cx => this.submit(cx))))))
-      .when(!!this.error || this.busy, el => el.child(div().child(this.error || "Working…")));
+      .when(!!this.error || this.busy, el => el.child(div()
+        .when(this.mode === "Remove" && !!this.error, d => d.role("status").accessibility_label(this.error).text_color(colors.critical))
+        .child(this.error || "Working…")));
   }
   searchAll(cx, more) {
     const query = this.query.value().trim(), previous = this.globalResults;
