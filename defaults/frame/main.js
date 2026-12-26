@@ -236,15 +236,26 @@ export default class Account extends View {
     this.settingsBack = cx.focus_handle();
     this.shortcuts = new KeyboardPage();
     const page = open => (cx, p) => {
+      if (this.sessionControlsLocked()) return;
+      if (this.sessionPage) this.leaveSessions();
       this.keyboard = false;
       this.settingsBack.focus();
       open(cx, p);
     };
+    this.openAccount = page(cx => this.settingsTabs.focus(0, cx));
+    this.openKeyboard = page(cx => {
+      this.preferences = false;
+      this.keyboard = true;
+      this.shortcuts.scroll.scroll_to_y(0);
+      cx.notify();
+    });
+    const sessions = page(cx => {
+      this.sessionPage = true;
+      this.run(cx, "listSessions");
+    });
     this.settingsTabs = new SettingsTabs(cx, [
-      {name:"Account", icon:"account", open:cx => this.openAccount(cx)},
-      {name:"Sessions", icon:"devices", request:true, open:page(cx => {
-        this.sessionPage = true; this.run(cx, "listSessions");
-      })},
+      {name:"Account", icon:"account", open:this.openAccount},
+      {name:"Sessions", icon:"devices", request:true, open:sessions},
       {name:"Appearance", icon:"visible", open:page((cx, p) => {
         this.appearance = true; this.fontOptions = false; this.showSizes = false;
         this.font.set_value(p.systemFont); cx.notify();
@@ -254,7 +265,7 @@ export default class Account extends View {
         for (const {key, input} of this.delays) input.set_value(String(p[key]));
         this.preferences = true; cx.notify();
       })},
-      {name:"Keyboard", icon:"keyboard", open:cx => this.openKeyboard(cx)},
+      {name:"Keyboard", icon:"keyboard", open:this.openKeyboard},
       {name:"Sidebar", icon:"sidebar", open:page(cx => { this.sidebar = true; cx.notify(); })},
       {name:"Security & Privacy", icon:"lock", request:true, open:page(cx => {
         this.security = true; this.offlineDevice = null; this.run(cx, "offlineDevice");
@@ -270,9 +281,8 @@ export default class Account extends View {
     this.managerPage = initial.managerPage;
     this.stickersPage = initial.stickersPage;
     if (initial.sessionSettings && !initial.guest) {
-      this.sessionPage = true;
       this.linkDevice = initial.linkDeviceSettings;
-      this.run(cx, "listSessions");
+      sessions(cx);
     }
     if (initial.securitySettings && !initial.guest) {
       this.security = true;
@@ -490,17 +500,6 @@ export default class Account extends View {
     this.accountRulesRevision = details().pushRulesRevision;
     this.run(cx, "accountNotifications", "read");
   }
-  openAccount(cx) {
-    this.keyboard = false;
-    this.settingsTabs.focus(0, cx);
-  }
-  openKeyboard(cx) {
-    this.preferences = false;
-    this.keyboard = true;
-    this.shortcuts.scroll.scroll_to_y(0);
-    this.settingsBack.focus();
-    cx.notify();
-  }
   openReport(endpoint, cx) {
     this.report = {endpoint, issue:InputState.new(), context:InputState.new()};
     this.info = ""; this.error = ""; cx.notify();
@@ -536,6 +535,26 @@ export default class Account extends View {
     if (this.busy) return;
     this.membership = { banned, rows:[], revision:null, loading:false };
     this.expandedReason = null; this.unban = null; this.error = ""; cx.notify();
+  }
+  sessionControlsLocked() {
+    // A list read can be abandoned. Other actions may open a confirmation or start linking.
+    return !!(this.sessionPage && this.busy && !this.refreshingSessions);
+  }
+  leaveSessions() {
+    this.sessionRefresh?.cancel();
+    this.sessionRefresh = null;
+    this.sessionPage = false;
+    this.sessions = this.sessionEdit = null;
+    this.sessionName.set_value("");
+    this.currentOptions.open = this.otherOptions.open = this.filterMenu.open = false;
+    this.sessionsScroll.scroll_to_y(0);
+    this.sessionFilter = "All";
+    this.expandedDevices.clear();
+    this.selectedDevices.clear();
+    this.linkDevice = this.manualLink = false;
+    this.loginCheck.set_value("");
+    this.password.set_value("");
+    this.error = this.info = "";
   }
   editSessionName(device) {
     this.sessionEdit = {id:device.id, name:device.name || ""};
@@ -750,7 +769,7 @@ export default class Account extends View {
         if ((action === "verifySession" || action === "verifyCurrentSession") && this.sessionPage) {
           this.sessionVerification = {device:args[0], flow:result, current:action === "verifyCurrentSession"};
         }
-        if (action === "listSessions") this.applySessions(result);
+        if (action === "listSessions" && this.sessionPage) this.applySessions(result);
         if (action === "about") {
           if (this.feedback) {
             this.feedback.links = result;
@@ -765,7 +784,7 @@ export default class Account extends View {
           this.applySessions(await perform("listSessions"));
         }
       } catch (err) {
-        this.error = String(err.message ?? err);
+        if (action !== "listSessions" || this.sessionPage) this.error = String(err.message ?? err);
         // A successful rename closes the editor before reloading the list.
         // A failed reload belongs to the page, not the name field.
         if (action === "renameSession" && this.sessionEdit?.id === args[0]) {
@@ -803,10 +822,10 @@ export default class Account extends View {
             if (!this.identifiers.pending?.needsCode) this.emailCode.set_value("");
           } catch { /* Keep the original error and allow a manual refresh. */ }
         }
-        if (action === "listSessions") {
+        if (action === "listSessions" && this.sessionPage) {
           // Hide stale actions immediately. Only a previously loaded list
           // gets one retry, so persistent failures don't loop.
-          if (this.sessions && this.sessionPage && !this.sessionEdit) this.scheduleSessionRefresh(cx, 2000);
+          if (this.sessions && !this.sessionEdit) this.scheduleSessionRefresh(cx, 2000);
           this.sessions = null;
         }
         if (action === "recover") this.recoveryFailed = true;
@@ -816,6 +835,8 @@ export default class Account extends View {
       if (action === "listSessions" && this.linkDevice && this.sessionPage) {
         this.linkDevice = false;
         if (details().loginQrAvailability === "ready") {
+          this.refreshingSessions = false;
+          cx.notify();
           try { await perform("grantLoginQr"); }
           catch (err) { this.error = String(err.message ?? err); }
         } else this.manualLink = true;
@@ -849,7 +870,8 @@ export default class Account extends View {
       .when(id === "back-settings", el => el.track_focus(this.settingsBack))
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(title);
-    const signOut = () => button("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
+    const accountButton = (id, title, action) => button(id, title, action).disabled(!!this.busy);
+    const signOut = () => accountButton("logout", t("Sign out"), cx => this.run(cx, "reviewLogout"));
     const languageMenu = el => {
       const names = {en:"English", pl:"Polski"};
       return el.child(button("language", t("Application language") + ": " + names[language.effective], cx => {
@@ -1151,10 +1173,10 @@ export default class Account extends View {
     }
     const pairing = (chooseDevice = true) => {
       const panel = v_flex().gap(8).child(div().font_semibold().child(t("Device pairing")));
-      if (chooseDevice) panel.child(button("devices", t("Find my other devices"), cx => this.run(cx, "devices")))
+      if (chooseDevice) panel.child(accountButton("devices", t("Find my other devices"), cx => this.run(cx, "devices")))
         .children(s.devices.map(id => v_flex().gap(4)
-          .child(button("pair-" + id, t("Verify with {id}", {id}), cx => this.run(cx, "pair", id)))
-          .when(s.canPairQr, row => row.child(button("qr-" + id, t("Pair by QR with {id}", {id}), cx => this.run(cx, "pairQr", id))))));
+          .child(accountButton("pair-" + id, t("Verify with {id}", {id}), cx => this.run(cx, "pair", id)))
+          .when(s.canPairQr, row => row.child(accountButton("qr-" + id, t("Pair by QR with {id}", {id}), cx => this.run(cx, "pairQr", id))))));
       const status = {chooseQr:"Choose how to verify", showQr:"Scan this code with your other device",
         confirmScan:"Did you scan this code on your other device?", unsupported:"No compatible verification method"};
       if (v.phase) {
@@ -1187,7 +1209,6 @@ export default class Account extends View {
     };
     const homeRoomControls = el => accountAndDevice(el, "Spaces.allRoomsInHome", "Show all rooms in Home", "rooms in Home");
     let inlineError = false;
-    let showingSessionsList = false;
     let settingsTab;
     let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
        .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
@@ -1351,7 +1372,8 @@ export default class Account extends View {
           .child(label(warning).role("status").accessibility_label(warning))
           .child(button("setup-recovery", t("Review recovery"), cx => {
             if (this.busy) return;
-            this.logoutReview = null; this.sessionPage = false; this.editor = null;
+            if (this.sessionPage) this.leaveSessions();
+            this.logoutReview = null; this.editor = null;
             this.encryption = true; this.encryptionStatus = null; this.run(cx, "encryptionStatus");
           }).disabled(!!this.busy)))
         .child(button("confirm-logout", t("Confirm sign out of this device"), cx => this.run(cx, "logout")).disabled(!!this.busy))
@@ -1971,7 +1993,7 @@ export default class Account extends View {
       const otherDevices = devices.filter(d => !d.current);
       const others = otherDevices.filter(d => matchesSessionFilter(d, filter));
       const selectable = others.filter(d => !d.manageSession);
-      const filterDisabled = !!this.busy && !this.refreshingSessions;
+      const filterDisabled = this.sessionControlsLocked();
       if (!otherDevices.length || selected.size || filterDisabled) this.filterMenu.open = false;
       const clearSelection = () => { selected.clear(); this.password.set_value(""); };
       const confirmSignOut = (ids, cx) => {
@@ -1990,16 +2012,8 @@ export default class Account extends View {
         if (filterDisabled) return;
         this.sessionFilter = name; this.sessionEdit = null; clearSelection(); cx.notify();
       };
-      const leaveSessions = () => {
-        this.currentOptions.open = this.otherOptions.open = this.filterMenu.open = false;
-        this.sessionsScroll.scroll_to_y(0);
-        this.linkDevice = false;
-        this.manualLink = false;
-        this.sessionPage = false; this.sessionEdit = null;
-        this.sessionFilter = "All"; this.expandedDevices.clear(); clearSelection();
-      };
       const overview = v_flex().flex_none().gap(8).child(h_flex().flex_wrap().gap(8)
-        .child(button("back-settings", t("Back to settings"), cx => { leaveSessions(); cx.notify(); }))
+        .child(button("back-settings", t("Back to settings"), this.openAccount).disabled(filterDisabled))
         .child(button("refresh-sessions", t("Refresh sessions"), cx => this.run(cx, "listSessions"))))
         .child(linkNewDevice({
           availability:this.refreshingSessions && !this.sessions ? null : s.loginQrAvailability,
@@ -2028,9 +2042,8 @@ export default class Account extends View {
             review:cx => {
               if (filterDisabled) return;
               showFilter(name, cx);
-              // The title and overview precede the filtered list. Reveal it
-              // after layout, even if the current device is expanded.
-              this.sessionsScroll.scroll_to_item(2);
+              // The overview includes the expandable current device.
+              this.sessionsScroll.scroll_to_item(1);
             },
           }, p, t));
         }
@@ -2126,8 +2139,9 @@ export default class Account extends View {
           changeNotifications:(checked, cx) => this.run(cx, "sessionNotifications", d.id, checked, d.notificationTarget),
         }, p, t));
       };
-      showingSessionsList = true;
-      content.id("sessions-page").h_full().overflow_y_scrollbar().track_scroll(this.sessionsScroll);
+      settingsTab = "Sessions";
+      content = v_flex().id("sessions-page").h_full().gap(8).pr(14)
+        .overflow_y_scrollbar().track_scroll(this.sessionsScroll);
       overview.children(devices.filter(d => d.current).map(sessionCard));
       const list = v_flex().flex_none().gap(8).mb(16);
       if (otherDevices.length) {
@@ -3326,20 +3340,18 @@ export default class Account extends View {
         .child(button("back", t(s.avatarSettings && !s.room ? "Back to Home" : "Back to chat"), () => closeSettings())
           .track_focus(this.settingsBack))
         .when(s.mjolnir, el => el.child(button("policy-lists", "Ignored users", cx => { this.policyPage = true; this.viewPolicy = null; cx.notify(); })))
-        .child(button("my-profile", t("My profile"), cx => this.edit(cx, "account", "", t("My profile"))))
-        .when(!!s.room, el => el.child(button("room-profile", t("My room profile"), cx => this.edit(cx, "member", s.room, t("My room profile"))))
-          .child(button("room-settings", t("Room settings"), cx => this.edit(cx, "room", s.room, t("Room settings")))))
-        .when(s.space.startsWith("!"), el => el.child(button("space-settings", t("Space settings"), cx => this.edit(cx, "room", s.space, t("Space settings")))))
+        .child(accountButton("my-profile", t("My profile"), cx => this.edit(cx, "account", "", t("My profile"))))
+        .when(!!s.room, el => el.child(accountButton("room-profile", t("My room profile"), cx => this.edit(cx, "member", s.room, t("My room profile"))))
+          .child(accountButton("room-settings", t("Room settings"), cx => this.edit(cx, "room", s.room, t("Room settings")))))
+        .when(s.space.startsWith("!"), el => el.child(accountButton("space-settings", t("Space settings"), cx => this.edit(cx, "room", s.space, t("Space settings")))))
         .child(pairing());
       content.child(signOut());
     }
     const message = this.busy ? t("Working…") : (this.error || this.info || s.notice || "");
     if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.sessionPage || s.avatarSettings || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
-    if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy);
-    // The Sessions list needs a bounded viewport for its own scroll handle.
-    const frame = h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background);
-    if (!showingSessionsList) frame.overflow_y_scrollbar();
-    return frame.child(content);
+    if (settingsTab) return this.settingsTabs.render(settingsTab, content, p, t, this.busy, this.sessionControlsLocked());
+    return h_flex().id("account-frame").size_full().items_start().justify_center().bg(c.background)
+      .overflow_y_scrollbar().child(content);
   }
 }

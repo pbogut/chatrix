@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 from unittest.mock import patch
 
 
@@ -28,9 +29,34 @@ def link(app, new_desktop, root, capture, code_image, issuer, pin, provider_sess
     fresh.pick_file(None)
     app.press_button("Back to settings")
     app.press_button("Back to chat")
+    # Leave the direct entry while the initial /devices read is outstanding.
+    # This account can issue a real login code as soon as the read completes.
+    container = os.environ["CHATRIX_TEST_CONTAINER"]
+    subprocess.run(["docker", "pause", container], check=True)
+    try:
+        app.press_button("Account menu")
+        app.press_button("Link new device")
+        until("direct Sessions load", lambda: "Working…" in json.loads(app.accessible_controls("--status")))
+        tabs = json.loads(app.accessible_controls("--tabs"))
+        assert [name for name, selected, *_ in tabs if selected] == ["Sessions"], tabs
+        app.press_button("Keyboard")
+        app.button_bounds("Back to chat")
+        assert app.accessible_controls("--can-press", "Sessions").strip() == "false"
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True)
+    until("abandoned device read finished", lambda: app.accessible_controls("--can-press", "Sessions").strip() == "true")
+    tabs = json.loads(app.accessible_controls("--tabs"))
+    assert [name for name, selected, *_ in tabs if selected] == ["Keyboard"], tabs
+    app.press_button("Sessions")
+    until("fresh Sessions page", lambda: app.accessible_controls("--can-press", "Show QR code").strip() == "true")
+    assert not opened.exists() and "Cancel QR sign-in" not in json.loads(app.accessible_controls())
+    print("PASS: leaving Link new device during the initial read kept Keyboard open. Returning to Sessions waited for a new QR request.", flush=True)
+    app.press_button("Back to settings")
+    app.press_button("Back to chat")
     app.press_button("Account menu")
     app.press_button("Link new device")
     until("unused QR code for expiry", capture)
+    assert not json.loads(app.accessible_controls("--tabs"))
     until("Synapse expired the unused rendezvous", lambda: "Done" in json.loads(app.accessible_controls()), timeout=150)
     app.see("expired")
     app.press_button("Done")

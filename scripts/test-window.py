@@ -6798,6 +6798,10 @@ with ExitStack() as cleanup:
             x, y = tabs[0][2:4]
             assert all(tab[2:] == [x, y + 40*i, size, 40] for i, tab in enumerate(tabs)), tabs
             assert 0 <= x < x + size <= width and 0 <= y < y + 40*len(tabs) <= 740, tabs
+        def click_tab(name, width):
+            x, y, w, h = alice.button_bounds(name)
+            alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
+            check_tabs(name, width)
         check_tabs("Account", 1120)
         until("Account tab focused", lambda: "Account" in json.loads(alice.accessible_controls("--focused")))
         alice.run("import", "-window", alice.window, str(output / "chatrix-account-tabs-1120.png"))
@@ -6876,6 +6880,21 @@ with ExitStack() as cleanup:
         alice.xdo("key", "space")
         alice.button_bounds("Find my other devices")
         check_tabs("Account", 640)
+        focus_key("Down", "Sessions")
+        focus_key("Return", "Back to settings")
+        alice.button_bounds("Device details for Chatrix")
+        check_tabs("Sessions", 640)
+        alice.run("import", "-window", alice.window, str(output / "chatrix-sessions-tabs-640.png"))
+        focus_key("shift+Tab", "Sessions")
+        for name in settings_tabs[2:6]:
+            focus_key("Down", name)
+        check_tabs("Sessions", 640)
+        focus_key("space", "Back to settings")
+        check_tabs("Keyboard", 640)
+        click_tab("Sessions", 640)
+        alice.button_bounds("Refresh sessions")
+        click_tab("Account", 640)
+        alice.button_bounds("Find my other devices")
         alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
         check_tabs("Account", 1120)
         alice.press_button("My profile")
@@ -6886,7 +6905,7 @@ with ExitStack() as cleanup:
         alice.press_button("Device timeline overrides")
         alice.press_button("Back to Preferences")
         alice.press_button("Back to settings")
-        alice.press_button("Sessions")
+        click_tab("Sessions", 1120)
         until("current session loaded", lambda: alice.accessible_controls("--heading-bounds", "Current session").strip())
         until("session list ready", lambda: "Working…" not in json.loads(alice.accessible_controls("--status")))
         container = os.environ["CHATRIX_TEST_CONTAINER"]
@@ -6894,21 +6913,27 @@ with ExitStack() as cleanup:
         try:
             alice.press_button("Refresh sessions")
             until("pending refresh", lambda: "Working…" in json.loads(alice.accessible_controls("--status")))
-            alice.press_button("Back to settings")
-            alice.button_bounds("Keyboard")
-            assert alice.accessible_controls("--can-press", "Sessions").strip() == "false"
-            alice.press_button("Keyboard")
+            check_tabs("Sessions", 1120)
+            click_tab("Keyboard", 1120)
+            click_tab("Account", 1120)
+            for name in ("Sessions", "Find my other devices", "Sign out", "My profile"):
+                assert alice.accessible_controls("--can-press", name).strip() == "false", name
+            click_tab("Keyboard", 1120)
             alice.button_bounds("Back to settings")
-            check_tabs("Keyboard", 1120)
-            alice.press_button("Back to settings")
-            check_tabs("Account", 1120)
+            assert alice.accessible_controls("--can-press", "Sessions").strip() == "false"
         finally:
             subprocess.run(["docker", "unpause", container], check=True)
         until("Sessions available again", lambda: alice.accessible_controls("--can-press", "Sessions").strip() == "true")
+        check_tabs("Keyboard", 1120)
+        assert "Refresh sessions" not in json.loads(alice.accessible_controls())
+        click_tab("Sessions", 1120)
+        alice.button_bounds("Device details for Chatrix")
+        alice.press_button("Back to settings")
+        check_tabs("Account", 1120)
         alice.press_button("Back to chat")
         alice.button_bounds("Send message")
-        print("PASS: Account and Keyboard exposed 11 tabs at 220 × 40 and 40 × 40. Arrows wrapped, Home and End moved focus only. Enter opened Help & About and Space switched panels.", flush=True)
-        print("PASS: My profile and Device timeline overrides opened. Keyboard and Back to settings worked while a session refresh was waiting for Synapse.", flush=True)
+        print("PASS: Account, Keyboard and Sessions exposed 11 tabs at 220 × 40 and 40 × 40. Arrows wrapped, Home and End moved focus only. Enter, Space and clicks switched pages.", flush=True)
+        print("PASS: My profile and Device timeline overrides opened. Switching from Sessions to Keyboard during refresh kept Keyboard open after Synapse replied. Back to settings returned to Account.", flush=True)
         alice.type_message("Ced")
         def room_landmarks():
             focus_key("F6", "Home")
@@ -7788,6 +7813,7 @@ with ExitStack() as cleanup:
         resume.set()
         cleanup.callback(resume.set)
         renames = []
+        sign_out_retries = []
         def refuse_first_rename(path, body):
             if path.endswith("/devices") and not resume.is_set():
                 refreshing.set()
@@ -7796,6 +7822,8 @@ with ExitStack() as cleanup:
                 renames.append((path.rsplit("/", 1)[-1], json.loads(body)["display_name"]))
                 if len(renames) == 1:
                     return 403, {"errcode":"M_FORBIDDEN", "error":"Change rejected"}
+            if path.endswith("/delete_devices") and "auth" in (payload := json.loads(body)):
+                sign_out_retries.append(payload["auth"].get("password") == "wrong-password")
         laptop = Desktop("laptop", root, cleanup)
         laptop.login("alice", matrix_proxy(SERVER, cleanup, refuse_first_rename))
         laptop.open_settings()
@@ -7815,6 +7843,24 @@ with ExitStack() as cleanup:
         laptop.button_bounds("Device details for Desk")
         scroll_settings(laptop, True)
         laptop.see("Desk")
+        laptop.filter_sessions("Unverified")
+        laptop.press_checkbox("Select session Desk")
+        laptop.press_button("Device details for Desk")
+        laptop.press_button("Rename")
+        laptop.button_bounds("Cancel rename")
+        laptop.xdo("key", "ctrl+a", "type", "Unsaved")
+        laptop.press_button("Preferences")
+        laptop.button_bounds("Device timeline overrides")
+        laptop.press_button("Back to settings")
+        laptop.button_bounds("Find my other devices")
+        laptop.press_button("Sessions")
+        laptop.button_bounds("Show: All")
+        laptop.button_bounds("Device details for Desk")
+        assert not renames and "Cancel rename" not in json.loads(laptop.accessible_controls())
+        assert laptop.accessible_controls("--checked", "Select session Desk").strip() == "false"
+        assert laptop.button_bounds("Back to settings")[1] == 140
+        print("PASS: leaving Sessions for Preferences discarded the unsaved name, selection, filter, expansion and scroll position.", flush=True)
+        scroll_settings(laptop, True)
         laptop.focus_button("Show: All")
         laptop.xdo("key", "Down")
         def focused(label):
@@ -7860,19 +7906,22 @@ with ExitStack() as cleanup:
         laptop.press_button("Show all")
         laptop.button_bounds("Device details for Desk")
         scroll_settings(laptop, True)
+        # Left edge and usable width beside the tabs, excluding the scrollbar.
+        session_area = {1120:(342, 638), 640:(116, 466)}
         for width in (1120, 640, 1120):
             laptop.xdo("windowsize", "--sync", laptop.window, width, 740)
+            left, inner = session_area[width]
             def desk_tile():
                 x, y, w, h = laptop.checkbox_bounds("Select session Desk")
                 dx, dy, dw, dh = laptop.button_bounds("Device details for Desk")
-                if x < 0 or dx + dw > width or abs((x + dx + dw) - width) > 2:
+                if x != left + 16 or dx + dw != left + inner - 16:
                     return
                 assert w == h == dw == dh == 32 and y == dy, (x, y, w, h, dx, dy, dw, dh)
                 return x, y
             x, y = until("Desk controls aligned at " + str(width), desk_tile)
-            assert 0 < y < 708, (x, y)
+            assert 140 <= y < y + 32 <= 708, (x, y)
             cx, cy, cw, ch = json.loads(laptop.accessible_controls("--group-bounds", "Unverified session: Chatrix"))
-            assert cx == x - 16 and cw == min(638, width - 40), (width, cx, cw)
+            assert (cx, cw) == (left, inner), (width, cx, cw)
             for label in ("Learn more about verification: Chatrix", "Verify session"):
                 bx, by, bw, bh = laptop.button_bounds(label)
                 assert cx < bx < bx + bw < cx + cw and cy < by < by + bh < cy + ch, (label, bx, by, bw, bh)
@@ -7900,6 +7949,7 @@ with ExitStack() as cleanup:
         laptop.button_bounds("Learn more about verification: Desk")
         laptop.button_bounds("Learn more about verification: Chatrix")
         scroll_settings(laptop, False)
+        reveal_settings_button(laptop, "Device details for Chatrix", until, margin=145)
         current = "Current session: Chatrix · " + second_id
         x, y, w, h = json.loads(laptop.accessible_controls("--status-bounds", current))
         assert 0 < y < 740, (x, y, w, h)
@@ -7913,15 +7963,16 @@ with ExitStack() as cleanup:
         laptop.xdo("mousemove", "--window", laptop.window, 80, 60)
         for width in (1120, 640, 1120):
             laptop.xdo("windowsize", "--sync", laptop.window, width, 740)
+            left, inner = session_area[width]
             def expanded_bounds():
                 x, y, w, h = laptop.button_bounds("Hide details for Chatrix")
-                if abs(x + w - (width + min(638, width - 40)) // 2) > 1:
+                if x + w != left + inner:
                     return
                 right = x + w - 25
                 for device, inset in ((second_id, 56), (first_id, 88 + 16)):
                     label = "Session ID: " + device
                     mx, my, mw, mh = json.loads(laptop.accessible_controls("--status-bounds", label))
-                    assert mx == width - x - w + inset + 25, (width, label, mx, x)
+                    assert mx == left + inset + 25, (width, label, mx, x)
                     assert mx + mw == right - (0 if device == second_id else 16), (width, label, mx, mw)
                 return True
             until("expanded cards fit at " + str(width), expanded_bounds)
@@ -7949,7 +8000,7 @@ with ExitStack() as cleanup:
         assert renames == [(second_id, "Lilac")], renames
         laptop.button_bounds("Hide details for Chatrix")
         laptop.check_focused_text("Lilac")
-        reveal_settings_button(laptop, "Save name", until, margin=40)
+        reveal_settings_button(laptop, "Save name", until, margin=180)
         ex, ey, ew, eh = json.loads(laptop.accessible_controls("--status-bounds", failed))
         sx, sy, sw, sh = laptop.button_bounds("Save name")
         assert ex == sx and 0 < ey < ey + eh <= sy < 740, (ex, ey, eh, sx, sy)
@@ -7980,7 +8031,9 @@ with ExitStack() as cleanup:
         archived = new_session("Archive")
         fern = new_session("Fern")
         laptop.press_button("Refresh sessions")
+        laptop.button_bounds("Device details for Fern")
         laptop.press_checkbox("Select session Desk")
+        laptop.checkbox_bounds("Deselect session Desk")
         laptop.press_button("Device details for Fern")
         laptop.button_bounds("Hide details for Fern")
         assert "This session has no available encryption keys for verification." in json.loads(laptop.accessible_controls("--status"))
@@ -7988,19 +8041,30 @@ with ExitStack() as cleanup:
         laptop.see("encryption")
         laptop.press_button("Back to sessions")
         laptop.press_button("Sign out session Fern")
+        laptop.button_bounds("Confirm sign out")
+        assert not json.loads(laptop.accessible_controls("--tabs"))
+        laptop.click("password", 30)
+        laptop.xdo("type", "CancelledPassword")
         laptop.press_button("Cancel sign out")
-        assert laptop.accessible_controls("--checked", "Deselect session Desk").strip() == "true"
+        until("Desk still selected after cancelling sign-out", lambda:
+              laptop.accessible_controls("--checked", "Deselect session Desk").strip() == "true")
         def who(device):
             return Request(SERVER + "/_matrix/client/v3/account/whoami",
                            headers={"Authorization":"Bearer " + device["access_token"]})
         with urlopen(who(fern)) as response:
             assert json.load(response)["device_id"] == fern["device_id"]
+        laptop.press_button("Account")
+        laptop.button_bounds("Find my other devices")
+        laptop.press_button("Sessions")
+        laptop.press_button("Device details for Fern")
         laptop.press_button("Sign out session Fern")
         laptop.click("password", 30)
+        # Type without clearing: no part of the cancelled password may be submitted.
         laptop.xdo("type", "wrong-password")
         laptop.press_button("Confirm sign out")
         rejected = "The homeserver rejected your password. Try again."
         until("password rejected", lambda: rejected in json.loads(laptop.accessible_controls("--status")))
+        assert sign_out_retries == [True]
         assert session_ids(laptop, "Sign out: ") == {fern["device_id"]}
         with urlopen(who(fern)) as response:
             assert json.load(response)["device_id"] == fern["device_id"]
@@ -8034,15 +8098,16 @@ with ExitStack() as cleanup:
         scroll_settings(laptop, False)
         for width in (640, 1120):
             laptop.xdo("windowsize", "--sync", laptop.window, width, 740)
+            reveal_settings_button(laptop, inactive_label, until, margin=160)
             def recommendation_visible():
                 cards = [json.loads(laptop.accessible_controls("--group-bounds", name + " sessions"))
                          for name in ("Unverified", "Inactive")]
-                if any(w != min(638, width - 40) for _, _, w, _ in cards):
+                if any((x, w) != session_area[width] for x, _, w, _ in cards):
                     return
                 assert cards[1][1] - cards[0][1] - cards[0][3] == 48, cards
                 x, y, w, h = cards[1]
                 bx, by, bw, bh = laptop.button_bounds(inactive_label)
-                assert 0 < y < by < by + bh < y + h < 740 and bx == x + 73 and bx + bw < x + w
+                assert 135 < y < by < by + bh < y + h < 708 and bx == x + 73 and bx + bw < x + w
                 return bx + bw // 2, by + bh // 2
             centre = until("visible inactive recommendation", recommendation_visible)
             laptop.run("import", "-window", laptop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/recommendations-{width}.png")
@@ -8083,7 +8148,7 @@ with ExitStack() as cleanup:
         current_options = "Options: Current session"
         other_options = "Options: Other sessions"
         all_others = f"Remove all other sessions ({len(other_ids)})"
-        reveal_settings_button(laptop, current_options, until)
+        reveal_settings_button(laptop, current_options, until, margin=145)
         laptop.focus_button(current_options)
         laptop.xdo("key", "Return")
         focused("Remove this device")
@@ -8105,7 +8170,7 @@ with ExitStack() as cleanup:
         laptop.press_button("About inactive sessions")
         laptop.see("days")
         laptop.press_button("Back to sessions")
-        assert "Remove 1 session" in json.loads(laptop.accessible_controls())
+        laptop.button_bounds("Remove 1 session")
         scroll_settings(laptop, False)
         laptop.focus_button(f"View all unverified sessions ({len(other_ids)})")
         laptop.xdo("key", "Return")
@@ -8116,8 +8181,9 @@ with ExitStack() as cleanup:
         assert any("their identity. Verify your current session before verifying others." in s
                    for s in json.loads(laptop.accessible_controls("--status")))
         laptop.press_button("Back to sessions")
-        print("PASS: recommendations counted the other unverified devices and one inactive device. Each opened its matching list. Reading an explanation preserved selection; switching filters cleared it.", flush=True)
+        laptop.button_bounds("Show: Unverified")
         assert session_ids(laptop) == other_ids
+        print("PASS: recommendations counted the other unverified devices and one inactive device. Each opened its matching list. Reading an explanation preserved selection; switching filters cleared it.", flush=True)
         laptop.press_checkbox("Select all shown")
         laptop.press_button("Cancel selection")
         laptop.checkbox_bounds("Select all shown")
@@ -8135,8 +8201,9 @@ with ExitStack() as cleanup:
         laptop.press_button("Cancel selection")
         laptop.filter_sessions("Inactive", "Unverified")
         scroll_settings(laptop, True)
+        reveal_settings_button(laptop, other_options, until, margin=145)
         ox, oy, ow, oh = laptop.button_bounds(other_options)
-        assert 0 < oy < oy + oh < 740, (ox, oy, ow, oh)
+        assert 140 <= oy < oy + oh <= 708, (ox, oy, ow, oh)
         laptop.xdo("mousemove", "--window", laptop.window, ox + ow // 2, oy + oh // 2, "click", 1)
         remove = f"Remove {len(other_ids)} sessions"
         focused(remove)
@@ -8178,9 +8245,9 @@ with ExitStack() as cleanup:
             x, y, w, h = laptop.button_bounds("Show: All")
             if x + w > 640:
                 return
-            if 0 <= y and y + h <= 480:
+            if 140 <= y and y + h <= 448:
                 return x + w // 2, y + h // 2
-            laptop.xdo("mousemove", "--window", laptop.window, 100, 240, "click", 5 if y > 0 else 4)
+            laptop.xdo("mousemove", "--window", laptop.window, 330, 240, "click", 5 if y > 140 else 4)
         centre = until("visible Show: All at maximum text size", visible_trigger)
         laptop.xdo("mousemove", "--window", laptop.window, *centre, "click", 1)
         focused("All")
@@ -8205,12 +8272,14 @@ with ExitStack() as cleanup:
                          headers={"Authorization": "Bearer " + session["session"]["access_token"]})
         from identity_journey import scroll_settings
         scroll_settings(laptop, False)
+        reveal_settings_button(laptop, "Device details for Lilac", until, margin=145)
         x, y, w, h = laptop.button_bounds("Device details for Lilac")
         laptop.xdo("mousemove", "--window", laptop.window, x + w//2, y + h//2, "click", 1)
         laptop.button_bounds("Hide details for Lilac")
         laptop.focus_button("Sign out")
         laptop.xdo("key", "Return")
         laptop.see("lose")
+        assert not json.loads(laptop.accessible_controls("--tabs"))
         laptop.click("Cancel", buttons=True)
         with urlopen(whoami) as response:
             assert json.load(response)["device_id"] == second_id

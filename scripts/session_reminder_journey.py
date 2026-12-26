@@ -62,6 +62,9 @@ def run(alice, new_device, until, server, cleanup):
     assert later not in buttons()
     fresh, tablet = create("tablet", "No")
     def show_unverified():
+        alice.button_bounds("Refresh sessions")
+        tabs = json.loads(alice.accessible_controls("--tabs"))
+        assert [name for name, selected, *_ in tabs if selected] == ["Sessions"], tabs
         alice.filter_sessions("Unverified")
         until("both named devices in the unverified filter",
               lambda: all("Pair by QR with " + id in buttons() for id in (old, fresh)))
@@ -86,6 +89,8 @@ def run(alice, new_device, until, server, cleanup):
     assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in json.loads(laptop.accessible_controls()))
     laptop.filter_sessions("Unverified")
     laptop.press_button("Verify session")
+    laptop.button_bounds("Open Encryption")
+    assert not json.loads(laptop.accessible_controls("--tabs"))
     laptop.press_button("Open Encryption")
     laptop.button_bounds("Copy fingerprint")
     laptop.press_button("Back to sessions")
@@ -134,7 +139,7 @@ def run(alice, new_device, until, server, cleanup):
     assert not any(b.startswith(("Verify session ", "Pair by QR with ")) for b in buttons())
     assert "Your current session is ready for secure messaging." in json.loads(alice.accessible_controls("--status"))
     help_label = "Learn more about verification: Chatrix · " + trusted
-    reveal_settings_button(alice, help_label, until, margin=64)
+    reveal_settings_button(alice, help_label, until, margin=160)
     for width in (640, 1120):
         alice.xdo("windowsize", "--sync", alice.window, width, 740)
         def trust_visible():
@@ -142,7 +147,7 @@ def run(alice, new_device, until, server, cleanup):
             if not bounds:
                 return
             x, y, w, h = json.loads(bounds)
-            if w != min(638, width - 40):
+            if w != {640:466, 1120:638}[width]:
                 return
             bx, by, bw, bh = alice.button_bounds(help_label)
             assert 0 < x < bx < bx + bw < x + w < width and 0 < y < by < by + bh < y + h < 740

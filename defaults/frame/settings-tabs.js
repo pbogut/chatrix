@@ -12,7 +12,7 @@ export class SettingsTabs {
     this.scroll.scroll_to_item(index);
     cx.notify();
   }
-  render(active, panel, p, t, busy) {
+  render(active, panel, p, t, busy, locked = false) {
     const {colors:c, fontDelta} = p;
     const compact = window.viewport_size().width <= 1024;
     const width = compact ? 40 : 220;
@@ -20,12 +20,12 @@ export class SettingsTabs {
     const count = this.items.length;
     const tabs = v_flex().id("settings-tabs").role("tab_list").accessibility_label(t("Settings"))
       .w(width).h_full().flex_none().overflow_y_scroll().track_scroll(this.scroll)
-      .key_context("ChatrixShortcuts").on_action("shortcuts-escape", () => closeSettings())
+      .key_context("ChatrixShortcuts").on_action("shortcuts-escape", () => { if (!locked) closeSettings(); })
       .on_action("shortcuts-home", (_, cx) => this.focus(0, cx))
       .on_action("shortcuts-end", (_, cx) => this.focus(count - 1, cx));
     for (const [i, {name, icon, open, request, handle}] of this.items.entries()) {
       const label = t(name), selected = active === name;
-      const disabled = !!(request && busy);
+      const disabled = !!(locked || (request && busy && !selected));
       const hint = compact && name === focused;
       const background = selected ? c.field : c.background;
       // GPUI activates focused click targets on Enter and Space. Keep arrow
