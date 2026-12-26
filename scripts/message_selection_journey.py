@@ -292,6 +292,9 @@ def run(alice, bob, until, server):
         return value if value.startswith("https://matrix.to/") and reply_id in unquote(value) else None
     link = until("thread reply permalink", copied_reply_link)
     thread_menu("Share")
+    # The thread menu also has a Copy link action until Share opens.
+    until("Share opened on the selected reply", lambda:
+          alice.accessible_controls("--checked", "Link to selected message").strip() == "true")
     alice.press_button("Copy link")
     until("copied thread share link", lambda: "Link copied" in json.loads(alice.accessible_controls()))
     until("Share copied the same reply permalink", lambda: clipboard() == link)
@@ -377,13 +380,19 @@ def run(alice, bob, until, server):
     thread_menu("Remove", "Violet")
     prompt_input("Confirm Remove")
     alice.xdo("type", "Duplicate reply")
-    alice.press_button("Confirm Remove")
+    close_thread_prompt("Confirm Remove")
     def redacted():
         return api("/event/" + quote(thread_id, safe=""))["unsigned"].get("redacted_because")
     reason = until("thread reply redacted", redacted)
     assert reason["content"]["reason"] == "Duplicate reply"
-    alice.click("Send", left=800)
-    next_reply = until("preserved thread draft delivered", lambda: sent("NextReply"))
+    # Synapse can show the redaction while the thread still disables Send.
+    try:
+        alice.press_button("Send")
+        next_reply = until("preserved thread draft delivered", lambda: sent("NextReply"))
+    except AssertionError:
+        alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/next-reply-failure.png")
+        print("Thread after removal:", alice.accessible_controls("--text"), flush=True)
+        raise
     assert next_reply["body"] == "NextReply" and next_reply["m.relates_to"]["event_id"] == first
     alice.see("RoomDraft", left=440, right=800)
     print("PASS: edited a multiline thread reply, cancelled its removal, then redacted it with a reason. Both composers kept their drafts.", flush=True)

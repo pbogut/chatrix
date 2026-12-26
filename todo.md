@@ -659,6 +659,8 @@ After restart the room and thread drafts kept their selected mentions. The dismi
 
 `--room-mentions` also changed the selected offsets without changing either draft's text. Clearing the room and thread selections kept both events out of Alice's feed, even when an old restore callback ran late. Fresh selections worked after reloading the mods. Both multiline edits kept the second-line `@room` and put the room flag only in `m.new_content.m.mentions`. Neither edit alerted Alice again. Selecting `@room` in `/confetti Congratulations @room` notified Alice at 50. A literal and a selection followed by demotion to 49 stayed quiet.
 
+The companion checks passed with the default worker stack. `--drafts` and `--keyboard` restored the right room draft after a mod change. `--edit-keys`, `--message-selection` and `--threads` kept the two composers independent across edits and restarts. `--formatting` preserved a mention through Undo and Redo.
+
 The room editor starts 42 px from the left in both encrypted and unencrypted rooms. Emoji and More stay together. The paperclip moves into More when the room is at most 500 px wide or the thread is at most 400 px wide. Chatrix keeps Send and the Markdown formatting button. Its native recorder works in narrow panels, and threads can post polls. Element hides both of those actions in narrow threads.
 
 `--accessibility` opened More with People visible, checked all six actions in order and closed the menu with Escape. Alice typed Calen, resized across the 500 and 501 px boundary, then typed dula without refocusing. Bob decrypted Calendula. `--element-media` played a voice recording in each direction and checked the video poster and playback in Element.

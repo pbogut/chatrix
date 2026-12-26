@@ -1229,6 +1229,8 @@ The fixture also cleared a selection inside each Enter handler, before the next 
 
 The room and thread editors opened `Canyon` and `Brook` with `@room Meadow` on the second line. Shift+Enter added a third line. Each `m.replace` targeted the original event, kept both line breaks and carried `{"room":true}` only in `m.new_content.m.mentions`. The top-level `m.mentions` was empty. Alice's feed included both originals and neither edit.
 
+`--edit-keys` checked Up and Down in both editors. `--message-selection` restored a multiline thread edit beside the two unsent drafts, sent one replacement and later delivered `NextReply` under the original root. `--threads` checked that Ctrl+Enter sent both lines after restart and left the room draft intact.
+
 Element's [message composer](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/rooms/SendMessageComposer.tsx) attaches mentions to effect commands. Both clients sent `nic.custom.confetti` with the command prefix removed. At power 50 Bob selected `@room` in `/confetti Congratulations @room`. Synapse stored `Congratulations @room` with `m.mentions.room: true` and Alice received the alert. Escape and a demotion to 49 after selection each produced an empty `m.mentions` and no alert.
 
 `--effects` checked the other direction. Bob's client received all six effect types without a selected mention. Each carried `m.mentions: {}`, including the `m.emote` fallback for `/snowfall` without an argument.
