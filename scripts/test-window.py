@@ -631,7 +631,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Password", 30)
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
-        if sys.argv[1:] in (["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"]):
+        if sys.argv[1:] in (["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"]):
             # The sections announcement can obscure the workshop title.
             self.button_bounds("Room info: Encrypted workshop")
         else:
@@ -1650,6 +1650,17 @@ with ExitStack() as cleanup:
     elif sys.argv[1:] == ["--privileged-picker"]:
         from privileged_picker_journey import chatrix
         chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
+        sys.exit(0)
+    elif sys.argv[1:] == ["--redaction-levels"]:
+        from redaction_levels_journey import chatrix
+        bob = Desktop("bob", root, cleanup)
+        try:
+            chatrix(alice, bob, SERVER, until)
+        except Exception:
+            for app in (alice, bob):
+                print(app.name, app.accessible_controls("--text"), app.accessible_controls(), flush=True)
+                app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/redaction-{app.name}-failure.png")
+            raise
         sys.exit(0)
     elif sys.argv[1:] == ["--unban-permissions"]:
         from unban_permissions_journey import chatrix

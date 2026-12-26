@@ -467,7 +467,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker", "--join-requests", "--requests-off", "--permission-defaults") else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--redaction-levels", "--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker", "--join-requests", "--requests-off", "--permission-defaults") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     if not resume_device:
@@ -533,6 +533,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     assert page.evaluate("window.mxMatrixClientPeg.get().getDeviceId()") == resume_device
                     if on_room:
                         return on_room(page)
+                    if mode == "--redaction-levels":
+                        from redaction_levels_journey import element_restart
+                        element_restart(page)
+                        return
                     if mode == "--conditional-tabs":
                         from conditional_tabs_journey import element_restart
                         element_restart(page, labs)
@@ -549,7 +553,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--reference", "--visual", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults")
+                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -649,6 +653,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     shot("room")
                     if on_room:
                         on_room(page)
+                        return session["device_id"]
+                    if mode == "--redaction-levels":
+                        from redaction_levels_journey import element
+                        element(page, server, session, shot)
                         return session["device_id"]
                     if mode == "--room-tabs":
                         from room_tabs_journey import element
@@ -1248,5 +1256,5 @@ if __name__ == "__main__":
     for federate, advanced in deployments:
         with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
             device = capture(Path(tmp), output, mode, federate=federate, advanced=advanced)
-            if mode == "--recovery-indicator":
+            if mode in ("--recovery-indicator", "--redaction-levels"):
                 capture(Path(tmp), output, mode, resume_device=device)
