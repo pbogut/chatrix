@@ -91,9 +91,6 @@ taffy = { path = "vendor/taffy" }
 zed-xim = { path = "vendor/zed-xim" }
 xim-ctext = { path = "vendor/xim-ctext" }
 
-[patch."https://github.com/longbridge/quickjs-jit"]
-quickjs-jit-runtime = { path = "vendor/quickjs-jit-runtime" }
-
 [profile.dev]
 debug = 0
 incremental = false
