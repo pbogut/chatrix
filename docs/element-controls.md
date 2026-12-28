@@ -413,7 +413,7 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Remove users | `kick`, 50 | Both. Who can remove lower-powered members and deny knocks. Also required to unban. | `--unban-permissions` edits 50 to 0 and back in both clients. Alice sets 75 in Chatrix and Bob sees read-only 75. `--moderation` checks removal. |
 | Ban users | `ban`, 50 | Both. Who can ban lower-powered users and see Unban in Element. Synapse also checks `kick` and target power for unban. | `--unban-permissions` repeats both edits for `ban` independently and restores 50 after 75. `--moderation` checks banning and lifting a ban. |
 | Remove messages sent by others | `redact`, 50 | Room. Removing another sender's event requires both this level and permission to send a redaction. | [Redaction checks](#removing-your-own-and-other-peoples-messages) change `redact` from 50 to 0 while the send level stays at 50. A member still cannot remove either message. |
-| Notify everyone | `notifications.room`, 50 | Room. Power needed for a room-wide mention to notify members. | `--room-mentions` reads 50 in Element Desktop. Alice changes 50 to 0 and back in Chatrix, reopening after restart. Synapse keeps every other field, including a sibling in `notifications`. Bob's open picker follows both changes. See [Room mentions](#room-mentions). |
+| Notify everyone | `notifications.room`, fixed fallback 50 | Room. Power needed for a room-wide mention to notify members. | [`--notify-level`](#notify-everyone) checks both editors, cancellation, demotion, refused writes, retry and restart. [`--room-mentions`](#room-mentions) checks 50 to 0 and back in Chatrix and verifies delivery. |
 | Change room / space avatar | `events[m.room.avatar]`, state | Both. Upload or clear the shared picture. | Gap. `--spaces` saves an avatar at existing power. |
 | Change room / space name | `events[m.room.name]`, state | Both. Rename the room or space. | Gap. `--spaces` checks the rename. |
 | Change main address for the room / space | `events[m.room.canonical_alias]`, state | Both. Edit main and other published addresses. | Gap. `--addresses` checks different roles without editing the threshold. |
@@ -431,6 +431,18 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Join Element Call calls | `events[org.matrix.msc3401.call.member]`, state | Room only. Send call membership. Same branding and generic label rule. | Gap. `--room-calls` checks membership writes through Voice & Video. |
 | Modify widgets | `events[im.vector.modular.widgets]`, state | Room only. Add, update or remove shared widgets. | Gap: change the threshold and retry a widget edit. |
 | Send *type* events | Other existing `events[type]` entries, no synthetic default row | Both. Sets a threshold for that literal event type, for both state and messages. | [`--permission-defaults`](#inherited-and-explicit-permissions) sets `org.example.flower` to 37 in Chatrix and 0 in Element. Bob's custom state writes in both targets and message writes in Garden fail at 37 and succeed at 0. |
+
+### Notify everyone
+
+[`scripts/test-synapse --notify-level`](../scripts/notify_level_journey.py) opens Garden on one Synapse server in Chatrix and Element Desktop 1.12.25. The two Noto Sans comparisons in `CHATRIX_TEST_ARTIFACTS` show 49 in `pair-notify-level.png` and 43 in `pair-notify-restart.png`.
+
+With `state_default` at 17 and only `org.example.other: 27` under `notifications`, Element showed Moderator 50. Chatrix marked 50 inherited. Cancelling Alice's proposed 49 kept the same power event ID. She then confirmed an explicit 50 and changed it to 49. Each save changed only `notifications.room`. Element's open selector followed to 49. Bob at 49 gained the `@room` option in both clients. Chatrix showed it without retyping `@roo`.
+
+At level 50, Bob entered 37 in Element. Enter saved immediately and Alice's list showed 37. The [Element tab][room-roles] also wrote eight missing event defaults: `m.room.topic`, `m.room.pinned_events`, `m.space.child`, `im.vector.modular.widgets`, `org.matrix.msc3401.call` and `org.matrix.msc3401.call.member` at 17, plus `m.reaction` and `m.room.redaction` at 0. Synapse kept the sibling notification rule, the custom event at 42 and the nested extension.
+
+Demoting Bob to 36 while Element's next PUT was in flight produced `403 M_FORBIDDEN`. After dismissing the error he saw 37 disabled and his Chatrix picker lost `@room`. Restoring 50 brought it back. Retrying in Element saved 41.
+
+With Chatrix sync held, demotion before **Confirm change** stopped the proposed 43 before PUT. Demotion after submission produced a real Synapse 403. Both times the demotion event stayed current and **Refresh** showed read-only 41 before sync resumed. After promotion Bob reviewed 43 again. The single successful retry kept a newer sibling value of 28 and both `lime` and `mint` in the extension. Both clients restarted on the same devices, showed 43 and offered `@room` without rewriting the power event.
 
 ### Inherited and explicit permissions
 
