@@ -6,6 +6,7 @@ import time
 from urllib.parse import quote
 
 from devtools_journey import matrix
+from session_record_journey import account_data
 
 
 def element(page, shot):
@@ -440,21 +441,34 @@ def exercise(alice, bob, server, until, open_element):
         import { View } from "gpui-kit";
         import { Button, h_flex } from "gpui-base";
         import { composerDraft, draftRoomMentions, selectedRoom, setComposerDraft, threadConversation } from "chatrix";
+        import { messageEditDraft, setMessageEditDraft, presentation } from "chatrix";
         export default class Controls extends View {
-          render() {
+          render(cx) {
             const thread = threadConversation();
             const row = h_flex();
             function controls(name, text, root) {
-              const label = name + " " + JSON.stringify(draftRoomMentions(root));
-              const set = positions => setComposerDraft(selectedRoom(), text, root, positions);
+              const edit = messageEditDraft(root);
+              if (edit) text = edit.text;
+              const label = (edit ? "Edit " : "") + name + " " + JSON.stringify(edit?.roomMentions ?? draftRoomMentions(root))
+                + (edit && text.endsWith("!") ? "!" : "");
+              const set = positions => edit ? setMessageEditDraft(selectedRoom(), edit.eventId, text, root, positions)
+                                            : setComposerDraft(selectedRoom(), text, root, positions);
               row.child(Button.new(name).accessibility_label(label).on_click(() => set([])).child(label));
-              if (text.indexOf("@room") !== text.lastIndexOf("@room")) {
+              // Move without taking keyboard focus from the edit or its picker.
+              if (edit && (text.endsWith(" tail") || text.endsWith(" @here")) && edit.roomMentions[0] === text.indexOf("@room")) {
+                cx.timer.after(0, () => {
+                  const live = messageEditDraft(root);
+                  if (live?.eventId === edit.eventId && live.text === text && live.roomMentions[0] === edit.roomMentions[0])
+                    set([text.lastIndexOf("@room")]);
+                });
+              } else if (!edit && text.indexOf("@room") !== text.lastIndexOf("@room")) {
                 row.child(Button.new(name + "-move").accessibility_label("Move " + name)
                   .on_click(() => set([text.lastIndexOf("@room")])).child("Move"));
               }
             }
             controls("Room", composerDraft() ?? "", null);
             if (thread) controls("Thread", thread.draft, thread.root);
+            if (presentation().ctrlEnterToSend) row.child(Button.new("ctrl").accessibility_label("Ctrl send").child("Ctrl"));
             return row;
           }
         }
@@ -527,6 +541,39 @@ def exercise(alice, bob, server, until, open_element):
           }}
         """))
         controls = controls.replace(f'"mod":"{mod}"', f'"mod":"live-{mod}"')
+    # Inspect the actual edit tokens on Confirm independently of the header.
+    # Race a draft replacement against the change and Enter callbacks too.
+    for mod, name, field, target, label_arg in [
+        ("timeline", "Room", "editInput", "null", "title"),
+        ("members", "Thread", "editReply", "this.replyRoot", "text"),
+    ]:
+        personal = bob.config / "mods" / ("live-" + mod)
+        if mod == "timeline":
+            shutil.copytree(bob.config / "shipped/mods" / mod, personal)
+            controls = controls.replace('"mod":"timeline"', '"mod":"live-timeline"')
+        main = personal / "main.js"
+        source = main.read_text()
+        marker = f'.accessibility_label({label_arg}).cursor_pointer()'
+        assert marker in source
+        source = source.replace(marker, f'''.accessibility_label({label_arg} === "Confirm Edit"
+            ? "Confirm {name} " + JSON.stringify(roomTokens(this.{field})) : {label_arg}).cursor_pointer()''', 1)
+        for action, condition in [
+            ("change", 'value.startsWith("Change") && value.endsWith("!")'),
+            ("submit", '(event.secondary && value.startsWith("Submit")) || value.endsWith(" @here") || value.endsWith(" @ali") || (!event.secondary && value.endsWith(" @room"))'),
+        ]:
+            marker = f'this.{field}.on("{action}", '
+            assert source.count(marker) == 1
+            start = source.index("=> {", source.index(marker)) + 4
+            source = source[:start] + f"""
+              const value = this.{field}.value();
+              if ({condition}) {{
+                const saved = messageEditDraft({target});
+                const move = value.endsWith(" @ali") || value.endsWith(" @room");
+                const positions = move ? [saved.text.lastIndexOf("@room")] : [];
+                setMessageEditDraft(selectedRoom(), saved.eventId, saved.text, {target}, positions);
+              }}
+            """ + source[start:]
+        main.write_text(source)
     layout.write_text(controls)
     bob.button_bounds("Live thread [17]")
     bob.button_bounds("Live room []")
@@ -562,6 +609,123 @@ def exercise(alice, bob, server, until, open_element):
         bob.xdo("key", "Return")
         received(event(word, everyone))
     print("PASS: both composers stayed quiet after a clear inside Enter and after a delayed restore callback. Clearing before completion kept just the new selection.", flush=True)
+
+    seeds = {}
+    for name, left, seed in [("Room", 440, "Birch"), ("Thread", 800, "Maple")]:
+        bob.type_message(seed, left=left)
+        bob.xdo("key", "Return")
+        original = event(seed, {})
+        assert original["content"].get("m.relates_to", {}).get("event_id") == (root if left == 800 else None)
+        seeds[name] = original["event_id"]
+        quiet.add(original["event_id"])
+        bob.see(seed, left=left)
+        bob.type_message("Keep" + name, left=left)
+
+    def open_edit(name, word):
+        bob.type_message("", left=800 if name == "Thread" else 440)
+        bob.xdo("key", "ctrl+Home", "Up")
+        bob.button_bounds(f"Confirm {name} []")
+        bob.xdo("key", "ctrl+a", "type", word + " @ro")
+        choose("Tab")
+        bob.button_bounds(f"Edit {name} [{len(word) + 1}]")
+        bob.button_bounds(f"Confirm {name} [{len(word) + 1}]")
+
+    def replacement(name, body, mentions, canonical=None):
+        sent = event(body.split()[0], mentions, True)
+        content = sent["content"]
+        assert content["m.relates_to"] == {"rel_type":"m.replace", "event_id":seeds[name]}, content
+        assert content["m.new_content"]["body"] == body, content
+        assert content["m.new_content"]["m.mentions"] == (mentions if canonical is None else canonical), content
+        if mentions:
+            received(sent)
+        else:
+            quiet.add(sent["event_id"])
+        until(name + " edit closed", lambda: not any(b.startswith("Confirm " + name + " [") for b in buttons(bob)))
+
+    for name in seeds:
+        word = "Clear" + name
+        open_edit(name, word)
+        bob.xdo("type", "@room tail")
+        bob.button_bounds(f"Edit {name} [{len(word) + 7}]")
+        bob.button_bounds(f"Confirm {name} [{len(word) + 7}]")
+        bob.xdo("type", "!")
+        bob.press_button(f"Edit {name} [{len(word) + 7}]!")
+        bob.button_bounds(f"Confirm {name} []")
+    for name in seeds:
+        bob.press_button(f"Confirm {name} []")
+        replacement(name, "Clear" + name + " @room @room tail!", {})
+    assert quiet.isdisjoint(feed())
+    print("PASS: both open edits moved the pill, kept the caret for typing and cleared it before Confirm. Neither replacement notified Alice.", flush=True)
+
+    session = bob.session()["session"]
+    settings = account_data(server, session, "im.vector.web.settings")
+    account_data(server, session, "im.vector.web.settings", {**settings, "MessageComposerInput.ctrlEnterToSend":True})
+    bob.button_bounds("Ctrl send")
+    for name in seeds:
+        word = "Change" + name
+        open_edit(name, word)
+        bob.xdo("type", "!")
+        bob.button_bounds(f"Edit {name} []!")
+        bob.press_button(f"Confirm {name} []")
+        replacement(name, word + " @room !", {})
+
+        word = "Submit" + name
+        open_edit(name, word)
+        bob.xdo("key", "Return", "type", "tail")
+        bob.button_bounds(f"Confirm {name} [{len(word) + 1}]")
+        bob.xdo("key", "ctrl+Return")
+        replacement(name, word + " @room \ntail", {})
+
+        word = "Demoted" + name
+        open_edit(name, word)
+        bob.xdo("type", "@chan")
+        bob.button_bounds(label)
+        set_sender(49)
+        until("demotion hid room choice in edit", lambda: label not in buttons(bob))
+        bob.press_button(f"Confirm {name} [{len(word) + 1}]")
+        replacement(name, word + " @room @chan", {})
+        set_sender(50)
+
+        word = "Reselect" + name
+        open_edit(name, word)
+        bob.xdo("type", "@room @here")
+        bob.button_bounds(label)
+        bob.button_bounds(f"Edit {name} [{len(word) + 7}]")
+        bob.button_bounds(f"Confirm {name} [{len(word) + 7}]")
+        choose()
+        bob.button_bounds(f"Edit {name} [{len(word) + 13}]")
+        bob.button_bounds(f"Confirm {name} [{len(word) + 13}]")
+        bob.xdo("key", "ctrl+Return")
+        replacement(name, word + " @room @room @room ", everyone)
+
+        word = "Linked" + name
+        open_edit(name, word)
+        bob.xdo("type", "@room @ali")
+        bob.button_bounds(member)
+        bob.xdo("key", "Return")
+        bob.button_bounds(f"Edit {name} [{len(word) + 7}]")
+        bob.button_bounds(f"Confirm {name} [{len(word) + 7}]")
+        bob.xdo("key", "ctrl+Return")
+        user = {"user_ids":[owner["user_id"]]}
+        replacement(name, word + " @room @room " + owner["user_id"] + " ", user, {**user, **everyone})
+
+        # A mod turns the query itself into a pill just as Enter is pressed.
+        # The old completion must neither append a space nor submit the edit.
+        word = "Adopt" + name
+        open_edit(name, word)
+        bob.xdo("type", "@room")
+        choose()
+        bob.button_bounds(f"Confirm {name} [{len(word) + 7}]")
+        bob.xdo("key", "ctrl+Return")
+        replacement(name, word + " @room @room", {}, everyone)
+    print("PASS: same-turn clears on change and Ctrl+Enter and demotion to 49 kept both edits quiet. Selecting again at 50 alerted Alice on the original room and thread events.", flush=True)
+    account_data(server, session, "im.vector.web.settings", settings)
+    until("restored Enter to send", lambda: "Ctrl send" not in buttons(bob))
+
+    for name in seeds:
+        bob.type_message("", left=800 if name == "Thread" else 440)
+        bob.check_focused_text("Keep" + name)
+        bob.xdo("key", "BackSpace")
 
     layout.write_text(shipped)
     bob.button_bounds("Room info")

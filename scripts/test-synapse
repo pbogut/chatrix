@@ -100,8 +100,8 @@ fi
 if [[ ${1:-} == --refresh ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrefreshable_access_token_lifetime: 12s\n" >> /data/homeserver.yaml'
-elif [[ ${1:-} == --devtools || ${1:-} == --settings-explorer || ${1:-} == --join-requests ]]; then
-    # Allow explicit token renewal without expiring the fixture mid-journey.
+elif [[ ${1:-} == --devtools || ${1:-} == --settings-explorer || ${1:-} == --join-requests || ${1:-} == --room-mentions ]]; then
+    # Keep the fixture's API token valid throughout longer desktop journeys.
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrefreshable_access_token_lifetime: 20m\n" >> /data/homeserver.yaml'
 fi

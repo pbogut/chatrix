@@ -91,7 +91,7 @@ export default class Members extends View {
     this.editReply.on("change", (_, cx) => {
       const menu = this.threadMenu;
       if (menu?.prompt === "Edit" && menu.root === this.replyRoot && this.replyRoom === selectedRoom()) {
-        setMessageEditDraft(this.replyRoom, menu.eventId, this.editReply.value(), menu.root, roomTokens(this.editReply));
+        this.editMentions.saveEdit(this.replyRoom);
       }
       cx.notify();
     });
@@ -461,7 +461,9 @@ export default class Members extends View {
   saveEdit(cx) {
     const menu = this.threadMenu;
     if (this.busy || menu?.prompt !== "Edit") return;
-    const pending = editText(this.replyRoom, menu.key, this.editReply.value(), presentation().markdown, roomTokens(this.editReply));
+    const positions = this.editMentions.editTokens();
+    if (!positions) return;
+    const pending = editText(this.replyRoom, menu.key, this.editReply.value(), presentation().markdown, positions);
     this.run(cx, async () => {
       await pending;
       if (this.threadMenu === menu) this.threadMenu = null;
@@ -750,8 +752,10 @@ export default class Members extends View {
         const focusEdit = edit?.rowId && takeMessageEditFocus(room.id, edit.eventId, thread.root);
         if (edit?.rowId && (focusEdit || !this.threadMenu)) {
           this.threadMenu = {root:thread.root, key:edit.rowId, prompt:"Edit", eventId:edit.eventId, input:this.editReply};
-          this.editMentions.restore(edit.text, edit.roomMentions);
+          this.editMentions.openEdit(edit.eventId, edit.text, edit.roomMentions, thread.root);
           if (focusEdit) this.editReply.focus();
+        } else if (edit?.rowId && this.threadMenu?.prompt === "Edit") {
+          this.editMentions.refreshEdit(edit);
         }
         if (this.threadMenu?.reacting && !room.canReact) this.threadMenu = null;
         if (this.threadMenu?.prompt === "Vote" && !room.canVote) this.threadMenu = null;
@@ -780,7 +784,7 @@ export default class Members extends View {
             const next = messageEditDraft(thread.root);
             this.threadMenu = {root:thread.root, key:next.rowId, prompt:"Edit", eventId:next.eventId, input:this.editReply};
             takeMessageEditFocus(room.id, next.eventId, thread.root);
-            this.editMentions.restore(next.text, next.roomMentions);
+            this.editMentions.openEdit(next.eventId, next.text, next.roomMentions, thread.root);
             this.editReply.focus();
           }
         };
@@ -797,7 +801,7 @@ export default class Members extends View {
                text = target.editBody ?? text;
               setMessageEditDraft(room.id, target.eventId, text, thread.root, target.roomMentions);
               this.threadMenu.input = this.editReply;
-              this.editMentions.restore(text, target.roomMentions);
+              this.editMentions.openEdit(target.eventId, text, target.roomMentions, thread.root);
               this.editReply.focus();
             } else if (text !== undefined) {
               const placeholder = label === "Remove" ? "Optional reason" : label === "Report" ? "Reason for reporting" : "Enter text…";

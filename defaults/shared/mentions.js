@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { Button, h_flex, v_flex, Popup } from "gpui-base";
 import { contactLabel, members, mentionMarkup, mentionSpans, draftRoomMentions, roomMentionPositions, rooms, emojiSuggestions, presentation, selectedRoom, recallComposerDraft, setComposerDraft } from "chatrix";
+import { messageEditDraft, setMessageEditDraft } from "chatrix";
 import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
 import { replaceEmoticon } from "./emoticons.js";
@@ -71,14 +72,43 @@ export class MentionCompletion {
     }
     setComposerDraft(room, text, thread, this.positions);
   }
-  restore(text, positions, cx = null, caret = null) {
-    this.restoreCaret?.cancel();
-    this.restoreCaret = null;
-    this.delay?.cancel();
-    this.delay = null;
-    this.showing = false;
-    this.visibleChoice = null;
-    this.restoredText = text;
+  openEdit(event, text, positions, thread = null) {
+    this.editEvent = event;
+    this.editText = text;
+    this.thread = thread;
+    this.restore(text, positions, null, thread ? null : text.length);
+  }
+  refreshEdit(edit) {
+    if (edit.eventId !== this.editEvent) return;
+    if (edit.text !== this.editText) {
+      this.openEdit(edit.eventId, edit.text, edit.roomMentions, this.thread);
+    } else if (!this.matches(edit.roomMentions)) {
+      this.install(edit.text, edit.roomMentions, this.input.selected_range());
+    }
+  }
+  editTokens() {
+    const edit = messageEditDraft(this.thread);
+    if (!edit?.rowId || edit.eventId !== this.editEvent) return null;
+    const text = this.input.value();
+    if (edit.text !== this.editText && edit.text !== text) return null;
+    if (!this.matches(edit.roomMentions)) {
+      // Another mod changed the selection before render. Keep new typing,
+      // but never transfer a stale token onto a different occurrence.
+      const positions = text === edit.text ? edit.roomMentions : [];
+      this.install(text, positions, this.input.selected_range());
+    }
+    return roomTokens(this.input);
+  }
+  saveEdit(room) {
+    const positions = this.editTokens();
+    if (!positions) return;
+    const text = this.input.value();
+    setMessageEditDraft(room, this.editEvent, text, this.thread, positions);
+    this.editText = text;
+    this.positions = positions;
+  }
+  // An offsets-only refresh preserves the caret and any open completion.
+  install(text, positions, selection) {
     this.positions = positions;
     const tokens = mentionSpans(text).map(({start, end, user}) => ({
       range: {start, end}, token: {id:user, text:text.slice(start, end), label:user},
@@ -93,8 +123,18 @@ export class MentionCompletion {
     // Install the complete snapshot now. A delayed write can overwrite a
     // selection from another mod, or lose a pill on the first keystroke.
     const content = {text, tokens};
-    if (this.editing && caret !== null) content.selection = {start:caret, end:caret};
+    if (selection) content.selection = selection;
     this.input.set_value(content);
+  }
+  restore(text, positions, cx = null, caret = null) {
+    this.restoreCaret?.cancel();
+    this.restoreCaret = null;
+    this.delay?.cancel();
+    this.delay = null;
+    this.showing = false;
+    this.visibleChoice = null;
+    this.restoredText = text;
+    this.install(text, positions, this.editing && caret !== null ? {start:caret, end:caret} : null);
     this.dismissed = text;
     if (!text || this.editing) return;
     const placeCaret = () => {
@@ -133,6 +173,9 @@ export class MentionCompletion {
   choose(choice) {
     const query = this.query();
     if (!query || !choice || query.emoji !== !!choice.emoji) return false;
+    // A mod can turn the query itself into a pill before Enter. Consume
+    // that key without replacing the new pill or submitting the edit.
+    if (this.editEvent && (!this.editTokens() || !this.query())) return true;
     const range = {start:query.start, end:query.end};
     if (choice.emoji) {
       this.input.set_selected_range(range);

@@ -347,7 +347,7 @@ export default class Timeline extends View {
     this.editInput.set_submit_on_enter(true);
     this.editInput.on("change", () => {
       if (this.mode === "Edit" && this.target && selectedRoom() === this.room) {
-        setMessageEditDraft(this.room, this.eventId, this.editInput.value(), null, roomTokens(this.editInput));
+        this.editMentions.saveEdit(this.room);
       }
     });
     this.editInput.on("submit", (event, cx) => {
@@ -380,7 +380,9 @@ export default class Timeline extends View {
       Pin: () => setMessagePinned(room, this.eventId, true), Unpin: () => setMessagePinned(room, this.eventId, false)};
     const input = mode === "Edit" ? this.editInput : this.input;
     const value = input.value(), action = actions[mode];
-    const positions = ["Reply", "Thread", "Edit"].includes(mode) ? roomTokens(input) : null;
+    const positions = mode === "Edit" ? this.editMentions.editTokens()
+      : ["Reply", "Thread"].includes(mode) ? roomTokens(input) : null;
+    if (mode === "Edit" && !positions) return;
     const ignore = mode === "Report" && this.ignoreSender;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
@@ -410,7 +412,7 @@ export default class Timeline extends View {
     this.ignoreSender = null;
     if (name === "Edit") {
       const text = r.editBody ?? r.body;
-      this.editMentions.restore(text, r.roomMentions, null, text.length);
+      this.editMentions.openEdit(r.eventId, text, r.roomMentions);
       setMessageEditDraft(this.room, r.eventId, text, null, r.roomMentions);
       this.editInput.focus();
     } else this.input.set_value(name === "React" ? "👍" : "");
@@ -1148,10 +1150,12 @@ export default class Timeline extends View {
       this.target = null; this.mode = "";
     }
     const focusEdit = edit?.rowId && takeMessageEditFocus(room, edit.eventId);
-    if (edit?.rowId && (focusEdit || !this.target || this.mode === "Edit" && this.eventId === edit.eventId && this.target !== edit.rowId)) {
+    if (edit?.rowId && (focusEdit || !this.target || this.mode === "Edit" && (this.eventId !== edit.eventId || this.target !== edit.rowId))) {
       this.mode = "Edit"; this.eventId = edit.eventId; this.target = edit.rowId; this.error = "";
-      this.editMentions.restore(edit.text, edit.roomMentions, null, edit.text.length);
+      this.editMentions.openEdit(edit.eventId, edit.text, edit.roomMentions);
       if (focusEdit) this.editInput.focus();
+    } else if (edit?.rowId && this.mode === "Edit") {
+      this.editMentions.refreshEdit(edit);
     }
     if (this.target && (this.mode === "React" && !permissions()?.canReact
         || this.mode === "Vote" && !permissions()?.canVote)) {
