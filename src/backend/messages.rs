@@ -346,7 +346,7 @@ pub(super) async fn apply_mentions(
 ) -> Result<()> {
     if let Some(tokens) = tokens {
         let notify = should_notify_room(room, draft, content.msgtype.body(), tokens).await?;
-        crate::mentions::apply(content, room.own_user_id(), notify);
+        crate::mentions::apply(content, room.own_user_id(), notify, draft);
     } else {
         content.mentions = Some(Default::default());
     }
@@ -590,6 +590,27 @@ pub(super) fn composer_action(
 }
 
 #[test]
+fn effect_prefix_removal_cannot_turn_a_code_sample_into_a_mention() {
+    let sender = matrix_sdk::ruma::user_id!("@me:test");
+    let sample = crate::mentions::markup(matrix_sdk::ruma::user_id!("@bob:test"));
+    let draft = format!("/confetti\n\n    {sample}");
+    assert!(crate::mentions::spans(&draft).is_empty());
+    let ComposerAction::Send(mut content) = composer_action(&draft, true, true, Some("!a:test")).unwrap()
+    else { panic!("expected an effect message") };
+    crate::mentions::apply(&mut content, sender, false, &draft);
+    assert_eq!(json!(content)["m.mentions"], json!({}));
+    assert_eq!(content.msgtype.body(), sample);
+
+    let user = matrix_sdk::ruma::user_id!("@ivy:test");
+    let draft = format!("{draft}\n\nHi {}", crate::mentions::markup(user));
+    let ComposerAction::Send(mut content) = composer_action(&draft, true, true, Some("!a:test")).unwrap()
+    else { panic!("expected an effect message") };
+    crate::mentions::apply(&mut content, sender, false, &draft);
+    assert_eq!(json!(content)["m.mentions"], json!({"user_ids":[user]}));
+    assert_eq!(content.msgtype.body(), format!("{sample}\n\nHi {user}"));
+}
+
+#[test]
 fn effect_commands_only_notify_for_selected_argument_tokens() {
     let sender = matrix_sdk::ruma::user_id!("@me:test");
     for (argument, selected, expected) in [
@@ -606,7 +627,7 @@ fn effect_commands_only_notify_for_selected_argument_tokens() {
         let ComposerAction::Send(mut content) = composer_action(&draft, true, true, Some("!a:test")).unwrap()
         else { panic!("expected an effect message") };
         let notify = crate::mentions::intentional_room(&draft, content.msgtype.body(), &tokens);
-        crate::mentions::apply(&mut content, sender, notify);
+        crate::mentions::apply(&mut content, sender, notify, &draft);
         let wire = json!(content);
         assert_eq!(wire["msgtype"], "nic.custom.confetti");
         assert_eq!(wire["body"], argument);

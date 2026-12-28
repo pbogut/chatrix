@@ -214,19 +214,40 @@ pub fn intentional_room(draft: &str, body: &str, tokens: &[usize]) -> bool {
     room_positions(body).into_iter().any(|pos| pos >= body_start && tokens.contains(&(pos - body_start + draft_start)))
 }
 
-pub fn apply(content: &mut RoomMessageEventContentWithoutRelation, sender: &UserId, notify_room: bool) {
-    let (body, formatted) = match &mut content.msgtype {
-        MessageType::Text(m) => (&mut m.body, &mut m.formatted),
-        MessageType::Emote(m) => (&mut m.body, &mut m.formatted),
-        MessageType::_Custom(_) => {
-            // Effect commands use a custom msgtype. Even a literal @room
-            // needs an empty mention object to disable legacy push rules.
-            content.mentions = Some(if notify_room { Mentions::with_room_mention() } else { Mentions::new() });
-            return;
+fn effect_links(draft: &str, body: &str) -> Vec<(Range<usize>, OwnedUserId)> {
+    let Some(prefix) = draft.strip_suffix(body) else { return vec![] };
+    let mut selected = links(body);
+    if !selected.is_empty() {
+        // Stripping the command and whitespace can turn indented code into
+        // a link. Require the same canonical link at the original byte offset.
+        let original = links(draft);
+        selected.retain(|(range, _)| {
+            original.binary_search_by_key(&(prefix.len() + range.start), |(r, _)| r.start).is_ok()
+        });
+    }
+    selected
+}
+
+pub fn apply(content: &mut RoomMessageEventContentWithoutRelation, sender: &UserId, notify_room: bool, draft: &str) {
+    content.mentions = Some(match &mut content.msgtype {
+        MessageType::Text(m) => format_mentions(&mut m.body, &mut m.formatted, sender, notify_room),
+        MessageType::Emote(m) => format_mentions(&mut m.body, &mut m.formatted, sender, notify_room),
+        msg @ MessageType::_Custom(_) if crate::backend::is_effect(msg.msgtype()) => {
+            let mut mentions = Mentions::new();
+            mentions.room = notify_room;
+            let selected = effect_links(draft, msg.body());
+            if !selected.is_empty() {
+                // Element effects are plain text. Ruma's custom body is read-only.
+                let body = render_links(msg.body(), selected, sender, &mut mentions, None);
+                *msg = MessageType::new(msg.msgtype(), body, msg.data().into_owned())
+                    .expect("rebuilding an existing custom message type is infallible");
+            }
+            mentions
         }
+        MessageType::_Custom(_) if notify_room => Mentions::with_room_mention(),
+        MessageType::_Custom(_) => Mentions::new(),
         _ => return,
-    };
-    content.mentions = Some(format_mentions(body, formatted, sender, notify_room));
+    });
 }
 
 pub fn format_mentions(
@@ -242,8 +263,22 @@ pub fn format_mentions(
     if links.is_empty() {
         return mentions;
     }
+    let mut html = formatted.is_none().then(String::new);
+    *body = render_links(body, links, sender, &mut mentions, html.as_mut());
+    if let Some(html) = html {
+        *formatted = Some(FormattedBody::html(html));
+    }
+    mentions
+}
+
+fn render_links(
+    body: &str,
+    links: Vec<(Range<usize>, OwnedUserId)>,
+    sender: &UserId,
+    mentions: &mut Mentions,
+    mut html: Option<&mut String>,
+) -> String {
     let mut plain = String::new();
-    let mut html = String::new();
     let mut end = 0;
     let escaped = |s: &str| {
         s.replace('&', "&amp;")
@@ -254,7 +289,7 @@ pub fn format_mentions(
     for (range, user) in links {
         plain.push_str(&body[end..range.start]);
         plain.push_str(user.as_str());
-        if formatted.is_none() {
+        if let Some(html) = html.as_deref_mut() {
             html.push_str(&escaped(&body[end..range.start]).replace('\n', "<br>"));
             html.push_str(&format!(
                 "<a href=\"{}\">{}</a>",
@@ -268,12 +303,10 @@ pub fn format_mentions(
         }
     }
     plain.push_str(&body[end..]);
-    if formatted.is_none() {
+    if let Some(html) = html {
         html.push_str(&escaped(&body[end..]).replace('\n', "<br>"));
-        *formatted = Some(FormattedBody::html(html));
     }
-    *body = plain;
-    mentions
+    plain
 }
 
 #[cfg(test)]
@@ -319,7 +352,7 @@ mod tests {
             } else {
                 RoomMessageEventContentWithoutRelation::text_plain(&text)
             };
-            apply(&mut msg, matrix_sdk::ruma::user_id!("@me:test"), false);
+            apply(&mut msg, matrix_sdk::ruma::user_id!("@me:test"), false, &text);
             assert_eq!(msg.msgtype.body(), text.replacen(&link, user.as_str(), 1));
             assert!(msg.mentions.unwrap().user_ids.contains(&user));
         }
@@ -345,16 +378,25 @@ mod tests {
     }
 
     #[test]
+    fn other_custom_messages_do_not_interpret_member_links() {
+        let body = markup(matrix_sdk::ruma::user_id!("@bob:test"));
+        let custom = MessageType::new("example.custom", body.clone(), Default::default()).unwrap();
+        let mut content = RoomMessageEventContentWithoutRelation::new(custom);
+        apply(&mut content, matrix_sdk::ruma::user_id!("@alice:test"), false, &body);
+        assert_eq!(content.msgtype.body(), body);
+        assert_eq!(json!(content)["m.mentions"], json!({}));
+    }
+
+    #[test]
     fn explicit_room_and_member_mentions_coexist_and_exclude_self() {
         let sender = matrix_sdk::ruma::user_id!("@me:test");
         let user = matrix_sdk::ruma::user_id!("@room:test");
         let mut plain = RoomMessageEventContentWithoutRelation::text_plain("@room");
-        apply(&mut plain, sender, false);
+        apply(&mut plain, sender, false, "@room");
         assert_eq!(json!(plain)["m.mentions"], json!({}));
-        let mut both = RoomMessageEventContentWithoutRelation::text_plain(format!(
-            "@room {} {}", markup(user), markup(sender)
-        ));
-        apply(&mut both, sender, true);
+        let draft = format!("@room {} {}", markup(user), markup(sender));
+        let mut both = RoomMessageEventContentWithoutRelation::text_plain(&draft);
+        apply(&mut both, sender, true, &draft);
         assert_eq!(json!(both)["m.mentions"], json!({"user_ids":[user], "room":true}));
         assert_eq!(both.msgtype.body(), "@room @room:test @me:test");
         let mentions = both.mentions.as_ref().unwrap();

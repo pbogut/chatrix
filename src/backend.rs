@@ -70,6 +70,7 @@ pub use integrations::{Manager as IntegrationManager, ManagerScreen};
 pub use widgets::LayoutChange as WidgetLayoutChange;
 mod url_previews;
 mod effects;
+pub(crate) use effects::is_effect;
 mod developer_tools;
 mod timezone_profile;
 pub use developer_tools::Tool as DeveloperTool;

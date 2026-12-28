@@ -68,7 +68,7 @@ pub(super) fn timeline_event(
         )
 }
 
-pub(super) fn is_effect(msgtype: &str) -> bool {
+pub(crate) fn is_effect(msgtype: &str) -> bool {
     EFFECTS.iter().any(|effect| effect.msgtype == msgtype)
 }
 
@@ -85,6 +85,46 @@ pub(super) fn command(
         MessageType::new(effect.msgtype, body.into(), Default::default())
             .map(RoomMessageEventContentWithoutRelation::new)
     })
+}
+
+#[test]
+fn effect_arguments_keep_only_explicit_mentions() {
+    use crate::mentions::{apply, intentional_room, markup};
+    use matrix_sdk::ruma::user_id;
+    use serde_json::json;
+
+    let sender = user_id!("@alice:test");
+    let bob = user_id!("@bob:test");
+    let link = markup(bob);
+    let silent = format!(
+        r"@room {bob} \{link} `{link}` [someone](<{}>) https://matrix.to/#/{bob}",
+        bob.matrix_to_uri()
+    );
+    for effect in EFFECTS {
+        let prefix = format!("/{} ", effect.name);
+        for (arg, body, selected, expected) in [
+            (link.clone(), bob.to_string(), false, json!({"user_ids":[bob]})),
+            ("@room".into(), "@room".into(), true, json!({"room":true})),
+            (format!("🍃 {link} {link} {} @room", markup(sender)),
+             format!("🍃 {bob} {bob} {sender} @room"), true, json!({"room":true,"user_ids":[bob]})),
+            (format!("{link} @room"), format!("{bob} @room"), false, json!({"user_ids":[bob]})),
+            (silent.clone(), silent.clone(), false, json!({})),
+        ] {
+            let draft = format!("{prefix}{arg}");
+            let tokens = if selected {
+                vec![draft.strip_suffix("@room").unwrap().encode_utf16().count()]
+            } else {
+                vec![]
+            };
+            let mut content = command(effect.name, &arg).unwrap().unwrap();
+            let notify = intentional_room(&draft, content.msgtype.body(), &tokens);
+            apply(&mut content, sender, notify, &draft);
+            assert_eq!(json!(content), json!({
+                "msgtype":effect.msgtype, "body":body, "m.mentions":expected
+            }), "{draft}");
+        }
+        assert!(super::messages::composer_action(&format!("{prefix}{link}"), true, true, None).is_err());
+    }
 }
 
 pub(super) struct Active {
