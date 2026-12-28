@@ -141,10 +141,26 @@ fn decode_content(value: &Data) -> Result<InputContent> {
     };
     let mut content = InputContent::new(text.to_owned());
     for span in tokens {
-        content = content.with_token(
-            range(text, field(span, "range")?)?,
-            token(field(span, "token")?)?,
-        )?;
+        let (range, token) = if let Data::Array(parts) = span {
+            let [start, end, id] = parts.as_slice() else {
+                bail!("expected [start, end, id]");
+            };
+            let range = byte_offset(text, start)?..byte_offset(text, end)?;
+            let source = text
+                .get(range.clone())
+                .ok_or(InlineTokenError::InvalidRange)?;
+            let id = string(id)?.to_owned();
+            (
+                range,
+                InlineToken::new(id.clone(), source.to_owned()).with_label(id),
+            )
+        } else {
+            (
+                range(text, field(span, "range")?)?,
+                token(field(span, "token")?)?,
+            )
+        };
+        content = content.with_token(range, token)?;
     }
     Ok(content)
 }
@@ -279,7 +295,7 @@ pub fn inline_token_hover_data(event: &InlineTokenHoverEvent, text: &Rope) -> Da
 
 pub(crate) const METHODS: &[(&str, &str, bool)] = &[
     ("value", "(): string", true),
-    ("set_value", "(value: string | InputContent): void", false),
+    ("set_value", "(value: string | InputSnapshot): void", false),
     ("content", "(): InputContent", true),
     ("tokens", "(): InlineTokenSpan[]", true),
     ("replace_with_token", "(token: InlineToken): void", false),
@@ -472,6 +488,82 @@ mod tests {
     use super::*;
     use crate::{ScriptView, ShellRuntime};
     use gpui::{AppContext as _, TestAppContext};
+
+    #[gpui::test]
+    fn compact_tokens_restore_atomically_within_plain_data_limits(cx: &mut TestAppContext) {
+        cx.update(crate::init);
+        let runtime = ShellRuntime::new_isolated().unwrap();
+        cx.update(|cx| runtime.set_global(cx));
+        let view_type = runtime
+            .load_source(
+                "long-draft",
+                r#"
+import { View } from "gpui-kit";
+import { TextareaState, Textarea } from "gpui-base";
+export default class Draft extends View {
+  init() { this.input = TextareaState.new(); }
+  render() {
+    if (!this.input.value()) {
+      const many = Array.from({length:1000}, (_, i) => [3+i, 4+i, "x"]);
+      this.input.set_value({text:"🌱 " + "x".repeat(1000), tokens:many, selection:{start:3,end:1003}});
+      const selected = this.input.selected_range();
+      if (this.input.tokens().length !== many.length || selected.start !== 3 || selected.end !== 1003)
+        throw new Error("large selection changed");
+      const link = "[@b:t](<https://matrix.to/#/@b:t>)";
+      const prefix = "🌱 " + (link + " ").repeat(147);
+      const text = prefix + "🍃 @room @room";
+      const tokens = Array.from({length:147}, (_, i) => {
+        const start = 3 + i * (link.length + 1);
+        return [start, start + link.length, "@b:t"];
+      });
+      const caret = prefix.length + 2;
+      const selection = {start:caret, end:caret};
+      const first = text.indexOf("@room");
+      this.input.set_value({text, tokens:[...tokens, [first, first+5, "@room"]], selection});
+      const rich = this.input.content();
+      const member = rich.tokens[146].token;
+      if (member.text !== link || member.label !== "@b:t" || member.id !== "@b:t")
+        throw new Error("invalid token expansion");
+      for (const bad of [
+        {text, tokens:rich.tokens.slice(0,147)},
+        {text:"🌻".repeat(262145), tokens:[]},
+        {text, tokens:[...tokens, [1,2,"bad"]]},
+        {text, tokens:[...tokens, [4,5,"bad"]]},
+        {text, tokens:[[3,2,"bad"]]},
+        {text, tokens:[[3,4]]},
+        {text, tokens, selection:{start:1,end:1}},
+      ]) {
+        let rejected = false;
+        try { this.input.set_value(bad); } catch (_) { rejected = true; }
+        if (!rejected || this.input.value() !== text || this.input.tokens().length !== 148 ||
+            this.input.selected_range().start !== caret) throw new Error("non-atomic rejection");
+      }
+      this.input.set_value({text, tokens:[...tokens, [first+6, first+11, "@room"]],
+        selection:this.input.selected_range()});
+    }
+    return Textarea.new(this.input).h(80);
+  }
+}
+"#,
+            )
+            .unwrap();
+        let render_runtime = runtime.clone();
+        let (_, context) = cx.add_window_view(move |window, cx| {
+            let object = render_runtime.instantiate(&view_type, window, cx).unwrap();
+            let view = cx.new(|_| ScriptView::new(render_runtime, object));
+            crate::root::ShellRoot::new(view.into(), window, cx)
+        });
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        let input = runtime.entities().first_textarea().unwrap();
+        context.update(|window, cx| {
+            input.update(cx, |state, cx| {
+                state.replace("!", window, cx);
+                assert!(state.value().ends_with("🍃! @room @room"));
+                assert_eq!(state.tokens().len(), 148);
+                assert_eq!(state.tokens()[147].range().end, state.value().len());
+            });
+        });
+    }
 
     #[gpui::test]
     fn textarea_restores_tokens_with_the_text_before_the_first_edit(cx: &mut TestAppContext) {

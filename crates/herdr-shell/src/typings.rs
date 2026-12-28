@@ -2501,6 +2501,12 @@ const INLINE_TOKEN_TYPES: &str = r#"
     /** Optional initial range for set_value. Read the current range with selected_range(). */
     selection?: InputRange;
   }
+  /** A compact token uses the source substring as text and its ID as label. */
+  export interface InputSnapshot {
+    text: string;
+    readonly tokens: ReadonlyArray<InlineTokenSpan | readonly [start: number, end: number, id: string]>;
+    selection?: InputRange;
+  }
   export interface InlineTokenContext extends InlineTokenSpan {
     selected: boolean; disabled: boolean; readonly: boolean;
     line_height: number; available_width: number;
@@ -3264,7 +3270,7 @@ const BASE: &str = r#"  /** A row. */
     replace(text: string): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
-    set_value(next: string | InputContent): void;
+    set_value(next: string | InputSnapshot): void;
     /** Change the hint shown while empty without editing the text or selection. */
     set_placeholder(text: string): void;
     /** `selection` follows rendered range/position changes; `paste_other` means a non-text paste. */
@@ -3360,7 +3366,7 @@ const BASE: &str = r#"  /** A row. */
     apply_edits(edits: {range: InputRange; text: string}[], selection: InputRange): void;
     value(): string;
     /** Plain text, or a content snapshot to restore its tokens as well. */
-    set_value(next: string | InputContent): void;
+    set_value(next: string | InputSnapshot): void;
     /** `selection` follows rendered range/position changes; `paste_other` means a non-text paste. */
     on(event: "change" | "selection" | "submit" | "focus" | "blur" | "paste_other", handler: (event: InputEvent, cx: Context) => void): boolean;
     /** Change the hint shown while empty without editing the text or selection. */
