@@ -31,8 +31,8 @@ def run(app, bob, until, server):
                 for e in api(bob, "messages?dir=b&limit=35")["chunk"]
                 if e["content"].get("m.relates_to", {}).get("rel_type") == "m.replace"]
     root = message(app, "Sumac")
-    message(bob, "Willow")
-    message(app, "Dogwood")
+    willow = message(bob, "Willow")
+    dogwood = message(app, "Dogwood")
     first_reply = message(app, "Laurel", root)
     message(bob, "Balsa", root)
     last_reply = message(app, "Cedar", root)
@@ -138,6 +138,12 @@ def run(app, bob, until, server):
 
     def remove_buttons(desktop=app):
         return [label for label in json.loads(desktop.accessible_controls()) if label.startswith("Remove edit at ")]
+
+    def open_edits(left):
+        x, y, w, h = app.edit_marker(left, 1120)
+        app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
+        app.button_bounds("Close message edits")
+
     bob.click("DM", left=70, right=438)
     bob.see("SumacFlower", left=440)
     x, y, w, h = bob.edit_marker(440, 1120)
@@ -172,7 +178,8 @@ def run(app, bob, until, server):
     assert ("LaurelFlower", first_reply) in replacements()
     def history_closed(desktop):
         try:
-            until(desktop.name + " history closed", lambda: "Close message edits" not in json.loads(desktop.accessible_controls()))
+            until(desktop.name + " history closed", lambda:
+                  not {"Remove", "Close message edits"}.intersection(json.loads(desktop.accessible_controls())))
         except AssertionError:
             desktop.run("import", "-window", desktop.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/edits-remove-failure.png")
             raise
@@ -198,10 +205,14 @@ def run(app, bob, until, server):
     summary = "Open thread: 3 replies, alice: Cedar"
     app.button_bounds(summary)
     app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/restored-thread-preview.png")
+    # Redact edits in two cached threads. A room-wide lookup can otherwise
+    # deliver every redaction to whichever thread happens to be visited first.
+    iris = message(bob, "Iris", dogwood)
+    sibling = "Open thread: 1 reply, bob: Iris"
+    app.button_bounds(sibling)
     app.press_button(summary)
     app.see("LaurelFlower", left=800)
-    x, y, w, h = app.edit_marker(800, 1120)
-    app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
+    open_edits(800)
     remove, = until("one removable thread edit", remove_buttons)
     app.press_button(remove)
     app.press_button("Remove")
@@ -217,14 +228,57 @@ def run(app, bob, until, server):
     app.button_bounds("Open thread: 2 replies, bob: Balsa")
     assert summary not in json.loads(app.accessible_controls())
     print("PASS: Cedar stayed in the summary after both edit removals. Redacting Cedar changed the preview to Balsa and the count to two.", flush=True)
-    original = message(bob, "Primrose")
-    def replace(sender, text, html=None):
+    def edit(sender, target, text, html=None):
         body = {"msgtype":"m.text", "body":text}
         if html:
             body.update({"format":"org.matrix.custom.html", "formatted_body":html})
         return api(sender, "send/m.room.message/edit" + text.split()[0], {
             "msgtype":"m.text", "body":"* " + text, "m.new_content":body,
-            "m.relates_to":{"rel_type":"m.replace", "event_id":original}})["event_id"]
+            "m.relates_to":{"rel_type":"m.replace", "event_id":target}})["event_id"]
+
+    def edit_count():
+        return sum(name.startswith("Remove edit at ") for name in json.loads(app.accessible_controls("--text")))
+
+    for target, word, older, newer, left in (
+        (willow, "Willow", "Birch", "Maple", 440), (iris, "Iris", "Lily", "Violet", 800),
+    ):
+        if target == iris:
+            app.press_button(sibling)
+            app.type_message("IrisDraft", left=800)
+        first = edit(bob, target, older)
+        last = edit(bob, target, newer)
+        app.see(newer, left=left)
+        open_edits(left)
+        until("two removable peer edits", lambda: edit_count() == 2)
+        app.xdo("key", "Tab", "Return")
+        app.see(newer, left=330, right=780)
+        app.press_button("Remove")
+        until("older edit still removable", lambda: edit_count() == 1)
+        app.button_bounds("Close message edits")
+        assert api(bob, "event/" + quote(last, safe=""))["content"] == {}
+        assert (older, target) in replacements()
+        app.press_button("Close message edits")
+        app.see(older, left=left)
+        open_edits(left)
+        remove, = until("last peer edit", remove_buttons)
+        app.press_button(remove)
+        app.press_button("Remove")
+        history_closed(app)
+        app.see(word, left=left)
+        assert not any(name.startswith("Edited at ") or name == "Click to view edits"
+                       for name in json.loads(app.accessible_controls()))
+        assert api(bob, "event/" + quote(first, safe=""))["content"] == {}
+        assert api(bob, "event/" + quote(target, safe=""))["content"]["body"] == word
+        if target == iris:
+            app.see("IrisDraft", left=800)
+            app.press_button("Close")
+            app.button_bounds(sibling)
+        app.see("RoomDraft", left=440)
+        print(f"PASS: removing {newer} kept history open and restored {older}. Removing {older} closed history and restored {word}.", flush=True)
+
+    original = message(bob, "Primrose")
+    def replace(sender, text, html=None):
+        return edit(sender, original, text, html)
 
     for i in range(10):
         replace(bob, "Clover" + str(i))

@@ -313,7 +313,22 @@ impl<'a> StateLockReadGuard<'a, ThreadEventCacheState> {
         &self.state.subscribers_handle
     }
 
-    /// See documentation of [`find_event`].
+    /// Event bodies are shared across the room. Only a position in this
+    /// thread's linked chunk proves membership.
+    pub(in super::super) async fn contains_event(&self, event_id: &EventId) -> Result<bool> {
+        let chunk = self.thread_linked_chunk();
+        if chunk.revents().any(|(_, event)| event.event_id() == Some(event_id)) {
+            return Ok(true);
+        }
+        if chunk.first_chunk().lazy_previous().is_none() {
+            return Ok(false);
+        }
+        let id = LinkedChunkId::Thread(&self.room_id, &self.thread_id);
+        let positions = self.store.filter_duplicated_events(id, vec![event_id.to_owned()]).await?;
+        Ok(!positions.is_empty())
+    }
+
+    #[cfg(test)]
     pub(in super::super) async fn find_event(
         &self,
         event_id: &EventId,

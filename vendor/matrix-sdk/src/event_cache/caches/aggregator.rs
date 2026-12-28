@@ -171,27 +171,26 @@ pub async fn aggregate_timeline_and_read_receipts_for_threads<'sync, 'state>(
                 // Otherwise, this event might be a redaction that applies to a thread.
                 else if let Some(redaction_target) =
                     extract_redaction_target(event.raw(), redaction_rules)
-                    && match &maybe_room {
-                        Some(room) => room.find_event(&redaction_target).await?.is_some(),
-                        None => false,
-                    }
                 {
-                    // The redacted event exists (in the room, because it
-                    // contains _all_ the events) **but** the event has been
-                    // redacted (in the room). It's no more possible to extract
-                    // its thread root (because this information has been
-                    // removed).
-                    //
-                    // But we need to know if the event is part of a thread to
-                    // apply the redaction in the thread too. No other choice
-                    // than doing a full search…
-
-                    let mut associated_thread_root = None;
-
-                    for thread in existing_threads.values() {
-                        if thread.find_event(&redaction_target).await?.is_some() {
-                            associated_thread_root = Some(thread.thread_id.clone());
-                            break;
+                    // The room cache has already stripped the target's relation.
+                    // Check the root and events routed earlier in this sync
+                    // before searching the threads' own cached events.
+                    let mut associated_thread_root = if existing_threads.contains_key(&redaction_target)
+                        || new_events_by_thread.contains_key(&redaction_target)
+                    {
+                        Some(redaction_target.clone())
+                    } else {
+                        new_events_by_thread.iter().find_map(|(root, (batch, _))| {
+                            batch.events.iter().any(|e| e.event_id() == Some(&redaction_target))
+                                .then(|| root.clone())
+                        })
+                    };
+                    if associated_thread_root.is_none() {
+                        for thread in existing_threads.values() {
+                            if thread.contains_event(&redaction_target).await? {
+                                associated_thread_root = Some(thread.thread_id.clone());
+                                break;
+                            }
                         }
                     }
 

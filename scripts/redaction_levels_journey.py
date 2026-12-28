@@ -295,8 +295,10 @@ def click(app, bounds):
 
 def chatrix(alice, bob, server, until):
     sync, release, unavailable = Event(), Event(), Event()
+    reply, held = Event(), Event()
     sync.set()
     release.set()
+    reply.set()
     reads, requests = [], []
 
     def intercept(path, body):
@@ -311,10 +313,16 @@ def chatrix(alice, bob, server, until):
     def delay_sync(_):
         assert sync.wait(45)
 
+    def delay_reply(path, status):
+        if "/redact/" in path and status == 200 and not reply.is_set():
+            held.set()
+            assert reply.wait(45)
+
     alice.login()
-    bob.login(server=matrix_proxy(server, bob.cleanup, intercept, edit_sync=delay_sync))
+    bob.login(server=matrix_proxy(server, bob.cleanup, intercept, edit_sync=delay_sync, before_reply=delay_reply))
     bob.cleanup.callback(sync.set)
     bob.cleanup.callback(release.set)
+    bob.cleanup.callback(reply.set)
     room = Room(server, alice.session()["session"], bob.session()["session"])
     room.levels(0, 0, 50)
 
@@ -505,6 +513,10 @@ def chatrix(alice, bob, server, until):
     remove_pair(0, -1, "Peony", "Poppy")
     remove_pair(50, 0, "Rose", "Thyme")
     room.levels(50, 50, 50)
+    # Keep other threads in the same live cache even when Orchard has
+    # dropped out of the initial sync window.
+    for name in ("Park", "Meadow", "Forest"):
+        room.send(name + "Path", root=room.send(name))
     root = room.send("Garden")
     leaf = room.send("Cedar", root=root)
     twig = room.send("Laurel", own=True, root=root)
@@ -555,10 +567,24 @@ def chatrix(alice, bob, server, until):
         bob.button_bounds("Close message edits")
         change(key, 50)
         click(bob, bob.button_bounds(until("edit retry", edit_action)))
-        remove(edit, "Remove")
-        choice(False, "Close message edits")
-        room.intact(original, word)
-        bob.see(word, left=800)
+        # Force both orders. For Linden, let the PUT finish before sync.
+        # For Juniper the thread must recover while the PUT reply is held.
+        gate = sync if own else reply
+        gate.clear()
+        try:
+            remove(edit, "Remove")
+            if own:
+                sync.set()
+            else:
+                assert held.wait(5)
+            choice(False, "Close message edits")
+            room.intact(original, word)
+            bob.see(word, left=800)
+            assert not any(name.startswith("Edited at ") or name == "Click to view edits" for name in buttons())
+            bob.button_bounds("Open thread: " + ("2 replies, bob: Laurel" if own else "1 reply, alice: Cedar"))
+        finally:
+            gate.set()
+        print(f"PASS: restored {word} with {'PUT reply' if own else 'sync'} first.", flush=True)
         shot("restored-" + word)
         menu(word, True, thread=True)
         review()
