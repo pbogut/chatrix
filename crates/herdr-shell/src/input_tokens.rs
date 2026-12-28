@@ -344,7 +344,24 @@ macro_rules! state_binding {
                         Data::String(text) => InputContent::new(text.to_owned()),
                         value => decode_content(value)?,
                     };
-                    entity.update(cx, |state, cx| state.set_value(content, window, cx));
+                    // Validate against the incoming text before replacing anything.
+                    let selection = field(value, "selection")
+                        .ok()
+                        .filter(|value| !matches!(value, Data::Null))
+                        .map(|selected| range(content.text(), selected))
+                        .transpose()?;
+                    if selection.is_some()
+                        && entity.read(cx).is_single_line()
+                        && content.text().contains(['\r', '\n'])
+                    {
+                        bail!("a single-line selection requires text without line breaks");
+                    }
+                    entity.update(cx, |state, cx| {
+                        state.set_value(content, window, cx);
+                        if let Some(selection) = selection {
+                            state.set_selected_range(selection, cx);
+                        }
+                    });
                     Ok(Data::Null)
                 }
                 ("replace_with_token", [value]) => {
@@ -466,14 +483,27 @@ mod tests {
                 "restore-tokens",
                 r#"
 import { View } from "gpui-kit";
-import { TextareaState, Textarea } from "gpui-base";
+import { InputState, TextareaState, Textarea } from "gpui-base";
 export default class Draft extends View {
-  init() { this.input = TextareaState.new(); }
+  init() {
+    this.input = TextareaState.new();
+    const line = InputState.new({value:"before"});
+    try { line.set_value({text:"a\nbc", tokens:[], selection:{start:2, end:3}}); }
+    catch (_) { if (line.value() === "before") return; }
+    throw new Error("accepted a selection across stripped line breaks");
+  }
   render() {
     if (!this.input.value()) {
-      this.input.set_value({ text:"@room\n@room tail", tokens:[
-        {range:{start:6, end:11}, token:{id:"@room", text:"@room"}}
-      ]});
+      const text = "🌻\n@room tail";
+      const tokens = [{range:{start:3, end:8}, token:{id:"@room", text:"@room"}}];
+      this.input.set_value({text, tokens, selection:undefined});
+      if (this.input.selected_range().end !== 0) throw new Error("unexpected default caret");
+      this.input.set_value({text, tokens, selection:{start:text.length, end:text.length}});
+      let rejected = false;
+      try {
+        this.input.set_value({text:"🌻", tokens:[], selection:{start:1, end:1}});
+      } catch (_) { rejected = true; }
+      if (!rejected) throw new Error("accepted a split surrogate");
     }
     return Textarea.new(this.input).h(80);
   }
@@ -491,11 +521,11 @@ export default class Draft extends View {
         let input = runtime.entities().first_textarea().unwrap();
         context.update(|window, cx| {
             input.update(cx, |state, cx| {
-                assert_eq!(state.value().as_ref(), "@room\n@room tail");
+                assert_eq!(state.value().as_ref(), "🌻\n@room tail");
                 state.replace("!", window, cx);
-                assert_eq!(state.value().as_ref(), "!@room\n@room tail");
+                assert_eq!(state.value().as_ref(), "🌻\n@room tail!");
                 assert_eq!(state.tokens().len(), 1);
-                assert_eq!(state.tokens()[0].range(), 7..12);
+                assert_eq!(state.tokens()[0].range(), 5..10);
             });
         });
     }

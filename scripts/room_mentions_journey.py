@@ -580,14 +580,19 @@ def exercise(alice, bob, server, until, open_element):
         bob.type_message("", left=left)
         bob.xdo("key", "ctrl+Home", "Up")
         bob.button_bounds("Confirm Edit")
-        bob.check_focused_text(original["content"]["body"])
+        suffix = "!" if word == "Canyon" else ""
+        if suffix:
+            # Check first typing before Ctrl+A or End can move the caret.
+            bob.xdo("type", suffix)
+        body = original["content"]["body"] + suffix
+        bob.check_focused_text(body)
         bob.xdo("key", "ctrl+End", "shift+Return", "type", word + "Edit")
         bob.xdo("key", "Return")
         until("multiline edit closed", lambda: "Confirm Edit" not in buttons(bob))
         edited = event(word + "Edit", {}, True)
         content = edited["content"]
         assert content["m.relates_to"] == {"rel_type":"m.replace", "event_id":original["event_id"]}
-        assert content["m.new_content"]["body"] == word + "\n@room Meadow\n" + word + "Edit", content
+        assert content["m.new_content"]["body"] == body + "\n" + word + "Edit", content
         assert content["m.new_content"]["m.mentions"] == everyone, content
         quiet.add(edited["event_id"])
     assert quiet.isdisjoint(feed())

@@ -410,7 +410,7 @@ export default class Timeline extends View {
     this.ignoreSender = null;
     if (name === "Edit") {
       const text = r.editBody ?? r.body;
-      this.editMentions.restore(text, r.roomMentions);
+      this.editMentions.restore(text, r.roomMentions, null, text.length);
       setMessageEditDraft(this.room, r.eventId, text, null, r.roomMentions);
       this.editInput.focus();
     } else this.input.set_value(name === "React" ? "👍" : "");
@@ -1150,7 +1150,7 @@ export default class Timeline extends View {
     const focusEdit = edit?.rowId && takeMessageEditFocus(room, edit.eventId);
     if (edit?.rowId && (focusEdit || !this.target || this.mode === "Edit" && this.eventId === edit.eventId && this.target !== edit.rowId)) {
       this.mode = "Edit"; this.eventId = edit.eventId; this.target = edit.rowId; this.error = "";
-      this.editMentions.restore(edit.text, edit.roomMentions);
+      this.editMentions.restore(edit.text, edit.roomMentions, null, edit.text.length);
       if (focusEdit) this.editInput.focus();
     }
     if (this.target && (this.mode === "React" && !permissions()?.canReact

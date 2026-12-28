@@ -92,7 +92,9 @@ export class MentionCompletion {
     tokens.sort((a, b) => a.range.start - b.range.start);
     // Install the complete snapshot now. A delayed write can overwrite a
     // selection from another mod, or lose a pill on the first keystroke.
-    this.input.set_value({text, tokens});
+    const content = {text, tokens};
+    if (this.editing && caret !== null) content.selection = {start:caret, end:caret};
+    this.input.set_value(content);
     this.dismissed = text;
     if (!text || this.editing) return;
     const placeCaret = () => {

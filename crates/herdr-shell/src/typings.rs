@@ -2496,7 +2496,11 @@ const INLINE_TOKEN_TYPES: &str = r#"
   export interface InputRange { start: number; end: number }
   export interface InlineToken { id: string; text: string; label?: string }
   export interface InlineTokenSpan { range: InputRange; token: InlineToken }
-  export interface InputContent { text: string; tokens: InlineTokenSpan[] }
+  export interface InputContent {
+    text: string; tokens: InlineTokenSpan[];
+    /** Optional initial range for set_value. Read the current range with selected_range(). */
+    selection?: InputRange;
+  }
   export interface InlineTokenContext extends InlineTokenSpan {
     selected: boolean; disabled: boolean; readonly: boolean;
     line_height: number; available_width: number;

@@ -97,6 +97,8 @@ Create a `ScrollHandle` from `gpui-base` in `init()` and attach it to a scroll a
 
 `InputState.set_placeholder(text)` and `TextareaState.set_placeholder(text)` change the hint shown when the editor is empty. They preserve the draft, selection, mention tokens and undo history. The shipped composers and reply actions update their hints when room encryption changes.
 
+`set_value({text, tokens, selection})` installs the text, inline tokens and optional selection together, including during render. Use UTF-16 offsets in the new text. The room edit opens with `{start: text.length, end: text.length}` so typing appends immediately. Without `selection`, a textarea starts at zero and a single-line input starts at the end. A single-line input rejects an explicit selection if the text contains line breaks.
+
 `TextareaState.set_underlines(text, ranges, color)` draws wavy underlines for that exact text snapshot. Ranges use UTF-16 offsets. Edits clear the underlines; selection, inline tokens and undo history stay intact. The shipped `spelling.js` helper combines this operation with the dictionary API. Personal composers can use the same operations.
 
 `addSpellingWord(word)` adds one word to the device's personal dictionary without editing the draft. `presentation().spellingDictionary` contains the learned words. `checkSpelling()` accepts those words regardless of case or enabled language.
