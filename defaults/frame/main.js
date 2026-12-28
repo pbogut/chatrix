@@ -3461,7 +3461,9 @@ export default class Account extends View {
         content.when(review.warning, el => el.child(div().font_semibold().child("Warning"))
           .child(statusLabel("No one will have an explicit Administrator level of 100. Check who can still manage roles before you apply this change.")))
           .child(statusLabel(question))
-          .when(!!member.threshold?.inherited, el => el.child(statusLabel("This sets an explicit level. Future changes to the default will no longer apply.")))
+          .when(!!member.threshold?.inherited, el => el.child(statusLabel(member.id === "notifications.room"
+            ? "This sets an explicit level. Without a room notification rule, Matrix uses 50."
+            : "This sets an explicit level. Future changes to the default will no longer apply.")))
           .when(!!member.threshold?.affected.length, el => el.child(statusLabel(
             "Includes: " + member.threshold.affected.map(type => permissionName("event/" + type)).join(", "))))
           .when(member.id === s.user || level === roles.maximum, el => el.child(label("You may not be able to undo this change.")))

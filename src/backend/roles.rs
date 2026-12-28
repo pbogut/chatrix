@@ -600,7 +600,11 @@ fn thresholds(
             messages.affected.push(message.into());
         }
         fields.insert("redact".into(), Threshold::saved(levels.redact));
-        fields.insert("notifications.room".into(), Threshold::saved(levels.notifications.room));
+        // Matrix supplies a fixed 50 here, independent of both event defaults.
+        fields.insert("notifications.room".into(), Threshold {
+            inherited: raw["notifications"].get("room").is_none(),
+            ..Threshold::saved(levels.notifications.room)
+        });
         events.remove("m.space.child");
         for key in room_state {
             if encrypted && key == "m.room.encryption" {
@@ -751,6 +755,33 @@ mod tests {
         let encrypted = thresholds(false, true, &raw, &levels).unwrap();
         assert_eq!(encrypted["events_default"].affected, ["m.room.encrypted", "m.room.redaction"]);
         assert!(!encrypted.contains_key("event/m.room.encryption"));
+    }
+
+    #[test]
+    fn notify_everyone_distinguishes_the_fallback_from_an_explicit_fifty() {
+        let owner = user_id!("@owner:example.org");
+        let key = "notifications.room";
+        let mut raw = json!({"users":{owner:100}, "state_default":17, "events_default":4});
+        for sibling in [false, true] {
+            if sibling {
+                raw["notifications"] = json!({"org.example.other":27});
+            }
+            let levels = powers(&raw);
+            assert!(!thresholds(true, false, &raw, &levels).unwrap().contains_key(key));
+            let previous = thresholds(false, false, &raw, &levels).unwrap().remove(key).unwrap();
+            assert_eq!(previous.level, Int::from(50));
+            assert!(previous.inherited);
+            let mut edit = PermissionEdit {
+                id: key.into(), previous, level: Int::from(50),
+                default_level: Int::from(0), maximum: Some(Int::from(100)),
+            };
+            edit.apply(&mut raw, &levels, owner, false, false).unwrap();
+            let saved = powers(&raw);
+            edit.level = Int::from(37);
+            assert!(edit.apply(&mut raw, &saved, owner, false, false).is_err());
+            assert_eq!(raw["notifications"]["room"], 50);
+        }
+        assert_eq!(raw["notifications"], json!({"org.example.other":27, "room":50}));
     }
 
     #[test]
