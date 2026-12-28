@@ -496,7 +496,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
     with (output / "element.log").open("w") as log:
         # The disposable X session has no keyring. Element would otherwise wait
         # for its native first-launch storage consent dialog before loading a page.
-        microphone = []
+        microphone = ["--mute-audio"] if mode == "--room-sound" else []
         if mode == "--media":
             wav = root / "microphone.wav"
             subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
@@ -653,6 +653,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     shot("room")
                     if on_room:
                         on_room(page)
+                        return session["device_id"]
+                    if mode == "--room-sound":
+                        from room_sound_journey import element
+                        element(page, server, session, output)
                         return session["device_id"]
                     if mode == "--redaction-levels":
                         from redaction_levels_journey import element
@@ -1260,5 +1264,8 @@ if __name__ == "__main__":
     for federate, advanced in deployments:
         with tempfile.TemporaryDirectory(prefix="element-fixture-") as tmp:
             device = capture(Path(tmp), output, mode, federate=federate, advanced=advanced)
+            if mode == "--room-sound":
+                from room_sound_journey import element_restart
+                capture(Path(tmp), output, mode, resume_device=device, on_room=lambda page: element_restart(page, output))
             if mode in ("--recovery-indicator", "--redaction-levels"):
                 capture(Path(tmp), output, mode, resume_device=device)

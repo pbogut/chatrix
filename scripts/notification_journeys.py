@@ -866,6 +866,8 @@ def room_sound(alice, bob, api, until, root):
     bob.click("Save", buttons=True)
     sound = until("room sound stored", lambda: api(bob, room_data).get("notificationSound"))
     assert sound["name"] == sample.name and sound["size"] == sample.stat().st_size and sound["url"].startswith("mxc://")
+    from room_sound_journey import reference
+    reference(alice, bob, dm, sound)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
