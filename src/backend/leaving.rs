@@ -378,7 +378,7 @@ impl Actor {
             }
         }
         for (room, name) in targets {
-            room.leave_only_this_room()
+            room.leave_only_this_room(RoomState::Joined)
                 .await
                 .with_context(|| format!("could not leave {name}"))?;
         }

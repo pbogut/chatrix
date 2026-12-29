@@ -1290,12 +1290,13 @@ impl Actor {
                 let room = client
                     .get_room(&RoomId::parse(id)?)
                     .context("room not found")?;
-                if room.state() == RoomState::Joined
+                let expected = room.state();
+                if expected == RoomState::Joined
                     && let Some(pending) = super::leaving::pending_send(&room).await?
                 {
                     anyhow::bail!("{}", pending["message"].as_str().unwrap_or("Unsent messages in this room"));
                 }
-                room.leave_only_this_room().await?
+                room.leave_only_this_room(expected).await?
             }
             RoomAction::ResumeRoomQueue(id) => {
                 let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;

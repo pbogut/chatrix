@@ -415,8 +415,17 @@ impl Room {
     /// Only invited and joined rooms can be left.
     #[doc(alias = "reject_invitation")]
     #[instrument(skip_all, fields(room_id = ?self.inner.room_id()))]
-    async fn leave_impl(&self, reviewed: bool) -> (Result<()>, &Room) {
+    async fn leave_impl(&self, expected: Option<RoomState>) -> (Result<()>, &Room) {
         let state = self.state();
+        if expected.is_some_and(|previous| previous != state) {
+            return (
+                Err(Error::WrongRoomState(Box::new(WrongRoomState::new(
+                    "the membership reviewed before leaving",
+                    state,
+                )))),
+                self,
+            );
+        }
         if state == RoomState::Left {
             return (
                 Err(Error::WrongRoomState(Box::new(WrongRoomState::new(
@@ -429,10 +438,10 @@ impl Room {
 
         // If the room was in Invited state we should also forget it when
         // declining the invite.
-        let should_forget = matches!(self.state(), RoomState::Invited);
+        let should_forget = matches!(state, RoomState::Invited);
 
         let request = leave_room::v3::Request::new(self.inner.room_id().to_owned());
-        let response = if reviewed {
+        let response = if expected.is_some() {
             // Each retry must pass the caller's membership and queue checks.
             let once = self.client.request_config().disable_retry().disable_retry_after_refresh();
             self.client.send(request).with_request_config(once).await
@@ -449,7 +458,7 @@ impl Room {
                     // The user is trying to leave a room but doesn't have
                     // permissions to do so. Let's consider the user has left
                     // the room.
-                    ErrorKind::Forbidden => !reviewed || state != RoomState::Joined,
+                    ErrorKind::Forbidden => expected.is_none() || state != RoomState::Joined,
                     _ => false,
                 }
             } else {
@@ -478,10 +487,11 @@ impl Room {
         (Ok(()), self)
     }
 
-    /// Leave only this room once, without changing membership in predecessors.
+    /// Leave only this room once if it still has the reviewed membership.
+    /// Do not follow predecessors or turn a joined leave into an invite decline.
     /// A forbidden response for a joined room fails the caller's batch.
-    pub async fn leave_only_this_room(&self) -> Result<()> {
-        self.leave_impl(true).await.0
+    pub async fn leave_only_this_room(&self, expected: RoomState) -> Result<()> {
+        self.leave_impl(Some(expected)).await.0
     }
 
     /// Leave this room and all predecessors. If any room was in
@@ -512,7 +522,7 @@ impl Room {
             .iter()
             .filter_map(|room| match room.state() {
                 RoomState::Joined | RoomState::Invited | RoomState::Knocked => {
-                    Some(room.leave_impl(false))
+                    Some(room.leave_impl(None))
                 }
                 RoomState::Banned | RoomState::Left => None,
             })

@@ -32,8 +32,8 @@ prevents the SDK from replaying a decision after renewal.
 replacement join. Each attempt checks the original room's tombstone first.
 `Room::leave_only_this_room` uses the SDK's single membership change and
 invitation cleanup without following predecessors outside the reviewed list.
-It sends once and propagates a forbidden response for a joined room so the
-caller stops before leaving the next room.
+It checks the expected membership before sending once. A changed membership
+or a forbidden response for a joined room stops the batch.
 When cancellation races delivery, the SDK promotes the dependent redaction
 to a high-priority queued redaction. The request keeps its transaction ID.
 Leave checks can detect it and offer recovery if the redaction fails.
