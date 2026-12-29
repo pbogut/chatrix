@@ -36,7 +36,9 @@ export class Spellcheck {
           this.words = enabled ? checkSpelling(text).filter(w =>
             !tokens.some(t => w.start < t.range.end && w.end > t.range.start)) : [];
         } catch (e) { this.error = String(e.message || e); }
-        this.input.set_underlines(text, this.words, "#ef4444");
+        // Two keys per range. Keep the full suggestion list locally.
+        const ranges = this.words.slice(0, 512).map(({start, end}) => ({start, end}));
+        this.input.set_underlines(text, ranges, "#ef4444");
         cx.notify();
       });
     }

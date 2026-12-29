@@ -99,7 +99,27 @@ Create a `ScrollHandle` from `gpui-base` in `init()` and attach it to a scroll a
 
 `set_value({text, tokens, selection})` installs the text, inline tokens and optional selection together, including during render. Use UTF-16 offsets in the new text. The room edit opens with `{start: text.length, end: text.length}` so typing appends immediately. Without `selection`, a textarea starts at zero and a single-line input starts at the end. A single-line input rejects an explicit selection if the text contains line breaks.
 
-`TextareaState.set_underlines(text, ranges, color)` draws wavy underlines for that exact text snapshot. Ranges use UTF-16 offsets. Edits clear the underlines; selection, inline tokens and undo history stay intact. The shipped `spelling.js` helper combines this operation with the dictionary API. Personal composers can use the same operations.
+Each entry in `InputSnapshot.tokens` can be a full `{range, token}` or a compact `[start, end, id]`. The compact form takes the token text from `text.slice(start, end)` and uses `id` as the label. `content()` and `tokens()` always return the full form. For example:
+
+```js
+input.set_value({
+  text: "🌻 @room tail",
+  tokens: [[3, 8, "@room"]],
+  selection: {start: 9, end: 9},
+});
+```
+
+Use the compact form when restoring many links. Each component call has a cumulative budget of 1,024 object keys, 4,096 values and 1 MiB of UTF-8 strings including keys. Just 147 full tokens with labels exceed the key budget. A compact token costs four values and no keys. Invalid spans or an invalid UTF-16 selection reject the snapshot before replacement.
+
+The shipped room and thread editors restore up to 65,536 UTF-16 code units and 1,000 combined member and room tokens. Pasted member links count toward this limit. The homeserver can reject smaller messages once formatted or encrypted. Restoring a saved composer starts at the end unless `takeComposerCaret` supplies an insertion point. Room edits open at the end and thread edits at the start.
+
+Changing only the selected `@room` offsets restores the current text selection. As with other `set_value` calls, this resets undo history and snaps selection boundaries to whole tokens. If a mod adds or moves an alert just before Send or Confirm, the editor shows the updated tokens and waits for another confirmation. Clearing all offsets lets the message go through without a room alert. If a mod replaces the body, a pending change from the previous editor cannot overwrite it.
+
+Choosing Edit from a message menu resumes any unfinished edit in that room or thread. Confirm or cancel it before starting another.
+
+If a snapshot exceeds either limit or the editor rejects it, Chatrix keeps the original draft and replaces the editor and Send or Confirm with **Copy full draft** or **Copy full edit**. Copying places the entire source text on the clipboard, including member links. Save it before choosing **Discard draft** or cancelling an edit. A plain-text paste does not restore selected `@room` offsets. Select them again explicitly. A personal mod can still read the saved text and offsets separately and replace them together.
+
+`TextareaState.set_underlines(text, ranges, color)` draws wavy underlines for that exact text snapshot. Ranges use UTF-16 offsets. Edits clear the underlines; selection, inline tokens and undo history stay intact. The shipped `spelling.js` helper draws the first 512 ranges to stay within the key budget. It keeps suggestions available for every result.
 
 `addSpellingWord(word)` adds one word to the device's personal dictionary without editing the draft. `presentation().spellingDictionary` contains the learned words. `checkSpelling()` accepts those words regardless of case or enabled language.
 
@@ -199,7 +219,7 @@ A mod exports a `View` from `main.js`, imports elements from `gpui-kit` or `gpui
 | `connection()` | `""` before sign-in, `"syncing"` until the first response, `"online"` after success, `"offline"` for connection failures, or `"blocked"` for a server refusal such as a resource limit. Rust displays the refusal and resumes queued sends on successful sync. |
 | `setFavourite(id, enabled)`, `setLowPriority(id, enabled)`, `markUnread(id, unread)` | Enabling a priority removes the opposite priority and keeps custom section tags. Clearing it reveals the previous section. `markUnread(id, false)` marks the room and its known unread threads read using the account's receipt-sharing preference. `rooms()` includes unread and mention counts, tags, and the latest message preview and timestamp. |
 | `roomNotificationMode(id)`, `setRoomNotificationMode(id, mode)` | Read the account push rule or set `all`, `mentions`, `mute` or `default`. Default removes the override. Reads may return `custom` for other rules or `null` before sync. Signed-in users can set the rule for a joined room or a pending invitation without joining. |
-| `recallComposerDraft(roomId, direction, threadRoot?)` | Use `older` or `newer` to recall sent text in the open composer. The call updates the stored draft and returns its text for immediate display, or `null` if there is no further entry. Moving forward to the end restores the unsent draft. |
+| `recallComposerDraft(roomId, direction, threadRoot?)` | Use `older` or `newer` to recall sent text in the open composer. The call updates the stored draft and returns its text for immediate display, or `null` if there is no further entry. Moving forward to the end restores the unsent draft. If the shipped composer cannot open an older entry, it steps back to preserve the previous draft. |
 | `timelineLength()`, `timelineItem(index)`, `timelineIndex(id)` | Read the open room's rows, including decrypted text, stable row IDs, and pending or failed send status. A lazy list sees the same row order throughout a GPUI update, even if sync moves the read marker during layout. Use row IDs across updates. `body` is the plain fallback. `formattedBody`, when present, contains SDK-sanitized Matrix HTML for `TextView.html`. `stateEventType` identifies room state changes; `selfJoin` marks a sender's own join. On encryption events, `encryptionChange` distinguishes initial setup, parameter changes and unsupported algorithms. `divider` marks dates (with a millisecond `timestamp`) and the user's read marker. Read individual rows when a lazy list draws them. |
 | Timeline visibility | Room and thread rows already respect the preferences for removed messages, joins and leaves, display names and profile pictures. Hidden notices keep their underlying Matrix events. Switching off join/leave notices keeps invitations, kicks and bans visible. |
 | `timelineItem(index).thirdPartyInvite` | An invitation notice has `revoked` and `name`. A revocation uses the previous display name from the event, or `null` if unavailable. The row contains no invitation token. Other rows return `null`. |

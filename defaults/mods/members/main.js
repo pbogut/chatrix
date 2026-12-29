@@ -24,7 +24,6 @@ import { messageReceipts, ReaderMenu } from "./receipts.js";
 import { openForward, openMessageEdits } from "chatrix";
 import { EmojiPicker, EmojiChoices, ReactionPicker, activateReaction } from "./emoji.js";
 import { immediateAction, messageActions, messageFooter, messageTools, MessageToolFocus, verificationCard } from "./message-tools.js";
-import { replaceEmoticon } from "./emoticons.js";
 import { ComposerMenu, composerControls, encryptionWarning, mapLink, mapUrl, postingNotice, submitComposer } from "./share.js";
 import { activatePollVote, pollCard, voteChoices } from "./poll.js";
 import { voteInPoll, endPoll } from "chatrix";
@@ -471,10 +470,7 @@ export default class Members extends View {
   }
   sendReply(cx) {
     const room = this.replyRoom, thread = this.replyRoot;
-    if (!room || !thread || this.busy) return;
-    if (presentation().autoReplaceEmoji && replaceEmoticon(this.reply, true)) {
-      this.mentions.saveDraft(room, thread);
-    }
+    if (!room || room !== selectedRoom() || !thread || this.busy || !this.mentions.prepareSend(room, thread)) return;
     const body = this.reply.value();
     const file = attachment(room, thread);
     if (!file && !body.trim()) return;
@@ -720,9 +716,7 @@ export default class Members extends View {
         const revealEnd = previousRoot === thread.root && this.replyRoom === room.id && thread.sendRevision !== this.sendRevision;
         this.sendRevision = thread.sendRevision;
         const positions = draftRoomMentions(thread.root);
-        if (previousRoot !== thread.root || this.replyRoom !== room.id || this.reply.value() !== thread.draft || !this.mentions.matches(positions)) {
-          this.mentions.restore(thread.draft, positions, cx);
-        }
+        this.mentions.syncDraft(thread.draft, positions, previousRoot !== thread.root || this.replyRoom !== room.id, cx);
         this.replyRoot = thread.root; this.replyRoom = room.id;
         const rows = thread.rows.filter(row => row.sender);
         if (thread.target && thread.targetRevision !== this.threadTargetRevision) {
@@ -790,6 +784,9 @@ export default class Members extends View {
         };
         const mayRemove = target?.own ? room.canRedactOwn : room.canRedactOthers;
         const promptFor = (target, label, text, cx) => {
+            if (label === "Edit" && messageEditDraft(thread.root)) {
+              this.threadMenu = null; cx.notify(); return;
+            }
             this.threadMenu.prompt = label;
             if (label === "Reply") {
               this.threadMenu.input = this.directReply;
@@ -839,7 +836,7 @@ export default class Members extends View {
         const choose = cx => this.run(cx, () => chooseAttachment(room.id, thread.root));
         return root.id("thread-conversation").pt(0).gap(8).key_context("ChatrixThread")
           .on_size_change(({width}, cx) => this.composerMenu.measure(width, 400, cx))
-          .when(room.canSendMessages, el => el.on_action("attach-thread-file", (_, cx) => choose(cx))
+          .when(room.canSendMessages && !this.mentions.recovery, el => el.on_action("attach-thread-file", (_, cx) => choose(cx))
             .on_action("focus-chat", () => { if (!this.threadMenu) this.reply.focus(); })
             .when(prefs.markdown, el => this.formatting.bind(el))
             .when(showStickersButton, el => el.on_action("thread-stickers", () => openStickerPicker(room.id, thread.root))))
@@ -1036,7 +1033,7 @@ export default class Members extends View {
               cx => this.sendDirectReply(cx)).disabled(!!this.busy)))
             .when(prompt === pinAction, bar => bar.child(menuAction("Confirm " + pinAction,
               () => setMessagePinned(room.id, target.eventId, pinAction === "Pin"))))
-            .when(prompt === "Edit" && target.editable && room.canSendMessages, bar => bar.child(button("confirm-edit", "Confirm Edit",
+            .when(prompt === "Edit" && !this.editMentions.recovery && target.editable && room.canSendMessages, bar => bar.child(button("confirm-edit", "Confirm Edit",
               cx => this.saveEdit(cx)).disabled(!!this.busy)))
             .when(prompt === "Remove" && mayRemove, bar => bar.child(menuAction("Confirm Remove",
               () => redactMessage(room.id, target.id, promptInput.value()))))
@@ -1057,6 +1054,7 @@ export default class Members extends View {
              },
               prompt === "Cancel send" ? "Keep pending message" : prompt === pinAction ? "Cancel thread pin change" : "Cancel thread " + prompt))))
            .when(edit && !edit.rowId, el => el.child("Unfinished edit to an earlier reply")
+             .child(menuAction(t("Copy full edit"), cx => cx.write_to_clipboard(edit.text)))
              .child(menuAction("Discard edit", () => setMessageEditDraft(room.id, edit.eventId, null, thread.root))))
            .when(!!target && this.threadMenu.reacting, el => el.child(v_flex().gap(4)
             .child(this.reactions.render(colors, target.ownReactions, room.canRedactOwn))
@@ -1069,7 +1067,7 @@ export default class Members extends View {
               () => retryMessage(room.id, target.id))))
             .when(!target.eventId && !!target.status, bar => bar.child(openPrompt("Cancel send")))
             .when(!!selection?.text, bar => bar.child(menuAction("Copy", cx => cx.write_to_clipboard(selection.text), "Copy thread selection")))
-             .when(room.canSendMessages && selection?.row != null && rows[selection.row]?.message && !!selection.text.trim(), bar =>
+             .when(room.canSendMessages && !this.mentions.recovery && selection?.row != null && rows[selection.row]?.message && !!selection.text.trim(), bar =>
               bar.child(menuAction("Quote", () => {
                 this.reply.replace(quotedSelection(selection.text)); this.reply.focus();
               }, "Quote thread selection")))
@@ -1114,7 +1112,7 @@ export default class Members extends View {
             .child(button("discard-thread-file", "Remove", () => {
               if (!this.busy) discardAttachment(room.id, file.id, thread.root);
             }))))
-          .when(room.canSendMessages && !file, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
+          .when(room.canSendMessages && !file && !this.mentions.recovery, el => el.child(this.replyPreview.render(cx, room.id, thread.root, thread.draft, colors)))
           .child(!room.canSendMessages ? postingNotice(this, prefs, t) : composerControls(cx, this, prefs, t, {
             room:room.id, thread:thread.root, input:this.reply, draft:thread.draft, file, unencrypted,
             sendLabel:t("Send"), send:cx => this.sendReply(cx), choose,

@@ -1701,6 +1701,10 @@ with ExitStack() as cleanup:
         from room_order_journey import long_list
         long_list(alice, SERVER, until)
         sys.exit(0)
+    if sys.argv[1:] == ["--large-drafts"]:
+        from large_drafts_journey import run
+        run(alice, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--stickers"]:
         from sticker_picker_journey import run
         run(alice, Desktop("bob", root, cleanup), SERVER, until)

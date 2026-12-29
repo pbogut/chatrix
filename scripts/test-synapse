@@ -100,7 +100,7 @@ fi
 if [[ ${1:-} == --refresh ]]; then
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrefreshable_access_token_lifetime: 12s\n" >> /data/homeserver.yaml'
-elif [[ ${1:-} == --devtools || ${1:-} == --settings-explorer || ${1:-} == --join-requests || ${1:-} == --room-mentions ]]; then
+elif [[ ${1:-} == --devtools || ${1:-} == --settings-explorer || ${1:-} == --join-requests || ${1:-} == --room-mentions || ${1:-} == --large-drafts ]]; then
     # Keep the fixture's API token valid throughout longer desktop journeys.
     docker run --rm -v "$volume:/data" --entrypoint sh "$image" -c \
         'printf "\nrefreshable_access_token_lifetime: 20m\n" >> /data/homeserver.yaml'
@@ -278,7 +278,7 @@ elif [[ ${1:-} == --sso ]]; then
     docker exec -d "$container" python /tmp/chatrix-cas.py "$cas_port" "$CHATRIX_TEST_SERVER"
     cargo build --locked -p chatrix
     "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py --sso
-elif [[ ${1:-} == --stickers || ${1:-} == --sticker-buttons || ${1:-} == --code-blocks || ${1:-} == --analytics || ${1:-} == --gif-autoplay || ${1:-} == --read-markers || ${1:-} == --timeline-frame || ${1:-} == --edit-keys || ${1:-} == --mention-images || ${1:-} == --room-mentions || ${1:-} == --historical-profiles || ${1:-} == --tray || ${1:-} == --pins || ${1:-} == --pin-media ]]; then
+elif [[ ${1:-} == --stickers || ${1:-} == --sticker-buttons || ${1:-} == --code-blocks || ${1:-} == --analytics || ${1:-} == --gif-autoplay || ${1:-} == --read-markers || ${1:-} == --timeline-frame || ${1:-} == --edit-keys || ${1:-} == --mention-images || ${1:-} == --room-mentions || ${1:-} == --large-drafts || ${1:-} == --historical-profiles || ${1:-} == --tray || ${1:-} == --pins || ${1:-} == --pin-media ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

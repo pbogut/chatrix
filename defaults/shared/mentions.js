@@ -1,23 +1,26 @@
 import { div } from "gpui-kit";
 import { Button, h_flex, v_flex, Popup } from "gpui-base";
 import { contactLabel, members, mentionMarkup, mentionSpans, draftRoomMentions, roomMentionPositions, rooms, emojiSuggestions, presentation, selectedRoom, recallComposerDraft, setComposerDraft } from "chatrix";
-import { messageEditDraft, setMessageEditDraft } from "chatrix";
+import { composerDraft, threadConversation, takeComposerCaret, messageEditDraft, setMessageEditDraft } from "chatrix";
 import { avatar } from "./avatar.js";
 import { formatDraft } from "./format.js";
 import { replaceEmoticon } from "./emoticons.js";
 import { bindEditKeys, editKey } from "./edit-navigation.js";
 import { Spellcheck } from "./spelling.js";
+import { translator } from "./language.js";
 
 const delimiters = {'"':'"', "_":"_", "`":"`", "'":"'", "*":"*", "~":"~", "$":"$", "(":")", "[":"]", "{":"}", "<":">"};
 
 const atRoom = {id:"@room", text:"@room", label:"@room"};
+// Four component values per compact token, plus the snapshot and selection.
+const maxTokens = 1000, maxLength = 65536;
 function roomChoice() {
   const id = selectedRoom();
   return rooms().find(room => room.id === id && room.canNotifyRoom && room.canSendMessages);
 }
 
-export function roomTokens(input) {
-  return input.tokens().filter(span => span.token.id === atRoom.id).map(span => span.range.start);
+export function roomTokens(input, tokens = input.tokens()) {
+  return tokens.filter(span => span.token.id === atRoom.id).map(span => span.range.start);
 }
 
 export class MentionCompletion {
@@ -37,6 +40,7 @@ export class MentionCompletion {
       keystroke:key, action:"mention-" + key, context:"ChatrixMention > Input",
     })));
     input.on("change", (_, cx) => {
+      if (this.recovery || input.value().length > maxLength) return;
       this.restoreCaret?.cancel();
       this.restoreCaret = null;
       if (input.value() !== this.restoredText) {
@@ -56,21 +60,71 @@ export class MentionCompletion {
   matches(positions) {
     return this.positions?.length === positions.length && positions.every((p, i) => p === this.positions[i]);
   }
+  prepareSend(room, thread = null) {
+    // Check before auto-replacement can write back a superseded draft.
+    const text = this.input.value();
+    if (this.recovery || text !== this.savedText(thread)) return false;
+    const positions = draftRoomMentions(thread);
+    if (!this.matches(positions)) {
+      this.install(text, positions, this.input.selected_range());
+      // A clear can send silently. Show newly selected pills before Send.
+      if (this.recovery || positions.length) return false;
+    }
+    if (presentation().autoReplaceEmoji && replaceEmoticon(this.input, true)) this.saveDraft(room, thread);
+    return !this.recovery;
+  }
   submissionTokens(thread) {
     // A native edit can move a stale pill onto a newly selected offset.
     // Require the whole selection we started editing to still be current.
     return this.matches(draftRoomMentions(thread)) ? roomTokens(this.input) : [];
   }
-  saveDraft(room, thread = null) {
-    const text = this.input.value();
-    if (this.matches(draftRoomMentions(thread))) {
-      this.positions = roomTokens(this.input);
-    } else {
-      // Keep typing that raced a replacement, but the old tokens can no
-      // longer be mapped reliably to the changed text.
-      this.restore(text, [], null, this.input.selected_range().end);
+  livePositions(text) {
+    const tokens = this.input.tokens();
+    const positions = roomTokens(this.input, tokens);
+    const remaining = maxTokens - positions.length;
+    // Pasted Markdown has no native pills. Only parse when the text can
+    // fit enough canonical links to exceed the remaining token budget.
+    if (text.length > maxLength || tokens.length > maxTokens ||
+        (text.length > remaining * "](<https://matrix.to/#/".length && mentionSpans(text).length > remaining)) {
+      this.recover(text);
     }
-    setComposerDraft(room, text, thread, this.positions);
+    return positions;
+  }
+  reconcileTyping(text, saved, positions) {
+    const selection = this.input.selected_range();
+    if (text !== saved && positions.length) {
+      // Protect an oversized replacement before writing an older input back.
+      this.install(saved, positions, null);
+      if (this.recovery) return null;
+    }
+    // Keep new typing, but never move stale alerts onto other occurrences.
+    const next = text === saved ? positions : [];
+    this.install(text, next, selection);
+    return next;
+  }
+  saveDraft(room, thread = null) {
+    // A native change can arrive after a mod replaced the saved body,
+    // before render has installed it. Leave that replacement intact.
+    if (this.recovery || this.draftText !== this.savedText(thread)) return;
+    const text = this.input.value();
+    const saved = draftRoomMentions(thread);
+    const positions = this.matches(saved) ? this.livePositions(text) : this.reconcileTyping(text, this.draftText, saved);
+    if (!positions) return;
+    setComposerDraft(room, text, thread, positions);
+    this.positions = positions;
+    this.draftText = text;
+  }
+  savedText(thread) {
+    if (!thread) return composerDraft();
+    const current = threadConversation();
+    return current?.root === thread ? current.draft : null;
+  }
+  syncDraft(text, positions, changed, cx, room = null) {
+    if (changed || this.draftText !== text || (!this.recovery && this.input.value() !== text)) {
+      this.restore(text, positions, cx, room ? takeComposerCaret(room) : null);
+    } else if (!this.matches(positions)) {
+      this.install(text, positions, this.recovery ? null : this.input.selected_range());
+    }
   }
   openEdit(event, text, positions, thread = null) {
     this.editEvent = event;
@@ -86,45 +140,84 @@ export class MentionCompletion {
       this.install(edit.text, edit.roomMentions, this.input.selected_range());
     }
   }
-  editTokens() {
+  editTokens(action = "confirm") {
+    if (this.recovery) return null;
     const edit = messageEditDraft(this.thread);
     if (!edit?.rowId || edit.eventId !== this.editEvent) return null;
     const text = this.input.value();
     if (edit.text !== this.editText && edit.text !== text) return null;
     if (!this.matches(edit.roomMentions)) {
-      // Another mod changed the selection before render. Keep new typing,
-      // but never transfer a stale token onto a different occurrence.
-      const positions = text === edit.text ? edit.roomMentions : [];
-      this.install(text, positions, this.input.selected_range());
+      const positions = this.reconcileTyping(text, edit.text, edit.roomMentions);
+      if (this.recovery) return action === "save" ? positions : null;
+      if (action === "confirm" && positions.length) return null;
     }
-    return roomTokens(this.input);
+    const positions = this.livePositions(text);
+    return this.recovery && action !== "save" ? null : positions;
   }
   saveEdit(room) {
-    const positions = this.editTokens();
-    if (!positions) return;
+    // Capture the paste before recovery removes the native editor.
     const text = this.input.value();
+    const positions = this.editTokens("save");
+    if (!positions) return;
     setMessageEditDraft(room, this.editEvent, text, this.thread, positions);
     this.editText = text;
     this.positions = positions;
   }
+  recover(text) {
+    this.recovery = {text};
+    this.input.set_value("");
+    this.restoreCaret?.cancel();
+    this.delay?.cancel();
+    this.spelling?.delay?.cancel();
+  }
+  recoveryControls(room, thread) {
+    const snapshot = this.recovery;
+    const t = translator(presentation().language);
+    const label = t(this.editing ? "Copy full edit" : "Copy full draft");
+    return v_flex().flex_1().gap(4).text_size(13)
+      .child(t("Can't open this draft safely. Sending is disabled."))
+      .child(h_flex().gap(10)
+        .child(Button.new("copy-draft").accessibility_label(label).child(label)
+          .on_click((_, cx) => {
+            cx.write_to_clipboard(snapshot.text);
+            snapshot.copied = true;
+            cx.notify();
+          }))
+        .when(!this.editing && snapshot.copied, row => row.child(Button.new("discard-draft")
+          .accessibility_label(t("Discard draft")).child(t("Discard draft")).on_click(() => {
+            if (room === selectedRoom() && this.recovery === snapshot && this.savedText(thread) === snapshot.text
+                && this.matches(draftRoomMentions(thread))) setComposerDraft(room, "", thread, []);
+          }))));
+  }
   // An offsets-only refresh preserves the caret and any open completion.
   install(text, positions, selection) {
+    if (!this.editing) this.draftText = text;
     this.positions = positions;
-    const tokens = mentionSpans(text).map(({start, end, user}) => ({
-      range: {start, end}, token: {id:user, text:text.slice(start, end), label:user},
-    }));
-    for (const start of new Set(positions)) {
+    if (text.length > maxLength || positions.length > maxTokens) return this.recover(text);
+    const members = mentionSpans(text);
+    if (members.length > maxTokens) return this.recover(text);
+    const tokens = [];
+    let next = 0;
+    const appendMember = ({start, end, user}) => tokens.push([start, end, user]);
+    for (const start of [...new Set(positions)].sort((a, b) => a - b)) {
+      while (members[next]?.end <= start) appendMember(members[next++]);
       const end = start + atRoom.text.length;
-      if (text.slice(start, end) === atRoom.text && !tokens.some(t => t.range.start < end && t.range.end > start)) {
-        tokens.push({range:{start, end}, token:atRoom});
+      if (text.slice(start, end) === atRoom.text && !(members[next]?.start < end)) {
+        tokens.push([start, end, atRoom.id]);
       }
     }
-    tokens.sort((a, b) => a.range.start - b.range.start);
+    if (tokens.length + members.length - next > maxTokens) return this.recover(text);
+    while (next < members.length) appendMember(members[next++]);
     // Install the complete snapshot now. A delayed write can overwrite a
     // selection from another mod, or lose a pill on the first keystroke.
-    const content = {text, tokens};
-    if (selection) content.selection = selection;
-    this.input.set_value(content);
+    try {
+      this.input.set_value({text, tokens, selection});
+    } catch {
+      // Native validation can reject a token splitting a grapheme.
+      return this.recover(text);
+    }
+    if (this.input.value() !== text) return this.recover(text);
+    this.recovery = null;
   }
   restore(text, positions, cx = null, caret = null) {
     this.restoreCaret?.cancel();
@@ -134,17 +227,29 @@ export class MentionCompletion {
     this.showing = false;
     this.visibleChoice = null;
     this.restoredText = text;
-    this.install(text, positions, this.editing && caret !== null ? {start:caret, end:caret} : null);
+    const offset = caret ?? (this.editing ? 0 : text.length);
+    this.install(text, positions, {start:offset, end:offset});
     this.dismissed = text;
-    if (!text || this.editing) return;
+    if (this.recovery || !text || this.editing || caret === null) return;
     const placeCaret = () => {
       if (this.input.value() !== text || this.positions !== positions) return;
-      const offset = caret ?? text.length;
-      this.input.set_selected_range({start:offset, end:offset});
-      if (caret !== null) this.input.focus();
+      this.input.focus();
     };
     if (cx) this.restoreCaret = cx.timer.after(0, placeCaret);
     else placeCaret();
+  }
+  recall(direction, thread) {
+    if (this.recovery || this.input.value() !== this.savedText(thread)) return;
+    const room = selectedRoom();
+    const step = way => thread ? recallComposerDraft(room, way, thread) : recallComposerDraft(room, way);
+    const text = step(direction);
+    if (text === null) return;
+    this.restore(text, draftRoomMentions(thread));
+    if (this.recovery && direction === "older") {
+      // Discarding a recalled entry would also clear the unsent original.
+      const previous = step("newer");
+      if (previous !== null) this.restore(previous, draftRoomMentions(thread));
+    }
   }
   query() {
     const text = this.input.value(), {start:anchor, end} = this.input.selected_range();
@@ -173,9 +278,11 @@ export class MentionCompletion {
   choose(choice) {
     const query = this.query();
     if (!query || !choice || query.emoji !== !!choice.emoji) return false;
+    // Tab, Enter and clicks can all run before a replacement is rendered.
+    if (this.recovery || (!this.editing && this.input.value() !== this.savedText(this.thread))) return true;
     // A mod can turn the query itself into a pill before Enter. Consume
     // that key without replacing the new pill or submitting the edit.
-    if (this.editEvent && (!this.editTokens() || !this.query())) return true;
+    if (this.editEvent && (!this.editTokens("complete") || !this.query())) return true;
     const range = {start:query.start, end:query.end};
     if (choice.emoji) {
       this.input.set_selected_range(range);
@@ -187,6 +294,7 @@ export class MentionCompletion {
         // Apply the new choice to that draft, even before the next render.
         const saved = draftRoomMentions(this.thread);
         if (!this.matches(saved)) this.restore(this.input.value(), saved);
+        if (this.recovery) return true;
       }
       this.input.replace_range_with_token(range, atRoom);
     } else {
@@ -198,12 +306,14 @@ export class MentionCompletion {
     return true;
   }
   complete() {
+    if (this.recovery) return true;
     const choice = this.choices(this.query())[this.highlight];
     if (choice?.room && this.visibleChoice !== atRoom.id) return false;
     return !this.delay && this.choose(choice);
   }
   editor(editor, colors, enabled = true, thread = null, cx) {
     this.thread = thread;
+    if (this.recovery) return this.recoveryControls(selectedRoom(), thread);
     const choices = enabled ? this.choices(this.query()) : [];
     this.showing = choices.length > 0 && !this.delay;
     this.visibleChoice = this.showing ? choices[this.highlight]?.id : null;
@@ -277,11 +387,7 @@ export class MentionCompletion {
       });
     }
     for (const direction of ["older", "newer"]) {
-      editorKeys.on_action("history-" + direction, (_, cx) => {
-        const text = thread ? recallComposerDraft(selectedRoom(), direction, thread)
-          : recallComposerDraft(selectedRoom(), direction);
-        if (text !== null) this.restore(text, draftRoomMentions(thread));
-      });
+      editorKeys.on_action("history-" + direction, () => this.recall(direction, thread));
     }
     return editorKeys.child(wrapper);
   }

@@ -108,6 +108,29 @@ fn restored_selections_stay_with_the_original_draft() {
     assert!(draft.room_mentions.is_empty());
 }
 
+#[test]
+fn large_draft_and_edit_keep_only_the_selected_room_offset() -> Result<()> {
+    let user = matrix_sdk::ruma::UserId::parse("@bob:test")?;
+    let links = format!("{} ", crate::mentions::markup(&user)).repeat(147);
+    let prefix = format!("🌻 @room\n{links}🍃 ");
+    let text = format!("{prefix}@room tail");
+    let selected = vec![prefix.encode_utf16().count()];
+    let html = draft_html(&text, &selected).unwrap();
+    assert_eq!(draft_positions(&text, &html), Some(selected.clone()));
+    assert_eq!(crate::mentions::spans(&text).len(), 147);
+    let mut edit = EditDraft { event: EventId::parse("$edit:test")?, text, room_mentions: selected };
+    for positions in [edit.room_mentions.clone(), vec![3], vec![]] {
+        edit.room_mentions = positions;
+        let restored: EditDraft = serde_json::from_slice(&serde_json::to_vec(&edit)?)?;
+        assert_eq!(restored, edit);
+        assert_eq!(
+            crate::mentions::intentional_room(&restored.text, &restored.text, &restored.room_mentions),
+            !edit.room_mentions.is_empty()
+        );
+    }
+    Ok(())
+}
+
 fn edit_key(room: &str, thread: Option<&EventId>) -> Vec<u8> {
     // Matrix identifiers can't contain a NUL; it separates the room and thread keys.
     format!("chatrix.edit\0{room}\0{}", thread.map_or("", |id| id.as_str())).into_bytes()

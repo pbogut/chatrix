@@ -408,6 +408,10 @@ export default class Timeline extends View {
       this.target = null; cx.notify();
       return openForward(this.room, r.id);
     }
+    // Closing the menu resumes the unfinished edit, including recovery.
+    if (name === "Edit" && messageEditDraft()) {
+      this.target = null; cx.notify(); return;
+    }
     this.mode = name; this.eventId = r.eventId; this.error = "";
     this.ignoreSender = null;
     if (name === "Edit") {
@@ -560,7 +564,8 @@ export default class Timeline extends View {
            const field = Input.new(this.input).disabled(blocked).flex_1().h(34).px(6).bg(colors.field);
            return d.child(replying ? this.replyMentions.editor(field, colors, !blocked, null, cx) : field);
          })
-        .when(!blocked, d => d.child(button("Confirm " + this.mode, cx => this.submit(cx))))))
+        .when(!blocked && !(this.mode === "Edit" && this.editMentions.recovery),
+          d => d.child(button("Confirm " + this.mode, cx => this.submit(cx))))))
       .when(!!this.error || this.busy, el => el.child(div()
         .when(this.mode === "Remove" && !!this.error, d => d.role("status").accessibility_label(this.error).text_color(colors.critical))
         .child(this.error || "Working…")));
@@ -1431,7 +1436,7 @@ export default class Timeline extends View {
             .child(button("Return to live", returnToLive)));
         })
         .when(!!this.navError, box => box.child(this.navError))
-       .when(edit && !edit.rowId, el => el.child(h_flex().items_center().gap(6).px(8)
+       .when(edit && !edit.rowId, el => el.child(h_flex().flex_wrap().items_center().gap(6).px(8)
          .child("Unfinished message edit")
           .child(Button.new("find-edit").accessibility_label("View edited message").child("View edited message").on_click((_, cx) => {
             cx.spawn(async cx => {
@@ -1442,6 +1447,7 @@ export default class Timeline extends View {
               if (selectedRoom() === room && messageEditDraft()?.eventId === edit.eventId) cx.notify();
             });
           }))
+          .child(Button.new("copy-edit").accessibility_label(t("Copy full edit")).child(t("Copy full edit")).on_click((_, cx) => cx.write_to_clipboard(edit.text)))
           .child(Button.new("discard-edit").accessibility_label("Discard edit").child("Discard edit").on_click(() => setMessageEditDraft(room, edit.eventId, null)))
           .when(this.editError?.event === edit.eventId, bar => bar.child(this.editError.text))))
        .when(!!target, el => el.child(options || this.actions(target, colors, t, cx)))

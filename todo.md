@@ -689,6 +689,8 @@ In `--room-mentions`, a personal mod moved and cleared `@room` while Bob edited 
 
 Typing `!` immediately after opening the Canyon edit appended it after `@room Meadow` on line two. Shift+Enter added line three. The replacement kept the mention without a second alert. All 19 `--edit-keys` checks passed, including returning to RoomDraft and ThreadDraft independently.
 
+`--large-drafts` exercises the room and thread composers and edits with 147 member links, emoji and two `@room` occurrences. Full token objects exceeded the component bridge's 1,024-key budget. [Compact spans](docs/mods.md) restore up to 1,000 tokens and 65,536 UTF-16 code units together with the selection. Larger or rejected snapshots keep the original text and offsets for recovery. Copy the full text before discarding the draft or cancelling the edit. The clipboard carries member links but no room alert selections. The bridge still limits strings to 1 MiB per call.
+
 The companion checks passed with the default worker stack. `--drafts` and `--keyboard` restored the right room draft after a mod change. `--edit-keys`, `--message-selection` and `--threads` kept the two composers independent across edits and restarts. `--formatting` preserved a mention through Undo and Redo.
 
 The room editor starts 42 px from the left in both encrypted and unencrypted rooms. Emoji and More stay together. The paperclip moves into More when the room is at most 500 px wide or the thread is at most 400 px wide. Chatrix keeps Send and the Markdown formatting button. Its native recorder works in narrow panels, and threads can post polls. Element hides both of those actions in narrow threads.

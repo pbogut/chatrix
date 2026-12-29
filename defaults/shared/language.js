@@ -1,5 +1,9 @@
 // Only pass interface strings here. Room names, messages and user text are literal.
 const polish = {
+  "Copy full draft":"Kopiuj cały szkic",
+  "Copy full edit":"Kopiuj całą zmianę",
+  "Discard draft":"Odrzuć szkic",
+  "Can't open this draft safely. Sending is disabled.":"Nie można bezpiecznie otworzyć szkicu. Wysyłanie wyłączone.",
   "Sign in to Chatrix":"Zaloguj się do Chatrix",
   "Restoring session…":"Przywracanie sesji…",
   "Homeserver":"Serwer macierzysty",

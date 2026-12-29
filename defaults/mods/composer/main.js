@@ -3,12 +3,11 @@ import { translator } from "./language.js";
 import { accountMenuActions, openStickerPicker, isGuest, openSettings, roomListPage, roomPanel, selectedRoomEncrypted, selectedRoomCanSendMessages } from "chatrix";
 import { MentionCompletion } from "./mentions.js";
 import { EmojiPicker } from "./emoji.js";
-import { replaceEmoticon } from "./emoticons.js";
 import { ComposerMenu, composerControls, postingNotice, submitComposer } from "./share.js";
 import { ComposerLinkPreview } from "./link-previews.js";
 import { Formatting } from "./formatting.js";
 import { Button, h_flex, v_flex, TextareaState } from "gpui-base";
-import { selectedRoom, composerDraft, composerDraftError, draftRoomMentions, rememberComposerSelection, takeComposerCaret, attachment, chooseAttachment, discardAttachment, thumbnail, presentation, setTyping } from "chatrix";
+import { selectedRoom, composerDraft, composerDraftError, draftRoomMentions, rememberComposerSelection, attachment, chooseAttachment, discardAttachment, thumbnail, presentation, setTyping } from "chatrix";
 
 export default class Composer extends View {
   init(_, cx) {
@@ -28,7 +27,7 @@ export default class Composer extends View {
       rememberComposerSelection(this.room, this.input.value(), start, end);
     });
     this.input.on("change", () => {
-      if (this.room && this.room === selectedRoom() && composerDraft() !== null) {
+      if (!this.mentions.recovery && this.room && this.room === selectedRoom() && composerDraft() !== null) {
         const text = this.input.value();
         this.error = "";
         if (text !== composerDraft()) setTyping(this.room, !!text);
@@ -44,10 +43,7 @@ export default class Composer extends View {
   }
   send(cx) {
     const room = selectedRoom();
-    if (!room || room !== this.room || this.busy) return;
-    if (presentation().autoReplaceEmoji && replaceEmoticon(this.input, true)) {
-      this.mentions.saveDraft(room);
-    }
+    if (!room || room !== this.room || this.busy || !this.mentions.prepareSend(room)) return;
     const body = this.input.value();
     const file = attachment(room);
     if (!body.trim() && !file) return;
@@ -106,13 +102,11 @@ export default class Composer extends View {
     const unencrypted = selectedRoomEncrypted() === false;
     this.input.set_placeholder(t(unencrypted ? "Send an unencrypted message…" : "Send a message…"));
     const positions = draftRoomMentions();
-    if (this.room !== room || this.input.value() !== (draft ?? "") || !this.mentions.matches(positions)) {
-      if (this.room !== room) this.error = "";
-      this.room = room;
-      this.mentions.restore(draft ?? "", positions, cx, room ? takeComposerCaret(room) : null);
-    }
+    if (this.room !== room) this.error = "";
+    this.mentions.syncDraft(draft ?? "", positions, this.room !== room, cx, room);
+    this.room = room;
     const file = attachment(room), imagePreview = file && thumbnail(file.id);
-    const ready = !!room && draft !== null;
+    const ready = !!room && draft !== null && !this.mentions.recovery;
     return v_flex().id("room-composer").w_full().h_auto().min_h(chatCard ? 56 : 84).justify_center()
       .on_size_change(({width}, cx) => this.composerMenu.measure(width, 500, cx))
       .bg(colors.background).text_color(colors.text).pl(18).pr(16).py(4).text_size(16 + fontDelta)
@@ -126,7 +120,7 @@ export default class Composer extends View {
         .child(div().text_size(12).child(file.name))
         .child(Button.new("discard").accessibility_label(t("Remove attachment")).cursor_pointer().text_size(12).child(t("Remove"))
           .on_click(() => { if (!this.busy) discardAttachment(room, file.id); }))))
-       .when(!!room && !file, el => el.child(this.linkPreview.render(cx, room, null, draft, colors)))
+       .when(ready && !file, el => el.child(this.linkPreview.render(cx, room, null, draft, colors)))
         .child(composerControls(cx, this, prefs, t, {
           room, input:this.input, draft, file, unencrypted, chatCard, sendLabel:t(this.busy ? "Sending…" : "Send"),
           send:cx => this.send(cx), choose:cx => this.choose(cx),

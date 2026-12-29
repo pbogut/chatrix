@@ -69,6 +69,7 @@ export function postingNotice(owner, {colors, compact, fontDelta}, t) {
 
 export function composerControls(cx, {formatting, mentions, emoji, composerMenu, busy}, prefs, t,
   {room, thread = null, input, draft, file, unencrypted, send, sendLabel, choose, chatCard = false}) {
+  if (mentions.recovery) return mentions.recoveryControls(room, thread);
   const {colors, fontDelta, markdown} = prefs;
   const ready = !!room && draft !== null;
   const attach = thread ? "Attach a file to thread" : "Attach a file";
