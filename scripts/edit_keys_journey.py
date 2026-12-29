@@ -95,6 +95,13 @@ def run(app, bob, until, server):
     for key, name in [("Right", "React"), ("Right", "Reply"), ("Right", "Edit")]:
         app.xdo("key", key)
         until("thread toolbar focused " + name, lambda: name in json.loads(app.accessible_controls("--focused")))
+        if name == "React":
+            before = app.button_bounds(name, 800, 1120)
+            app.xdo("key", "Return")
+            app.button_bounds("React with thumbs up")
+            app.xdo("key", "Escape")
+            until("Escape returned to React on Cedar", lambda: name in json.loads(app.accessible_controls("--focused")))
+            assert app.button_bounds(name, 800, 1120) == before
     app.xdo("key", "Return")
     app.button_bounds("Confirm Edit", 800, 1120)
     expect_editor("Cedar")

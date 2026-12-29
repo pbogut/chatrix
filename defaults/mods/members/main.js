@@ -945,12 +945,14 @@ export default class Members extends View {
                    } else promptFor(row, name, name === "Edit" ? row.body : undefined, cx);
                    return;
                  }
-                 if (key.startsWith("add-reaction:")) {
+                 if (key.startsWith("add-reaction:") || key.startsWith("tool-react:")) {
+                   if (this.busy || this.replyRoot !== thread.root || selectedRoom() !== room.id
+                       || this.threadMenu && key.startsWith("tool-react:")) return;
                    this.hoveredReply = null;
-                   if (!this.busy) this.reactionPicker.open(key, bounds, cx, (row, emoji, cx) => {
+                   this.toolFocus.openReaction(key, bounds, cx, this.reactionPicker, (row, emoji, cx) => {
                      this.run(cx, () => toggleReaction(room.id, row, emoji));
                      this.reply.focus();
-                   });
+                   }, id => { this.focusedReply = id; });
                    return;
                  }
                  if (key.startsWith("show-reactions:")) {

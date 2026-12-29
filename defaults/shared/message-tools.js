@@ -152,6 +152,14 @@ export class MessageToolFocus {
     cx.notify();
     return true;
   }
+  openReaction(key, bounds, cx, picker, send, restoreRow) {
+    const toolbar = key.startsWith("tool-react:");
+    const id = key.slice(key.indexOf(":") + 1);
+    picker.open(id, bounds, cx, send, toolbar ? target => {
+      restoreRow(target);
+      this.handles.get("React").focus();
+    } : null);
+  }
 }
 
 export function messageTools(row, room, inThread, colors, t, focus) {
@@ -164,7 +172,7 @@ export function messageTools(row, room, inThread, colors, t, focus) {
     .border_color(colors.border).bg(colors.panel).shadow_lg().text_color(colors.muted)
     .children(actions.map((name, i) => {
       const label = t(name);
-      const key = name === "React" ? "add-reaction:" + row.id :
+      const key = name === "React" ? "tool-react:" + row.id :
         "message-tool:" + JSON.stringify([row.id, name]);
       return Button.new(name).item_action(key, name === "React" || name === "Options")
         .track_focus(focus.handles.get(name)).tab_stop(name === stop)

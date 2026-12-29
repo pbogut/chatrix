@@ -1294,12 +1294,13 @@ export default class Timeline extends View {
                     if (selectedRoom() === room) markerAction(cx, () => openTimelineEvent(room, id.slice(10)), false);
                     return;
                   }
-                  if (id.startsWith("add-reaction:")) {
+                  if (id.startsWith("add-reaction:") || id.startsWith("tool-react:")) {
+                    if (this.busy || selectedRoom() !== room || this.target && id.startsWith("tool-react:")) return;
                     this.hoveredRow = null;
-                    if (!this.busy) this.reactionPicker.open(id, bounds, cx, (row, emoji, cx) => {
+                    this.toolFocus.openReaction(id, bounds, cx, this.reactionPicker, (row, emoji, cx) => {
                       markerAction(cx, () => toggleReaction(room, row, emoji), false);
                       focusComposer(room);
-                    });
+                    }, key => { this.focusedRow = key; });
                     return;
                   }
                   if (id.startsWith("show-reactions:")) {

@@ -71,8 +71,9 @@ export class ReactionPicker {
   constructor(cx) {
     cx.bind_keys([{keystroke:"escape", action:"close-reaction-picker", context:"ChatrixReactionPicker"}]);
   }
-  open(key, bounds, cx, send) {
-    this.target = key.slice("add-reaction:".length);
+  open(target, bounds, cx, send, restore) {
+    this.target = target;
+    this.restore = restore;
     this.bounds = bounds;
     this.send = send;
     this.choices ??= new EmojiChoices((emoji, cx) => {
@@ -84,7 +85,7 @@ export class ReactionPicker {
     cx.notify();
   }
   close(cx) {
-    this.target = this.send = null;
+    this.target = this.send = this.restore = null;
     cx?.notify();
   }
   render(row, room, colors) {
@@ -96,7 +97,10 @@ export class ReactionPicker {
     return Popup.new("add-reaction-popup", div()).absolute().anchor("bottom_right").anchor_position(x + width, y - 4)
       .content(v_flex().id("reaction-choices").w(284).p(8).rounded(6).shadow_lg()
         .bg(colors.panel).text_color(colors.text).key_context("ChatrixReactionPicker")
-        .on_action("close-reaction-picker", (_, cx) => this.close(cx))
+        .on_action("close-reaction-picker", (_, cx) => {
+          this.restore?.(this.target);
+          this.close(cx);
+        })
         .on_mouse_down_out((_, cx) => this.close(cx))
         .child(this.choices.render(colors, row.ownReactions, room.canRedactOwn)));
   }
