@@ -427,7 +427,6 @@ pub fn run() -> Result<()> {
     );
     let builder = WebViewBuilder::new()
         .with_incognito(true)
-        .with_html(html)
         .with_permission_handler(|_| PermissionResponse::Deny)
         .with_download_started_handler(|_, _| false)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny);
@@ -460,15 +459,18 @@ pub fn run() -> Result<()> {
         use tao::platform::unix::WindowExtUnix;
         use wry::WebViewBuilderExtUnix;
         if let Some(surface) = &offscreen {
-            surface.build(builder)?
+            // Configure software rendering and scrolling before the first navigation.
+            let view = surface.build(builder)?;
+            view.load_html(&html)?;
+            view
         } else {
-            builder.build_gtk(window.as_ref().unwrap()
+            builder.with_html(html).build_gtk(window.as_ref().unwrap()
                 .default_vbox()
                 .context("missing widget window container")?)?
         }
     };
     #[cfg(not(target_os = "linux"))]
-    let view = builder.build(window.as_ref().unwrap())?;
+    let view = builder.with_html(html).build(window.as_ref().unwrap())?;
     let proxy = event_loop.create_proxy();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {

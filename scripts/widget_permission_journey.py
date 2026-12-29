@@ -11,9 +11,76 @@ from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import Request, urlopen
 
 
-GARDEN = """<body style="margin:0;background:#3fa573">
+GARDEN = """<!doctype html>
+  <style>::-webkit-scrollbar { display:none }</style>
+  <body style="margin:0;background:#3fa573;min-height:calc(100vh + 60px)">
+  <div id="basket" style="position:absolute;left:10px;top:72px;width:144px;height:96px;
+                          overflow:auto;overscroll-behavior:contain">
+    <div style="height:116px">Basket</div>
+    <button id="pick" style="display:block;width:120px;height:40px;border:0;background:#ef9020"
+      onclick="this.textContent+='!'">Pick</button>
+  </div>
   <input style="width:160px;height:40px" placeholder="Orchard"
     onclick="document.body.style.background='#2060b6'">"""
+
+
+def element_wheel(page, frame):
+    from playwright.sync_api import expect
+
+    panel = page.locator(".mx_RoomView_messagePanel:visible")
+    composer = page.locator(".mx_MessageComposer [contenteditable=true]:visible").first
+    root = frame.content_frame.locator("html")
+    basket = frame.content_frame.locator("#basket")
+    pick = frame.content_frame.locator("#pick")
+    def exercise(layout):
+        expect(basket).to_be_in_viewport()
+        expect(pick).not_to_be_in_viewport()
+        panel.hover()
+        page.mouse.wheel(0, -100)
+        expect(page.locator(".mx_JumpToBottomButton_scrollDown")).to_be_visible()
+        composer.click()
+        chat = panel.evaluate("el => el.scrollTop")
+        basket.hover()
+        page.mouse.wheel(0, 60)
+        expect(basket).to_have_js_property("scrollTop", 60)
+        expect(pick).to_be_in_viewport(ratio=1)
+        expect(composer).to_be_focused()
+        expect(root).to_have_js_property("scrollTop", 0)
+        assert panel.evaluate("el => el.scrollTop") == chat
+        previous = pick.inner_text()
+        pick.click()
+        expect(pick).to_have_text(previous + "!")
+        page.mouse.wheel(0, -60)
+        expect(basket).to_have_js_property("scrollTop", 0)
+        composer.click()
+        box = frame.bounding_box()
+        page.mouse.move(box["x"] + 200, box["y"] + 110)
+        page.mouse.wheel(0, 60)
+        expect(root).to_have_js_property("scrollTop", 60)
+        expect(composer).to_be_focused()
+        assert panel.evaluate("el => el.scrollTop") == chat
+        panel.hover()
+        page.mouse.wheel(0, 200)
+        expect(page.locator(".mx_JumpToBottomButton_scrollDown")).to_have_count(0)
+        after = panel.evaluate("el => el.scrollTop")
+        assert after > chat and root.evaluate("el => el.scrollTop") == 60
+        page.mouse.move(box["x"] + 200, box["y"] + 110)
+        page.mouse.wheel(0, -60)
+        expect(root).to_have_js_property("scrollTop", 0)
+        assert panel.evaluate("el => el.scrollTop") == after
+        print(f"PASS: Element {layout} basket 0 -> 60 -> 0, page 0 -> 60 -> 0, chat stayed at {chat} then moved to {after} outside.", flush=True)
+
+    page.get_by_role("button", name="Maximise", exact=True).click()
+    restore = page.get_by_role("button", name="Un-maximise", exact=True)
+    expect(restore).to_be_visible()
+    exercise("maximised")
+    page.set_viewport_size({"width": 1000, "height": 740})
+    exercise("maximised at 1000 px")
+    page.set_viewport_size({"width": 1120, "height": 740})
+    restore.click()
+    expect(page.get_by_role("button", name="Maximise", exact=True)).to_be_visible()
+    exercise("pinned")
+    page.get_by_role("button", name="Minimise", exact=True).click()
 
 
 def element(page):
@@ -60,6 +127,9 @@ def element(page):
             expect(body).to_have_css("background-color", "rgb(32, 96, 182)")
             page.keyboard.type("pear")
             expect(field).to_have_value("pear")
+            show_list()
+            listing.locator(".mx_ExtensionsCard_Button", has_text="Mint").locator(".mx_ExtensionsCard_app_pinToggle").click()
+            element_wheel(page, frame(name))
     # Leave Fern open while the other Bob device revokes its permission.
     Path(os.environ["CHATRIX_WIDGETS_READY"]).touch()
     expect(approve).to_be_visible(timeout=90000)
@@ -102,6 +172,9 @@ def run(owner, member, server, until, open_element):
             if value is None and error.code == 404 and "/account_data/" in path:
                 return {}
             raise
+    # Give both timelines room to move in either direction.
+    for i in range(36):
+        api(owner, f"rooms/{room}/send/m.room.message/wheel{i}", {"msgtype":"m.text", "body":f"Garden row {i}"})
     ids = {name: api(owner, f"rooms/{room}/state/im.vector.modular.widgets/{name}",
                      {"type":"m.custom", "name":name, "url":"https://widgets.example/" + name})["event_id"] for name in ("Mint", "Fern")}
     member.sign_in()
@@ -168,6 +241,7 @@ def test_popout(owner, member, room, api, until):
     opened = Path(member.env["CHATRIX_OPENED_URL"])
     negotiated = []
     visits, inputs, sizes, clicks = [], [], [], []
+    positions, wheels = [], []
     green, blue = (63, 165, 115), (32, 96, 182)
     class Site(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -179,7 +253,12 @@ def test_popout(owner, member, room, api, until):
               <button style="width:100px;height:40px" onclick="parent.postMessage({api:'fromWidget',
                 widgetId:'orchard', action:'get_openid', requestId:'identity', data:{}}, '*')">Identify</button>
               <script>
-              onclick = e => fetch("/click", {method:"POST",body:JSON.stringify(e.target.tagName)});
+              onclick = e => fetch("/click", {method:"POST",body:JSON.stringify(e.target.id || e.target.tagName)});
+              const basket = document.querySelector("#basket");
+              basket.onscroll = onscroll = () => fetch("/position", {method:"POST",
+                  body:JSON.stringify([basket.scrollTop, scrollY])});
+              onwheel = e => fetch("/wheel", {method:"POST",
+                  body:JSON.stringify([e.clientX, e.clientY, e.deltaY, e.isTrusted])});
               document.querySelector("input").oninput = e => fetch("/input", {method:"POST",body:JSON.stringify(e.target.value)});
               onresize = () => fetch("/size", {method:"POST",body:JSON.stringify([innerWidth, innerHeight])});
               const capabilities = location.pathname === "/Plum" ? ["io.element.requires_client"] : [];
@@ -191,7 +270,8 @@ def test_popout(owner, member, room, api, until):
               });
             </script>""")
         def do_POST(self):
-            target = {"/input":inputs, "/size":sizes, "/click":clicks, "/":negotiated}[self.path]
+            target = {"/input":inputs, "/size":sizes, "/click":clicks, "/":negotiated,
+                      "/position":positions, "/wheel":wheels}[self.path]
             target.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             self.send_response(204)
             self.end_headers()
@@ -211,6 +291,7 @@ def test_popout(owner, member, room, api, until):
           .replace('.id("maximised-widget")', '''.id("maximised-widget")
           .role("status").accessibility_label(this.seen ? "Widget key escaped" : "Watching widget keys")
           .on_action("watch-key", (e, cx) => { this.seen = true; cx.notify(); })
+          .on_scroll_wheel((e, cx) => { this.seen = true; cx.notify(); })
           .on_key_down((e, cx) => { this.seen = true; cx.notify(); })
           .on_key_up((e, cx) => { this.seen = true; cx.notify(); })'''))
         layout = member.config / "layout.json"
@@ -232,6 +313,53 @@ def test_popout(owner, member, room, api, until):
         url = until("browser received standalone URL", lambda: opened.exists() and opened.read_text().strip())
         opened.unlink()
         assert url == base + "/Pear?id=orchard&fruit=green#tree", url
+
+    up, down = 4, 5  # X11 wheel buttons
+    def wheel(x, y, button, count=1):
+        member.xdo("mousemove", "--window", member.window, x, y, "click", "--repeat", count, "--delay", 90, button)
+
+    def exercise(layout, left, chat_x):
+        def marker():
+            bounds = member.accessible_controls("--status-bounds", "Poppy widget added by alice").strip()
+            return json.loads(bounds)[1] if bounds else None
+        def finish_draft():
+            member.xdo("type", "Y")
+            member.see("DahliaXY", left=left)
+            member.xdo("key", "BackSpace", "BackSpace")
+            member.see("Dahlia", left=left)
+        def scroll(x, button, expected):
+            positions.clear()
+            wheels.clear()
+            # y=222 is 109 px into the viewport. x=70 hits Basket, x=200 the page.
+            wheel(left + x, 222, button, 3)
+            until(f"{layout} widget at {expected}", lambda: positions and positions[-1] == expected, timeout=6)
+            assert wheels and all(abs(wx - x) <= 1 and abs(wy - 109) <= 1 and trusted and
+                                  (dy > 0 if button == down else dy < 0) for wx, wy, dy, trusted in wheels), wheels
+
+        # First leave the bottom so a down event leaking to chat would move the marker.
+        bottom = until("visible chat marker", marker)
+        wheel(chat_x, 490, up)
+        chat = until("timeline moved up", lambda: (y := marker()) and y > bottom and y)
+        member.type_message("X")
+        scroll(70, down, [60, 0])
+        until("Pick appeared inside the tile", lambda: member.color_area((239, 144, 32)) > 3000)
+        assert marker() == chat
+        finish_draft()
+        picked = clicks.count("pick")
+        member.xdo("mousemove", "--window", member.window, left + 70, 259, "click", 1)
+        until("revealed button clicked", lambda: clicks.count("pick") == picked + 1)
+        scroll(70, up, [0, 0])
+        member.type_message("X")
+        scroll(200, down, [0, 60])
+        assert marker() == chat
+        count = len(wheels)
+        wheel(chat_x, 490, down, 2)
+        until("timeline back at bottom", lambda: marker() == bottom)
+        assert len(wheels) == count and positions[-1] == [0, 60]
+        scroll(200, up, [0, 0])
+        assert marker() == bottom
+        finish_draft()
+        print(f"PASS: Chatrix {layout} basket 0 -> 60 -> 0, page 0 -> 60 -> 0. Chat marker held y={chat} then moved to {bottom} outside. Typed into Dahlia and clicked Pick.", flush=True)
 
     dismiss = "Dismiss sections announcement"
     if dismiss in buttons():
@@ -294,13 +422,17 @@ def test_popout(owner, member, room, api, until):
                     until("widget received Identify click", lambda: "BUTTON" in clicks, timeout=8)
                     member.button_bounds("Remember this: off")
                     assert member.color_area(blue) == 0
+                    wheel(520, 222, down)
                     capture("inline-identity")
                     member.press_button("Cancel")
                     until("same widget after identity denial", lambda: member.color_area(blue) > 80000)
                     member.open_settings()
                     assert member.color_area(blue) == 0
+                    wheel(520, 222, down)
                     member.press_button("Back to chat")
                     until("widget returned from settings", lambda: member.color_area(blue) > 80000)
+                    assert not wheels and not positions
+                    exercise("maximised", 456, 940)
                     member.press_button("Close")
                     until("widget filled the former Chat panel", lambda: member.color_area(blue, "300x500+790+180") > 140000)
                     member.press_button("Chat")
@@ -311,6 +443,8 @@ def test_popout(owner, member, room, api, until):
                     until("WebKit resized with Chat", lambda: [251, 611] in sizes)
                     assert member.color_area(blue, "270x740+370+0") == 0
                     capture("inline-narrow")
+                    exercise("narrow maximised", 98, 520)
+                    assert "Watching widget keys" in member.accessible_controls("--status")
                     member.xdo("windowsize", "--sync", member.window, 1120, 740)
                     until("wide widget restored", lambda: member.color_area(blue, "300x580+460+140") > 100000)
                     popout()
@@ -321,6 +455,12 @@ def test_popout(owner, member, room, api, until):
                     assert member.color_area(blue, "1120x200+0+540") == 0
                     assert visits.count("/Pear") == 1 and viewer_pid() == pid
                     capture("inline-pinned")
+                    exercise("pinned", 456, 600)
+                    member.xdo("windowsize", "--sync", member.window, 640, 740)
+                    until("narrow pinned body", lambda: [530, 223] in sizes and member.color_area(blue, "230x150+100+170") > 30000)
+                    exercise("narrow pinned", 98, 400)
+                    member.xdo("windowsize", "--sync", member.window, 1120, 740)
+                    until("wide pinned body", lambda: member.color_area(blue, "300x180+780+130") > 45000)
                     popout()
                     member.xdo("mousemove", "--window", member.window, 550, 132, "click", 1, "type", "s")
                     until("pinned page accepted more text", lambda: "pears" in inputs, timeout=8)
@@ -358,6 +498,7 @@ def test_popout(owner, member, room, api, until):
             print("PASS: pinned and maximised Popout opened the expanded URL with its fragment and no embed parameters. Replacement hid Popout. Plum negotiated requires_client and had no browser action.", flush=True)
         except AssertionError:
             capture("inline-failure")
+            print("Wheel events:", wheels, "positions:", positions, "status:", member.accessible_controls("--status"), flush=True)
             print("Widget visits:", visits, "inputs:", inputs, "sizes:", sizes, "clicks:", clicks, "controls:", buttons(), flush=True)
             raise
         finally:

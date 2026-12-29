@@ -276,9 +276,11 @@ The settings explorer shows `Widgets.layout` and the older `Widgets.pinned` map.
 
 Choose **Load widget** to open its site. For a widget added by someone else, review the site and choose **Continue** or **Cancel**. **Options > Revoke permissions** closes the viewer and withdraws this account's approval for that widget. A replacement has its own approval.
 
-On Linux with X11, loading from a pinned or maximised card shows the page below its title. Click inside the page to interact and click the composer to return to your draft. After resizing, click inside the page again to resume typing. If the viewer goes a second without a fresh snapshot, it ignores input until it recovers and you click again. Maximising and unmaximising keep the page open. Minimising, unpinning or switching rooms closes it. Only one widget can run at a time.
+On Linux with X11, loading from a pinned or maximised card shows the page below its title. Point at the page or a list inside it and turn the wheel to scroll. You can keep typing in your draft. Move the pointer over the conversation to scroll the chat.
 
-Inline input supports left clicks and basic typing. For scrolling, drag gestures, complex text input or native controls, choose **Options > Load in separate window**. This reloads the site. Loading from **Extensions** also opens a separate window, as on other platforms and when GTK uses a scale factor above one. The integration manager and sticker picker keep their separate windows.
+Click inside the page for basic typing and click the composer to return to your draft. Maximising and unmaximising keep the page open. After a resize or a second without a fresh snapshot, scrolling resumes when the page repaints. Click again to resume typing. Minimising, unpinning or switching rooms closes the page. Only one widget can run at a time.
+
+For drag gestures, complex text input or native controls, choose **Options > Load in separate window**. This reloads the site. Loading from **Extensions** also opens a separate window, as on other platforms and when GTK uses a scale factor above one. The integration manager and sticker picker keep their separate windows.
 
 In **Developer tools**, turn on **Enable widget screenshots on supported widgets** for your account or just this device. Choose **Options > Take screenshot** on a loaded widget to request an image from it. Check the preview in the room composer, then choose **Send** or **Remove**. A screenshot cannot replace an existing attachment.
 
@@ -594,7 +596,7 @@ The first command runs local tests. The other commands provision disposable Syna
 
 `scripts/test-synapse --reference` captures Element Desktop 1.12.25 and Chatrix against the same rooms. It needs the window test dependencies, Element Desktop, Noto Sans and Python Playwright. Set `PLAYWRIGHT_PYTHON` to the interpreter with Playwright installed and `CHATRIX_TEST_ARTIFACTS` to the directory for screenshots. Both clients use a disposable profile, a private display and a 1120 × 740 dark window at 1× scale.
 
-`scripts/test-synapse --widget-permissions` compares widget approval and interaction in both clients. It uses the reference dependencies, xclip and pgrep. The Chatrix X11 checks use a loopback widget and save `inline-*.png` in the artifacts directory. Use `--widgets` for shared layouts and `--layout` for resizing Chat beside a widget.
+`scripts/test-synapse --widget-permissions` compares widget approval and interaction in both clients. It checks where the page, a list inside it and the chat move when you turn the wheel. It uses the reference dependencies, xclip and pgrep. The Chatrix X11 checks use a loopback widget and save `inline-*.png` in the artifacts directory. Use `--widgets` for shared layouts and `--layout` for resizing Chat beside a widget.
 
 `scripts/test-synapse --effects` compares effect mentions with Element Desktop and checks the receiving account's notifications and decrypted message source. It needs the `--reference` dependencies, Dunst and xclip.
 
