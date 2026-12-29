@@ -10,6 +10,7 @@ mod image_viewer;
 mod timeline;
 mod audio_seek_bar;
 mod video_preview;
+mod room_widget;
 use image_viewer::ImageTarget;
 
 const SHORTCUT_MODIFIER: &str = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
@@ -159,6 +160,7 @@ pub fn chat(
     native_files: Sender<NativeFilePicker>,
     invite_prompts: Sender<InvitePrompt>,
     widget_prompts: Sender<WidgetRequest>,
+    inline_widgets: bool,
 ) -> HostModule {
     let declarations = crate::config::API
         .trim()
@@ -191,6 +193,7 @@ pub fn chat(
     let seeker = backend.clone();
     let seek_bar = backend.clone();
     let video_preview = backend.clone();
+    let room_widget = backend.clone();
     let video = backend.clone();
     let preview_video = backend.clone();
     let playback = backend.clone();
@@ -241,6 +244,7 @@ pub fn chat(
         .declarations(declarations)
         .component("AudioSeekBar", move |args, _, _| audio_seek_bar::build(args, &seek_bar))
         .component("VideoPreview", move |args, _, _| video_preview::build(args, &video_preview))
+        .component("RoomWidget", move |args, _, _| room_widget::build(args, &room_widget))
         .async_function("reviewEmailInvite", {
             let backend = backend.clone();
             let frame = frame.clone();
@@ -1468,6 +1472,7 @@ pub fn chat(
         .async_function("loadRoomWidget", move |args| {
             let room = args.string(0)?.to_owned();
             let event = args.string(1)?.to_owned();
+            let inline = inline_widgets && args.len() > 2 && args.boolean(2)?;
             let backend = load_widget.clone();
             let prompts = widget_prompts.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
@@ -1484,7 +1489,7 @@ pub fn chat(
                     prompts.try_send(WidgetRequest::Load { message, reply }).map_err(|_| HostError::new("another widget prompt is open"))?;
                     if !answer.await.unwrap_or(false) { return Ok(HostValue::Null); }
                 }
-                execute(backend, Command::LoadWidget { room, event, session, origin: review.origin, grant: !review.allowed }).await
+                execute(backend, Command::LoadWidget { room, event, session, origin: review.origin, grant: !review.allowed, inline }).await
             })
         })
         .async_function("setRoomWidgetPinned", move |args| {

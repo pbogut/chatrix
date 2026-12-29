@@ -409,6 +409,7 @@ pub struct State {
     pub pinned_rows: Rows,
     gallery: Option<files::Gallery>,
     pub room_widgets: Option<widgets::RoomWidgets>,
+    pub inline_widget: Option<crate::widget_viewer::Inline>,
     pub threads: threads::ThreadPage,
     pub thread_activity: Vec<thread_activity::RoomActivity>,
     pub conversation: Option<threads::Conversation>,
@@ -998,7 +999,7 @@ pub enum Command {
     SetSpaceBranchExpanded(Vec<String>, bool),
     RemoveWidget { room: String, id: String, event: String },
     RevokeWidgetLoad { room: String, id: String, event: String },
-    LoadWidget { room: String, event: String, session: String, origin: String, grant: bool },
+    LoadWidget { room: String, event: String, session: String, origin: String, grant: bool, inline: bool },
     ChangeWidgetLayout { room: String, id: String, change: WidgetLayoutChange },
     PublishWidgetLayout(String),
     WidgetOpenIdPermissions(Option<String>),
@@ -1133,6 +1134,14 @@ pub struct Backend {
     wake: async_channel::Sender<()>,
 }
 impl Backend {
+    pub fn set_inline_widget(&self, viewer: &str, widget: Option<crate::widget_viewer::Inline>) {
+        self.edit(|s| {
+            if widget.is_some() || s.inline_widget.as_ref().is_some_and(|w| w.viewer == viewer) {
+                s.inline_widget = widget;
+            }
+        });
+    }
+
     pub fn start(
         data: PathBuf,
         deployment: crate::config::Deployment,
@@ -3233,7 +3242,7 @@ impl Actor {
                 let provider = widget_permissions::Provider {room, session:session.clone(), name:name.clone(), backend:self.handle.clone(),
                     instance:widget_permissions::Instance::Picker(picker, target.clone()), settings, directory:account.directory.clone()};
                 self.widget_viewer = Some(crate::widget_viewer::Viewer::open(target.room,
-                    crate::widget_viewer::Content::Widget(provider), session, url, &name, &self.handle).await?);
+                    crate::widget_viewer::Content::Widget(provider, false), session, url, &name, &self.handle).await?);
             }
             Command::ManagerRequest { viewer, request, approved } => {
                 let window = self.widget_viewer.as_mut().context("integration manager closed")?;
@@ -3431,7 +3440,7 @@ impl Actor {
                     self.widget_viewer = None;
                 }
             }
-            Command::LoadWidget { room, event, session, origin, grant } => {
+            Command::LoadWidget { room, event, session, origin, grant, inline } => {
                 ensure!(self.handle.media.session_id().as_ref() == Some(&session), "account changed");
                 let (review, dark) = {
                     let s = self.handle.state.read().unwrap();
@@ -3449,7 +3458,7 @@ impl Actor {
                 let provider = widget_permissions::Provider { room:target, session:session.clone(), instance:widget_permissions::Instance::Room(event),
                     name:review.name.clone(), backend:self.handle.clone(), settings, directory:account.directory.clone() };
                 self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
-                    crate::widget_viewer::Content::Widget(provider), session, url, &review.name, &self.handle).await?);
+                    crate::widget_viewer::Content::Widget(provider, inline), session, url, &review.name, &self.handle).await?);
             }
             Command::WidgetApprovals { room, scope, input } => {
                 return self.widget_approvals(&room, &scope, &input).await;

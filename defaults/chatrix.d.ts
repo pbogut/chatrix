@@ -400,7 +400,8 @@ declare module "chatrix" {
   export function hasWidgetPanel(): boolean;
   export function openWidgetEvent(): string | null;
   export function openRoomWidget(roomId: string, eventId: string): Promise<void>;
-  export function loadRoomWidget(roomId: string, eventId: string): Promise<void>;
+  export const RoomWidget: { new: (id: string, props: {roomId: string; eventId: string}) => import("gpui-kit").NativeElement };
+  export function loadRoomWidget(roomId: string, eventId: string, inline?: boolean): Promise<void>;
   /** Loaded room widget that can run outside Chatrix after negotiation, or null. */
   export function widgetPopoutEvent(): string | null;
   /** Open the approved widget in the system browser without exposing its URL to the mod. */

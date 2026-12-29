@@ -95,6 +95,11 @@ pub struct RoomWidgets {
 }
 
 impl RoomWidgets {
+    pub fn has_tile(&self, event: &str) -> bool {
+        self.items.iter().any(|w| w.event_id == event && w.can_revoke_load
+            && (self.maximised.as_ref() == Some(&w.id) || self.pinned.contains(&w.id)))
+    }
+
     fn apply_approvals(&mut self, user: &str, allowed: &SettingFlags) {
         for w in &mut self.items {
             w.can_revoke_load = !w.default_pinned && allowed.get(&w.event_id).copied()

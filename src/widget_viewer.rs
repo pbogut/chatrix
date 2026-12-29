@@ -5,9 +5,46 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{io::BufRead, process::Stdio};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt},
     process::Child,
 };
+
+#[cfg(target_os = "linux")]
+mod offscreen;
+
+#[derive(Serialize, Deserialize)]
+pub(crate) enum Input {
+    Paint(u32, u32, u64),
+    Click(u32, u32, u32, u32, u64),
+    Key(String, u64),
+}
+
+pub const MAX_SIDE: u32 = 2048;
+
+#[derive(Clone)]
+pub struct Inline {
+    pub viewer: String,
+    pub room: String,
+    pub event: String,
+    pub input: async_channel::Sender<Input>,
+    pub mounted: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub frames: tokio::sync::watch::Receiver<(u64, Option<std::sync::Arc<gpui::RenderImage>>)>,
+}
+
+fn dimensions(header: &str) -> Option<(u32, u32)> {
+    let (w, h) = header.split_once(',')?;
+    let size = (w.parse().ok()?, h.parse().ok()?);
+    matches!(size, (1..=MAX_SIDE, 1..=MAX_SIDE)).then_some(size)
+}
+
+#[test]
+fn frame_size_is_bounded_before_allocating_or_reading_pixels() {
+    assert_eq!(dimensions("320,240"), Some((320, 240)));
+    assert_eq!(dimensions("2048,2048"), Some((MAX_SIDE, MAX_SIDE)));
+    for bad in ["0,1", "1,0", "2049,10", "20,4294967295", "1,2,3", "-1,1"] {
+        assert_eq!(dimensions(bad), None);
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 struct Page {
@@ -15,6 +52,8 @@ struct Page {
     url: String,
     manager: bool,
     picker: bool,
+    #[serde(default)]
+    inline: bool,
 }
 
 pub fn loadable_url(url: &Url) -> bool {
@@ -35,6 +74,7 @@ pub struct Viewer {
     child: Child,
     id: String,
     relay: Option<tokio::task::JoinHandle<()>>,
+    inline: Option<crate::backend::Backend>,
 }
 
 impl Drop for Viewer {
@@ -42,11 +82,14 @@ impl Drop for Viewer {
         if let Some(task) = self.relay.take() {
             task.abort();
         }
+        if let Some(backend) = &self.inline {
+            backend.set_inline_widget(&self.id, None);
+        }
     }
 }
 
 pub enum Content {
-    Widget(crate::backend::widget_permissions::Provider),
+    Widget(crate::backend::widget_permissions::Provider, bool),
     Manager(crate::backend::IntegrationManager, crate::backend::ManagerScreen),
 }
 
@@ -83,7 +126,10 @@ impl Viewer {
             name: name.into(),
             url: url.to_string(),
             manager: matches!(content, Content::Manager(..)),
-            picker: matches!(&content, Content::Widget(p) if matches!(p.instance, Instance::Picker(..))),
+            picker: matches!(&content, Content::Widget(p, _) if matches!(p.instance, Instance::Picker(..))),
+            inline: matches!(&content, Content::Widget(p, true)
+                if matches!(&p.instance, Instance::Room(event)
+                    if backend.state.read().unwrap().room_widgets.as_ref().is_some_and(|w| w.has_tile(event)))),
         })?;
         message.push(b'\n');
         child
@@ -99,8 +145,9 @@ impl Viewer {
         let mut lines = tokio::io::BufReader::new(output).lines();
         let ready =
             tokio::time::timeout(std::time::Duration::from_secs(10), lines.next_line()).await??;
+        let inline = ready.as_deref() == Some("inline");
         ensure!(
-            ready.as_deref() == Some("ready"),
+            inline || ready.as_deref() == Some("ready"),
             "could not open the widget window"
         );
         let id = matrix_sdk::ruma::TransactionId::new().to_string();
@@ -144,8 +191,16 @@ impl Viewer {
                 });
                 (Source::Manager(manager, screen), relay)
             }
-            Content::Widget(provider) => {
+            Content::Widget(provider, _) => {
                 let instance = provider.instance.clone();
+                let (input_tx, input_rx) = async_channel::bounded(32);
+                let (frames, receive) = tokio::sync::watch::channel((0, None));
+                if inline && let Instance::Room(event) = &instance {
+                    backend.set_inline_widget(&id, Some(Inline {
+                        viewer: id.clone(), room: room.clone(), event: event.clone(),
+                        input: input_tx, frames: receive, mounted: Default::default(),
+                    }));
+                }
                 let room_id = provider.room.room_id().to_owned();
                 let active = instance.clone();
                 let mut widget = match &instance {
@@ -164,6 +219,11 @@ impl Viewer {
                     loop {
                         tokio::select! {
                             _ = &mut run => break,
+                            next = input_rx.recv(), if inline => {
+                                let Ok(control) = next else { break };
+                                let line = format!("inline:{}\n", serde_json::to_string(&control).unwrap());
+                                if input.write_all(line.as_bytes()).await.is_err() { break; }
+                            }
                             request = async {
                                 match &mut widget {
                                     Some(relay) => relay.next().await,
@@ -174,6 +234,23 @@ impl Viewer {
                             }
                             next = lines.next_line() => {
                                 let Ok(Some(message)) = next else { break };
+                                // Only the child renderer writes binary frames. Web IPC
+                                // requests are JSON objects and cannot select this path.
+                                if let Some(header) = message.strip_prefix("frame:") {
+                                    let Some((generation, header)) = header.split_once(',') else { break };
+                                    let Ok(generation) = generation.parse::<u64>() else { break };
+                                    let Some((w, h)) = dimensions(header).filter(|_| inline) else { break };
+                                    let mut pixels = image::RgbaImage::new(w, h);
+                                    if lines.get_mut().read_exact(pixels.as_mut()).await.is_err() { break; }
+                                    let image = gpui::RenderImage::new([image::Frame::new(pixels)]);
+                                    frames.send_replace((generation, Some(std::sync::Arc::new(image))));
+                                    continue;
+                                }
+                                if inline && let Some(id) = message.strip_prefix("expired:") {
+                                    let Ok(generation) = id.parse::<u64>() else { break };
+                                    frames.send_replace((generation, None));
+                                    continue;
+                                }
                                 if let Some(data) = message.strip_prefix("snapshot:") {
                                     if let Some(relay) = &mut widget
                                         && let Ok(snapshot) = serde_json::from_str::<Value>(data)
@@ -234,6 +311,7 @@ impl Viewer {
             child,
             id,
             relay: Some(relay),
+            inline: inline.then(|| backend.clone()),
         })
     }
 
@@ -246,7 +324,9 @@ impl Viewer {
         Ok(backend.media.session_id().as_ref() == Some(&self.session)
             && state.selection.room == self.room
             && match &self.content {
-                Source::Widget(instance) => instance.active(&state),
+                Source::Widget(instance) => instance.active(&state) && (self.inline.is_none()
+                    || matches!(instance, Instance::Room(event)
+                        if state.room_widgets.as_ref().is_some_and(|w| w.has_tile(event)))),
                 Source::Manager(manager, _) => {
                     state.integration_provisioning != Some(false)
                         && state.integration_manager.as_ref() == Some(manager)
@@ -276,12 +356,23 @@ pub fn run() -> Result<()> {
     let url = Url::parse(&page.url)?;
     ensure!(loadable_url(&url), "unsupported widget URL");
     let origin = url.origin().ascii_serialization();
-    let event_loop = EventLoopBuilder::<Option<Value>>::with_user_event().build();
+    enum Message {
+        Reply(Value),
+        Input(Input),
+    }
+    let event_loop = EventLoopBuilder::<Option<Message>>::with_user_event().build();
     let close = event_loop.create_proxy();
-    let window = WindowBuilder::new()
+    #[cfg(target_os = "linux")]
+    let offscreen = (page.inline && !page.manager && !page.picker)
+        .then(offscreen::Surface::new).flatten();
+    #[cfg(target_os = "linux")]
+    let standalone = offscreen.is_none();
+    #[cfg(not(target_os = "linux"))]
+    let standalone = true;
+    let window = standalone.then(|| WindowBuilder::new()
         .with_title(format!("Chatrix widget · {} · {origin}", page.name))
         .with_inner_size(tao::dpi::LogicalSize::new(720., 480.))
-        .build(&event_loop)?;
+        .build(&event_loop)).transpose()?;
     // Keep an app-owned outer document. The widget can neither navigate that
     // document nor open another window. Only the reviewed origin may be framed.
     let src = url
@@ -338,31 +429,44 @@ pub fn run() -> Result<()> {
     let view = {
         use tao::platform::unix::WindowExtUnix;
         use wry::WebViewBuilderExtUnix;
-        builder.build_gtk(
-            window
+        if let Some(surface) = &offscreen {
+            surface.build(builder)?
+        } else {
+            builder.build_gtk(window.as_ref().unwrap()
                 .default_vbox()
-                .context("missing widget window container")?,
-        )?
+                .context("missing widget window container")?)?
+        }
     };
     #[cfg(not(target_os = "linux"))]
-    let view = builder.build(&window)?;
+    let view = builder.build(window.as_ref().unwrap())?;
     let proxy = event_loop.create_proxy();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            let Ok(response) = serde_json::from_str(&line) else {
-                break;
+            let message = if let Some(input) = line.strip_prefix("inline:") {
+                let Ok(input) = serde_json::from_str(input) else { break };
+                Message::Input(input)
+            } else {
+                let Ok(response) = serde_json::from_str(&line) else { break };
+                Message::Reply(response)
             };
-            if proxy.send_event(Some(response)).is_err() {
+            if proxy.send_event(Some(message)).is_err() {
                 return;
             }
         }
         let _ = proxy.send_event(None);
     });
-    println!("ready");
+    println!("{}", if standalone { "ready" } else { "inline" });
     event_loop.run(move |event, _, flow| {
         let _ = (&window, &view);
         *flow = match event {
-            Event::UserEvent(Some(message)) => {
+            Event::UserEvent(Some(Message::Input(input))) => {
+                #[cfg(target_os = "linux")]
+                if let Some(surface) = &offscreen {
+                    surface.handle(input, &view);
+                }
+                ControlFlow::Wait
+            }
+            Event::UserEvent(Some(Message::Reply(message))) => {
                 let callback = if page.manager {
                     "chatrixManagerReply(..."
                 } else {

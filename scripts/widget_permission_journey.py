@@ -1,5 +1,7 @@
 """Revoke a room widget's load permission on a second session."""
 import json
+import os
+import shutil
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -9,13 +11,18 @@ from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import Request, urlopen
 
 
+GARDEN = """<body style="margin:0;background:#3fa573">
+  <input style="width:160px;height:40px" placeholder="Orchard"
+    onclick="document.body.style.background='#2060b6'">"""
+
+
 def element(page):
     from playwright.sync_api import expect
 
     requests = []
     def serve(route):
         requests.append(route.request.url)
-        route.fulfill(content_type="text/html", body="<p>Widget garden</p>")
+        route.fulfill(content_type="text/html", body=GARDEN + "<p>Widget garden</p>")
     page.context.route("https://widgets.example/**", serve)
     later = page.get_by_role("button", name="Later", exact=True)
     page.add_locator_handler(later, lambda: later.click())
@@ -41,7 +48,20 @@ def element(page):
         assert not any(name in url for url in requests), requests
         approve.click()
         expect(frame(name).content_frame.get_by_text("Widget garden")).to_be_visible(timeout=30000)
+        # Approving Fern lets the other device revoke it immediately.
+        if name == "Mint":
+            field = frame(name).content_frame.get_by_placeholder("Orchard")
+            body = frame(name).content_frame.locator("body")
+            expect(field).to_be_in_viewport()
+            field.click()
+            # Element can still be positioning the persistent iframe.
+            if body.evaluate("el => getComputedStyle(el).backgroundColor") != "rgb(32, 96, 182)":
+                field.click()
+            expect(body).to_have_css("background-color", "rgb(32, 96, 182)")
+            page.keyboard.type("pear")
+            expect(field).to_have_value("pear")
     # Leave Fern open while the other Bob device revokes its permission.
+    Path(os.environ["CHATRIX_WIDGETS_READY"]).touch()
     expect(approve).to_be_visible(timeout=90000)
     expect(frame("Fern")).to_have_count(0)
     before = len([url for url in requests if "Fern" in url])
@@ -96,11 +116,12 @@ def run(owner, member, server, until, open_element):
     options = "Widget options: Fern"
     member.button_bounds("Load widget: Fern")
     assert options not in json.loads(member.accessible_controls())
-    peer = open_element("--widget-permissions")
+    ready = member.config / "element-widgets-ready"
+    peer = open_element("--widget-permissions", CHATRIX_WIDGETS_READY=str(ready))
     def both_approved():
         assert peer.poll() is None, "Element stopped before approving both widgets"
         data = api(member, allowed)
-        return all(data.get(id) is True for id in ids.values())
+        return ready.exists() and all(data.get(id) is True for id in ids.values())
     until("Element approved both widget events", both_approved, timeout=90)
     member.press_button(options)
     member.press_button("Revoke permissions")
@@ -146,12 +167,21 @@ def run(owner, member, server, until, open_element):
 def test_popout(owner, member, room, api, until):
     opened = Path(member.env["CHATRIX_OPENED_URL"])
     negotiated = []
+    visits, inputs, sizes, clicks = [], [], [], []
+    green, blue = (63, 165, 115), (32, 96, 182)
     class Site(BaseHTTPRequestHandler):
         def do_GET(self):
+            visits.append(urlsplit(self.path).path)
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
-            self.wfile.write(b"""<body>Orchard<script>
+            self.wfile.write(GARDEN.encode() + b"""
+              <button style="width:100px;height:40px" onclick="parent.postMessage({api:'fromWidget',
+                widgetId:'orchard', action:'get_openid', requestId:'identity', data:{}}, '*')">Identify</button>
+              <script>
+              onclick = e => fetch("/click", {method:"POST",body:JSON.stringify(e.target.tagName)});
+              document.querySelector("input").oninput = e => fetch("/input", {method:"POST",body:JSON.stringify(e.target.value)});
+              onresize = () => fetch("/size", {method:"POST",body:JSON.stringify([innerWidth, innerHeight])});
               const capabilities = location.pathname === "/Plum" ? ["io.element.requires_client"] : [];
               addEventListener("message", ({data:m, source}) => {
                 if (source !== parent || m.api !== "toWidget" || m.response) return;
@@ -161,7 +191,8 @@ def test_popout(owner, member, room, api, until):
               });
             </script>""")
         def do_POST(self):
-            negotiated.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            target = {"/input":inputs, "/size":sizes, "/click":clicks, "/":negotiated}[self.path]
+            target.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             self.send_response(204)
             self.end_headers()
         def log_message(self, *args):
@@ -169,8 +200,34 @@ def test_popout(owner, member, room, api, until):
 
     def buttons():
         return json.loads(member.accessible_controls())
+    def viewer_pid():
+        return member.run("pgrep", "-P", str(member.app.pid), "-f", "--", "--widget-viewer", check=False).stdout.strip()
+    def watch_keys():
+        personal = member.config / "mods" / "widget-keys"
+        shutil.copytree(member.config / "shipped/mods/widget", personal)
+        main = personal / "main.js"
+        main.write_text(main.read_text().replace("init(_, cx) {", '''init(_, cx) {
+          cx.bind_keys([{keystroke:"p", action:"watch-key", context:"ChatrixWidget"}]);''')
+          .replace('.id("maximised-widget")', '''.id("maximised-widget")
+          .role("status").accessibility_label(this.seen ? "Widget key escaped" : "Watching widget keys")
+          .on_action("watch-key", (e, cx) => { this.seen = true; cx.notify(); })
+          .on_key_down((e, cx) => { this.seen = true; cx.notify(); })
+          .on_key_up((e, cx) => { this.seen = true; cx.notify(); })'''))
+        layout = member.config / "layout.json"
+        layout.write_text(layout.read_text().replace('"mod":"widget"', '"mod":"widget-keys"'))
+    def capture(name):
+        path = Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / (name + ".png")
+        member.run("import", "-window", member.window, str(path))
+        print("Chatrix widget:", path, flush=True)
+    def switch(name):
+        member.xdo("key", "ctrl+k")
+        member.button_bounds("Close room switcher")
+        member.xdo("type", name)
+        member.button_bounds("Open " + name)
+        member.xdo("key", "Return")
+        until("switched to " + name, lambda: "Room info: " + name in buttons() and "Close room switcher" not in buttons())
     def popout():
-        x, y, w, h = member.button_bounds("Popout widget", 440, 800)
+        x, y, w, h = member.button_bounds("Popout widget")
         member.xdo("mousemove", "--window", member.window, x + w // 2, y + h // 2, "click", 1)
         url = until("browser received standalone URL", lambda: opened.exists() and opened.read_text().strip())
         opened.unlink()
@@ -196,8 +253,16 @@ def test_popout(owner, member, room, api, until):
                 member.button_bounds("Pinned widget: " + name)
                 assert "Popout widget" not in buttons()
                 if name == "Pear":
-                    member.press_button("Load pinned widget: Pear")
+                    watch_keys()
+                    member.press_button("Maximise")
+                    until("personal wrapper mounted", lambda: "Watching widget keys" in member.accessible_controls("--status"))
+                    member.press_button("Load widget")
+                    member.press_button("Cancel")
+                    assert not visits
+                    member.press_button("Load widget")
                 else:
+                    until("replacement stopped Pear", lambda: not viewer_pid())
+                    assert member.color_area(blue) == 0 and "/Plum" not in visits
                     member.press_button("Widget options: " + name)
                     member.press_button("Load widget")
                 member.press_button("Continue")
@@ -206,22 +271,95 @@ def test_popout(owner, member, room, api, until):
                     [] if name == "Pear" else ["io.element.requires_client"]]
                 member.xdo("windowactivate", "--sync", member.window)
                 if name == "Pear":
-                    popout()
-                    member.press_button("Maximise")
                     member.button_bounds("Unmaximise")
+                    pid = viewer_pid()
+                    assert pid
+                    until("green widget inside the main window", lambda: member.color_area(green) > 80000, timeout=10)
+                    assert not member.run("xdotool", "search", "--onlyvisible", "--name", "^Chatrix widget", check=False).stdout
+                    assert member.color_area(green, "1120x110+0+0") == 0
+                    assert member.color_area(green, "340x740+780+0") == 0
+                    member.xdo("mousemove", "--window", member.window, 510, 132, "click", 1)
+                    until("widget repainted after click", lambda: member.color_area(blue) > 80000, timeout=8)
+                    member.xdo("type", "pear")
+                    until("text typed inside the iframe", lambda: "pear" in inputs, timeout=8)
+                    assert "Watching widget keys" in member.accessible_controls("--status")
+                    member.type_message("X")
+                    member.see("DahliaX", left=780)
+                    member.xdo("mousemove", "--window", member.window, 510, 132, "click", 3)
+                    member.xdo("key", "End", "BackSpace")
+                    member.see("Dahlia", left=780)
+                    assert "pearX" not in inputs
+                    capture("inline-maximised")
+                    member.xdo("mousemove", "--window", member.window, 665, 132, "click", 1)
+                    until("widget received Identify click", lambda: "BUTTON" in clicks, timeout=8)
+                    member.button_bounds("Remember this: off")
+                    assert member.color_area(blue) == 0
+                    capture("inline-identity")
+                    member.press_button("Cancel")
+                    until("same widget after identity denial", lambda: member.color_area(blue) > 80000)
+                    member.open_settings()
+                    assert member.color_area(blue) == 0
+                    member.press_button("Back to chat")
+                    until("widget returned from settings", lambda: member.color_area(blue) > 80000)
+                    member.press_button("Close")
+                    until("widget filled the former Chat panel", lambda: member.color_area(blue, "300x500+790+180") > 140000)
+                    member.press_button("Chat")
+                    member.button_bounds("Send message")
+                    until("widget left room for Chat", lambda: member.color_area(blue, "340x740+780+0") == 0)
+                    member.xdo("windowsize", "--sync", member.window, 640, 740)
+                    until("widget moved with narrow chat", lambda: member.color_area(blue, "280x580+70+140") > 75000)
+                    until("WebKit resized with Chat", lambda: [251, 611] in sizes)
+                    assert member.color_area(blue, "270x740+370+0") == 0
+                    capture("inline-narrow")
+                    member.xdo("windowsize", "--sync", member.window, 1120, 740)
+                    until("wide widget restored", lambda: member.color_area(blue, "300x580+460+140") > 100000)
                     popout()
                     member.press_button("Unmaximise")
                     member.button_bounds("Pinned widget: Pear")
+                    until("same page in pinned tile", lambda: member.color_area(blue) > 10000)
+                    until("WebKit resized to the pinned body", lambda: [652, 223] in sizes)
+                    assert member.color_area(blue, "1120x200+0+540") == 0
+                    assert visits.count("/Pear") == 1 and viewer_pid() == pid
+                    capture("inline-pinned")
+                    popout()
+                    member.xdo("mousemove", "--window", member.window, 550, 132, "click", 1, "type", "s")
+                    until("pinned page accepted more text", lambda: "pears" in inputs, timeout=8)
+                    print("PASS: approved Pear painted below its title, accepted a click and text, yielded to identity review and settings and resized at 640 and 1120 px. Unmaximise kept the same interactive page above the draft.", flush=True)
                 else:
+                    until("green replacement inside pinned tile", lambda: member.color_area(green) > 10000)
                     assert "Popout widget" not in buttons() and not opened.exists()
+                    switch("Workshop DM")
+                    until("leaving the room killed its viewer", lambda: not viewer_pid())
+                    switch("Encrypted workshop")
+                    member.button_bounds("Load pinned widget: Plum")
+                    assert visits.count("/Plum") == 1 and not viewer_pid()
+                    member.press_button("Load pinned widget: Plum")
+                    until("explicit reload used the saved approval", lambda: member.color_area(green) > 10000)
+                    member.press_button("Widget options: Plum")
+                    member.press_button("Load in separate window")
+                    until("client-required widget reloaded in a separate window", lambda: member.run(
+                        "xdotool", "search", "--onlyvisible", "--name", "^Chatrix widget · Plum", check=False).stdout)
+                    member.xdo("windowactivate", "--sync", member.window)
+                    member.button_bounds("Load pinned widget: Plum")
+                    assert member.color_area(green) == 0
+                    member.press_button("Load pinned widget: Plum")
+                    until("Plum back inside the tile", lambda: member.color_area(green) > 10000)
                     member.press_button("Widget options: Plum")
                     member.press_button("Revoke permissions")
+                    until("revoked page gone", lambda: not viewer_pid() and member.color_area(green) == 0)
+                    member.press_button("Load pinned widget: Plum")
+                    member.press_button("Continue")
+                    until("fresh approval after revocation", lambda: member.color_area(green) > 10000)
                     member.press_button("Widget options: Plum")
                     member.press_button("Unpin")
-            until("unpinned Orchard", lambda: "Pinned widget: Plum" not in buttons())
+            until("unpinned Orchard", lambda: "Pinned widget: Plum" not in buttons() and not viewer_pid())
             member.press_button("Room info: Encrypted workshop")
             member.press_button("Extensions")
             print("PASS: pinned and maximised Popout opened the expanded URL with its fragment and no embed parameters. Replacement hid Popout. Plum negotiated requires_client and had no browser action.", flush=True)
+        except AssertionError:
+            capture("inline-failure")
+            print("Widget visits:", visits, "inputs:", inputs, "sizes:", sizes, "clicks:", clicks, "controls:", buttons(), flush=True)
+            raise
         finally:
             service.shutdown()
             thread.join()

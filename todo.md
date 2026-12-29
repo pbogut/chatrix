@@ -930,13 +930,17 @@ Dragging the idle slider updated the room and thread together. Right during a th
 
 - [ ] **Integrations:** exercise widgets, integrations and bridges, including their permission prompts. Verify what a widget can do after the user grants or denies permission.
 
-`--widget-permissions` checks load approval and revocation in both Chatrix and Element. Chatrix opens the reviewed site in a separate window. Replacing the state event closes it. A peer decrypts the message type the user approved; the widget receives an error for the deselected type and another room. An OpenID denial creates no token, and the service verifies an approved token with Synapse. Inline rendering remains open.
+`--widget-permissions` checks load approval and revocation in both Chatrix and Element. Extensions opens the reviewed site in a separate window. Replacing the state event closes it. A peer decrypts the message type the user approved; the widget receives an error for the deselected type and another room. An OpenID denial creates no token, and the service verifies an approved token with Synapse.
+
+On Linux X11, **Load widget** on a maximised or pinned card displays the approved page below its title. `--widget-permissions` clicks and types in the same test field in Element Desktop and Chatrix. At 1120 and 640 px, Pear stayed beside Chat. WebKit reported a 251 × 611 viewport in the narrow window and 652 × 223 when pinned. Unmaximising kept the same interactive page and process. Typing in the draft left Pear alone. Settings and the OpenID prompt covered the page. Replacement, switching rooms, revocation and unpinning each stopped the old process. Returning to the room made no new request until Load.
+
+Still open: inline display on other platforms and GTK scale factors above one, scrolling, drag, full keyboard and input method support, native page controls and accessibility inside the page. **Load in separate window** reloads the site for these interactions. Only one viewer runs at a time. Inline rendering copies changed WebKit frames at up to 12.5 fps and scales the viewport proportionally to fit within 2048 × 2048 px.
 
 Iris negotiated `m.capability.screenshot` in the live widget window. `--widget-permissions` checks account and device preferences, restart, invalid replies and revocation. The green image appeared in the composer, and the peer decrypted it with the Dahlia caption only after Send.
 
 `--widget-permissions` also clicked Popout widget on the pinned and maximised title bars. Both browser launches kept the expanded widget ID and fragment but omitted the embed parameters. Replacing the widget hid Popout, and the replacement negotiated `io.element.requires_client` so the button stayed hidden.
 
-At 1120 × 740 with Extensions open, both clients placed the pinned widget picture at (465, 85) and the first letter of Fern at x=498. Maximise, Minimise and Options measured 24 × 24 at x=696, 728 and 760. The title background matched in dark and light themes. With two narrow cards, Options > Unpin removed Mint and left the draft intact. Chatrix still opens the live site in a separate window.
+At 1120 × 740 with Extensions open, both clients placed the pinned widget picture at (465, 85) and the first letter of Fern at x=498. Maximise, Minimise and Options measured 24 × 24 at x=696, 728 and 760. The title background matched in dark and light themes. With two narrow cards, Options > Unpin removed Mint and left the draft intact.
 
 Maximising Fern kept the same title colours and picture position. Options moved to (740, 83). Escape returned focus to Options after a keyboard removal review. At 640 × 740, replacing Fern with Rose cancelled a second review. Deleting Rose after a fresh review left Mint and ForestDraft intact.
 

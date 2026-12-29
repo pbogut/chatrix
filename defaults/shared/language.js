@@ -635,6 +635,7 @@ const polish = {
   "Maximise":"Maksymalizuj",
   "Unmaximise":"Przywróć",
   "Load widget":"Wczytaj widżet",
+  "Load in separate window":"Wczytaj w osobnym oknie",
   "Widget options: {name}":"Opcje widżetu: {name}",
   "Pinned widget: {name}":"Przypięty widżet: {name}",
   "Load pinned widget: {name}":"Wczytaj przypięty widżet: {name}",

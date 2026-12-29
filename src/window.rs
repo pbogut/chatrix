@@ -1155,6 +1155,7 @@ impl ChatWindow {
                     self.native_files.clone(),
                     self.invite_prompts.clone(),
                     self.widget_prompts.clone(),
+                    cfg!(target_os = "linux") && cx.compositor_name() == "X11",
                 ))?,
         );
         let result = self.runtime.try_load(&path, window, cx);
@@ -1270,6 +1271,9 @@ impl ChatWindow {
 
     fn scroll_timeline(&self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let contexts = window.context_stack();
+        if contexts.iter().any(|key| key.contains("ChatrixWidget")) {
+            return;
+        }
         if name == "dismiss-read-marker" && !["timeline", "composer"].iter().any(|id|
             self.panels.get(*id).is_some_and(|p| p.focus.contains_focused(window, cx)))
         {

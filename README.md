@@ -274,7 +274,11 @@ If you can manage room widgets, choose **Options > Remove for everyone** in Exte
 
 The settings explorer shows `Widgets.layout` and the older `Widgets.pinned` map. Each room can override either account map. Enter `{}` to ignore the account map in this room or `null` to inherit it again. A personal layout takes precedence over a shared layout only when `overrides` matches the shared layout's event ID.
 
-Choose **Load widget** to open its site in a separate Chatrix window. For a widget added by someone else, review the site and choose **Continue** or **Cancel**. On the widget card, **Options > Revoke permissions** closes the window and withdraws this account's approval for that widget. A replacement has its own approval.
+Choose **Load widget** to open its site. For a widget added by someone else, review the site and choose **Continue** or **Cancel**. **Options > Revoke permissions** closes the viewer and withdraws this account's approval for that widget. A replacement has its own approval.
+
+On Linux with X11, loading from a pinned or maximised card shows the page below its title. Click inside the page to interact and click the composer to return to your draft. After resizing, click inside the page again to resume typing. If the viewer goes a second without a fresh snapshot, it ignores input until it recovers and you click again. Maximising and unmaximising keep the page open. Minimising, unpinning or switching rooms closes it. Only one widget can run at a time.
+
+Inline input supports left clicks and basic typing. For scrolling, drag gestures, complex text input or native controls, choose **Options > Load in separate window**. This reloads the site. Loading from **Extensions** also opens a separate window, as on other platforms and when GTK uses a scale factor above one. The integration manager and sticker picker keep their separate windows.
 
 In **Developer tools**, turn on **Enable widget screenshots on supported widgets** for your account or just this device. Choose **Options > Take screenshot** on a loaded widget to request an image from it. Check the preview in the room composer, then choose **Send** or **Remove**. A screenshot cannot replace an existing attachment.
 
@@ -589,6 +593,8 @@ scripts/test-synapse --interop
 The first command runs local tests. The other commands provision disposable Synapse instances with Docker and Python 3. The window test drives two Linux GPUI clients on private X displays; it also needs Xvfb, Openbox, xdotool, ImageMagick, and English Tesseract data. The interoperability test needs Node 22+ and npm to run a separate `matrix-js-sdk` verification peer.
 
 `scripts/test-synapse --reference` captures Element Desktop 1.12.25 and Chatrix against the same rooms. It needs the window test dependencies, Element Desktop, Noto Sans and Python Playwright. Set `PLAYWRIGHT_PYTHON` to the interpreter with Playwright installed and `CHATRIX_TEST_ARTIFACTS` to the directory for screenshots. Both clients use a disposable profile, a private display and a 1120 × 740 dark window at 1× scale.
+
+`scripts/test-synapse --widget-permissions` compares widget approval and interaction in both clients. It uses the reference dependencies, xclip and pgrep. The Chatrix X11 checks use a loopback widget and save `inline-*.png` in the artifacts directory. Use `--widgets` for shared layouts and `--layout` for resizing Chat beside a widget.
 
 `scripts/test-synapse --effects` compares effect mentions with Element Desktop and checks the receiving account's notifications and decrypted message source. It needs the `--reference` dependencies, Dunst and xclip.
 

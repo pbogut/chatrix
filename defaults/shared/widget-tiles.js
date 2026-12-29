@@ -5,11 +5,11 @@ import { widgetAvatar } from "./avatar.js";
 import { widgetRemoval } from "./widget-removal.js";
 import { hasRoomPanel, hasWidgetPanel, loadRoomWidget, maximiseRoomWidget, movePinnedRoomWidget, openIntegrationManager, revokeRoomWidgetLoad, roomPanel, setRoomWidgetPinned, showRoomPanel } from "chatrix";
 import { removeRoomWidget, takeWidgetScreenshot, widgetScreenshotEvent } from "chatrix";
-import { popoutRoomWidget, widgetPopoutEvent } from "chatrix";
+import { popoutRoomWidget, RoomWidget, widgetPopoutEvent } from "chatrix";
 
 export class WidgetTiles {
   constructor(cx) {
-    this.items = Array.from({length:10}, () => cx.focus_handle());
+    this.items = Array.from({length:11}, () => cx.focus_handle());
     this.cancel = cx.focus_handle();
     cx.bind_keys([{keystroke:"escape", action:"cancel-widget-removal", context:"WidgetRemoval"}]);
     cx.bind_keys(["escape", "tab", "shift-tab"].map(keystroke =>
@@ -51,11 +51,13 @@ export class WidgetTiles {
         cx.notify();
       };
       const actions = [];
-      if (canLoad) actions.push(menuAction("Load widget", () => loadRoomWidget(room, eventId)));
+      const load = () => loadRoomWidget(room, eventId, true);
+      if (canLoad) actions.push(menuAction("Load widget", load));
       if (widgetScreenshotEvent() === eventId) actions.push(menuAction("Take screenshot", () => takeWidgetScreenshot(room, eventId)));
       if (canEditInManager) actions.push(menuAction("Edit", () => openIntegrationManager(room, eventId)));
       if (index > 0) actions.push(menuAction("Move left", () => movePinnedRoomWidget(room, id, "left")));
       if (index + 1 < ids.length) actions.push(menuAction("Move right", () => movePinnedRoomWidget(room, id, "right")));
+      if (canLoad) actions.push(menuAction("Load in separate window", () => loadRoomWidget(room, eventId)));
       const toggleSize = () => maximised ? setRoomWidgetPinned(room, id, true) : maximiseRoomWidget(room, id);
       const sizeLabel = maximised ? "Unmaximise" : "Maximise";
       const minimise = () => setRoomWidgetPinned(room, id, false);
@@ -91,19 +93,21 @@ export class WidgetTiles {
         .child(Popover.new("widget-menu-" + eventId).open(open).on_open_change(toggle)
           .track_focus(review ? this.cancel : this.items[0]).anchor("top_right")
           .trigger(icon("widget-options", t("Widget options: {name}", {name}), "more")
-            .when(!open, el => el.tooltip(t("Options")))
+            .when(!open, el => el.tooltip(canLoad ? `${t("Options")} · ${origin}` : t("Options")))
             .on_click((event, cx) => { if (event.source !== "mouse") toggle(!open, cx); }))
           .content(menu));
+      const placeholder = v_flex().size_full().justify_center()
+        .child(div().px(4).truncate().text_center().text_size(12 + fontDelta).text_color(colors.muted).child(origin))
+        .when(canLoad && width >= 120, el => el.child(button("load-" + id, maximised ? t("Load widget") : t("Load pinned widget: {name}", {name}))
+          .p(4).disabled(!!this.busy).on_click((_, cx) => run(cx, load))
+          .child(t("Load widget"))))
+        .when(maximised && hasRoomPanel() && roomPanel() !== "timeline", el => el.child(button("chat", t("Show chat")).p(6)
+          .on_click(() => showRoomPanel("timeline")).child(t("Show chat"))));
       return v_flex().size_full().rounded(8).bg(colors.widgetBar).text_color(colors.text)
         .when(width >= 64, el => el.p(8))
         .child(bar)
-        .child(v_flex().flex_1().min_h(0).overflow_hidden().justify_center().rounded(8).bg(colors.panel)
-          .child(div().px(4).truncate().text_center().text_size(12 + fontDelta).text_color(colors.muted).child(origin))
-          .when(canLoad && width >= 120, el => el.child(button("load-" + id, maximised ? t("Load widget") : t("Load pinned widget: {name}", {name}))
-            .p(4).disabled(!!this.busy).on_click((_, cx) => run(cx, () => loadRoomWidget(room, eventId)))
-            .child(t("Load widget"))))
-          .when(maximised && hasRoomPanel() && roomPanel() !== "timeline", el => el.child(button("chat", t("Show chat")).p(6)
-            .on_click(() => showRoomPanel("timeline")).child(t("Show chat")))));
+        .child(div().flex_1().min_h(0).overflow_hidden().rounded(8).bg(colors.panel)
+          .child(RoomWidget.new("live-" + eventId, {roomId:room, eventId}).child(placeholder)));
     });
   }
 }
