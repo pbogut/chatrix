@@ -3630,6 +3630,9 @@ with ExitStack() as cleanup:
         bob = Desktop("bob", root, cleanup)
         if sys.argv[1:] == ["--notification-prompt"]:
             bob.sign_in()
+        elif sys.argv[1:] == ["--room-sound"]:
+            from room_sound_journey import SoundWrites
+            sound_writes = SoundWrites(bob, SERVER)
         elif sys.argv[1:] != ["--send-queue"]:
             bob.login()
         def api(desktop, path, method="GET", data=None):
@@ -4346,7 +4349,7 @@ with ExitStack() as cleanup:
             sys.exit(0)
         if sys.argv[1:] == ["--room-sound"]:
             from notification_journeys import room_sound
-            room_sound(alice, bob, api, until, root)
+            room_sound(alice, bob, api, until, root, sound_writes)
             sys.exit(0)
         if sys.argv[1:] == ["--room-activity"]:
             from notification_journeys import room_activity

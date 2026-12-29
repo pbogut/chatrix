@@ -838,11 +838,13 @@ def thread_activity(alice, bob, other, api, until):
     print("PASS: My threads paged past other people's roots and found Wildflower, started on another device without a reply by the reader.", flush=True)
 
 
-def room_sound(alice, bob, api, until, root):
+def room_sound(alice, bob, api, until, root, writes):
     import json
     import array
     import math
+    import time
     import wave
+    from room_sound_journey import reference, chatrix
     bob.click("DM", left=70, right=438)
     bob.see("DM", left=440)
     dm = bob.selected()
@@ -866,19 +868,23 @@ def room_sound(alice, bob, api, until, root):
     bob.click("Save", buttons=True)
     sound = until("room sound stored", lambda: api(bob, room_data).get("notificationSound"))
     assert sound["name"] == sample.name and sound["size"] == sample.stat().st_size and sound["url"].startswith("mxc://")
-    from room_sound_journey import reference
-    reference(alice, bob, dm, sound)
+    ogg = reference(alice, bob, dm, sound)
     bob.xdo("key", "alt+F4")
     assert bob.app.wait(timeout=15) == 0
     bob.start()
     bob.see("DM", left=440)
     open_sound()
     bob.see("Mandolin.wav")
+    next_sound = 0
     def hear(txn, frequency):
+        nonlocal next_sound
+        # The window coalesces room alerts arriving within one second.
+        time.sleep(max(0, next_sound - time.monotonic()))
         bob.audio_capture.unlink(missing_ok=True)
         api(alice, "rooms/" + quote(dm, safe="") + "/send/m.room.message/" + txn, "PUT",
             {"msgtype":"m.text","body":txn,"m.mentions":{"user_ids":["@bob:chatrix.test"]}})
         until("recorded tone at " + str(frequency) + " Hz", lambda: recorded_tone(bob.audio_capture, frequency))
+        next_sound = time.monotonic() + 1
     hear("CustomRoomSound", 520)
     bob.click("Reset", buttons=True)
     until("reset removed only the customized sound", lambda: api(bob, room_data) == {"keep":"untouched"})
@@ -894,6 +900,7 @@ def room_sound(alice, bob, api, until, root):
     hear("InheritedSound", 520)
     assert api(bob, room_data) == {"keep":"untouched"} and api(bob, account_data)["other"] == "retained"
     print("PASS: after a room reset, the account's custom sound appeared by name and played at 520 Hz without creating a room override.", flush=True)
+    chatrix(alice, bob, dm, ogg, writes, until, open_sound, hear)
     bob.press_button("Back to chat")
     bob.enable_device_tools()
     bob.type_room_draft("Mimosa")

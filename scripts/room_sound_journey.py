@@ -1,5 +1,7 @@
 """Compare custom notification sounds in the same DM on disposable Synapse."""
+import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -8,11 +10,37 @@ from urllib.parse import quote, unquote, urlsplit
 from urllib.request import Request, urlopen
 
 from devtools_journey import matrix
+from room_loading_journey import matrix_proxy
 from session_record_journey import account_data
 
 
 EVENT = "im.vector.web.settings"
 KEEP = {"keep": "untouched"}
+
+
+class SoundWrites:
+    """Observe Bob's client only. Fixture reads and seeds bypass this proxy."""
+
+    def __init__(self, bob, server):
+        self.requests = []
+        self.reject = None
+        bob.login(server=matrix_proxy(server, bob.cleanup, self.intercept))
+
+    def intercept(self, path, body):
+        if not body:
+            return
+        path = unquote(path)
+        if path.endswith("/upload"):
+            self.requests.append(("upload", body))
+        elif path.endswith("/account_data/" + EVENT):
+            self.requests.append((path, json.loads(body)))
+        elif "/pushrules/" in path:
+            self.requests.append((path, body))
+        else:
+            return
+        if self.reject == self.requests[-1][0]:
+            return 403, {"errcode": "M_FORBIDDEN", "error": (
+                "Upload refused" if self.reject == "upload" else "Settings refused")}
 
 
 def reference(alice, bob, dm, sound):
@@ -45,6 +73,92 @@ def check_sound(server, session, sample, settings):
         assert response.headers.get_content_type() == "audio/ogg", response.headers
         assert response.read() == sample.read_bytes()
     return uri
+
+
+def chatrix(alice, bob, dm, sample, writes, until, open_sound, hear):
+    server = os.environ["CHATRIX_TEST_SERVER"]
+    workshop = os.environ["CHATRIX_TEST_ROOM"]
+    output = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
+    session = bob.session()["session"]
+    peer = alice.session()["session"]
+    target = f"/_matrix/client/v3/user/{session['user_id']}/rooms/{dm}/account_data/{EVENT}"
+    account = account_data(server, session, EVENT)
+    other = account_data(server, session, EVENT, room=workshop)
+    rules = matrix(server, session, "pushrules/")
+    upload = ("upload", sample.read_bytes())
+    writes.requests.clear()
+
+    def check(current, saved, selected=False, error=None):
+        def displayed():
+            lines = json.loads(bob.accessible_controls("--status"))
+            chosen = [s for s in lines if s.startswith("Selected:")]
+            failures = [s for s in lines if "refused" in s]
+            return ("Working…" not in lines and f"Current sound: {current}" in lines
+                    and chosen == ([f"Selected: {sample.name}"] if selected else [])
+                    and (any(error in s for s in failures) if error else not failures))
+        try:
+            until(f"sound {current}, selected {selected}, error {error}", displayed)
+        except AssertionError:
+            print(bob.accessible_controls("--status"), flush=True)
+            raise
+        buttons = json.loads(bob.accessible_controls())
+        assert "account.perform" not in bob.accessible_controls("--status")
+        assert ("Save sound" in buttons) == selected
+        assert ("Reset" in buttons) == ("notificationSound" in saved)
+        assert account_data(server, session, EVENT, room=dm) == saved
+        assert account_data(server, session, EVENT) == account
+        assert account_data(server, session, EVENT, room=workshop) == other
+        assert account_data(server, peer, EVENT, room=dm) == {**KEEP, "notificationSound": None}
+        assert matrix(server, session, "pushrules/") == rules
+
+    def record(name, hz):
+        bob.run("import", "-window", bob.window, str(output / f"chatrix-{name}.png"))
+        hear(name, hz)
+        shutil.copyfile(bob.audio_capture, output / f"chatrix-{name}.wav")
+
+    for path, selected in ((None, False), (sample, True), (None, True)):
+        bob.press_button("Browse audio files")
+        bob.pick_file(path)
+        check("Lute", KEEP, selected)
+        assert not writes.requests
+
+    writes.reject = "upload"
+    bob.press_button("Save sound")
+    check("Lute", KEEP, True, "Upload refused")
+    assert writes.requests == [upload]
+    record("UploadRefused", 520)
+    writes.reject = target
+    bob.press_button("Save sound")
+    check("Lute", KEEP, True, "Settings refused")
+    assert writes.requests[:2] == [upload, upload]
+    [(path, body)] = writes.requests[2:]
+    assert path == target
+    refused = check_sound(server, session, sample, body)
+    record("SettingsRefused", 520)
+    print("PASS: native Escape preserved the selection. Both 403s kept Lute playing and Reed available for retry.", flush=True)
+
+    writes.reject = None
+    bob.press_button("Save sound")
+    until("Ogg saved", lambda: account_data(server, session, EVENT, room=dm).get("notificationSound"))
+    saved = account_data(server, session, EVENT, room=dm)
+    check(sample.name, saved)
+    assert check_sound(server, session, sample, saved) != refused
+    assert len(writes.requests) == 5 and writes.requests[3:] == [upload, (target, saved)]
+    bob.xdo("key", "alt+F4")
+    assert bob.app.wait(timeout=15) == 0
+    bob.start()
+    open_sound()
+    check(sample.name, saved)
+    record("RoomOgg", 960)
+    writes.reject = target
+    bob.press_button("Reset")
+    check(sample.name, saved, error="Settings refused")
+    writes.reject = None
+    bob.press_button("Reset")
+    check("Lute", KEEP)
+    record("InheritedWav", 520)
+    assert writes.requests[5:] == [(target, KEEP), (target, KEEP)]
+    print("PASS: retry uploaded fresh Ogg, restart played 960 Hz, Reset restored 520 Hz and kept both accounts and the workshop intact.", flush=True)
 
 
 def open_notifications(page):

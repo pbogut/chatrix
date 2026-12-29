@@ -3599,7 +3599,7 @@ export default class Account extends View {
         if (!this.busy) { this.soundPage = false; this.chosenSound = null; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room notification sound"));
-      if (this.roomSound) content.child(label("Current sound: " + (this.roomSound.name || "Default")))
+      if (this.roomSound) content.child(statusLabel("Current sound: " + (this.roomSound.name || "Default")))
         .when(this.roomSound.overridden, el => el.child(button("reset-sound", "Reset", cx => this.run(cx, "roomSound", this.editor.id, "reset"))));
       content.child(button("pick-sound", "Browse audio files", cx => {
         if (this.busy) return;
@@ -3609,8 +3609,10 @@ export default class Account extends View {
           catch (err) { this.error = String(err.message ?? err); }
           this.busy = false; cx.notify();
         });
-      })).when(!!this.chosenSound, el => el.child(label("Selected: " + this.chosenSound))
+      })).when(!!this.chosenSound, el => el.child(statusLabel("Selected: " + this.chosenSound))
         .child(button("save-sound", "Save sound", cx => this.run(cx, "roomSound", this.editor.id, "save"))));
+      inlineError = !!this.error;
+      if (inlineError) content.child(statusLabel(this.error.replace(/^`account\.\w+`: /, "")).text_color(c.criticalText));
     } else if (this.roomNotifications && this.editor) {
       if (!this.busy && this.roomRulesRevision !== s.pushRulesRevision) {
         this.roomRulesRevision = s.pushRulesRevision;
@@ -4443,7 +4445,7 @@ export default class Account extends View {
     }
     const message = this.busy || this.discoveryPage?.loading ? t("Working…") : (this.error || this.info || s.notice || "");
     if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.membership || this.rolesPage || this.sessionPage
-      || this.sidebar || this.notificationsPage || this.preferences || this.security || this.about || this.labs || this.policyPage
+      || this.sidebar || this.notificationsPage || this.soundPage || this.preferences || this.security || this.about || this.labs || this.policyPage
       || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked(), cx);
