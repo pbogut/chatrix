@@ -382,7 +382,8 @@ export default class Timeline extends View {
     const value = input.value(), action = actions[mode];
     const positions = mode === "Edit" ? this.editMentions.editTokens()
       : ["Reply", "Thread"].includes(mode) ? roomTokens(input) : null;
-    if (mode === "Edit" && !positions) return;
+    // A timeline rebuild can move this event before the next render.
+    if (mode === "Edit" && (!positions || messageEditDraft()?.rowId !== target)) return;
     const pendingEdit = mode === "Edit" && editText(room, target, value, presentation().markdown, positions);
     const ignore = mode === "Report" && this.ignoreSender;
     this.busy = true; this.error = ""; cx.notify();
