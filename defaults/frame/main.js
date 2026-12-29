@@ -1521,7 +1521,15 @@ export default class Account extends View {
         }
         if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
-        if (action === "leaveSelection") closeSettings();
+        if (action === "leaveSelection") {
+          if (!result) closeSettings();
+          else { this.leave.pending = result; this.error = result.message; }
+        }
+        if (action === "resumeRoomQueue" || action === "discardFailed") {
+          this.leave.pending = null;
+          this.info = action === "resumeRoomQueue" ? "Retrying sends. Wait for delivery before leaving."
+            : "Failed send deleted. Check your selection before leaving.";
+        }
         if (action === "confirmOwnRole") closeSettings();
         if (action === "roomAddresses") {
           if (!this.aliases && result.local?.length === 0) this.localAddressesOpen = true;
@@ -3476,6 +3484,18 @@ export default class Account extends View {
         .child(button("save-password", t("Save password"), cx => this.submitPassword(cx)).disabled(!!this.busy));
     } else if (this.leave) {
       const entry = this.leave, checked = this.leaveChildren;
+      inlineError = !!this.error;
+      if (inlineError) content.child(statusLabel(this.error).text_color(c.criticalText));
+      const pending = entry.pending?.room === entry.id || checked.has(entry.pending?.room) ? entry.pending : null;
+      if (pending?.retry) content.child(button("resume-room-queue", `Retry sends in ${pending.name}`,
+        cx => this.run(cx, "resumeRoomQueue", pending.room)).disabled(!!this.busy));
+      if (pending?.failed) {
+        content.child(statusLabel(`Failed send in ${pending.name}: ${pending.description}`))
+          .child(button("discard-failed", pending.confirm ? "Confirm delete failed send" : "Delete failed send", cx => {
+            if (pending.confirm) this.run(cx, "discardFailed", pending.room, pending.failed);
+            else { pending.confirm = true; cx.notify(); }
+          }).disabled(!!this.busy));
+      }
       const count = "Child rooms and spaces to leave: " + checked.size;
       const search = "Search " + entry.name;
       const choose = cx => {
@@ -3489,15 +3509,32 @@ export default class Account extends View {
         cx.notify();
       };
       const toggle = (cx, id) => { if (!this.busy) { if (!checked.delete(id)) checked.add(id); cx.notify(); } };
-      content.child(div().font_semibold().child("Leave " + entry.name + "?"))
-        .when(!entry.public, el => el.child(label("You may need an invitation to rejoin.")))
-        .when(entry.onlyAdmin.some(id => id === entry.id || checked.has(id)), el => el.child(label("You are the only highest-ranking member in at least one of these rooms.")))
-        .when(entry.children.length > 0, el => el.child(label(count).role("status").accessibility_label(count))
+      const warn = text => content.child(statusLabel(text).text_color(c.criticalText));
+      const unavailable = entry.children.find(r => checked.has(r.id) && !r.version);
+      content.child(div().font_semibold().child("Leave " + entry.name + "?"));
+      if (entry.space) {
+        if (!entry.public) warn("You may need to be re-invited to rejoin this space.");
+        if (entry.highest) warn("You're the only admin of this space. Leaving will leave it without an admin.");
+        else if (entry.children.some(r => checked.has(r.id) && r.highest))
+          warn("You're the only admin of some of the selected rooms or spaces. They will lose their last admin.");
+        if (unavailable) warn(`Couldn't check membership in ${unavailable.name}. Deselect it or cancel and try again.`);
+      } else if (entry.alone) {
+        warn("You are the only person here. If you leave, nobody will be able to join again, including you.");
+      } else {
+        if (!entry.public) warn("This room is not public. You may need an invitation to rejoin.");
+        if (entry.highest) warn(`You're the only ${entry.admin ? "administrator" : "moderator"} in this room. Other members may be unable to change room settings.`);
+      }
+      content.when(entry.children.length > 0, el => el.child(statusLabel(count))
           .child(h_flex().gap(5)
             .child(button("none", "None", cx => { checked.clear(); this.pickChildren = false; cx.notify(); }).disabled(!!this.busy))
             .child(button("all", "All", cx => { this.leaveChildren = new Set(entry.children.map(r => r.id)); this.pickChildren = false; cx.notify(); }).disabled(!!this.busy))
             .child(button("specific", "Choose rooms", choose).disabled(!!this.busy))))
-        .child(h_flex().gap(5).child(button("confirm-leave", "Confirm leave", cx => this.run(cx, "leaveSelection", entry.id, ...checked)))
+        .child(h_flex().gap(5).child(button("confirm-leave", "Confirm leave", cx => {
+          entry.pending = null;
+          const selection = { [entry.id]: entry.version };
+          for (const child of entry.children) if (checked.has(child.id)) selection[child.id] = child.version;
+          this.run(cx, "leaveSelection", entry.id, JSON.stringify(selection));
+        }).disabled(!!this.busy || !!unavailable))
           .child(button("cancel", "Cancel", cx => {
             if (this.busy) return;
             if (this.commandInfo?.leave || s.settingsRoom?.tab === "leave") { closeSettings(); return; }

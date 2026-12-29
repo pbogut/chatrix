@@ -2570,8 +2570,12 @@ pub fn account(
                         _ => return Err(HostError::new("unknown room visibility")),
                     },
                 }),
+                "resumeRoomQueue" => Command::Room(RoomAction::ResumeRoomQueue(arg(1)?)),
+                "discardFailed" => Command::Room(RoomAction::DiscardFailed(arg(1)?, arg(2)?)),
                 "leaveOptions" | "leaveSelection" => Command::Room(RoomAction::LeaveFromSettings {
-                    room:arg(1)?,children:if args.string(0)? == "leaveSelection" { Some((2..args.len()).map(arg).collect::<Result<_,_>>()?) } else { None },
+                    room: arg(1)?, selection: if args.string(0)? == "leaveSelection" {
+                        Some(serde_json::from_str(&arg(2)?).map_err(|_| HostError::new("invalid leave selection"))?)
+                    } else { None },
                 }),
                 "roomAccess" => Command::Room(RoomAction::Access {room:arg(1)?,key:arg(2)?,value:arg(3)?}),
                 "directoryVisibility" => Command::Room(RoomAction::DirectoryVisibility {

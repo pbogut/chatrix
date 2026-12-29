@@ -30,6 +30,15 @@ the invitation POST. A manual retry checks the current join request again.
 prevents the SDK from replaying a decision after renewal.
 `Client::join_room_by_id_with_config` lets Advanced disable retries for a
 replacement join. Each attempt checks the original room's tombstone first.
+`Room::leave_only_this_room` uses the SDK's single membership change and
+invitation cleanup without following predecessors outside the reviewed list.
+It sends once and propagates a forbidden response for a joined room so the
+caller stops before leaving the next room.
+When cancellation races delivery, the SDK promotes the dependent redaction
+to a high-priority queued redaction. The request keeps its transaction ID.
+Leave checks can detect it and offer recovery if the redaction fails.
+The worker skips and removes a file upload with no remaining media event
+under the queue lock. A cancelled attachment cannot block later sends.
 
 Client discovery keeps the homeserver's `io.element.e2ee` policy, falling
 back to `im.vector.riot.e2ee`. The cache survives a restart by homeserver URL.

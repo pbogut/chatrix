@@ -797,6 +797,16 @@ with ExitStack() as cleanup:
         config = root / ("bob" if sys.argv[1:] == ["--bridges"] else "alice") / "config"
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"show_labs_settings": True}))
+    if sys.argv[1:] == ["--leave-review"]:
+        from leave_journey import chatrix
+        alice = Desktop("alice", root, cleanup)
+        try:
+            chatrix(alice, SERVER, until, cleanup)
+        except Exception:
+            print(alice.accessible_controls("--text"), flush=True)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/leave-failure.png")
+            raise
+        sys.exit(0)
     if sys.argv[1:] == ["--room-tabs"]:
         from room_tabs_journey import run
         run(Desktop("alice", root, cleanup), ROOM, until)

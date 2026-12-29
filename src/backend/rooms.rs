@@ -412,9 +412,11 @@ pub enum RoomAction {
     },
     Knock(String, String, Option<OwnedServerName>),
     Leave(String),
+    ResumeRoomQueue(String),
+    DiscardFailed(String, String),
     LeaveFromSettings {
         room: String,
-        children: Option<Vec<String>>,
+        selection: Option<std::collections::HashMap<String, String>>,
     },
     Forget(String),
 }
@@ -1285,14 +1287,33 @@ impl Actor {
                     .await?;
             }
             RoomAction::Leave(id) => {
-                client
+                let room = client
                     .get_room(&RoomId::parse(id)?)
-                    .context("room not found")?
-                    .leave()
-                    .await?
+                    .context("room not found")?;
+                if room.state() == RoomState::Joined
+                    && let Some(pending) = super::leaving::pending_send(&room).await?
+                {
+                    anyhow::bail!("{}", pending["message"].as_str().unwrap_or("Unsent messages in this room"));
+                }
+                room.leave_only_this_room().await?
             }
-            RoomAction::LeaveFromSettings { room, children } => {
-                return self.leave_from_settings(room, children).await;
+            RoomAction::ResumeRoomQueue(id) => {
+                let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
+                ensure!(room.state() == RoomState::Joined, "you have already left");
+                ensure!(client.send_queue().is_enabled(), "Sending is paused for this account.");
+                room.send_queue().set_enabled(true);
+                return Ok(Value::Null);
+            }
+            RoomAction::DiscardFailed(id, transaction) => {
+                let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
+                super::leaving::discard_failed(&room, &transaction).await?;
+                return Ok(Value::Null);
+            }
+            RoomAction::LeaveFromSettings { room, selection: None } => {
+                return Box::pin(super::leaving::options(&self.handle, client, &room)).await;
+            }
+            RoomAction::LeaveFromSettings { room, selection: Some(selection) } => {
+                return Box::pin(self.leave_from_settings(room, selection)).await;
             }
             RoomAction::Forget(id) => {
                 client

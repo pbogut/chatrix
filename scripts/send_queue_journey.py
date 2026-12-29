@@ -10,6 +10,7 @@ import subprocess
 
 def run(alice, bob, api, until, server, cleanup):
     pending, release = Event(), Event()
+    redacting, release_redaction = Event(), Event()
     typing = []
     def intercept(path, body):
         if "/typing/" in path:
@@ -17,8 +18,12 @@ def run(alice, bob, api, until, server, cleanup):
         if "/send/m.reaction/" in path or "/send/m.room.message/" in path:
             pending.set()
             assert release.wait(30)
+        if "/redact/" in path:
+            redacting.set()
+            assert release_redaction.wait(30)
     url = matrix_proxy(server, cleanup, intercept)
     cleanup.callback(release.set)
+    cleanup.callback(release_redaction.set)
     bob.login(server=url)
     failed_label = "Home: failed sends. Open failed room"
     def failed(expected):
@@ -102,6 +107,19 @@ def run(alice, bob, api, until, server, cleanup):
         assert "Options" not in json.loads(bob.accessible_controls())
         bob.xdo("mousemove", "--window", bob.window, x + 14, y + 14, "click", 1)
 
+    def blocked_leave():
+        bob.press_button("Open room settings")
+        bob.button_bounds("Room addresses")
+        bob.xdo("mousemove", "--window", bob.window, 560, 580, "click", "--repeat", 14, 5)
+        bob.press_button("Leave room")
+        bob.press_button("Confirm leave")
+        until("leave refused without waiting for delivery", lambda: any(
+            "Unsent messages in Arboretum" in text for text in json.loads(bob.accessible_controls("--status"))), 5)
+        assert room in api(bob, "joined_rooms")["joined_rooms"]
+        bob.press_button("Cancel")
+        bob.press_button("Back to chat")
+        assert bob.selected() == room
+
     for in_thread in (True, False):
         left, right = (800, None) if in_thread else (440, 800)
         retry, discard = ("Dogwood", "Privet") if in_thread else ("Chestnut", "Sumac")
@@ -114,13 +132,27 @@ def run(alice, bob, api, until, server, cleanup):
             bob.xdo("key", "Return")
             assert pending.wait(15)
             status("Sending your message…", left, right)
+            if word == "Dogwood":
+                blocked_leave()
             send_permission(False)
+            if word == "Dogwood":
+                read_only()
             release.set()
             bob.see("Failed", left=left, right=right)
             read_only()
             status("Failed to send", left, right)
             failed(True)
             assert not messages(word)
+            if word == "Dogwood":
+                blocked_leave()
+                bob.open_directory()
+                bob.press_button("Leave room")
+                bob.press_button("Confirm leave room")
+                bob.see("Unsent", left=70, right=438)
+                bob.press_button("Back to rooms")
+                assert room in api(bob, "joined_rooms")["joined_rooms"]
+                print("PASS: General blocked leave with Dogwood held, synced the posting ban before release, "
+                      "and blocked leave again after rejection. Direct leave also kept Bob joined.", flush=True)
             if word == "Privet":
                 bob.press_button("Filter by Unreads")
                 bob.button_bounds("Arboretum, failed sends", 68, 440)
@@ -287,3 +319,52 @@ def run(alice, bob, api, until, server, cleanup):
     assert image["msgtype"] == "m.image" and image["filename"] == picture.name
     assert image["m.relates_to"]["rel_type"] == "m.thread" and image["m.relates_to"]["event_id"] == thread
     print("PASS: Retry delivered Chestnut.png once under Mulberry with its Willow caption. Birch and RoomQueueDraft stayed in their composers.", flush=True)
+
+    pending.clear()
+    release.clear()
+    menu("Dogwood", 800, None, "React")
+    bob.press_button("React with thumbs up")
+    assert pending.wait(15)
+    api(alice, path + "state/m.room.power_levels", "PUT", reaction_limit)
+    release.set()
+    failed(True)
+    bob.press_button("Open room settings")
+    bob.button_bounds("Room addresses")
+    bob.xdo("mousemove", "--window", bob.window, 560, 580, "click", "--repeat", 14, 5)
+    bob.press_button("Leave room")
+    bob.press_button("Confirm leave")
+    bob.press_button("Delete failed send")
+    bob.press_button("Confirm delete failed send")
+    until("discard completed", lambda: "Confirm delete failed send" not in json.loads(bob.accessible_controls()))
+    before = set(api(bob, "joined_rooms")["joined_rooms"])
+    assert room in before
+    bob.press_button("Cancel")
+    bob.press_button("Back to chat")
+    api(alice, path + "state/m.room.power_levels", "PUT", original)
+
+    # Cancellation can race a successful send. Leaving must wait for the
+    # resulting server redaction even after the local echo has disappeared.
+    pending.clear()
+    release.clear()
+    bob.type_message("", left=800)
+    bob.xdo("key", "ctrl+a", "type", "Hazel")
+    bob.xdo("key", "Return")
+    assert pending.wait(15)
+    menu("Hazel", 800, None, "Cancel send")
+    bob.press_button("Confirm cancel send")
+    until("cancelled Hazel", lambda: not any(
+        w["text"] == "Hazel" for w in bob.words() if int(w["left"]) >= 800))
+    release.set()
+    assert redacting.wait(15) and messages("Hazel")
+    blocked_leave()
+    release_redaction.set()
+    until("Hazel redacted", lambda: not messages("Hazel"))
+    print("PASS: cancelling Hazel raced delivery. General blocked leave until the server redacted it.", flush=True)
+
+    bob.press_button("Open room settings")
+    bob.button_bounds("Room addresses")
+    bob.xdo("mousemove", "--window", bob.window, 560, 580, "click", "--repeat", 14, 5)
+    bob.press_button("Leave room")
+    bob.press_button("Confirm leave")
+    until("leave after resolving the queue", lambda: set(api(bob, "joined_rooms")["joined_rooms"]) == before - {room})
+    print("PASS: deleting a failed reaction needed separate confirmation. Bob stayed joined until Confirm leave.", flush=True)

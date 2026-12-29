@@ -1651,8 +1651,26 @@ impl QueueStorage {
     ) -> Result<Option<(QueuedRequest, Option<oneshot::Receiver<()>>)>, RoomSendQueueStorageError>
     {
         let mut guard = self.store.lock().await;
-        let queued_requests =
-            guard.client()?.state_store().load_send_queue_requests(&self.room_id).await?;
+        let client = guard.client()?;
+        let store = client.state_store();
+        let queued_requests = store.load_send_queue_requests(&self.room_id).await?;
+
+        // Cancellation after a thumbnail upload can leave just the file
+        // request. push_media and abort_upload use this same lock, so a
+        // missing dependent event means the file has no message to complete.
+        let mut head = queued_requests.iter().peekable();
+        while let Some(request) = head.peek() {
+            let QueuedRequestKind::MediaUpload { related_to, .. } = &request.kind else {
+                break;
+            };
+            let dependents = store.load_dependent_queued_requests(&self.room_id).await?;
+            if dependents.iter().any(|d| *d.own_transaction_id == *related_to) {
+                break;
+            }
+            store.remove_send_queue_request(&self.room_id, &request.transaction_id).await?;
+            self.thumbnail_file_sizes.lock().remove(related_to);
+            head.next();
+        }
 
         // Only ever consider the head of the queue: requests must be sent in
         // the order they were queued, so a wedged request (which failed to be
@@ -1660,7 +1678,7 @@ impl QueueStorage {
         // after it. Otherwise, messages would be sent out of order, until the
         // wedged request is either manually unwedged or removed (both of which
         // will wake up the sending task).
-        if let Some(request) = queued_requests.first().filter(|queued| !queued.is_wedged()) {
+        if let Some(request) = head.next().filter(|queued| !queued.is_wedged()) {
             let (cancel_upload_tx, cancel_upload_rx) =
                 if matches!(request.kind, QueuedRequestKind::MediaUpload { .. }) {
                     let (tx, rx) = oneshot::channel();
@@ -2587,27 +2605,19 @@ impl QueueStorage {
                         ));
                     };
 
-                    // The parent event has been sent; send a redaction.
-                    let room = client
-                        .get_room(&self.room_id)
-                        .ok_or(RoomSendQueueError::RoomDisappeared)?;
-
-                    // Ideally we'd use the send queue to send the redaction,
-                    // but the protocol has changed the shape of a
-                    // room.redaction after v11, so keep it simple and try once
-                    // here.
-
-                    if let Err(err) = room
-                        .redact(
-                            &event_id,
-                            reason.as_deref(),
-                            Some(dependent_request.own_transaction_id.into()),
+                    // Cancellation raced delivery. Use the same redaction endpoint
+                    // via the queue, so the network request doesn't hold the store
+                    // lock and a failure can be resolved before leaving the room.
+                    store
+                        .save_send_queue_request(
+                            &self.room_id,
+                            dependent_request.own_transaction_id.into(),
+                            dependent_request.created_at,
+                            QueuedRequestKind::Redaction { redacts: event_id, reason },
+                            Self::HIGH_PRIORITY,
                         )
                         .await
-                    {
-                        warn!("error when sending a redact for {event_id}: {err}");
-                        return Ok(false);
-                    }
+                        .map_err(RoomSendQueueStorageError::StateStoreError)?;
                 } else {
                     // The parent event is still local (sending must have
                     // failed); redact the local echo.

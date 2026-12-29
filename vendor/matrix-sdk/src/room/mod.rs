@@ -415,7 +415,7 @@ impl Room {
     /// Only invited and joined rooms can be left.
     #[doc(alias = "reject_invitation")]
     #[instrument(skip_all, fields(room_id = ?self.inner.room_id()))]
-    async fn leave_impl(&self) -> (Result<()>, &Room) {
+    async fn leave_impl(&self, reviewed: bool) -> (Result<()>, &Room) {
         let state = self.state();
         if state == RoomState::Left {
             return (
@@ -432,7 +432,13 @@ impl Room {
         let should_forget = matches!(self.state(), RoomState::Invited);
 
         let request = leave_room::v3::Request::new(self.inner.room_id().to_owned());
-        let response = self.client.send(request).await;
+        let response = if reviewed {
+            // Each retry must pass the caller's membership and queue checks.
+            let once = self.client.request_config().disable_retry().disable_retry_after_refresh();
+            self.client.send(request).with_request_config(once).await
+        } else {
+            self.client.send(request).await
+        };
 
         // The server can return with an error that is acceptable to ignore.
         // Let's find which one.
@@ -443,7 +449,7 @@ impl Room {
                     // The user is trying to leave a room but doesn't have
                     // permissions to do so. Let's consider the user has left
                     // the room.
-                    ErrorKind::Forbidden => true,
+                    ErrorKind::Forbidden => !reviewed || state != RoomState::Joined,
                     _ => false,
                 }
             } else {
@@ -470,6 +476,12 @@ impl Room {
         }
 
         (Ok(()), self)
+    }
+
+    /// Leave only this room once, without changing membership in predecessors.
+    /// A forbidden response for a joined room fails the caller's batch.
+    pub async fn leave_only_this_room(&self) -> Result<()> {
+        self.leave_impl(true).await.0
     }
 
     /// Leave this room and all predecessors. If any room was in
@@ -500,7 +512,7 @@ impl Room {
             .iter()
             .filter_map(|room| match room.state() {
                 RoomState::Joined | RoomState::Invited | RoomState::Knocked => {
-                    Some(room.leave_impl())
+                    Some(room.leave_impl(false))
                 }
                 RoomState::Banned | RoomState::Left => None,
             })

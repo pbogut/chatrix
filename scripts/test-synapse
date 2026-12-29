@@ -240,7 +240,7 @@ if [[ ${1:-} == --notification-email || ${1:-} == --registration-token || ${1:-}
 fi
 CHATRIX_TEST_ROOM=$(python3 scripts/seed-test-room.py "$CHATRIX_TEST_SERVER" alice bob chatrix-test-password "${1:-}")
 export CHATRIX_TEST_ROOM
-if [[ ${1:-} == --redaction-levels || ${1:-} == --room-rows || ${1:-} == --poll-tabs || ${1:-} == --bridge-tabs ||
+if [[ ${1:-} == --redaction-levels || ${1:-} == --room-rows || ${1:-} == --poll-tabs || ${1:-} == --bridge-tabs || ${1:-} == --leave-review ||
     ${1:-} == --reference || ${1:-} == --keyboard || ${1:-} == --room-tabs || ${1:-} == --notification-tabs || ${1:-} == --security-tabs || ${1:-} == --encryption-tabs || ${1:-} == --help-tabs || ${1:-} == --conditional-tabs || ${1:-} == --visual || ${1:-} == --desktop-menus || ${1:-} == --room-order || ${1:-} == --role-order || ${1:-} == --admin-warning || ${1:-} == --privileged-picker || ${1:-} == --unban-permissions || ${1:-} == --join-requests || ${1:-} == --long-list || ${1:-} == --themes || ${1:-} == --public-spaces || ${1:-} == --public-rooms || ${1:-} == --directory-visibility || ${1:-} == --alias-validation || ${1:-} == --room-alternatives || ${1:-} == --profile-retry ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     if [[ $1 == --visual ]]; then

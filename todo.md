@@ -144,6 +144,10 @@ The pin panel opens edit history without loading the surrounding messages. `--pi
 
 `--send-queue` clicked Delete on rejected messages in both timelines. Retry delivered Dogwood once in its thread and Chestnut once in the room. The failed-send indicator survived a personal rail reload and restart, then cleared after retry in the muted room.
 
+In `--send-queue`, General refused to leave Arboretum while Dogwood was in flight. Both composers switched to read-only before the proxy released the send. After Synapse rejected it, General and the directory still kept Bob joined. Deleting a failed reaction required separate confirmation. Confirm leave then removed only Arboretum.
+
+Cancelling Hazel while sending required a server redaction. General blocked leave while the proxy held it. In `--leave-review`, going offline paused Clover. Confirm leave kept the room joined and reconnecting delivered one copy.
+
 `--send-queue` held the thread message after `Chestnut.png` uploaded. Bob started a new draft while the image was pending. Synapse rejected the message after Alice revoked posting permission. Once she restored it, Retry delivered one image under Mulberry with the original Willow caption. Birch stayed in the thread composer and RoomQueueDraft stayed in the room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.
@@ -964,6 +968,8 @@ Start the settings store with the first theme or notification preference. Add th
 [`--room-tabs`](docs/element-controls.md#room-and-space-settings--roles--permissions) paired Element and Chatrix with Noto Sans. At 640 px Change permissions wrapped inside 258 px. At 560 px tall, Page Down, Tab and the wheel reached controls at all three widths in both Chatrix dialogs. Cancelling a Default role change restored Permission levels. `--permission-defaults` checked that switching lists kept unrelated reviews, leaving Roles cleared them, a late 403 stayed out and a pending write blocked navigation. `--unban-permissions` checked temporary power loss inside Banned users and removal from the space.
 
 At 640 × 740 the saved workshop picture had shrunk to 53 px wide. `--room-tabs` now measures 72 × 72 px for saved pictures, previews and placeholders in both dialogs at 1120, 640 and 600 px. At 640 px both picture buttons started at x=408 and fit inside the 258 px form. At 560 px tall, the room form scrolled to Leave room at each width while the tabs stayed in place.
+
+`--leave-review` compared [General leave confirmations](docs/element-controls.md#leave-confirmations) with Element Desktop 1.12.25. Both clients matched on the last member, private access, sole administrator, tied administrators and sole moderator. Both warned for checked Maple and left only Maple and Garden. Cancel kept both Chatrix selections and FernDraft. A changed role, changed child membership or held child send stopped the batch before any leave request. Upgrade-chain parity stays open.
 
 `--notification-tabs` measured [room Notifications](docs/element-controls.md#room-settings--notifications) at (62, 300) in a 1120 × 740 window and (44, 295) at 640 × 740 and 600 × 740 in both clients. At 600 px Element kept labels and Chatrix used 40 px icons. At 480 px tall, Tab and scrolling reached Refresh with the tabs fixed. Returning from sound and account Notifications kept the workshop rename. A delayed failure left the synced custom rule intact. Retrying Mute after switching tabs removed the old rule. Direct DM entry preserved the workshop draft and both rules across restart.
 

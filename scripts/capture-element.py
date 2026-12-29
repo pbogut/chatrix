@@ -677,6 +677,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         from redaction_levels_journey import element
                         element(page, server, session, shot)
                         return session["device_id"]
+                    if mode == "--leave-review":
+                        from leave_journey import element
+                        element(page, server, session, shot)
+                        return
                     if mode == "--room-tabs":
                         from room_tabs_journey import element
                         element(page, shot)

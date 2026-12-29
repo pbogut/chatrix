@@ -1543,6 +1543,19 @@ impl Actor {
                     });
                     continue;
                 }
+                // Lazy child membership reads can be slow. Only confirmation
+                // needs to run alongside the other serialized room writes.
+                Event::Request(Command::Room(RoomAction::LeaveFromSettings { room, selection: None }), Some(reply), None) => {
+                    let handle = self.handle.clone();
+                    let client = self.account.as_ref().map(|a| a.client.clone());
+                    tokio::spawn(async move {
+                        let result = async {
+                            leaving::options(&handle, &client.context("sign in first")?, &room).await
+                        }.await;
+                        let _ = reply.send(result);
+                    });
+                    continue;
+                }
                 // A slow Advanced refresh must not delay sync or a new tab.
                 // Keep upgrades and link writes on the serial command path.
                 Event::Request(Command::Room(RoomAction::Version { room, action, .. }), Some(reply), None)
@@ -2884,7 +2897,7 @@ impl Actor {
                             Some(alias) => navigation::joined_room_by_alias(client, &alias)?.room_id().to_string(),
                             None => room.clone(),
                         };
-                        let options = Box::pin(self.leave_from_settings(target, None)).await?;
+                        let options = Box::pin(leaving::options(&self.handle, client, &target)).await?;
                         dialog = json!({"leave":options});
                     }
                     messages::ComposerAction::Upgrade(version, creators) => {
