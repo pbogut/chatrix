@@ -959,7 +959,9 @@ At 640 × 740 the saved workshop picture had shrunk to 53 px wide. `--room-tabs`
 
 `--poll-tabs` compared [Polls](docs/element-controls.md#room-settings--polls) in the same DM at 1120, 640 and 600 px. Both clients kept Polls selected in Active polls, Past polls and detail. At 480 px tall, Chatrix restored focus to Iris at y=293 after scrolling to View poll in timeline and back. A personal header opened the DM's polls without leaving the workshop. The unsaved DM rename survived switches through Roles & Permissions and the workshop draft survived Escape.
 
-`--room-settings` opened Security & Privacy from the encryption warning, checked that confirmation hid the tabs and verified the next encrypted message on the other device. Disabling Advanced removed it in both dialogs. Rooms still need persistent tabs on Voice & Video and Bridges.
+`--bridge-tabs` kept [Bridges](docs/element-controls.md#room-settings--bridges) between Notifications and Polls in both clients with zero and three cards. At 480 px tall, Chatrix wrapped the long channel inside 638, 258 and 426 px at window widths of 1120, 640 and 600. A personal header opened the DM's Bridges at 1120 × 360 without leaving the workshop. Switching through Notifications kept the unsaved DM name. Escape restored `WorkshopDraft`. `--bridges` checked live link removal and focus recovery for an ordinary member.
+
+`--room-settings` opened Security & Privacy from the encryption warning, checked that confirmation hid the tabs and verified the next encrypted message on the other device. Disabling Advanced removed it in both dialogs. Rooms still need persistent tabs on Voice & Video.
 
 [`--room-tabs`](docs/element-controls.md#room-and-space-settings--advanced) kept the room and space tabs visible on Advanced at 1120, 640 and 600 px wide, at heights of 740 and 560 px. With Noto Sans, Element Desktop 1.12.25 kept its labels and scrolled horizontally at the two narrower widths. Chatrix gave Copy ID 638, 258 and 426 px respectively. Direct entry to the DM kept the workshop selected and both drafts intact. With Advanced disabled the same request opened General.
 

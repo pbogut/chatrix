@@ -794,6 +794,20 @@ with ExitStack() as cleanup:
         from room_tabs_journey import run
         run(Desktop("alice", root, cleanup), ROOM, until)
         sys.exit(0)
+    if sys.argv[1:] == ["--bridge-tabs"]:
+        from bridge_tabs_journey import run
+        config = root / "alice" / "config"
+        config.mkdir(parents=True)
+        (config / "config.json").write_text(json.dumps({"features": {"feature_bridge_state": "enable"}}))
+        alice = Desktop("alice", root, cleanup)
+        try:
+            run(alice, SERVER, until)
+        except Exception:
+            if alice.app and alice.app.poll() is None:
+                print("Focus:", alice.accessible_controls("--focused"), "Tabs:", alice.accessible_controls("--tabs"))
+                alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/chatrix-failure.png")
+            raise
+        sys.exit(0)
     if sys.argv[1:] == ["--help-tabs"]:
         from help_tabs_journey import run
         run(lambda: Desktop("alice", root, cleanup), root, SERVER, until, cleanup)

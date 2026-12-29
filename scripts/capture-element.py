@@ -488,6 +488,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
         **({"integrations_rest_url":"https://manager.example", "integrations_ui_url":"https://manager.example/ui"} if mode in ("--integration-provisioning", "--widget-level") else {}),
         **(labs if labs is not None else {"show_labs_settings": True,
             "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir",
+                         **({"feature_bridge_state": "enable"} if mode == "--bridge-tabs" else {}),
                          **({"feature_ask_to_join": True} if mode == "--join-requests" else {})}}),
     }))
     env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
@@ -553,7 +554,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--poll-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--notify-level", "--widget-level")
+                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--poll-tabs", "--bridge-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--notify-level", "--widget-level")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -589,6 +590,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     if mode == "--help-tabs":
                         from help_tabs_journey import element
                         element(page, shot)
+                        return
+                    if mode == "--bridge-tabs":
+                        from bridge_tabs_journey import element
+                        element(page, server, session, shot)
                         return
                     if mode == "--poll-tabs":
                         from poll_tabs_journey import element

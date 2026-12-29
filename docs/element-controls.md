@@ -27,7 +27,7 @@ The [contextual settings audit](contextual-settings.md) maps all 17 room-scoped 
 
 The [room dialog][room-dialog] and [space dialog][space-dialog] use Element's [vertical tabs][room-tabs-view]. Both omit the `responsive` option that [hides user settings labels][room-tabs-style] at 1024 px. Labels follow [Element's English strings][room-strings].
 
-Chatrix's [settings window](../defaults/frame/main.js) keeps the [side tabs](../defaults/frame/room-tabs.js) on General, [People](#room-settings--people), Security & Privacy, both [Roles & Permissions lists](#room-and-space-settings--roles--permissions), [Notifications](#room-settings--notifications), [Polls](#room-settings--polls) and [Advanced](#room-and-space-settings--advanced). Rooms list General, People for eligible Ask to join rooms, Voice & Video unless `element_call.disable` is set, Security & Privacy, Roles & Permissions, Notifications, Bridges with `feature_bridge_state`, Polls and Advanced. Spaces list General, Security & Privacy, Roles & Permissions and Advanced. Both omit Advanced when `UIFeature.advancedSettings` is off.
+Chatrix's [settings window](../defaults/frame/main.js) keeps the [side tabs](../defaults/frame/room-tabs.js) on General, [People](#room-settings--people), Security & Privacy, both [Roles & Permissions lists](#room-and-space-settings--roles--permissions), [Notifications](#room-settings--notifications), [Bridges](#room-settings--bridges), [Polls](#room-settings--polls) and [Advanced](#room-and-space-settings--advanced). Rooms list General, People for eligible Ask to join rooms, Voice & Video unless `element_call.disable` is set, Security & Privacy, Roles & Permissions, Notifications, Bridges with `feature_bridge_state`, Polls and Advanced. Spaces list General, Security & Privacy, Roles & Permissions and Advanced. Both omit Advanced when `UIFeature.advancedSettings` is off.
 
 [`--room-tabs`](../scripts/room_tabs_journey.py) measured both desktop clients with Noto Sans at 1×. At 1120 and 640 px wide, the seven default room tabs and four space tabs each measured 220 × 40 px in both clients. The tab list stayed in place on General, Security & Privacy and Roles & Permissions.
 
@@ -44,7 +44,7 @@ With calls and Advanced disabled, Bridges appeared before Polls. The deployment 
 
 In a personal layout, a replacement header called [`openRoomSettings(dm, "security")`](mods.md#the-mod-api) to open the DM's Security & Privacy while the workshop stayed selected. Space opened Roles & Permissions. The test checked Enable encryption in the DM's permission list, copied the DM's ID from Advanced and went back through General to Account. Both chat drafts survived.
 
-The room dialog still needs persistent tabs on Voice & Video and Bridges. Room creation, managing allowed spaces and confirming public access or encryption stay outside the tab list.
+The room dialog still needs persistent tabs on Voice & Video. Room creation, managing allowed spaces and confirming public access or encryption stay outside the tab list.
 
 Script names refer to `scripts/test-synapse` options. A **gap** identifies an untested action or a missing control. Tests that use another route say so.
 
@@ -756,13 +756,29 @@ At 640 × 560 Cancel started below the visible panel. Page Down reached it, the 
 
 ## Room settings > Bridges
 
+The [mod API](mods.md#the-mod-api) accepts `openRoomSettings(roomId, "bridges")` for a signed-in member of a joined chat when `feature_bridge_state` is on. The effective value comes from the deployment, then the device, then the default of off. `labs_visibility_and_feature_precedence` checks both directions of the override and guest denial even with an enabled deployment.
+
+Each visit reads the target room's cached state again after sync. [The page](../defaults/frame/bridge-page.js) ignores results from older revisions. A failed refresh removes the previous actions and offers Retry. `node scripts/test-bridge-page.mjs` controls the order of local reads to check late success, late failure and recovery at the same revision. It also checks that focus follows a link when a bridge appears above it.
+
+[`--bridge-tabs`](../scripts/bridge_tabs_journey.py) compared Workshop DM in Element Desktop 1.12.25 and Chatrix with Noto Sans at 1×. Both kept Bridges between Notifications and Polls with zero and three cards. End and Up twice moved focus from General to Bridges. Enter selected it. The table gives tab origins and the bounds of Chatrix's focused long channel button in pixels.
+
+| Width | Bridges at 740 px tall, both clients | Bridges at 480 px tall, Element | Long channel at 480 px tall, Chatrix |
+|---|---|---|---|
+| 1120 | x=62, y=340 | x=57, y=322 | 638 × 62 at (342, 386) |
+| 640 | x=44, y=335 | x=44, y=322 | 258 × 94 at (324, 354) |
+| 600 | x=44, y=335 | x=44, y=322 | 426 × 62 at (116, 386) |
+
+Chatrix kept the same tab positions at both heights. Tabs measured 220 × 40 px except for Chatrix's 40 × 40 px icons at 600 px. Element's long link measured 735.25 × 65 px at all three widths and the panel scrolled horizontally. Chatrix wrapped the protocol and channel inside the panel. Page Down, Page Up, Tab and the wheel scrolled the cards independently of the tabs. Switching through Notifications reopened Bridges at the top.
+
+At 1120 × 360 a personal header tried an unknown room and the Lab space before opening the DM's Bridges. Both invalid calls failed. Back to General had focus. Shift+Tab reached Bridges at (62, 288), fully visible. Back restored General with focus on Back to settings. An unsaved rename to Linden survived tab changes. Escape returned to `WorkshopDraft` in the encrypted workshop. Lab's own settings omitted Bridges.
+
 | Control | Choices and initial value | Scope and availability | Effect and test |
 |---|---|---|---|
 | Labs > Show info about bridges in room settings | Off by default. Chatrix's Reset removes the device choice. | `feature_bridge_state` on this device. Deployment takes priority. Enables the [Bridges tab][room-bridges] for rooms, including ordinary members. | In `--bridges`, Bob enables the tab. It survives an appearance reset and restart. Reset bridge information hides it. A deployment override restores the tab and removes the switch. Alice's tab stays hidden. |
 | Learn more | Always available on this tab, including the empty state | Opens `https://matrix.org/bridges/` externally. No write. | `--bridges` checks the URL passed to `xdg-open` from About Matrix bridges before and after the first card appears. |
 | [Bridge details][bridge-tile] | Protocol and channel IDs required. Display names fall back to IDs. Protocol image optional. | Read-only `uk.half-shot.bridge` room state in Element. [Chatrix](../src/backend/bridges.rs) also reads `m.bridge`, preferring it for the same state key. | [`--bridges`](../scripts/bridge_journey.py) checks IRC and its image, watches Maple replace Atrium and clears both events to restore the empty tab. |
-| Channel / Workspace | Channel always shown on a valid card. Workspace requires `network`. Each becomes a link only with a permitted `external_url`. | Opens that URL externally. Element checks its [scheme list][bridge-schemes]. Chatrix accepts HTTP(S) with a host. | `--bridges` checks Atrium's HTTPS query and Grove's HTTP fragment. Replacing the links with `file:` and `javascript:` leaves Maple and Grove as plain text. |
-| Managed by / provisioned by | Manager uses `bridgebot`, falling back to the event sender. Creator appears only with `creator`. | Select the corresponding Matrix user to open their profile. No state change. | `--bridges` copies the Matrix ID from each profile. Manager opens Alice as the sender and Creator opens Bob. After Alice sets `bridgebot` to Bob and `creator` to herself, the profiles switch. |
+| Channel / Workspace | Channel always shown on a valid card. Workspace requires `network`. Each becomes a link only with a permitted `external_url`. | Opens that URL externally. Element checks its [scheme list][bridge-schemes]. Chatrix accepts HTTP(S) with a host. | `--bridges` checks Atrium's HTTPS query and Grove's HTTP fragment. `--bridge-tabs` inspects Element's `file:` link for Maple without opening it. Chatrix leaves Maple as plain text. Both reject Pine's `javascript:` URL. |
+| Managed by / provisioned by | Manager uses `bridgebot`, falling back to the event sender. Creator appears only with `creator`. | Element's [user pills](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/elements/Pill.tsx) show ID tooltips here. Chatrix opens profiles. No state change. | `--bridge-tabs` checked Alice and Bob in Element's tooltips and copied their IDs from Chatrix profiles without changing chats. `--bridges` checked both profiles again after Alice made Bob manager and herself creator. Replacing the focused Atrium link with plain text returned focus to Back to General. |
 
 [room-bridges]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/tabs/room/BridgeSettingsTab.tsx
 [bridge-tile]: https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/settings/BridgeTile.tsx
