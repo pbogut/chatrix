@@ -221,7 +221,7 @@ if [[ ${1:-} == --unban-permissions ]]; then users+=(charlie); fi
 if [[ ${1:-} == --role-order || ${1:-} == --admin-warning || ${1:-} == --join-requests ]]; then users+=(charlie fern); fi
 if [[ ${1:-} == --privileged-picker ]]; then users+=(charlie fern mint iris reed rose rue); fi
 if [[ ${1:-} == --links || ${1:-} == --account || ${1:-} == --creation-policy || ${1:-} == --upgrade || ${1:-} == --roles || ${1:-} == --recent-searches ]]; then users+=(charlie); fi
-if [[ ${1:-} == --creation-policy || ${1:-} == --account ]]; then users+=(fern); fi
+if [[ ${1:-} == --creation-policy || ${1:-} == --account || ${1:-} == --first-send-recovery ]]; then users+=(fern); fi
 if [[ ${1:-} == --creation-policy ]]; then users+=(mint); fi
 if [[ ${1:-} == --invite-warning ]]; then users+=(fern mint sage); fi
 if [[ ${1:-} == --receipt-group ]]; then users+=(fern mint sage ivy); fi
@@ -287,7 +287,7 @@ elif [[ ${1:-} == --stickers || ${1:-} == --sticker-buttons || ${1:-} == --code-
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
-elif [[ ${1:-} == --section-keys || ${1:-} == --language || ${1:-} == --debug-settings || ${1:-} == --send-timing || ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --spellcheck-dictionary || ${1:-} == --editor-menu || ${1:-} == --account-menu || ${1:-} == --formatting || ${1:-} == --settings-explorer || ${1:-} == --bandwidth || ${1:-} == --presence || ${1:-} == --room-loading || ${1:-} == --bulk-redaction ]]; then
+elif [[ ${1:-} == --section-keys || ${1:-} == --language || ${1:-} == --debug-settings || ${1:-} == --send-timing || ${1:-} == --spellcheck || ${1:-} == --spellcheck-thread || ${1:-} == --spellcheck-dictionary || ${1:-} == --editor-menu || ${1:-} == --account-menu || ${1:-} == --formatting || ${1:-} == --settings-explorer || ${1:-} == --bandwidth || ${1:-} == --presence || ${1:-} == --room-loading || ${1:-} == --bulk-redaction || ${1:-} == --first-send-recovery ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"

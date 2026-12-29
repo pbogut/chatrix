@@ -269,6 +269,8 @@ Selecting a room by click, Enter or Ctrl+K focuses its composer. `--keyboard` ty
 
 In Ctrl+K > People > Start a group chat, `--creation-policy` and `--account` selected Bob and Fern and cancelled the first message without creating a room. Send created one private room with history visible from invitation. Both tests checked the two invitations, the event type on Synapse and the separate workshop draft.
 
+`--first-send-recovery` reproduced a rejected composer message appearing above the earlier picker message. The DM now restores `Fern` first and the group restores `Rose` first. Both keep `🍃 @room @room` above `New @room` with just the tokens at UTF-16 offsets 14 and 24 selected. A failed SDK write showed a storage error and the group draft survived a room switch. After saving and restarting, each explicit retry sent one encrypted event without creating another room. A second restart left both composers empty.
+
 `--recent-searches` measured the Ctrl+K menu and bell buttons at 20 × 20 px in both clients at 640 and 1120 px. `--room-notifications` changed the DM's favourite tag and push rule without navigating away from the workshop. Renaming the target from another session dismissed its menu and restored typing in the query.
 
 `--sections` verified that priority changes kept Grove membership and the order on `u.botany`. `--long-list` opened and dismissed the fifth result's menu without moving the trigger. Down resumed scrolling.

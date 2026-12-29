@@ -38,6 +38,8 @@ Choose **People** in Ctrl+K to see direct chats, contacts and members cached fro
 
 For a private group, choose **People > Other options > Start a group chat**. Select each recipient, then choose **Start chat** to review their Matrix IDs. Sending the first message invites everyone on the list. If you choose one person, Chatrix opens your DM or lets you start one.
 
+If Chatrix creates the chat but can't queue your first message, retry in that chat. The composer puts unsent messages in the order you submitted them, above anything you typed next. Review the combined draft before sending it. If saving fails, copy the draft before quitting. Chatrix can keep it in memory while you switch rooms.
+
 With a room open, choose **Messages** in Ctrl+K to search that room for the text you typed. If no room name matches, Enter selects **Messages**. The query stays on this device unless you choose **Search all rooms** and submit it to your homeserver.
 
 Use **+** beside the room list title to start a chat, create a room or add a section. **Start chat** accepts a name or Matrix ID. In a space, **New room** appears if you can add rooms there. **New section** appears when sections are enabled.
@@ -589,6 +591,8 @@ The first command runs local tests. The other commands provision disposable Syna
 `scripts/test-synapse --effects` compares effect mentions with Element Desktop and checks the receiving account's notifications and decrypted message source. It needs the `--reference` dependencies, Dunst and xclip.
 
 `scripts/test-synapse --draft-send-races` pauses the permission check for `@room` after Send or Confirm Edit. A personal header changes the selection in the room and thread while the request waits. The test checks the drafts across restart and reads the events and recipient's notifications from Synapse.
+
+`scripts/test-synapse --first-send-recovery` holds the first send in a new DM and group while a personal header submits a second message and starts another draft. It checks recovery order, selected `@room` offsets, a failed local write, restart and explicit retry in the same room.
 
 Use `scripts/test-synapse --visual` for side-by-side screenshots of Home, the DM and the encrypted workshop in light and dark themes, at 1120 × 740 and 640 × 740. Each `pair-*.png` shows Element on the left and Chatrix on the right.
 
