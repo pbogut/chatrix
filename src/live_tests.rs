@@ -151,13 +151,13 @@ async fn guest_session_reads_public_history() -> Result<()> {
         ensure!(error.to_string() == "sign in to edit your room profile", "{error}");
     }
     println!("PASS: the backend rejected guest room profile name and picture changes.");
-    for (key, value) in [("guests", "false"), ("history", "shared"), ("join", "invite")] {
+    for (key, value) in [("guests", "false"), ("history", "shared"), ("join", "invite"), ("encryption", "enable")] {
         let error = backend.request(Command::Room(RoomAction::Access {
             room: room.room_id().to_string(), key: key.into(), value: value.into(),
         })).await.expect_err("guest changed room access");
         ensure!(error.to_string() == "sign in to change room access", "{key}: {error}");
     }
-    println!("PASS: Chatrix rejected guest edits to guest access, history and join rules before checking room powers.");
+    println!("PASS: Chatrix rejected guest edits to guest access, history, join rules and encryption before checking room powers.");
     for action in [
         MessageAction::Reply("Guest reply".into(), false, None),
         MessageAction::Thread("Guest thread".into(), false, None),
