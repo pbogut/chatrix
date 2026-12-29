@@ -707,6 +707,10 @@ pub fn install(home: &Path) -> Result<()> {
         ("hide.svg", include_str!("../defaults/icons/hide.svg")),
         ("visible.svg", include_str!("../defaults/icons/visible.svg")),
         ("download.svg", include_str!("../defaults/icons/download.svg")),
+        ("zoom-in.svg", include_str!("../defaults/icons/zoom-in.svg")),
+        ("zoom-out.svg", include_str!("../defaults/icons/zoom-out.svg")),
+        ("rotate-left.svg", include_str!("../defaults/icons/rotate-left.svg")),
+        ("rotate-right.svg", include_str!("../defaults/icons/rotate-right.svg")),
         (
             "reaction.svg",
             include_str!("../defaults/icons/reaction.svg"),

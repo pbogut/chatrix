@@ -135,6 +135,8 @@ impl ImageTarget {
 pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: Sender<NativeFilePicker>) -> HostModule {
     let display = target.clone();
     let display_backend = backend.clone();
+    let sender = target.clone();
+    let people = backend.clone();
     let jump = target.clone();
     let navigation = backend.clone();
     let actions = target.clone();
@@ -169,9 +171,20 @@ pub(super) fn controls(target: Option<ImageTarget>, backend: &Backend, picker: S
             let timestamp = row.timestamp.and_then(|ts| timestamp(ts.try_into().ok()?));
             let name = state.contacts.get(&row.sender).unwrap_or(&row.name);
             let title = row.formatted_body.as_deref().map(crate::spoilers::concealed_text);
+            let dark = state.appearance.dark(state.system_dark, &state.preferences, &state.setting_defaults);
             Ok(host(json!({"title":title.as_deref().unwrap_or(&row.body), "name":name, "sender":row.sender, "avatar":row.avatar,
+                "fallback":crate::appearance::avatar_fallback(&row.sender, name, dark), "canViewSender":!state.guest,
                 "timestamp":timestamp, "canShowActions":state.menu_row(&target.room, event, thread.as_deref()).is_some(),
                 "picture":display_backend.media.viewer_image(&target.image, animation, turns)})))
+        })
+        .async_function("viewImageSender", move |_| {
+            let state = people.state.read().unwrap();
+            let row = sender.as_ref().filter(|_| !state.guest)
+                .and_then(|target| target.row(&state, &people))
+                .ok_or_else(|| HostError::new("image sender is no longer available"))?;
+            let command = Command::People(super::People::Open(row.sender.clone()));
+            let backend = people.clone();
+            Ok(async move { super::execute(backend, command).await })
         })
         .function("imageMessageActions", move |_| {
             let target = actions.as_ref().filter(|t| t.is_visible(&menus))

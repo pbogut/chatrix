@@ -1748,6 +1748,10 @@ with ExitStack() as cleanup:
         owner_proxy = AdvancedProxy(alice, SERVER)
     else:
         alice.login()
+    if sys.argv[1:] == ["--image-viewer"]:
+        from viewer_comparison import chatrix
+        chatrix(alice, SERVER, until, open_element)
+        sys.exit(0)
     if sys.argv[1:] == ["--section-keys"]:
         from room_order_journey import section_keys
         section_keys(alice, SERVER, until)

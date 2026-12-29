@@ -1735,7 +1735,7 @@ impl Render for ChatWindow {
             && self.dialog.as_ref().is_some_and(|dialog| dialog.name == "switcher");
         let focus_draft = state.focus_draft.is_some() && !closing_picker;
         drop(state);
-        if matches!(self.frame_page, bridge::FramePage::Keyboard) {
+        if matches!(self.frame_page, bridge::FramePage::Keyboard | bridge::FramePage::Image(_)) {
             herdr_shell::retain_navigation_state(window);
         }
         // Give a newly mounted composer first choice of focus. A fallback to

@@ -1773,7 +1773,7 @@ export default class Account extends View {
             t("Use default language") + ": " + names[language.config ?? language.default],
             cx => this.run(cx, "language")).disabled(!!this.busy))));
     };
-    if (this.viewer) return this.viewer.render(p, button, label);
+    if (this.viewer) return this.viewer.render(p, label);
     if (this.widgetPermission) {
       const {name, room, origin, kind, requested = []} = this.widgetPermission;
       const openId = kind === "openId";
