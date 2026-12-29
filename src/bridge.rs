@@ -1139,7 +1139,10 @@ pub fn chat(
         let request = edit_backend.start_request(Command::Message {
             room: args.string(0)?.into(),
             row: args.string(1)?.into(),
-            action: MessageAction::Edit(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?, mention_tokens(args.get(4))?),
+            action: MessageAction::Edit(
+                args.string(2)?.into(), args.len() > 3 && args.boolean(3)?, mention_tokens(args.get(4))?,
+                args.get(5).filter(|v| !v.is_null()).map(|_| args.string(5).map(str::to_owned)).transpose()?,
+            ),
         });
         Ok(async move { request.await.map(host).map_err(|e| HostError::new(format!("{e:#}"))) })
     });

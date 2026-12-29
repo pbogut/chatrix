@@ -44,7 +44,7 @@ pub(crate) struct Submission {
 
 #[derive(Clone)]
 enum Submitted {
-    Taken(String, Vec<usize>),
+    Taken(usize),
     Command(u64),
     Edit(Option<u64>, TimelineEventItemId),
 }
@@ -103,6 +103,8 @@ struct PendingComposer {
     text: String,
     offsets: Vec<usize>,
     sending: usize,
+    // Keep indices stable until all overlapping sends have completed.
+    recovery: Vec<Option<(String, Vec<usize>)>>,
 }
 
 impl PendingComposer {
@@ -111,20 +113,32 @@ impl PendingComposer {
         draft.room_mentions.clone_from(&self.offsets);
     }
 
-    fn recover(&mut self, state: &mut State, target: &AttachmentTarget, mut text: String, mut offsets: Vec<usize>) {
-        // A mod may have put the same body back with a different selection.
-        // Retrying must not reintroduce a removed alert.
-        if self.text == text && !same_selection(&self.offsets, &offsets) {
-            return;
+    fn supersede(&mut self) {
+        // A mod put the same body back with a different selection. Retire
+        // the older copy now, before further typing can hide that change.
+        for copy in &mut self.recovery {
+            if copy.as_ref().is_some_and(|(body, offsets)| {
+                *body == self.text && !same_selection(offsets, &self.offsets)
+            }) {
+                *copy = None;
+            }
         }
-        if !self.text.is_empty() {
-            text.push('\n');
-            let shift = text.encode_utf16().count();
-            offsets.extend(self.offsets.iter().map(|pos| pos + shift));
-            text.push_str(&self.text);
+    }
+
+    fn recover(&mut self, state: &mut State, target: &AttachmentTarget) {
+        if self.recovery.iter().all(Option::is_none) { return; }
+        let next = (std::mem::take(&mut self.text), std::mem::take(&mut self.offsets));
+        if !next.0.is_empty() { self.recovery.push(Some(next)); }
+        let mut shift = 0;
+        for (body, offsets) in self.recovery.drain(..).flatten() {
+            if !self.text.is_empty() {
+                self.text.push('\n');
+                shift += 1;
+            }
+            self.offsets.extend(offsets.into_iter().map(|pos| pos + shift));
+            self.text.push_str(&body);
+            shift += body.encode_utf16().count();
         }
-        self.text = text;
-        self.offsets = offsets;
         if let Some(draft) = state.open_draft(&target.room, target.thread.as_deref())
             && (draft.text != self.text || draft.room_mentions != self.offsets)
         {
@@ -173,8 +187,13 @@ async fn delayed_cleanup_is_bound_to_the_submitted_editor_and_revision() -> Resu
     };
     let confirm = Command::Message {
         room: room.into(), row: "thread-row".into(),
-        action: MessageAction::Edit(body.into(), false, Some(vec![7])),
+        action: MessageAction::Edit(body.into(), false, Some(vec![7]), Some(event.to_string())),
     };
+    let stale = Command::Message {
+        room: room.into(), row: "thread-row".into(),
+        action: MessageAction::Edit(body.into(), false, Some(vec![7]), Some("$previous:test".into())),
+    };
+    assert!(backend.take_submission(&stale).is_none());
     let edit = |text, offsets| backend.set_message_edit(room, Some(root), event.as_str(), Some(text), offsets);
     backend.set_draft(room, body, None, vec![7])?;
     backend.set_draft(room, body, Some(root), vec![7])?;
@@ -297,6 +316,53 @@ async fn caption_and_plain_send_cannot_take_or_restore_an_old_selection() -> Res
         assert_eq!(state.draft.as_ref().unwrap().text, "@room");
         assert!(state.draft_room_mentions(None).is_empty());
     }
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn overlapping_rejections_cannot_restore_an_earlier_room_alert() -> Result<()> {
+    let data = tempfile::tempdir()?;
+    let (backend, _) = Backend::start(data.path().into(), Default::default(), &tokio::runtime::Handle::current());
+    backend.flush().await;
+    let room = "!a:test";
+    backend.edit(|state| {
+        state.selection.room = room.into();
+        state.draft = Some(TextDraft::default());
+    });
+    let send = |offsets: Vec<usize>| {
+        backend.set_draft(room, "Lime @room", None, offsets.clone()).unwrap();
+        backend.take_submission(&Command::Send {
+            room: room.into(), body: "Lime @room".into(), root: None, markdown: false,
+            commands: true, mentions: Some(offsets), confirmed_invite: None,
+        }).unwrap()
+    };
+    for accepted in [false, true] {
+        let earlier = send(vec![5]);
+        let later = send(vec![]);
+        assert!(backend.finish_taken_draft(earlier, true).is_none());
+        backend.set_draft(room, "🍃 @room", None, vec![3])?;
+        let (_, _, text, positions) = backend.finish_taken_draft(later, !accepted).unwrap();
+        if accepted {
+            assert_eq!(text, "🍃 @room");
+            assert_eq!(positions, [3]);
+        } else {
+            assert_eq!(text, "Lime @room\n🍃 @room");
+            assert_eq!(positions, [14]);
+        }
+    }
+    let earlier = send(vec![5]);
+    backend.set_draft(room, "Pear", None, vec![])?;
+    let pear = backend.take_submission(&Command::Send {
+        room: room.into(), body: "Pear".into(), root: None, markdown: false,
+        commands: true, mentions: None, confirmed_invite: None,
+    }).unwrap();
+    backend.set_draft(room, "Lime @room", None, vec![])?;
+    assert!(backend.finish_taken_draft(earlier, true).is_none());
+    backend.set_draft(room, "Lime @room please", None, vec![])?;
+    let (_, _, text, positions) = backend.finish_taken_draft(pear, true).unwrap();
+    assert_eq!(text, "Pear\nLime @room please");
+    assert!(positions.is_empty());
     Ok(())
 }
 
@@ -584,7 +650,7 @@ impl State {
 impl Backend {
     pub(super) fn take_submission(&self, command: &Command) -> Option<Submission> {
         let (target, body, mentions, deferred) = match command {
-            Command::Message { room, row, action: MessageAction::Edit(body, _, mentions) } => {
+            Command::Message { room, row, action: MessageAction::Edit(body, _, mentions, expected) } => {
                 let mut state = self.state.write().unwrap();
                 if state.selection.room != *room { return None; }
                 let root = if row.starts_with("thread-") {
@@ -594,6 +660,7 @@ impl Backend {
                 // Personal mods can edit without saving a draft. Still bind
                 // the action to the original event if the timeline is rebuilt.
                 let message = rows.iter().find(|r| r.id == *row)?;
+                if expected.is_some() && message.event_id != *expected { return None; }
                 let id = match &message.event_id {
                     Some(id) => TimelineEventItemId::EventId(EventId::parse(id).ok()?),
                     None => TimelineEventItemId::TransactionId(message.local_transaction.clone()?),
@@ -635,29 +702,30 @@ impl Backend {
         let pending = state.pending_drafts.composers.entry(target.clone()).or_default();
         pending.text.clear();
         pending.offsets.clear();
+        let slot = pending.recovery.len();
+        pending.recovery.push(Some((text, room_mentions)));
         pending.sending += 1;
         if target.thread.is_none() && let Some(sender) = &state.typing_sender {
             sender.send_replace(None);
         }
         let _ = self.wake.try_send(());
-        Some(Submission { device: state.device.clone(), target, kind: Submitted::Taken(text, room_mentions) })
+        Some(Submission { device: state.device.clone(), target, kind: Submitted::Taken(slot) })
     }
 
     pub(super) fn finish_taken_draft(&self, submission: Submission, rejected: bool) -> Option<(String, AttachmentTarget, String, Vec<usize>)> {
         let Submission { device, target, kind } = submission;
-        let Submitted::Taken(text, room_mentions) = kind else { return None };
+        let Submitted::Taken(slot) = kind else { return None };
         let mut state = self.state.write().unwrap();
         if state.device != device { return None; }
         let mut pending = state.pending_drafts.composers.remove(&target)?;
         pending.sending -= 1;
-        if rejected {
-            pending.recover(&mut state, &target, text, room_mentions);
-            let _ = self.wake.try_send(());
-        }
+        if !rejected { pending.recovery[slot] = None; }
         if pending.sending > 0 {
             state.pending_drafts.composers.insert(target, pending);
             return None;
         }
+        pending.recover(&mut state, &target);
+        let _ = self.wake.try_send(());
         Some((device, target, pending.text, pending.offsets))
     }
 
@@ -880,6 +948,7 @@ impl Backend {
         });
         pending.text = text;
         pending.offsets = offsets;
+        pending.supersede();
         let _ = self.wake.try_send(());
     }
 }
@@ -913,12 +982,14 @@ impl Actor {
         let (device, body, positions) = {
             let mut state = self.handle.state.write().unwrap();
             let mut pending = state.pending_drafts.composers.remove(&target).unwrap_or_default();
-            pending.recover(&mut state, &target, text, vec![]);
-            let _ = self.handle.wake.try_send(());
+            pending.recovery.push(Some((text, vec![])));
+            pending.supersede();
             if pending.sending > 0 {
                 state.pending_drafts.composers.insert(target, pending);
                 return Ok(());
             }
+            pending.recover(&mut state, &target);
+            let _ = self.handle.wake.try_send(());
             (state.device.clone(), pending.text, pending.offsets)
         };
         if let Err(error) = self.save_draft(&device, &target.room, None, body.clone(), positions).await {

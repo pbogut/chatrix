@@ -620,7 +620,8 @@ declare module "chatrix" {
   export function openForward(roomId: string, row: string): void;
   export function closeForward(): void;
   export function forwardTarget(): {room: string; row: Row} | null;
-  export function editText(roomId: string, row: string, body: string, markdown?: boolean, notifyMentions?: MentionSelection): Promise<void>;
+  /** Pass the event ID from the editor to reject a row reused by a rebuilt timeline. */
+  export function editText(roomId: string, row: string, body: string, markdown?: boolean, notifyMentions?: MentionSelection, expectedEventId?: string): Promise<void>;
   /** Use the row ID from the room, open thread or open pinned messages panel. */
   export function openMessageEdits(roomId: string, row: string): void;
   export function closeMessageEdits(): void;

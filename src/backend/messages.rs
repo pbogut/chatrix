@@ -291,7 +291,7 @@ pub enum MessageAction {
     Reply(String, bool, Option<Vec<usize>>),
     Thread(String, bool, Option<Vec<usize>>),
     Forward(String),
-    Edit(String, bool, Option<Vec<usize>>),
+    Edit(String, bool, Option<Vec<usize>>, Option<String>),
     React(String),
     Remove(String),
     Report(String),
@@ -858,7 +858,7 @@ impl Actor {
                     .await?;
                 timeline.send_with_extra_content(message.into(), self.send_timing_metadata()).await?;
             }
-            MessageAction::Edit(body, markdown, mentions) => {
+            MessageAction::Edit(body, markdown, mentions, _) => {
                 let submission = submission.filter(|s| s.matches_edit(&id, event.transaction_id()))
                     .context("the edit target changed")?;
                 ensure!(

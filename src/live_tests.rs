@@ -1257,7 +1257,7 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
     ensure!(
         bob.request(action(
             b,
-            MessageAction::Edit("Someone else's edit".into(), false, None)
+            MessageAction::Edit("Someone else's edit".into(), false, None, None)
         ))
         .await
         .is_err()
@@ -1265,7 +1265,7 @@ async fn check_event_actions(alice: &Backend, bob: &Backend, room: &str) -> Resu
     alice
         .request(action(
             a,
-            MessageAction::Edit("Revised wording".into(), false, None),
+            MessageAction::Edit("Revised wording".into(), false, None, None),
         ))
         .await?;
     wait(bob, "edit updated original row", |s| {
