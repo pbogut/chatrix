@@ -1,6 +1,6 @@
 use crate::{
     backend::Backend,
-    widget_viewer::{Inline, Input, MAX_SIDE},
+    widget_viewer::{Inline, Input, MAX_SIDE, Pointer},
 };
 use gpui::{prelude::*, *};
 use gpui_base::ElementExt;
@@ -16,15 +16,9 @@ use std::{
 pub(super) fn build(mut args: ComponentArgs<'_>, backend: &Backend) -> AnyElement {
     let state = backend.state.read().unwrap();
     let prop = |key| args.props().get(key).and_then(HostValue::as_str);
-    let Some(widget) = state.inline_widget.as_ref().filter(|w| {
-        prop("roomId") == Some(&w.room)
-            && prop("eventId") == Some(&w.event)
-            && state.selection.room == w.room
-            && state
-                .room_widgets
-                .as_ref()
-                .is_some_and(|r| r.has_tile(&w.event))
-    }) else {
+    let Some(widget) = Inline::current(&state)
+        .filter(|w| prop("roomId") == Some(&w.room) && prop("eventId") == Some(&w.event))
+    else {
         return div()
             .size_full()
             .children(args.take_children())
@@ -199,12 +193,58 @@ impl Live {
     fn size(&self) -> (u32, u32) {
         viewport(self.bounds.size)
     }
+
+    fn pointer(&self, position: Point<Pixels>, generation: u64) -> Option<Pointer> {
+        if !self.owns_view || self.generation != generation {
+            return None;
+        }
+        let p = map_pointer(self.bounds, position, generation)?;
+        (self.frame.as_ref()?.size(0) == size(p.width.into(), p.height.into())).then_some(p)
+    }
 }
 
 fn viewport(bounds: Size<Pixels>) -> (u32, u32) {
     let (w, h) = (f32::from(bounds.width), f32::from(bounds.height));
     let scale = (w.max(h) / MAX_SIDE as f32).max(1.);
     ((w / scale).round() as u32, (h / scale).round() as u32)
+}
+
+fn map_pointer(
+    bounds: Bounds<Pixels>,
+    position: Point<Pixels>,
+    generation: u64,
+) -> Option<Pointer> {
+    if !bounds.contains(&position) {
+        return None;
+    }
+    let (width, height) = viewport(bounds.size);
+    let offset = position - bounds.origin;
+    let x = (offset.x / bounds.size.width * width as f32) as u32;
+    let y = (offset.y / bounds.size.height * height as f32) as u32;
+    (x < width && y < height).then_some(Pointer {
+        x,
+        y,
+        width,
+        height,
+        generation,
+    })
+}
+
+fn wheel_ticks(delta: ScrollDelta, bounds: Size<Pixels>) -> Option<(f64, f64)> {
+    // GPUI X11 reports three lines per notch. GTK uses the opposite sign.
+    // WebKitGTK converts mouse ticks to pixels with Scrollbar::pixelsPerLineStep.
+    let (dx, dy) = match delta {
+        ScrollDelta::Lines(d) => (-f64::from(d.x) / 3., -f64::from(d.y) / 3.),
+        ScrollDelta::Pixels(d) => {
+            let (w, h) = viewport(bounds);
+            let ticks = |distance: Pixels, length: Pixels, extent: u32| {
+                let pixels = f64::from(distance / length) * f64::from(extent);
+                -pixels / f64::from(extent).powf(2. / 3.).floor()
+            };
+            (ticks(d.x, bounds.width, w), ticks(d.y, bounds.height, h))
+        }
+    };
+    (dx.is_finite() && dy.is_finite() && (dx != 0. || dy != 0.)).then_some((dx, dy))
 }
 
 impl Render for Live {
@@ -255,23 +295,26 @@ impl Render for Live {
                     this.focus.focus(window, cx);
                     this.clicked = false;
                     cx.notify();
-                    let (w, h) = this.size();
-                    if !this.owns_view
-                        || this.generation != generation
-                        || !this
-                            .frame
-                            .as_ref()
-                            .is_some_and(|frame| frame.size(0) == size(w.into(), h.into()))
-                    {
-                        return;
+                    if let Some(p) = this.pointer(event.position, generation) {
+                        this.clicked = this.input.try_send(Input::Click(p)).is_ok();
                     }
-                    let p = event.position - this.bounds.origin;
-                    let x = p.x / this.bounds.size.width * w as f32;
-                    let y = p.y / this.bounds.size.height * h as f32;
-                    this.clicked = this
-                        .input
-                        .try_send(Input::Click(x as u32, y as u32, w, h, generation))
-                        .is_ok();
+                }),
+            )
+            .on_scroll_wheel(
+                cx.listener(move |this, event: &ScrollWheelEvent, window, cx| {
+                    // Keep the wheel inside the tile even at a scroll boundary.
+                    // Hovering never transfers keyboard focus to the page.
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    if window.is_visible()
+                        && !window.has_active_prompt()
+                        && let Some(p) = this.pointer(event.position, generation)
+                        && let Some((dx, dy)) = wheel_ticks(event.delta, this.bounds.size)
+                    {
+                        let _ = this
+                            .input
+                            .try_send(Input::Wheel(p, dx, dy, event.modifiers));
+                    }
                 }),
             )
             // Releases also carry the typed character on X11. Keep them
@@ -282,8 +325,35 @@ impl Render for Live {
 
 #[cfg(test)]
 mod tests {
-    use super::viewport;
-    use gpui::{Size, px, size};
+    use super::{map_pointer, viewport, wheel_ticks};
+    use gpui::{Bounds, ScrollDelta, Size, point, px, size};
+
+    #[test]
+    fn pointer_tracks_the_scaled_page_and_excludes_the_adjacent_chat() {
+        let tile = Bounds::new(point(px(450.), px(110.)), size(px(3072.), px(1440.)));
+        let p = map_pointer(tile, point(px(1986.), px(470.)), 9).unwrap();
+        assert_eq!(
+            (p.x, p.y, p.width, p.height, p.generation),
+            (1024, 240, 2048, 960, 9)
+        );
+        for (x, y) in [(449., 110.), (450., 109.), (3522., 110.), (450., 1550.)] {
+            assert!(map_pointer(tile, point(px(x), px(y)), 9).is_none());
+        }
+        assert!(map_pointer(Bounds::default(), point(px(0.), px(0.)), 9).is_none());
+    }
+
+    #[test]
+    fn wheel_preserves_fractional_ticks_and_scales_pixel_motion_on_both_axes() {
+        let bounds = size(px(4096.), px(2048.));
+        let lines = |x, y| wheel_ticks(ScrollDelta::Lines(point(x, y)), bounds);
+        assert_eq!(lines(1.5, -3.), Some((-0.5, 1.)));
+        assert_eq!(lines(-3., 6.), Some((1., -2.)));
+        assert_eq!(lines(0., 0.), None);
+        assert_eq!(lines(f32::NAN, 1.), None);
+        // 2048 and 1024 px viewports take 161 and 101 px per tick.
+        let pixels = ScrollDelta::Pixels(point(px(-161.), px(202.)));
+        assert_eq!(wheel_ticks(pixels, bounds), Some((0.5, -1.)));
+    }
 
     #[test]
     fn viewport_preserves_proportions_at_the_frame_limit() {

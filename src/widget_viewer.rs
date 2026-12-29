@@ -15,8 +15,18 @@ mod offscreen;
 #[derive(Serialize, Deserialize)]
 pub(crate) enum Input {
     Paint(u32, u32, u64),
-    Click(u32, u32, u32, u32, u64),
+    Click(Pointer),
+    Wheel(Pointer, f64, f64, gpui::Modifiers),
     Key(String, u64),
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(crate) struct Pointer {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    pub generation: u64,
 }
 
 pub const MAX_SIDE: u32 = 2048;
@@ -29,6 +39,19 @@ pub struct Inline {
     pub input: async_channel::Sender<Input>,
     pub mounted: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub frames: tokio::sync::watch::Receiver<(u64, Option<std::sync::Arc<gpui::RenderImage>>)>,
+}
+
+impl Inline {
+    pub fn current(state: &crate::backend::State) -> Option<&Self> {
+        state.inline_widget.as_ref().filter(|w| {
+            state.widget_permission.is_none() && state.selection.room == w.room
+                && state.room_widgets.as_ref().is_some_and(|r| r.has_tile(&w.event))
+        })
+    }
+
+    pub fn accepts_input(state: &crate::backend::State, viewer: &str) -> bool {
+        Self::current(state).is_some_and(|w| w.viewer == viewer)
+    }
 }
 
 fn dimensions(header: &str) -> Option<(u32, u32)> {
@@ -209,6 +232,7 @@ impl Viewer {
                 };
                 let backend = backend.clone();
                 let session_id = session.clone();
+                let viewer_id = id.clone();
                 let client = provider.room.client();
                 let (driver, handle) =
                     matrix_sdk::widget::WidgetDriver::new(provider.settings.clone());
@@ -221,6 +245,12 @@ impl Viewer {
                             _ = &mut run => break,
                             next = input_rx.recv(), if inline => {
                                 let Ok(control) = next else { break };
+                                // State can change while a rendered tile still has listeners.
+                                if backend.media.session_id().as_ref() != Some(&session_id)
+                                    || !Inline::accepts_input(&backend.state.read().unwrap(), &viewer_id)
+                                {
+                                    continue;
+                                }
                                 let line = format!("inline:{}\n", serde_json::to_string(&control).unwrap());
                                 if input.write_all(line.as_bytes()).await.is_err() { break; }
                             }

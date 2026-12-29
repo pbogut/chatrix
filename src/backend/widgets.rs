@@ -860,8 +860,7 @@ mod tests {
     use super::*;
     use matrix_sdk::ruma::room_id;
 
-    #[test]
-    fn denied_widget_edit_keeps_layout_and_load_actions_in_the_selected_room() {
+    fn pinned_fern() -> super::super::State {
         let mut state = super::super::State::default();
         let room = room_id!("!garden:example.org");
         state.selection.room = room.to_string();
@@ -877,6 +876,36 @@ mod tests {
             }],
             ..Default::default()
         });
+        state
+    }
+
+    #[test]
+    fn inline_input_is_bound_to_the_approved_event_room_and_viewer() {
+        use crate::widget_viewer::Inline;
+        let mut state = pinned_fern();
+        state.inline_widget = Some(Inline {
+            viewer: "first".into(), event: "$fern".into(), room: state.selection.room.clone(),
+            input: async_channel::bounded(1).0, mounted: Default::default(),
+            frames: tokio::sync::watch::channel((0, None)).1,
+        });
+        assert!(Inline::accepts_input(&state, "first"));
+        state.inline_widget.as_mut().unwrap().viewer = "second".into();
+        assert!(!Inline::accepts_input(&state, "first"));
+        assert!(Inline::accepts_input(&state, "second"));
+        state.selection.room = "!other:example.org".into();
+        assert!(!Inline::accepts_input(&state, "second"));
+        state.selection.room = "!garden:example.org".into();
+        state.room_widgets.as_mut().unwrap().items[0].can_revoke_load = false;
+        assert!(!Inline::accepts_input(&state, "second"));
+        state.room_widgets.as_mut().unwrap().items[0].can_revoke_load = true;
+        state.room_widgets.as_mut().unwrap().items[0].event_id = "$replacement".into();
+        assert!(!Inline::accepts_input(&state, "second"));
+    }
+
+    #[test]
+    fn denied_widget_edit_keeps_layout_and_load_actions_in_the_selected_room() {
+        let mut state = pinned_fern();
+        let room = room_id!("!garden:example.org");
         state.deny_widget_changes(room_id!("!other:example.org"));
         assert!(state.room_widgets.as_ref().unwrap().edit_screen("$fern").is_some());
         state.deny_widget_changes(room);

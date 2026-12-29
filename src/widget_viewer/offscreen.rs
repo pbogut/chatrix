@@ -165,12 +165,47 @@ impl Surface {
                     },
                 );
             }
-            Input::Click(x, y, w, h, generation) => {
-                if !self.previous.borrow().accepts(generation) {
+            Input::Click(p) | Input::Wheel(p, ..) => {
+                if !self.previous.borrow().accepts(p.generation)
+                    || p.x >= p.width
+                    || p.y >= p.height
+                {
                     return;
                 }
-                if web.allocated_width() != w as i32 || web.allocated_height() != h as i32 {
+                if web.allocated_width() != p.width as i32
+                    || web.allocated_height() != p.height as i32
+                {
                     self.previous.borrow_mut().invalidate();
+                    return;
+                }
+                if let Input::Wheel(_, dx, dy, mods) = input {
+                    let mut event = gdk::Event::new(gdk::EventType::Scroll);
+                    let scroll = event.downcast_mut::<gdk::EventScroll>().unwrap().as_mut();
+                    scroll.window = window.clone().into_glib_ptr();
+                    scroll.x = p.x.into();
+                    scroll.y = p.y.into();
+                    scroll.x_root = scroll.x;
+                    scroll.y_root = scroll.y;
+                    scroll.direction = gdk::ffi::GDK_SCROLL_SMOOTH;
+                    if mods.control {
+                        scroll.state |= gdk::ffi::GDK_CONTROL_MASK;
+                    }
+                    if mods.alt {
+                        scroll.state |= gdk::ffi::GDK_MOD1_MASK;
+                    }
+                    if mods.platform {
+                        scroll.state |= gdk::ffi::GDK_META_MASK;
+                    }
+                    // Undo GPUI X11's axis swap. WebKitGTK applies its own
+                    // when it sees Shift on the native event.
+                    (scroll.delta_x, scroll.delta_y) = if mods.shift {
+                        scroll.state |= gdk::ffi::GDK_SHIFT_MASK;
+                        (dy, dx)
+                    } else {
+                        (dx, dy)
+                    };
+                    event.set_device(seat.pointer().as_ref());
+                    web.event(&event);
                     return;
                 }
                 web.grab_focus();
@@ -179,8 +214,8 @@ impl Surface {
                     let button = event.downcast_mut::<gdk::EventButton>().unwrap().as_mut();
                     // GdkEvent owns and releases this reference.
                     button.window = window.clone().into_glib_ptr();
-                    button.x = x.into();
-                    button.y = y.into();
+                    button.x = p.x.into();
+                    button.y = p.y.into();
                     button.button = 1;
                     event.set_device(seat.pointer().as_ref());
                     web.event(&event);
