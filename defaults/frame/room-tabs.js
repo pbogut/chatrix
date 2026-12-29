@@ -37,6 +37,16 @@ export class RoomTabs extends SettingsTabs {
         if (!locked) closeSettings();
       });
   }
+  listPanel(locked) {
+    const scroll = this.body;
+    return this.panel(locked).on_key_down(({keystroke}, cx) => {
+      const step = Math.max(40, scroll.viewport_size().height - 40);
+      const delta = {up:-40, down:40, pageup:-step, pagedown:step}[keystroke];
+      if (!delta) return;
+      scroll.scroll_to_y(scroll.offset().y + delta);
+      cx.stop_propagation(); cx.notify();
+    });
+  }
   profilePanel(editor, locked, form, actions, feedback) {
     const panel = this.panel(locked);
     if (feedback && feedback !== editor.feedback) this.body.scroll_to_item(1);

@@ -61,14 +61,38 @@ def element(page, shot):
             shot(f"{kind}-security-{width}")
             assert [row.bounding_box() for row in tabs.all()] == boxes
             assert panel.bounding_box()["x"] == left
+            roles = tabs.nth(names.index(ROLES))
+            page.keyboard.press("ArrowDown")
+            expect(roles).to_be_focused()
+            expect(security).to_have_attribute("aria-selected", "true")
+            page.keyboard.press("Enter")
+            expect(roles).to_have_attribute("aria-selected", "true")
+            expect(roles).to_be_focused()
+            default = dialog.get_by_role("combobox", name="Default role", exact=True)
+            expect(default).to_be_visible()
+            shot(f"{kind}-roles-{width}")
+            default.scroll_into_view_if_needed()
+            shot(f"{kind}-permissions-{width}")
+            assert [row.bounding_box() for row in tabs.all()] == boxes
+            assert panel.bounding_box()["x"] == left
+            for short_width in ([640, 600] if width == 640 else [1120]):
+                page.set_viewport_size({"width": short_width, "height": 560})
+                default.scroll_into_view_if_needed()
+                expect(roles).to_be_in_viewport()
+                expect(roles).to_have_attribute("aria-selected", "true")
+                shot(f"{kind}-permissions-short-{short_width}")
+                print("Element short", kind, short_width, roles.bounding_box(), panel.bounding_box(), flush=True)
+            page.set_viewport_size({"width": width, "height": 740})
             page.keyboard.press("Home")
             expect(first).to_be_focused()
-            expect(security).to_have_attribute("aria-selected", "true")
+            expect(roles).to_have_attribute("aria-selected", "true")
             page.keyboard.press("Space")
             expect(first).to_have_attribute("aria-selected", "true")
             expect(first if kind == "room" else dialog.get_by_role("textbox", name="Name", exact=True)).to_be_focused()
             security.click()
             expect(security).to_have_attribute("aria-selected", "true")
+            roles.click()
+            expect(roles).to_have_attribute("aria-selected", "true")
             first.click()
             expect(first).to_have_attribute("aria-selected", "true")
         # At 640 the focused tab's tooltip consumes Escape before the dialog.
@@ -110,6 +134,11 @@ def run(app, room, until):
         app.run("import", "-window", app.window, path)
         return path
 
+    def pair(page):
+        image = shot(page)
+        reference = output / f"element-{kind}-{page}-{width}.png"
+        app.run("convert", reference, image, "+append", output / f"pair-{kind}-{page}-{width}.png")
+
     def painted_bounds(page, color):
         # Include the partially blended edge of the scaled Synapse swatch.
         bounds = app.run("convert", shot(page), "-alpha", "off", "-fuzz", "10%", "-fill", "black",
@@ -117,10 +146,85 @@ def run(app, room, until):
         box = list(map(int, bounds.stdout.split()))
         return box if box[2] > 1 else None
 
-    def visible(box):
+    def visible(box, height=740):
         bx, by, bw, bh = box
         assert left <= bx and 0 < bw <= left + usable - bx, box
-        assert y <= by and 0 < bh <= 740 - 32 - by, box
+        assert y <= by and 0 < bh <= height - 32 - by, box
+
+    def roles():
+        app.xdo("windowsize", "--sync", app.window, width, 740)
+        key("Down", ROLES)
+        check(SECURITY)
+        key("Return", ROLES)
+        check(ROLES)
+        for label in ("Back to General", "Back to chat", "Permission levels", "Banned users",
+                      "Add privileged members", "Refresh", "Show muted members"):
+            visible(app.button_bounds(label))
+        if kind == "room":
+            member = app.button_bounds("bob · @bob:chatrix.test · Member 0")
+            visible(member)
+            assert member[2] == usable and (member[3] > 40) == (width == 640), member
+        if width >= 640:
+            pair("roles")
+        else:
+            shot("roles")
+        key("Tab", "Back to General")
+        key("shift+Tab", ROLES)
+        key("Tab", "Back to General")
+        key("Tab", "Back to chat")
+        key("Tab", "Permission levels")
+        app.xdo("key", "space")
+        visible(app.button_bounds("Member roles"))
+        check(ROLES)
+        click("Member roles")
+        visible(app.button_bounds("Permission levels"))
+        click("Permission levels")
+        check(ROLES)
+        visible(app.button_bounds("Member roles"))
+        change = next(label for label in json.loads(app.accessible_controls()) if label.startswith("Change permissions ·"))
+        threshold = app.button_bounds(change)
+        assert threshold[2] == usable and (threshold[3] > 40) == (width == 640), threshold
+        print(kind, width, change, threshold, flush=True)
+        if width >= 640:
+            pair("permissions")
+        else:
+            shot("permissions")
+        app.xdo("windowsize", "--sync", app.window, width, 560)
+        app.focus_button("Back to General")
+        app.xdo("key", "Page_Down")
+        until("permission list scrolled", lambda: app.button_bounds("Back to General")[1] < y)
+        check(ROLES)
+        key("Tab", "Back to chat")
+        visible(app.button_bounds("Back to chat"), 560)
+        key("Tab", "Member roles")
+        key("Tab", "Refresh")
+        app.xdo("key", "Tab", "Tab")
+        first = next(label for label in json.loads(app.accessible_controls()) if label.startswith("Ban users ·"))
+        until("first permission focused", lambda: first in json.loads(app.accessible_controls("--focused")))
+        visible(app.button_bounds(first), 560)
+        app.xdo("mousemove", "--window", app.window, left+100, 430, "click", "--repeat", 20, 5)
+        default = "Default role · Member 0"
+        visible(app.button_bounds(default), 560)
+        check(ROLES)
+        pair("permissions-short")
+        click(default)
+        app.check_focused_text("0")
+        assert not json.loads(app.accessible_controls("--tabs"))
+        click("Moderator")
+        app.button_bounds("Confirm change")
+        click("Cancel")
+        click("Back to permissions")
+        check(ROLES)
+        click(SECURITY)
+        check(SECURITY)
+        click(ROLES)
+        check(ROLES)
+        visible(app.button_bounds("Permission levels"), 560)
+        key("Tab", "Back to General")
+        key("Return", "Back to settings")
+        check(GENERAL)
+        app.xdo("windowsize", "--sync", app.window, width, 740)
+        print(f"PASS: {kind} roles and permissions at {width}, scrolled and cancelled Default role at 560 px tall.", flush=True)
 
     def picture_row(page, color=None):
         if color:
@@ -151,6 +255,7 @@ def run(app, room, until):
         else:
             assert "Remove picture" not in json.loads(app.accessible_controls())
 
+    assert app.run("fc-match", "-f", "%{family}", "Noto Sans").stdout == "Noto Sans"
     app.login()
     app.press_button("Close")
     app.type_message("WorkshopDraft")
@@ -227,6 +332,14 @@ def run(app, room, until):
                 check(GENERAL)
             click(SECURITY)
             check(SECURITY)
+            try:
+                roles()
+            except Exception:
+                shot("roles-failure")
+                print("Focus:", app.accessible_controls("--focused"), app.accessible_controls("--text"), flush=True)
+                raise
+            click(SECURITY)
+            check(SECURITY)
             click(GENERAL)
             check(GENERAL)
             if kind == "room":
@@ -234,7 +347,7 @@ def run(app, room, until):
                 app.xdo("windowsize", "--sync", app.window, width, 740)
             else:
                 app.button_bounds("Save changes")
-        for name, action in [(ROLES, "Permission levels"), ("Advanced", "Copy ID"),
+        for name, action in [("Advanced", "Copy ID"),
                              ("Voice & Video", "Element Call: " + ("enabled" if calls else "disabled")),
                              ("Notifications", "Notification sound"), ("Polls", "Past polls")]:
             if name in names:
@@ -290,6 +403,14 @@ def run(app, room, until):
     check(SECURITY)
     app.button_bounds("Enable encryption")
     key("shift+Tab", SECURITY)
+    key("Down", ROLES)
+    key("space", ROLES)
+    check(ROLES)
+    click("Permission levels")
+    app.button_bounds("Member roles")
+    assert any(label.startswith("Enable encryption ·") for label in json.loads(app.accessible_controls()))
+    click(SECURITY)
+    check(SECURITY)
     key("Tab", "Back to General")
     key("Return", "Back to settings")
     check(GENERAL)

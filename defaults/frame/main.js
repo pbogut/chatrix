@@ -625,12 +625,14 @@ export default class Account extends View {
     // Keep the profile draft and the editor's target across page changes.
     // Retire the previous list before starting another read or switching tabs.
     this.membership = null;
+    this.rolesPage = this.roles = this.permissions = this.roleUser = this.confirmRole = this.roleGroup = null;
+    this.pendingRoles = null;
     this.accessPage = name === "Security & Privacy";
     this.addressCheck = null;
     this.advancedAccess = false;
     this.error = this.info = "";
     this.roomTabs.body.scroll_to_y(0);
-    if (back || (name !== "General" && name !== "People" && !this.accessPage)) this.settingsBack.focus();
+    if (back || (name !== "General" && name !== "People" && name !== "Roles & Permissions" && !this.accessPage)) this.settingsBack.focus();
     else if (name === "General" && this.fields.space && this.fields.canName) this.roomName.focus();
     else this.roomTabs.focusPage(name, cx);
     switch (name) {
@@ -644,9 +646,8 @@ export default class Account extends View {
       case "Voice & Video": this.callPage = true; break;
       case "Roles & Permissions":
         this.pendingRoles = new Map();
-        this.roles = this.permissions = this.roleUser = this.confirmRole = this.roleGroup = null;
-        this.rolesPage = true; this.roleFilter = "all"; this.roleQuery.set_value("");
-        return this.run(cx, "memberRoles", id);
+        this.roleFilter = "all"; this.roleQuery.set_value("");
+        return this.readRoles(cx, "memberRoles");
       case "Notifications":
         this.roomRulesRevision = details(id).pushRulesRevision;
         this.notificationMode = null; this.roomNotifications = true;
@@ -668,7 +669,7 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try {
         const latest = await perform("editProfile", "room", editor.id, "read");
-        if (this.editor !== editor || this.busy) return;
+        if (this.editor !== editor || this.busy || this.rolesPage) return;
         // A successful PUT can precede its sync echo. A correction can
         // even arrive before the first save echoes back.
         for (const [key, input] of [["name", this.roomName], ["topic", this.topic], ["avatar", null]]) {
@@ -693,7 +694,7 @@ export default class Account extends View {
         this.clearResolvedProfileError();
       } catch (e) {
         editor.revision = revision;
-        if (this.editor === editor && !this.busy && !this.error) this.error = String(e);
+        if (this.editor === editor && !this.busy && !this.rolesPage && !this.error) this.error = String(e);
       } finally { editor.reading = false; cx.notify(); }
     });
   }
@@ -1173,6 +1174,7 @@ export default class Account extends View {
     });
   }
   openGrant(roles) {
+    this.confirmRole = null;
     this.grantOwn = details().user;
     this.roleGroup = new Map();
     this.suggestion = null;
@@ -1203,11 +1205,12 @@ export default class Account extends View {
     this.grantQuery.set_value(""); this.grantQuery.focus(); cx.notify();
   }
   updateMemberRoles(roles) {
+    this.permissions = null;
     this.roles = roles;
     for (const [section, review] of this.pendingRoles) {
       if (!currentRoleEdit(roles, review.member, review.edit)) {
         this.pendingRoles.delete(section);
-        this.error = "Power levels changed. Review the current roles before trying again.";
+        if (!this.membership) this.error = "Power levels changed. Review the current roles before trying again.";
       }
     }
   }
@@ -1218,8 +1221,59 @@ export default class Account extends View {
     if (!permissions.editable || permissions.maximum !== this.roles.maximum ||
         permissions.defaultLevel !== this.roles.defaultLevel) this.pendingRoles.clear();
   }
+  returnToRoles(cx) {
+    this.roleUser = this.confirmRole = this.roleGroup = null;
+    this.roomTabs.body.scroll_to_y(0);
+    this.settingsBack.focus();
+    cx.notify();
+  }
+  readRoles(cx, action, mode = "open", state = details(this.editor.id)) {
+    if (this.busy) return;
+    const id = this.editor.id;
+    // A tab switch, even away and back to the same list, retires this read.
+    const page = this.rolesPage = {reading:true, loading:mode !== "sync", revision:state.roomStateRevision};
+    if (page.loading) {
+      this.error = "";
+      if (this.roles) this.settingsBack.focus();
+      this.roomTabs.body.scroll_to_y(0);
+      cx.notify();
+    }
+    cx.spawn(async cx => {
+      try {
+        const result = mode === "refresh" ? await perform(action, id, "refresh") : await perform(action, id);
+        if (this.rolesPage !== page) return;
+        if (mode === "sync") {
+          const previous = this.permissions || this.roles;
+          const target = this.roleUser;
+          const changed = target && (this.permissions ? !currentPermission(result, target) :
+            !currentRoleEdit(result, target, this.confirmRole?.edit));
+          // Invalidate a stale review, but keep the picks and proposed level.
+          const stale = this.roleGroup && stalePick(result, state.user, this.roleGroup);
+          if ((target || this.roleGroup && this.confirmRole) && (changed || stale || !result.editable ||
+              result.maximum !== previous.maximum || result.defaultLevel !== previous.defaultLevel)) {
+            if (this.roleGroup) this.confirmRole = null;
+            else this.returnToRoles(cx);
+            this.error = "Power levels changed. Review the current roles before trying again.";
+          }
+        }
+        if (action === "permissions") this.updatePermissions(result);
+        else this.updateMemberRoles(result);
+        if (mode === "open") this.roleQuery.set_value("");
+      } catch (e) {
+        if (this.rolesPage !== page) return;
+        // A failed manual read may have superseded a sync with new powers.
+        if (page.loading) page.revision = null;
+        if (!this.membership) this.error = String(e.message ?? e);
+      } finally {
+        page.reading = page.loading = false;
+        if (this.rolesPage === page) cx.notify();
+      }
+    });
+  }
   run(cx, action, ...args) {
     if (this.busy) return;
+    // Retire any in-flight sync read and recheck after the write.
+    if (this.rolesPage && !this.membership) this.rolesPage = {revision:null};
     this.readingNotifications = (action === "accountNotifications" && args[0] === "read")
       || (action === "notificationTargets" && !args.length);
     const notificationPage = this.notificationsPage;
@@ -1343,14 +1397,10 @@ export default class Account extends View {
           if (args[1] === "relink" && !result.linkError) this.info = "Space links updated";
         }
         if (action === "memberRoles" || action === "grantMemberRoles" || action === "permissions") {
-          if (action === "permissions") {
-            this.updatePermissions(result);
-          } else {
-            this.updateMemberRoles(result);
-            this.permissions = null;
-          }
-          this.roleUser = null; this.confirmRole = null; this.roleGroup = null;
+          if (action === "permissions") this.updatePermissions(result);
+          else this.updateMemberRoles(result);
           if (action === "grantMemberRoles") this.openGrant(result);
+          else this.returnToRoles(cx);
         }
         if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
         if (action === "closePollHistory") this.pollsPage = false;
@@ -1410,7 +1460,7 @@ export default class Account extends View {
           this.error = String(err.message ?? err);
         if (action === "createRoom" && this.newRoom?.join === "public") this.newRoom.address.focus();
         if ((action === "memberRoles" || action === "permissions") && args.length > 1) {
-          this.roleUser = null; this.confirmRole = null;
+          this.returnToRoles(cx);
         }
         if (action === "grantMemberRoles") {
           this.confirmRole = null; this.grantQuery.focus();
@@ -1505,6 +1555,18 @@ export default class Account extends View {
     }
     const p = s.presentation, c = p.colors;
     const roomSettings = this.editor?.target === "room" ? roomAccess(this.editor.id) : null;
+    if (this.rolesPage && !roomSettings && !this.busy && !this.rolesPage.left) {
+      this.rolesPage = {left:true};
+      this.membership = this.roles = this.permissions = null;
+      this.pendingRoles.clear();
+      this.error = "You are no longer in this room.";
+      this.returnToRoles(cx);
+    }
+    // Keep checking pending reviews while the nested ban list is open.
+    if (this.rolesPage && this.roles && !this.busy && !this.rolesPage.reading &&
+        this.rolesPage.revision !== s.roomStateRevision) {
+      this.readRoles(cx, this.permissions ? "permissions" : "memberRoles", "sync", s);
+    }
     if (this.membership && !this.membership.banned && !offersPeople(this.fields, roomSettings)) {
       this.membership = null;
       this.error = "";
@@ -1528,12 +1590,12 @@ export default class Account extends View {
         return el.child(label(text).role("status").accessibility_label(text));
       })
       .child(field(t(repeat), this.repeatPassword, !!this.busy));
-    const makeButton = (id, title, action) => Button.new(id).justify_start().rounded(6).p(7)
+    const makeButton = (id, title, action, contents = title) => Button.new(id).justify_start().rounded(6).p(7)
       .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
       .when(id === "back-settings" || (id === "back-general" && !this.roomNotifications),
         el => el.track_focus(this.settingsBack))
       .accessibility_label(title).cursor_pointer()
-      .on_click((_e, cx) => action(cx)).child(title);
+      .on_click((_e, cx) => action(cx)).child(contents);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!(this.busy || this.discoveryPage?.loading));
     const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security
       || this.encryption || this.about || this.labs || this.policyPage || this.editor?.savingMedia
@@ -3328,14 +3390,14 @@ export default class Account extends View {
           if (this.membership === page) cx.notify();
         });
       };
-      const chat = button("back-chat", "Back to chat", () => closeSettings());
+      const chat = accountButton("back-chat", "Back to chat", () => closeSettings());
       const refresh = button("refresh", "Refresh", cx => {
         if (this.membership !== page) return;
         page.revision = null; cx.notify();
       });
       if (page.banned) {
         const back = button("back", "Back to roles", cx => {
-          if (!this.busy) { this.membership = null; this.error = ""; cx.notify(); }
+          if (!this.busy) { this.membership = null; this.error = ""; this.returnToRoles(cx); }
         });
         content.child(back).child(chat).child(div().font_semibold().child("Banned users")).child(refresh)
           .when(!!page.error, el => el.child(statusLabel(page.error)));
@@ -3345,14 +3407,7 @@ export default class Account extends View {
         const back = accountButton("back-general", "Back to General", cx => this.openRoomTab(cx, "General", true));
         const heading = title => div().role("heading").aria_level(2).accessibility_label(title)
           .text_size(24 + p.fontDelta).line_height(`${30 + p.fontDelta}px`).font_semibold().child(title);
-        content = this.roomTabs.panel(this.busy)
-          .on_key_down(({keystroke}, cx) => {
-            const step = Math.max(40, scroll.viewport_size().height - 40);
-            const delta = {up:-40, down:40, pageup:-step, pagedown:step}[keystroke];
-            if (!delta) return;
-            scroll.scroll_to_y(scroll.offset().y + delta);
-            cx.stop_propagation(); cx.notify();
-          })
+        content = this.roomTabs.listPanel(this.busy)
           .child(v_flex().gap(8)
             .on_key_up(({key}, cx) => { if (key === "tab") { scroll.scroll_to_y(0); cx.notify(); } })
             .child(h_flex().flex_wrap().gap(8).child(back).child(chat).child(refresh))
@@ -3394,30 +3449,7 @@ export default class Account extends View {
     } else if (this.rolesPage && this.editor) {
       const roles = this.permissions || this.roles;
       const action = this.permissions ? "permissions" : "memberRoles";
-      if (roles && !this.busy && !this.refreshingRoles && this.roleRevision !== s.roomStateRevision) {
-        this.roleRevision = s.roomStateRevision;
-        this.refreshingRoles = true;
-        cx.spawn(async cx => {
-          try {
-            const latest = await perform(action, this.editor.id);
-            if (!this.busy && roles === (this.permissions || this.roles)) {
-              const target = this.roleUser;
-              const changed = target && (this.permissions ? !currentPermission(latest, target) :
-                !currentRoleEdit(latest, target, this.confirmRole?.edit));
-              // Invalidate a stale review, but keep the picks and proposed level.
-              const stale = this.roleGroup && stalePick(latest, s.user, this.roleGroup);
-              if ((target || this.roleGroup && this.confirmRole) && (changed || stale || !latest.editable ||
-                  latest.maximum !== roles.maximum || latest.defaultLevel !== roles.defaultLevel)) {
-                this.roleUser = null; this.confirmRole = null;
-                this.error = "Power levels changed. Review the current roles before trying again.";
-              }
-              if (this.permissions) this.updatePermissions(latest);
-              else this.updateMemberRoles(latest);
-            }
-          } catch (e) { this.error = String(e); }
-          finally { this.refreshingRoles = false; cx.notify(); }
-        });
-      }
+      const page = this.rolesPage;
       const choose = (cx, member, level) => {
         const n = Number(level);
         if (!String(level).trim() || !Number.isSafeInteger(n) || (roles.maximum !== null && n > roles.maximum)) {
@@ -3427,12 +3459,12 @@ export default class Account extends View {
         this.error = "";
         const review = {member, level:n, edit:{...edit, level:n, defaultLevel:roles.defaultLevel}};
         if (this.permissions) {
-          if (n === member.level && !member.threshold.inherited) { this.roleUser = null; cx.notify(); return; }
+          if (n === member.level && !member.threshold.inherited) return this.returnToRoles(cx);
           review.edit.previous = member.threshold;
           review.edit.maximum = roles.maximum;
         } else if (!member.ids) {
           this.pendingRoles.delete(roleSection(member, roles));
-          if (n === member.level) { this.roleUser = null; cx.notify(); return; }
+          if (n === member.level) return this.returnToRoles(cx);
           review.edit.maximum = roles.maximum;
           review.edit.assigned = member.overrideOrder != null;
           review.edit.noAdmin = noExplicitAdmin(roles, member.id, n);
@@ -3445,10 +3477,27 @@ export default class Account extends View {
       const titles = new Map([[0, "Restricted"], [base, "Member"], [50, "Moderator"], [100, "Administrator"]]);
       const title = n => n === null ? "Creator" : titles.get(n) || "Custom";
       const presets = () => [...titles.keys()].filter(n => roles.maximum === null || n <= roles.maximum);
-      content.child(button("back-general", "Back to General", cx => {
-        if (!this.busy) { this.rolesPage = false; this.error = ""; cx.notify(); }
-      })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Roles & Permissions"));
+      if (!this.roleUser && !this.roleGroup && !this.confirmRole) {
+        roomTab = "Roles & Permissions";
+        content = this.roomTabs.listPanel(this.busy);
+      }
+      let index = 0;
+      const row = el => {
+        const i = index++;
+        return el.flex_none().on_key_up(({key}, cx) => {
+          if (key === "tab" && roomTab) { this.roomTabs.body.scroll_to_item(i); cx.notify(); }
+        });
+      };
+      content.child(row(h_flex().flex_wrap().gap(8)
+        .child(accountButton("back-general", "Back to General", cx => this.openRoomTab(cx, "General", true)))
+        .child(accountButton("back-chat", "Back to chat", () => closeSettings()))))
+        .child(row(div().role("heading").aria_level(2).accessibility_label("Roles & Permissions")
+          .font_semibold().child("Roles & Permissions")));
+      if (roomTab && (this.error || page.loading)) {
+        inlineError = true;
+        content.child(row(statusLabel(page.loading ? t("Working…") : this.error)
+          .when(!page.loading, el => el.text_color(c.criticalText))));
+      }
       if (this.confirmRole) {
         const review = this.confirmRole;
         const {member, level, edit} = review;
@@ -3477,14 +3526,15 @@ export default class Account extends View {
           .child(accountButton("cancel-role", "Cancel", cx => {
             if (this.busy || this.confirmRole !== review) return;
             this.confirmRole = null;
-            if (single) this.roleUser = null;
+            if (single) return this.returnToRoles(cx);
             if (this.roleGroup) this.grantQuery.focus();
+            else this.level.focus();
             cx.notify();
           }))
           .when(single && !review.warning, el => el.child(accountButton("keep-role", "Keep pending", cx => {
             if (this.busy || this.confirmRole !== review) return;
             this.pendingRoles.set(roleSection(member, roles), review);
-            this.confirmRole = null; this.roleUser = null; cx.notify();
+            this.returnToRoles(cx);
           })));
       } else if (roles && this.roleGroup) {
         const group = this.roleGroup, search = "Search users in this room";
@@ -3540,7 +3590,7 @@ export default class Account extends View {
           .when(roles.editable && !!stale, el => el.child(statusLabel(`Remove ${stale} and review their current role before applying.`)))
           .child(button("apply-group-role", "Apply role", cx => choose(cx, {ids:[...group.keys()]}, this.level.value()))
             .disabled(disabled).when(disabled, el => el.opacity(0.5)))
-          .child(button("cancel-group-role", "Back to members", cx => { this.roleGroup = null; this.error = ""; cx.notify(); }));
+          .child(button("cancel-group-role", "Back to members", cx => { this.error = ""; this.returnToRoles(cx); }));
       } else if (roles && this.roleUser) {
         const m = this.roleUser;
         content.child(label(this.permissions ? m.name : m.id)).child(label("Current level: " + title(m.level) + " " + m.level))
@@ -3552,36 +3602,42 @@ export default class Account extends View {
             .map(n => button("level-" + n, title(n), cx => choose(cx, m, n)))))
           .child(field("Custom level", this.level))
           .child(button("apply-level", "Use custom level", cx => choose(cx, m, this.level.value())))
-          .child(button("back-roles", this.permissions ? "Back to permissions" : "Back to members", cx => { this.roleUser = null; this.error = ""; cx.notify(); }));
-      } else if (roles) {
+          .child(button("back-roles", this.permissions ? "Back to permissions" : "Back to members", cx => { this.error = ""; this.returnToRoles(cx); }));
+      } else if (roles && !page.loading) {
+        const roleButton = (id, text, click) => makeButton(id, text, click,
+          div().flex_1().min_w(0).line_height(`${21 + p.fontDelta}px`).child(text)).disabled(!!this.busy);
         const q = this.roleQuery.value().trim().toLowerCase();
         const entries = this.permissions ? Object.entries(roles.fields).map(([id, threshold]) => {
           const level = threshold.level;
           return {id, name: permissionName(id), threshold, level, editable:roles.editable && (roles.maximum === null || roles.maximum >= level)};
         }) : roles.users;
         const group = this.permissions ? "all" : this.roleFilter;
+        const search = this.permissions ? "Find permission" : "Find member";
         const matches = entries.filter(m => (group === "all" || roleSection(m, roles) === group) &&
           (m.id + " " + m.name).toLowerCase().includes(q));
         if (group !== "all") matches.sort((a, b) => a.overrideOrder - b.overrideOrder);
-        content.child(button("toggle-permissions", this.permissions ? "Member roles" : "Permission levels", cx => {
-          this.roleQuery.set_value(""); this.run(cx, this.permissions ? "memberRoles" : "permissions", this.editor.id);
-         })).when(!this.permissions, el => el.child(button("bans", "Banned users", cx => this.openMembership(cx, true))))
+        content.child(row(h_flex().flex_wrap().gap(5)
+          .child(button("toggle-permissions", this.permissions ? "Member roles" : "Permission levels", cx =>
+            this.readRoles(cx, this.permissions ? "memberRoles" : "permissions")))
+          .when(!this.permissions, el => el.child(button("bans", "Banned users", cx => this.openMembership(cx, true))))
           .when(!this.permissions && roles.editable, el => el.child(button("add-privileged", "Add privileged members", cx => {
             this.error = ""; this.openGrant(roles); cx.notify();
           })))
-          .child(accountButton("roles-refresh", "Refresh", cx => this.run(cx, action, this.editor.id, "refresh")))
-          .when(!this.permissions, el => el.child(h_flex().flex_wrap().gap(4)
+          .child(accountButton("roles-refresh", "Refresh", cx => this.readRoles(cx, action, "refresh")))))
+          .when(!this.permissions, el => el.child(row(h_flex().flex_wrap().gap(4)
             .children(["all", "privileged", "muted"].map(group => button("show-" + group, "Show " + group + " members", cx => {
               this.roleFilter = group; cx.notify();
-            })))))
-          .child(field(this.permissions ? "Find permission" : "Find member", this.roleQuery))
+            }))))))
+          .child(row(v_flex().gap(4).child(div().font_medium().child(search))
+            .child(Input.new(this.roleQuery).accessibility_label(search).w_full().h(36).p(7)
+              .rounded(5).bg(c.field).text_color(c.text))))
           .when(!this.permissions, el => el.children([...this.pendingRoles].filter(([section]) =>
             group === "all" || group === section).map(([section, review]) =>
-            accountButton("review-" + section, `Review ${review.member.id} → ${review.level}`, cx => {
+            row(roleButton("review-" + section, `Review ${review.member.id} → ${review.level}`, cx => {
               if (this.busy || this.pendingRoles.get(section) !== review) return;
               this.pendingRoles.delete(section);
               this.roleUser = review.member; this.confirmRole = review; cx.notify();
-            }))))
+            })))))
           .when(!matches.length, el => el.child(statusLabel("No matching " + (this.permissions ? "permissions" : "members"))))
           .children(matches.slice(0, 50).map(m => {
             const inherited = this.permissions ? m.threshold.inherited :
@@ -3589,10 +3645,12 @@ export default class Account extends View {
             const text = `${m.name}${this.permissions ? "" : " · " + m.id} · ${title(m.level)}${m.level === null ? "" : " " + m.level}${inherited ? " (inherited)" : ""}`;
             const pending = this.permissions ? null : this.pendingRoles.get(roleSection(m, roles));
             const proposed = pending?.member.id === m.id ? pending.level : null;
-            return m.editable ? accountButton("member-" + m.id, text + (proposed === null ? "" : ` → ${proposed}`), cx => {
+            return row(m.editable ? roleButton("member-" + m.id, text + (proposed === null ? "" : ` → ${proposed}`), cx => {
               this.roleUser = m; this.level.set_value(String(proposed ?? m.level)); this.level.focus(); cx.notify();
-            }) : statusLabel(text);
+            }) : statusLabel(text));
           })).when(matches.length > 50, el => el.child(label("Type more of a name to narrow the list.")));
+      } else if (!page.loading && roomSettings) {
+        content.child(accountButton("roles-refresh", "Refresh", cx => this.readRoles(cx, action, "refresh")));
       }
     } else if (this.soundPage && this.editor) {
       content.child(button("back-notifications", "Back to notifications", cx => {

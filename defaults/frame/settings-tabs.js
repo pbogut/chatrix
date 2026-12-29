@@ -39,7 +39,9 @@ export class SettingsTabs {
     for (const [i, {name, icon, open, request, handle}] of this.visible.entries()) {
       const label = t(name), selected = active === name;
       const disabled = !!(locked || (request && busy && !selected));
-      const hint = compact && name === focused?.name;
+      // Room panels already name the selected tab. A persistent hint over
+      // the panel would cover its controls at icon widths.
+      const hint = compact && name === focused?.name && !(heading && selected);
       const background = selected ? c.field : c.background;
       // GPUI activates focused click targets on Enter and Space. Keep arrow
       // movement separate so browsing tabs never changes the open panel.
