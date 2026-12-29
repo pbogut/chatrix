@@ -6,7 +6,6 @@ use matrix_sdk::{
     ruma::{EventId, events::relation::RelationType},
     serde_helpers::extract_relation,
 };
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub enum EditRequest {
@@ -132,13 +131,16 @@ impl Backend {
 }
 
 fn version(event: &TimelineEvent, original: bool, reply: bool) -> Option<Value> {
+    if !original {
+        use matrix_sdk::ruma::events::room::message::{OriginalSyncRoomMessageEvent, Relation};
+        // Match the focused timeline: parse both the fallback and m.new_content.
+        let message = event.raw().deserialize_as_unchecked::<OriginalSyncRoomMessageEvent>().ok()?;
+        if !matches!(message.content.relates_to, Some(Relation::Replacement(_))) {
+            return None;
+        }
+    }
     let content = event.raw().get_field::<Value>("content").ok()??;
     let body = if original { &content } else { &content["m.new_content"] };
-    if !original {
-        use matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation;
-        // The SDK validates the relation, but not the nested message.
-        RoomMessageEventContentWithoutRelation::deserialize(body).ok()?;
-    }
     let plain = body["body"].as_str()?;
     let html = crate::spoilers::formatted_preview(body, &[]).map(|(html, _)| html);
     let text = if html.is_some() {
@@ -269,4 +271,57 @@ pub(super) async fn execute(handle: &Backend, session: &str, room: Room, row: St
     }
     ensure!(current()? == (id, sender), "edited message changed");
     Ok(json!({"versions":versions, "next":page.next_batch_token}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use matrix_sdk::ruma::serde::Raw;
+
+    fn edit() -> Value {
+        json!({
+            "type": "m.room.message", "sender": "@alice:example.org",
+            "event_id": "$edit", "origin_server_ts": 1700000000003u64,
+            "content": {
+                "msgtype": "m.text", "body": "* Cypress",
+                "m.relates_to": {"rel_type": "m.replace", "event_id": "$parent"},
+                "m.new_content": {"msgtype": "m.text", "body": "Cypress"}
+            }
+        })
+    }
+
+    fn replacement(value: &Value) -> Option<Value> {
+        let event = TimelineEvent::from_plaintext(Raw::new(value).unwrap().cast_unchecked());
+        version(&event, false, false)
+    }
+
+    #[test]
+    fn history_requires_a_complete_replacement_message() {
+        assert_eq!(replacement(&edit()).unwrap()["body"], "Cypress");
+        for path in ["/content", "/content/m.new_content"] {
+            for key in ["msgtype", "body"] {
+                let mut invalid = edit();
+                invalid.pointer_mut(path).unwrap().as_object_mut().unwrap().remove(key);
+                assert!(replacement(&invalid).is_none(), "accepted missing {path}/{key}");
+            }
+        }
+        let mut thread = edit();
+        thread["content"]["m.relates_to"]["rel_type"] = json!("m.thread");
+        assert!(replacement(&thread).is_none());
+    }
+
+    #[test]
+    fn history_keeps_edit_identity_and_masks_formatted_spoilers() {
+        let mut event = edit();
+        event["content"]["m.new_content"] = json!({
+            "msgtype": "m.text", "body": "Birch Secret", "format": "org.matrix.custom.html",
+            "formatted_body": "<b>Birch</b> <span data-mx-spoiler>Secret</span>"
+        });
+        let row = replacement(&event).unwrap();
+        assert_eq!(row["eventId"], "$edit");
+        assert_eq!(row["timestamp"], 1700000000003u64);
+        assert_eq!(row["body"], "Birch [Spoiler]");
+        assert!(row["formattedBody"].as_str().unwrap().contains("<b>Birch</b>"));
+        assert!(!row.to_string().contains("Secret"));
+    }
 }

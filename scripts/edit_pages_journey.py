@@ -1,6 +1,7 @@
 """Open a permalink, then page backwards over replacements before their parent."""
 import json
 import os
+from copy import deepcopy
 from threading import Event
 from time import monotonic
 from urllib.parse import quote, unquote
@@ -109,6 +110,11 @@ def run(app, server, binary, until, cleanup):
         app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
         app.button_bounds("Close message edits")
         if word == "Cypress":
+            app.button_bounds("Earlier edits")
+            capture("first-page")
+            actions = [label for label in json.loads(app.accessible_controls("--text"))
+                       if label.startswith("Remove edit at ")]
+            assert len(actions) == 2, actions  # Cypress and Alder only
             app.press_button("Earlier edits")
             assert not history_pages
         app.see(base, left=240, right=480)
@@ -135,16 +141,23 @@ def run(app, server, binary, until, cleanup):
         assert returning.wait(1) and monotonic() - started < 4
         print(f"Released stale parent after {monotonic() - started:.2f}s", flush=True)
 
-    # Serve a small first relations page. Let the client follow Synapse's
-    # continuation token normally, then inspect the merged order above.
+    # A malformed copy must neither win by timestamp nor hide the real
+    # Birch when the client follows Synapse's continuation and merges by ID.
     url = server + f"/_matrix/client/v1/rooms/{quote(room, safe='')}/relations/{quote(original, safe='')}/m.replace?limit=3"
     with urlopen(Request(url, headers={"Authorization":"Bearer " + app.session()["session"]["access_token"]})) as result:
         page = json.load(result)
     first = [e["content"]["body"] for e in page["chunk"]]
     assert page["next_batch"] and "* Alder" in first and "* Birch" not in first, first
-    print("First history page:", first, flush=True)
+    hemlock = deepcopy(events["* Birch"])
+    hemlock["origin_server_ts"] = events["* Cypress"]["origin_server_ts"] + 1
+    hemlock["content"]["body"] = "* Hemlock"
+    hemlock["content"]["m.new_content"]["body"] = "Hemlock"
+    del hemlock["content"]["msgtype"]
+    page["chunk"].insert(0, hemlock)
+    print("First history page: Hemlock without outer msgtype, then", first, flush=True)
     history_pages.append(page)
     check("Cypress")
+    print("PASS: history rejected Hemlock and kept Cypress first and the real Birch in order.", flush=True)
     stale = api("event/" + quote(original, safe=""))
     assert stale["unsigned"]["m.relations"]["m.replace"]["event_id"] == events["* Cypress"]["event_id"]
     before = len(contexts)
