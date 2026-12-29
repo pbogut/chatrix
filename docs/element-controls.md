@@ -441,8 +441,8 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Upgrade the room | `events[m.room.tombstone]`, state | Room only. Publish the replacement pointer. | Gap. `--upgrade` checks owner and member access. |
 | Enable room encryption | `events[m.room.encryption]`, state | Unencrypted room only. Who can enable encryption permanently. | Gap. `--room-settings` tests enabling as owner. |
 | Change server ACLs | `events[m.room.server_acl]`, state | Room only. Who can change the server allow and deny lists. | [`--acl-level`](#change-server-acls) edits the threshold in both clients. Synapse accepted five ACL changes at the required level and rejected each attempt one level below. |
-| Manage pinned events | `events[m.room.pinned_events]`, state | Room only. Who can pin or unpin. | Gap. `--polls` grants pin power through the server and checks the menu. |
-| Send reactions | `events[m.reaction]`, message | Room only. Who may add a reaction. | Gap. `--roles` changes this via server state and checks React disappears. |
+| Manage pinned events | `events[m.room.pinned_events]`, state | Room only. Who can pin or unpin. | [`--message-levels`](#manage-pinned-events-and-send-reactions) changed **Pin messages** in Chatrix from inherited 17 to 19. Element saved 37. Both reopened at 39 after restart. |
+| Send reactions | `events[m.reaction]`, message | Room only. Who may add a reaction. | In [`--message-levels`](#manage-pinned-events-and-send-reactions), Chatrix changed inherited 13 to explicit 15. Element changed 15 to 35 after the default returned to 0. Both reopened at 38 after restart. |
 | Remove messages sent by me | `events[m.room.redaction]`, message | Room only. Minimum for sending any redaction. This level alone governs your own messages. | [Redaction checks](#removing-your-own-and-other-peoples-messages) raise 0 to 50 with `redact` at 50, then restore 0 with `redact` at 0. |
 | Start Element Call calls | `events[org.matrix.msc3401.call]`, state | Room only. Create call state. Uses the configured brand, or the generic event label when calls are disabled. | Gap. `--room-calls` changes it through Voice & Video. |
 | Join Element Call calls | `events[org.matrix.msc3401.call.member]`, state | Room only. Send call membership. Same branding and generic label rule. | Gap. `--room-calls` checks membership writes through Voice & Video. |
@@ -482,6 +482,22 @@ With Chatrix sync held, Alice demoted Bob from 50 to 49 before he confirmed 41. 
 Chatrix changed only the ACL threshold. Element's first save also filled the [same eight missing event defaults](#notify-everyone), all at 0 here. Both preserved `org.example.flower` at 42. Both clients restarted on the same devices and showed 41 without rewriting the power event. See `pair-acl-inherited.png` and `pair-acl-restart.png` in `CHATRIX_TEST_ARTIFACTS`.
 
 Neither selector offers to remove the override. Entering 0 in Element matched the default but kept an explicit 0. When Alice removed the key through the API, Chatrix marked 0 inherited. Both selectors then followed `state_default` back to 50.
+
+### Manage pinned events and Send reactions
+
+[`scripts/test-synapse --message-levels`](../scripts/message_levels_journey.py) opened Garden, a v11 room on Synapse 1.166.0, on Bob's Chatrix and Element Desktop 1.12.25 devices. With both keys absent, changing **Change settings** from 50 to 17 moved only the pin threshold. Changing **Send messages** from 0 to 13 moved only reactions. Cancelling each Chatrix review left the power event ID unchanged.
+
+Chatrix wrote one key per save. Element followed both edits live. After the defaults returned to 50 and 0, both editors reopened at explicit 19 and 15. Chatrix followed Element's changes to 37 and 35. Element's first save also added topic, space child, widget and both call defaults at 50 and `m.room.redaction` at 0. Both clients kept `org.example.flower: 42` and the nested extension.
+
+For each setting, dropping Bob from 50 to 49 while Chatrix sync was held stopped confirmation before PUT. Demotion during each client's PUT produced `403 M_FORBIDDEN`. Element rolled back and disabled its selector. Chatrix cleared confirmation and Refresh showed the saved value read-only. After promotion, fresh Chatrix reviews saved 39 and 38 once each and kept newer extension data.
+
+Both devices restarted without rewriting the power event. Entering 50 and 0 in Element stored explicit values. Neither editor removes the keys. Alice removed each through the API and both editors followed its default again. See `pair-pins-inherited.png`, `pair-reactions-inherited.png` and their `-restart.png` counterparts in `CHATRIX_TEST_ARTIFACTS`.
+
+The [member checks](../scripts/message_level_actions.py) used the same room. In Element, Bob pinned and unpinned Aster at inherited 17. At inherited 13, he clicked Alice's sunflower. The count rose to two. Synapse recorded Bob's `m.annotation` with Aster's event ID.
+
+Alice set each threshold to 39 in Chatrix. At 39, Bob pinned and unpinned Orchard, a reply to Mulberry, and added one thumbs up to the reply. Raising the relevant threshold to 40 closed the room pin confirmation and the thread reaction picker. Synapse rejected direct attempts with `403 M_FORBIDDEN`. With sync held, revoking during the pin read and before the emoji click stopped both actions before PUT.
+
+When Alice added Cedar and changed an extension during Bob's power lookup, Chatrix stopped the unpin. A fresh confirmation removed only Orchard, leaving Aster, Cedar and the updated extension. Restoring reaction permission let Bob reopen the picker. RoomDraft and Willow stayed in their composers. [`--send-queue`](../scripts/send_queue_journey.py) also blocked Add and Resend when the power lookup failed. Retrying after permission returned delivered one reaction each in the room and thread.
 
 ### Modify widgets
 
