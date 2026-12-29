@@ -186,7 +186,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.yad = False
         if (sys.argv[1:] in (["--attachments"], ["--guest"], ["--element-media"], ["--audio"], ["--video"], ["--pin-media"], ["--keys"], ["--spaces"], ["--diagnostics"], ["--pairing-qr"], ["--chat-export"])
                 or (sys.argv[1:] in (["--avatar-commands"], ["--stickers"], ["--room-tabs"]) and name == "alice")
-                or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"], ["--general-avatars"], ["--profile-retry"]))
+                or (name == "bob" and sys.argv[1:] in (["--room-sound"], ["--threads"], ["--general-avatars"], ["--profile-retry"], ["--profile-levels"]))
                 or (name == "fresh" and sys.argv[1:] == ["--login-qr"])):
             # Activate the GTK file chooser on this test display and private bus.
             # The user's running portal belongs to their desktop, not this Xvfb.
@@ -632,7 +632,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Password", 30)
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
-        if sys.argv[1:] in (["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"], ["--acl-level"], ["--notify-level"], ["--widget-level"], ["--message-levels"]):
+        if sys.argv[1:] in (["--profile-levels"], ["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"], ["--acl-level"], ["--notify-level"], ["--widget-level"], ["--message-levels"]):
             # The sections announcement can obscure the workshop title.
             self.button_bounds("Room info: Encrypted workshop")
         else:
@@ -1708,6 +1708,10 @@ with ExitStack() as cleanup:
     elif sys.argv[1:] == ["--role-order"]:
         from role_order_journey import chatrix
         chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
+        sys.exit(0)
+    elif sys.argv[1:] == ["--profile-levels"]:
+        from profile_levels_journey import run
+        run(alice, Desktop("bob", root, cleanup), SERVER, ROOM, root, until)
         sys.exit(0)
     elif sys.argv[1:] == ["--permission-defaults"]:
         from permission_defaults_journey import run
