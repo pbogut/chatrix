@@ -35,7 +35,7 @@ def element(page, shot):
         tabs = dialog.get_by_role("tablist").get_by_role("tab")
         expect(tabs).to_have_text(names)
         first, security = tabs.first, tabs.nth(names.index(SECURITY))
-        for width, x, y, left, _ in SIZES:
+        for width, x, y, left, _ in [*SIZES, (600, 44, 135, 324, None)]:
             page.set_viewport_size({"width": width, "height": 740})
             expect(first).to_have_attribute("aria-selected", "true")
             page.mouse.move(1, 1)
@@ -44,7 +44,7 @@ def element(page, shot):
             panel = dialog.locator(".mx_TabbedView_tabPanelContent")
             print("Element", kind, width, boxes, panel.bounding_box(), flush=True)
             assert [[b[k] for k in ("x", "y", "width", "height")] for b in boxes] == rectangles(x, y, names), boxes
-            assert panel.bounding_box() == {"x": left, "y": y, "width": 748 if width == 1120 else 304, "height": 558}
+            assert panel.bounding_box() == {"x": left, "y": y, "width": 748 if width == 1120 else width - 336, "height": 558}
             first.focus()
             page.keyboard.press("End")
             expect(tabs.last).to_be_focused()
@@ -75,13 +75,12 @@ def element(page, shot):
             shot(f"{kind}-permissions-{width}")
             assert [row.bounding_box() for row in tabs.all()] == boxes
             assert panel.bounding_box()["x"] == left
-            for short_width in ([640, 600] if width == 640 else [1120]):
-                page.set_viewport_size({"width": short_width, "height": 560})
-                default.scroll_into_view_if_needed()
-                expect(roles).to_be_in_viewport()
-                expect(roles).to_have_attribute("aria-selected", "true")
-                shot(f"{kind}-permissions-short-{short_width}")
-                print("Element short", kind, short_width, roles.bounding_box(), panel.bounding_box(), flush=True)
+            page.set_viewport_size({"width": width, "height": 560})
+            default.scroll_into_view_if_needed()
+            expect(roles).to_be_in_viewport()
+            expect(roles).to_have_attribute("aria-selected", "true")
+            shot(f"{kind}-permissions-short-{width}")
+            print("Element short", kind, width, roles.bounding_box(), panel.bounding_box(), flush=True)
             page.set_viewport_size({"width": width, "height": 740})
             page.keyboard.press("Home")
             expect(first).to_be_focused()
@@ -95,7 +94,7 @@ def element(page, shot):
             expect(roles).to_have_attribute("aria-selected", "true")
             first.click()
             expect(first).to_have_attribute("aria-selected", "true")
-        # At 640 the focused tab's tooltip consumes Escape before the dialog.
+        # At narrow widths the focused tab's tooltip consumes Escape first.
         page.mouse.move(1, 1)
         dialog.focus()
         expect(page.get_by_role("tooltip")).to_have_count(0)
@@ -164,10 +163,7 @@ def run(app, room, until):
             member = app.button_bounds("bob · @bob:chatrix.test · Member 0")
             visible(member)
             assert member[2] == usable and (member[3] > 40) == (width == 640), member
-        if width >= 640:
-            pair("roles")
-        else:
-            shot("roles")
+        pair("roles")
         key("Tab", "Back to General")
         key("shift+Tab", ROLES)
         key("Tab", "Back to General")
@@ -185,10 +181,7 @@ def run(app, room, until):
         threshold = app.button_bounds(change)
         assert threshold[2] == usable and (threshold[3] > 40) == (width == 640), threshold
         print(kind, width, change, threshold, flush=True)
-        if width >= 640:
-            pair("permissions")
-        else:
-            shot("permissions")
+        pair("permissions")
         app.xdo("windowsize", "--sync", app.window, width, 560)
         app.focus_button("Back to General")
         app.xdo("key", "Page_Down")
@@ -279,7 +272,7 @@ def run(app, room, until):
             app.check_focused_text("Lab")
             app.xdo("type", "Linden")
             app.button_bounds("Save changes")
-        # Chatrix switches to icons below the narrowest Element comparison.
+        # Chatrix switches to icons below 640 px.
         for width, x, y, left, usable in CHATRIX_SIZES:
             app.xdo("windowsize", "--sync", app.window, width, 740)
             tabs = check(GENERAL)
