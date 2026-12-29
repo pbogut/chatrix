@@ -1511,6 +1511,22 @@ Element's [Matrix developer tools](https://github.com/element-hq/element-web/blo
 
 `--devtools` also shows a custom reply in its thread. Editing an ordinary reply replaces its text, and reacting updates its count. Neither the reaction nor the edit fallback appears as a separate room message. Ignoring the sender of a custom room event removes that row and suppresses their next event. In `--mjolnir`, subscribing to a moderation list conceals the custom Jasmine event; unsubscribing reveals it again.
 
+### Edits across historical pages
+
+[`--edit-pages`](../scripts/edit_pages_journey.py) opens the Newest permalink and searches two pages back for Cypress. Synapse delivered Alder on the first page and Birch, Cedar and their original Redwood on the second. Before the fix, removing Cypress displayed Alder. Both Birch and Cedar were one millisecond newer. [Matrix orders valid edits](https://spec.matrix.org/v1.19/client-server-api/#client-behaviour-34) by greatest `origin_server_ts`, then lexicographically greatest `event_id`. The fixture sets the timestamps through a Synapse application service and reads the generated IDs. Separate runs gave each tied edit the larger ID.
+
+The test proxy serves three results from Synapse for the first **Message edits** page. Pine came from another sender. **Earlier edits** follows Synapse's continuation token and places both tied edits between Cypress and Alder. The test opens and cancels each removal confirmation to read the version behind its diff. The fixture removes each edit through Synapse and checks the original each time. Redwood loses its edited marker after the last removal. The selected row stays highlighted and both rooms keep their drafts.
+
+A failed read of Redwood followed by an old response containing Cypress used to reload Newest and lose the search hit. Chatrix now shows the best known survivor and retries just the original event.
+
+On the Maple permalink, removing Juniper showed Maple during the failure. A retry naming Fir, an edit removed before login, used to leave Maple on screen indefinitely. Chatrix now checks removals in the loaded page as well as sync. It also rejected an edit missing `msgtype` before recovering Hazel without another message. While Alice was in another room, the fixture removed Poplar before Hazel. Reopening the link discarded a stale copy of Poplar and replies with a conflicting room ID or sender before recovering Walnut.
+
+The proxy held a real Aspen response while Aspen was removed and Willow arrived. Willow remained visible after release. Removing Willow restored Maple. Removing Maple during another held read left **Message removed** on the selected row and no match for Maple in room search. `history-Cypress.png`, `failed-parent.png` and `removed-original.png` in the test artifacts show those checks.
+
+Chatrix drops known replacements from the focused page on removal. Keeping them after their relation disappeared added **Message removed** rows at the end on reopen and could push the selected row out of view. A message already redacted before loading, such as Fir, can still appear as a separate removal notice. The same can happen if a sync gap omits the redaction and the new context no longer identifies the edit.
+
+Each read has a five-second timeout. After delays of 2, 8 and 30 seconds, further attempts need a room timeline update or a new subscription. A gap in sync can still require a fresh context. A valid response with no bundled edit ends retries. It preserves loaded survivors but cannot distinguish a stale copy from before the first edit from an original with no edits left. The fixture uses an unencrypted room and simulated HTTP failures. It does not cover delayed room keys or an outage through all retries.
+
 ### Room mentions
 
 `scripts/test-synapse --room-mentions` compares Element Desktop and Chatrix on the same Workshop DM, with Noto Sans at 1120 × 740 and 640 × 740. The [pinned completion provider](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/autocomplete/NotifProvider.tsx) checks the sender's room power. A case-sensitive prefix of `@room`, `@channel`, `@everyone` or `@here` longer than `@` offers one **Room Notification** choice. Selecting it inserts `@room` and a space. Element's [`attachMentions`](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/utils/messages.ts) distinguishes this choice from a typed word.
