@@ -5,8 +5,10 @@ use matrix_sdk::{
         OwnedUserId, RoomId, RoomVersionId,
         api::{
             client::{
-                discovery::get_capabilities::v3::RoomVersionStability,
-                membership::get_member_events, room::upgrade_room, state::get_state_event_for_key,
+                discovery::get_capabilities::v3::{self as capabilities, RoomVersionStability},
+                membership::get_member_events,
+                room::upgrade_room,
+                state::get_state_event_for_key,
             },
             error::ErrorKind,
         },
@@ -83,6 +85,24 @@ async fn replace_space_links(room: &Room, replacement: &RoomId, retry: bool) -> 
                 return Ok(());
             }
             let new = child(replacement.as_str()).await?.unwrap_or_default();
+            // Invitations can take long enough for the upgrade to be withdrawn.
+            // A new room's creation event may not have reached sync yet.
+            let create = get_state_event_for_key::v3::Request::new(
+                replacement.to_owned(),
+                StateEventType::RoomCreate,
+                String::new(),
+            );
+            let create: Value = room
+                .client()
+                .send(create)
+                .await?
+                .into_content()
+                .deserialize_as_unchecked()?;
+            ensure!(
+                create["predecessor"]["room_id"] == room.room_id().as_str(),
+                "replacement predecessor changed"
+            );
+            check_replacement(room, replacement).await?;
             let once = once(&parent);
             if !linked(&new) {
                 old["via"] = json!([room.own_user_id().server_name()]);
@@ -90,6 +110,7 @@ async fn replace_space_links(room: &Room, replacement: &RoomId, retry: bool) -> 
                     .send_state_event_raw("m.space.child", replacement.as_str(), old)
                     .with_request_config(once)
                     .await?;
+                check_replacement(room, replacement).await?;
             }
             parent
                 .send_state_event_raw("m.space.child", room.room_id().as_str(), json!({}))
@@ -131,7 +152,7 @@ async fn invite_to_replacement(
     Ok(())
 }
 
-pub(super) async fn open_replacement(room: &Room, expected: &RoomId) -> Result<Room> {
+async fn check_replacement(room: &Room, expected: &RoomId) -> Result<()> {
     let event = current_state::<PossiblyRedactedRoomTombstoneEventContent>(
         room,
         StateEventType::RoomTombstone,
@@ -144,6 +165,11 @@ pub(super) async fn open_replacement(room: &Room, expected: &RoomId) -> Result<R
             && event.and_then(|e| e.replacement_room).as_deref() == Some(expected),
         "room replacement changed"
     );
+    Ok(())
+}
+
+pub(super) async fn open_replacement(room: &Room, expected: &RoomId) -> Result<Room> {
+    check_replacement(room, expected).await?;
     let client = room.client();
     if let Some(joined) = client
         .get_room(expected)
@@ -180,11 +206,16 @@ pub(super) async fn version_page(
         .create_content()
         .context("still waiting for room state")?;
     let upgrading = matches!(action, "upgrade" | "upgradeAccess" | "upgradeCommand");
-    let capabilities = client.homeserver_capabilities();
-    if action == "refresh" || upgrading {
-        capabilities.refresh().await?;
-    }
-    let versions = capabilities.room_versions().await?;
+    let versions = if action == "refresh" || upgrading {
+        // The SDK cache shares in-flight refresh failures across visits.
+        client
+            .send(capabilities::Request::new())
+            .await?
+            .capabilities
+            .room_versions
+    } else {
+        client.homeserver_capabilities().room_versions().await?
+    };
     let recommended = required_version.is_some()
         || (create.room_version != versions.default
             && versions.available.get(&create.room_version) != Some(&RoomVersionStability::Stable));
@@ -273,7 +304,7 @@ pub(super) async fn version_page(
         );
         ensure!(
             required_version.is_some() || target == next_version.as_str(),
-            "the recommended version changed; reopen Advanced"
+            "the recommended version changed; select Refresh information in Advanced"
         );
         let mut request =
             upgrade_room::v3::Request::new(room.room_id().to_owned(), next_version.clone());
