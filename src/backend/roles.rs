@@ -946,6 +946,32 @@ mod tests {
     }
 
     #[test]
+    fn enabling_encryption_retires_only_the_encryption_permission_review() {
+        let editor = user_id!("@editor:example.org");
+        let mut raw = json!({"users":{editor:50}, "state_default":37,
+            "events":{"m.room.encryption":37, "org.example.flower":42}});
+        let levels = powers(&raw);
+        let mut rows = thresholds(false, false, &raw, &levels).unwrap();
+        let mut review = |key: &str| PermissionEdit {
+            id: key.into(), previous: rows.remove(key).unwrap(),
+            level: Int::from(50), default_level: Int::from(0), maximum: Some(Int::from(50)),
+        };
+        let encryption = review("event/m.room.encryption");
+        let history = review("event/m.room.history_visibility");
+        assert_eq!(encryption.previous.level, history.previous.level);
+        assert!(!encryption.previous.inherited && history.previous.inherited);
+        let space = thresholds(true, false, &raw, &levels).unwrap();
+        assert!(!space.contains_key(&history.id) && !space.contains_key(&encryption.id));
+        let before = raw.clone();
+        assert!(encryption.apply(&mut raw, &levels, editor, false, true).is_err());
+        assert_eq!(raw, before);
+        history.apply(&mut raw, &levels, editor, false, true).unwrap();
+        assert_eq!(raw["events"], json!({
+            "m.room.encryption":37, "org.example.flower":42, "m.room.history_visibility":50
+        }));
+    }
+
+    #[test]
     fn enabling_encryption_changes_the_review_without_changing_power_levels() {
         let owner = user_id!("@owner:example.org");
         let original = json!({"users":{owner:100}, "events_default":0,
