@@ -937,6 +937,12 @@ The paired captures also show the 84 px search header, 40 px icon tile, red Clos
 
 `--search-index` also measures the interval between history requests while changing it in **Manage message search**. A new encrypted message increases the searchable count by one. Restart keeps the interval and reset restores the default.
 
+All 23 `--search-index` checks passed with a disposable profile. Damaging the encrypted workshop index left chat and in-memory search working. Under **Message search > Advanced**, **Reset search index** opened a separate confirmation. Cancel kept the key and every index file byte for byte. Reset rejected a blocked key path and a stale confirmation after the key changed.
+
+After a fresh confirmation Chatrix restarted with the same Matrix device, Outside space, `LavenderDraft` and 650 ms interval. The crawler completed four rooms. With Synapse stopped, another cold start found both `Ultramarine Foxglove` and `Wisteria`. Rust tests covered denied cleanup, changed preferences and a second device store. [Element 1.12.25](docs/element-dialog-checks.md#security-and-privacy) re-enables indexing in place. Chatrix still asks before saving an encrypted index and checks for failed opens at startup.
+
+If a room fails to load or write during the rebuild, the SDK retries stored history on the next start. Coverage remains open for individual event lookup errors and for history missed when a temporary storage failure clears without a reset.
+
 `--search-index` checks that the explorer reads cached badge choices, so a stopped homeserver doesn't block device settings. After a cold start offline, the explorer changed `crawlerSleepTime` from 650 to 875 ms. Both editors restored 3000 ms. Removing the index locked editing and kept the draft.
 
 Disabling `enableEventIndexing` deleted the saved index and key. The encrypted workshop still received Coriander. Reset restored in-memory search and found Rosemary without recreating the index on disk. `--search` also opened a pin outside cached history and returned to live messages.
