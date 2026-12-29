@@ -57,6 +57,8 @@ def measure(path, boxes):
     if path.stem.endswith("-Birch"):
         row = [i for i in range(stride // 3) if pixel(i, y+43) == highlight]
         print(path.stem, "highlight left and right edges", min(row), max(row)+1, flush=True)
+        if "-compact-" in path.name:
+            compact_group(path, pixel, stride // 3, y+32, highlight, dark)
     result = []
     for x, y, w, h in boxes:
         assert w == h == 28
@@ -68,6 +70,39 @@ def measure(path, boxes):
         result.append((min(xs), min(ys), max(xs)-min(xs)+1, max(ys)-min(ys)+1))
     print(path.name, boxes[0], result, flush=True)
     return result
+
+
+def compact_group(path, pixel, width, top, highlight, dark):
+    """Measure the painted group independently of OCR, the toolbar and the room list width."""
+    divider = bytes.fromhex("26282d" if dark else "e1e6ec")
+    edge = next(x+1 for x in range(435, 450) if pixel(x, 270) == divider) if width == 1120 else 82
+    left = edge + 18
+    body = left + 64
+
+    def bounds(start, end, first, last, visible):
+        points = [(x, y) for y in range(top+first, top+last) for x in range(start, end)
+                  if visible(pixel(x, y))]
+        assert points, (path, start, end, first, last)
+        xs, ys = zip(*points)
+        return min(xs), max(xs)+1, min(ys)-top, max(ys)+1-top
+
+    ink = lambda p: abs(p[1] - highlight[1]) > 50
+    line = bounds(edge, width, 0, 24, lambda p: p == highlight)
+    birch = bounds(body-6, body+60, 0, 22, ink)
+    maple = bounds(body-6, body+60, -23, 0, ink)
+    sender = bounds(body-6, body+60, -48, -23, ink)
+    clock = bounds(left, body-6, 0, 22, ink)
+    photo = lambda p: p[1] - p[0] > 50 and p[2] - p[0] > 50
+    avatar = bounds(edge, body, 22, 60, photo)
+    receipt = bounds(width-90, width-20, 54, 100, photo)
+    print(path.stem, "room", edge, "line", line, "Birch", birch, "Maple", maple,
+          "sender", sender, "clock", clock, "avatar", avatar, "receipt", receipt, flush=True)
+    assert line == (left, width-112, 0, 22), (path, line)
+    assert birch[:2] == (body+1, body+35) and maple[0] == body+1, (path, birch, maple)
+    assert 21 <= birch[2]-maple[2] <= 24 and abs(sender[0]-body) <= 1, (path, sender, maple, birch)
+    assert abs(sum(clock[:2]) - 2*(left+23)) <= 3, (path, clock)
+    assert avatar[:2] == (left+8, left+38) and avatar[3]-avatar[2] == 30, (path, avatar)
+    assert receipt[:2] == (width-61, width-47) and receipt[3]-receipt[2] == 14, (path, receipt)
 
 
 def focus_ring(client, name, reply):
@@ -83,11 +118,15 @@ def element_bar(page, shot, word, name, width):
     from playwright.sync_api import expect
     page.mouse.move(1, 1)
     line = page.locator(".mx_EventTile_line").filter(has=page.get_by_text(word, exact=True))
-    line.hover(position={"x": 12, "y": 10})
+    # Stay off the clock: its tooltip can obscure the next sender.
+    line.hover(position={"x": 80, "y": 10})
     bar = line.locator(".mx_MessageActionBar")
     expect(bar).to_be_visible()
     rect = bar.bounding_box()
     assert rect["y"] + 36 == line.bounding_box()["y"] and rect["height"] == 36, rect
+    if word == "Birch" and "-compact-" in name:
+        print("Element", name, "line", line.bounding_box(), "content",
+              line.locator(".mx_EventTile_content").bounding_box(), flush=True)
     items = bar.get_by_role("button").evaluate_all("""buttons => buttons.map(b => {
         const {x,y,width,height} = b.getBoundingClientRect();
         return [b.ariaLabel, Math.round(x), Math.round(y), width, height];
