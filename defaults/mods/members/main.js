@@ -496,7 +496,7 @@ export default class Members extends View {
             });
           })))
         .child(control("close-report", report.leaveVersion ? "Stay in room" : "Done", close))
-        .when(!!this.error, el => el.child(this.error));
+        .when(!!this.error, el => el.child(div().role("status").accessibility_label(this.error).child(this.error)));
     }
     return form.child(div().font_semibold().child("Report " + room.name))
       .child("Why are you reporting this room?")

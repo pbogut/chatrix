@@ -539,6 +539,14 @@ async fn guest_session_reads_public_history() -> Result<()> {
         room: private.room_id().to_string(), before: None,
     })).await.expect_err("private history exposed to a guest");
     println!("PASS: stale preview requests were rejected, and the homeserver denied private history to the guest.");
+    backend.request(Command::Room(backend.leave_action(room.room_id().as_str(), None)?)).await?;
+    let membership = owner.client.send(
+        matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::Request::new(
+            room.room_id().to_owned(), matrix_sdk::ruma::events::StateEventType::RoomMember, user.to_string(),
+        ),
+    ).await?.into_content();
+    ensure!(membership.get_field::<String>("membership")?.as_deref() == Some("leave"));
+    println!("PASS: the restored guest left the joined room. The owner read leave on Synapse.");
     Ok(())
 }
 

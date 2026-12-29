@@ -680,6 +680,7 @@ export default class Rooms extends View {
       .hover(el => el.bg(colors.selected)).cursor_pointer().on_click((_, cx) => act(cx)).child(title);
     const value = () => this.query.value().trim();
     const other = otherRooms();
+    const status = text => div().role("status").accessibility_label(text).child(text);
     const current = rooms().find(r => r.id === selectedRoom());
     const review = this.membershipReview;
     const matches = r => r && r.id === review?.id && r.membership === review.membership
@@ -691,7 +692,7 @@ export default class Rooms extends View {
       const confirming = matches(room);
       return button("remove-" + room.id, confirming ? "Confirm " + label.toLowerCase() : label, cx => {
         if (this.busy) return;
-        if (!confirming) { this.membershipReview = room; cx.notify(); return; }
+        if (!confirming) { this.membershipReview = room; this.notice = ""; cx.notify(); return; }
         if (this.membershipReview !== review) return;
         this.membershipReview = null;
         this.run(cx, () => review.membership === "left" ? forgetRoom(review.id)
@@ -707,7 +708,7 @@ export default class Rooms extends View {
       return root.gap(8).child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
         .child(div().font_semibold().child("Room invitation"))
         .child(room ? entry(room) : "This invitation is no longer pending.")
-        .when(!!this.notice, el => el.child(this.notice));
+        .when(!!this.notice, el => el.child(status(this.notice)));
     }
     const { showNsfwPublicRooms, allowPublicRooms } = presentation();
     if (!allowPublicRooms) this.public = false;
@@ -722,7 +723,7 @@ export default class Rooms extends View {
       .child(button("search", "Search public rooms", cx => this.search(cx, false)))
       .child(this.directoryPicker(servers, button, colors))
       .child(button("matrix-link", "Open Matrix link", cx => this.openLink(cx)))
-      .when(!!this.notice || this.busy, el => el.child(div().text_size(12).child(this.notice || "Working…")))
+      .when(!!this.notice || this.busy, el => el.child(status(this.notice || "Working…").text_size(12)))
       .child(button("join", "Join by ID or alias", cx => this.join(cx, value())))
       .child(button("knock", "Request to join", cx => isGuest() ? openSettings("register") : this.run(cx, async () => {
         await knockRoom(value(), ""); this.notice = "Join requested";

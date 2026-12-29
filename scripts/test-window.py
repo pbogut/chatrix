@@ -802,6 +802,16 @@ with ExitStack() as cleanup:
         config = root / ("bob" if sys.argv[1:] == ["--bridges"] else "alice") / "config"
         config.mkdir(parents=True)
         (config / "config.json").write_text(json.dumps({"show_labs_settings": True}))
+    if sys.argv[1:] == ["--leave-intent"]:
+        from leave_intent_journey import run
+        bob = Desktop("bob", root, cleanup)
+        try:
+            run(bob, SERVER, ROOM, until, cleanup, new_session("Owner"))
+        except Exception:
+            print(bob.accessible_controls("--text"), flush=True)
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/intent-failure.png")
+            raise
+        sys.exit(0)
     if sys.argv[1:] == ["--leave-review"]:
         from leave_journey import chatrix
         alice = Desktop("alice", root, cleanup)
