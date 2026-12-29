@@ -96,9 +96,30 @@ Element places the [36 px bar](https://github.com/element-hq/element-web/blob/a2
 
 After the fixes, Options starts at x=968 or 488 in the room and x=1068 or 588 in the thread. Garden's buttons start 45 px above the text centre. Chatrix dropped the large toolbar shadow. The border is `#323539` in dark mode and `#cdd3da` in light mode. The highlighted message uses `#1d1f24` and `#f0f2f5` respectively.
 
-The compact room highlight still follows Chatrix's wider text column. At 640 px, Birch's left and right edges are x=126 and 624 in Chatrix, x=100 and 528 in Element. At 1120 px they are 484 and 1104 in Chatrix, 462 and 1008 in Element. The toolbar aligns at both widths. Changing the text column would also affect wrapping.
+#### Compact room measurements
 
-The test saves 64 hover pairs, 16 keyboard focus pairs and two clipped messages as `pair-*.png`, Element on the left. It counts pixels whose green channel differs from the button background by more than 25, allowing one pixel for antialiasing. React paints 18 × 18 px, Reply 16 × 14, Edit 17 × 17, Pin 14 × 18 and Options 14 × 4 in both clients. Reply in thread paints 18 × 16 in Element and 18 × 17 in Chatrix. The white focus ring on dark and amber `#e59700` ring on light span 30 × 30 px in Element. Chatrix draws its two-pixel ring inside the 28 × 28 button.
+`--message-tools` measures the letters separately from the hover background in `pair-{dark,light}-compact-{640,1120}-Birch.png`. The table gives x ranges in window pixels, with the right edge excluded. The ink measurement uses a green-channel difference above 50. Light Chatrix ends one pixel earlier than dark on the last letter.
+
+| Window | Birch | Chatrix before | Chatrix now, dark | Element |
+|---|---|---|---|---|
+| 640 | Ink | 127..161 | 165..199 | 165..199 |
+| 640 | Hover | 126..624 | 100..528 | 100..528 |
+| 1120 after resize | Ink | 485..519 | 523..557 | 527..561 |
+| 1120 after resize | Hover | 484..1104 | 458..1008 | 462..1008 |
+
+Both clients start the [message line](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/res/css/views/rooms/_EventTile.pcss) 18 px inside the room. Alice's name, Maple and Birch share a text column 64 px farther in. At 640 px the 30 px picture starts at x=108, the clock centres near x=123 and text starts at x=164. Birch has no second sender. Its 22 px highlight starts at y=550 in Chatrix and y=549 in Element. Bob's 14 px receipt beside Cedar spans x=579..593 or 1059..1073 in both clients. Previously Chatrix put the receipt below Cedar and used a 22 px sender picture.
+
+`pair-initial-1120.png` starts both rooms at x=440. Juniper wraps after "toward" in both. On returning from 640 px, Element's room starts at x=444 and Chatrix's stays at 440. That accounts for the four-pixel shift above. In `pair-wrap-1120.png`, Element now moves "toward" to the second line. The sidebar widths remain unchanged in Chatrix.
+
+At 640 px Element allows 330 px of text, leaving 34 px inside the highlight. `pair-wrap-640.png` shows three lines. The ink ends at x=482, 463 and 353 in Chatrix and 482, 464 and 353 in Element. Copy preserves the original string across both soft wraps. With timestamps on and text size set to 22 px, `pair-large.png` shows four lines in 120 px versus 121 px. GPUI counts the trailing space when wrapping. The shipped timeline allows one space in the end margin and approximates Compound's letter spacing with a 2% smaller Noto Sans size for plain text. Other fonts and formatted messages can wrap differently.
+
+Hiding readers gives the line 80 px back in `pair-hidden.png`. Options moves from x=488 to 568. With readers restored, following Juniper's clock selects only its three body lines. `pair-selected.png` shows a 4 px stripe at x=100 and the background ending at x=528. The dark stripe is `#ecedef` in Chatrix and `#ebeef2` in Element. The wrapped highlight starts 3 px lower in Chatrix. Timelines narrower than 520 px and the side-panel chat keep their existing layout.
+
+At 22 px the receipt centre is at y=614 in Chatrix and y=611 in Element. Clicking the restored receipt at default size opens the reader list. Escape returns focus to the receipt.
+
+#### Toolbar checks
+
+Alongside the six Juniper pairs, the test saves 64 hover pairs, 16 keyboard focus pairs and two clipped messages as `pair-*.png`, Element on the left. It counts pixels whose green channel differs from the button background by more than 25, allowing one pixel for antialiasing. React paints 18 × 18 px, Reply 16 × 14, Edit 17 × 17, Pin 14 × 18 and Options 14 × 4 in both clients. Reply in thread paints 18 × 16 in Element and 18 × 17 in Chatrix. The white focus ring on dark and amber `#e59700` ring on light span 30 × 30 px in Element. Chatrix draws its two-pixel ring inside the 28 × 28 button.
 
 The focus pairs show Reply on Cedar and Rose. At 1120 px, with the pointer over a different sender, Tab reached Birch and Tulip in Chatrix. These continuations have a Tab stop on the row because they lack a sender button and a persistent timestamp. On the tall messages clipped at the top, Element placed Options above the viewport. Chatrix kept Options visible at y=80 in the room and y=88 in the thread. `--send-scroll` exercises the controls on scrolled rows.
 

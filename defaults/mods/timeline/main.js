@@ -929,12 +929,15 @@ export default class Timeline extends View {
     // Keep room for timestamps and receipts, but give it back when People is open.
     const narrow = chatCard || this.listWidth < 520;
     const tight = narrow || compact;
+    const compactRoom = compact && layout === "group" && !narrow;
     const receiptFor = messageReceipts(count, timelineItem, member, prefs, t, this.readers);
     let unreadThreads;
-    const messageHeight = Math.round(22 * (15 + fontDelta) / 15);
+    const scale = compactRoom ? (16 + fontDelta) / 16 : (15 + fontDelta) / 15;
+    const messageHeight = Math.round(22 * scale);
     const noticeHeight = Math.max(14, Math.round(16 * (13 + fontDelta) / 13));
     // At small text sizes the 30 px picture still needs the full sender row.
-    const senderHeight = Math.max(26, Math.round(20 * (15 + fontDelta) / 15) + 6);
+    const senderGap = compactRoom ? Math.round(6 * scale) : 6;
+    const senderHeight = Math.max(26, Math.round(20 * scale) + senderGap);
     const toolRow = this.target && this.mode === "Options" ? this.target : this.toolFocus.target(this.hoveredRow, this.focusedRow);
     const row = position => {
       const index = itemAt(position);
@@ -1027,6 +1030,8 @@ export default class Timeline extends View {
       const highlighted = r.highlighted && r.id !== this.highlight;
       const gutter = layout === "group" && !narrow && !(stateNotice && compact);
       const wideGroup = gutter && !stateNotice;
+      const compactText = compactRoom && r.message && !r.attachment && !r.sticker;
+      const selectedLine = compactText && r.id === this.highlight;
       const cardGroup = chatCard && layout === "group" && !encryption;
       const cardMessage = cardGroup && !stateNotice;
       const clockSize = chatCard ? 12 + fontDelta : Math.max(9, Math.round(10 * (16 + fontDelta) / 16));
@@ -1037,7 +1042,7 @@ export default class Timeline extends View {
       const hovered = this.hoveredRow === r.id || this.hoveredRow === "tools:" + r.id;
       const showTime = timestamps || layout === "irc" || index === count - 1
         || hovered || this.focusedRow === r.id || this.target === r.id;
-      const groupPadding = grouped || cardMessage ? 0 : compact ? 4 : 18;
+      const groupPadding = grouped || cardMessage ? 0 : compact ? Math.round(4 * scale) : 18;
       const bodyTop = grouped || stateNotice ? 0 : senderHeight + groupPadding;
       const tools = toolRow === r.id
         && (r.message || r.poll) && (r.eventId || r.status) && (!this.target || this.mode === "Options")
@@ -1065,21 +1070,25 @@ export default class Timeline extends View {
         .when(wideGroup, box => box.h(messageHeight).items_center()).child(clock));
       const receipt = receiptFor(r);
       // Centre the receipt's 14 px picture on the last line of a membership notice.
+      // In compact groups keep the 24 px button's centre 2 px inside the last line.
       const receiptBottom = encryption ? 0 : stateNotice && !compact ? (noticeHeight - 18) / 2
-        : wideGroup && compact ? 9 : 1;
-      const withReceipt = line => line.relative().child(div().absolute().right(cardGroup ? 12 : 42)
+        : wideGroup && compact ? messageHeight - 14 : 1;
+      const withReceipt = line => line.relative().child(div().absolute().right(cardGroup ? 12 : compactText && !showReadReceipts ? 37 : 42)
         .bottom(cardGroup ? 0 : receiptBottom).child(receipt));
-      const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
+      // Compound's tighter letter spacing shortens Noto Sans lines by about 2%.
+      const big = r.emojiOnly && bigEmoji;
+      const compactPlain = compactText && !big && !r.formattedBody && prefs.font === "Noto Sans";
+      const bodySize = big ? 48 : compactPlain ? 14.7 * scale : 15 + fontDelta;
       const footer = messageFooter(r, permissions(), prefs, t, member, this.expandedReactions, this.reactionPicker.target === r.id);
       const body = v_flex().min_w(0).max_w_full()
            .when(grouped && !isGuest(), el => this.toolFocus.continuation(el.id("continuation"), r,
              timestamps || index === count - 1, t))
            .when(encryption, el => el.flex_1().items_center())
            .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
-          .when(!bubble && (highlighted || layout === "group" && tools || !!r.poll), el => el.flex_1())
+          .when(!bubble && (compactText || highlighted || layout === "group" && tools || !!r.poll), el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && (!grouped || inlineClock || !!r.status) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
-            .when((wideGroup || cardMessage) && !grouped, line => line.min_h(senderHeight).pb(6))
+            .when((wideGroup || cardMessage) && !grouped, line => line.min_h(senderHeight).pb(senderGap))
             .when(!grouped, line => line.child(senderName(r, name, fontDelta)))
             .when(inlineClock, line => line.child(clock))
             .when(!!r.status, line => line.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status)))))
@@ -1094,7 +1103,10 @@ export default class Timeline extends View {
              .when(!bubble && highlighted, line => line.bg(colors.messageHighlight).rounded(4))
               .when(wideGroup && !compact, line => line.pt(1).pb(3))
               .when(cardMessage, line => line.py(2))
-              .when(wideGroup && (highlighted || tools), line => line.ml(-64).pl(64).rounded(8))
+              // GPUI counts the trailing space when wrapping. Allow it in the 34 px end margin.
+              .when(compactText, line => line.pr(compactPlain ? 34 - Math.round(bodySize * 0.26) : 34))
+              .when(wideGroup && (highlighted || tools || selectedLine), line => line.ml(-64).pl(64).rounded(8))
+              .when(selectedLine, line => line.bg(colors.eventCard).border_l(4).border_color(colors.text).pl(60))
               .when(layout === "group" && !!tools && !highlighted && r.id !== this.highlight,
                 line => line.rounded(8).bg(colors.eventCard))
               .when(r.emote, el => el.child("* " + name))
@@ -1136,9 +1148,9 @@ export default class Timeline extends View {
       if (wideGroup) {
         // The name and all continuations line up with the room introduction.
         // Paint the avatar after the highlight, which extends into its gutter.
-        return h_flex().id(r.id).relative().pl(82).pr(showReadReceipts ? 112 : receipt ? 72 : 32)
+        return h_flex().id(r.id).relative().pl(82).pr(showReadReceipts ? 112 : receipt && !compactText ? 72 : 32)
           .min_h(bodyTop + messageHeight + (compact ? 0 : 4))
-          .pt(groupPadding).when(r.id === this.highlight, el => el.bg(colors.selected))
+          .pt(groupPadding).when(r.id === this.highlight && !selectedLine, el => el.bg(colors.selected))
           .child(body)
           .when(sideClock && !!clock, withClock)
           .when(!!receipt, withReceipt)
@@ -1236,6 +1248,7 @@ export default class Timeline extends View {
         .cursor_pointer().justify_start().px(16).py(5).text_size(12).focus(d => d.bg(colors.selected))
          .on_click(() => loadEarlier(room)).child(t("Load earlier messages"))))
       .child(div().flex_1().min_h(0).relative()
+        .when(compactRoom && !navigation.historical && !typing.length, el => el.mb(Math.round(10 * scale)))
         .id("timeline-viewport").on_size_change(({width}, cx) => {
           if (width !== this.listWidth) { this.listWidth = width; cx.notify(); }
         })

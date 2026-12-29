@@ -12,6 +12,9 @@ from room_rows_journey import APPEARANCES, element_window
 OUTPUT = Path(os.environ["CHATRIX_TEST_ARTIFACTS"])
 ROOM = ("Maple", "Birch", "Willow", "Cedar")
 THREAD = ("Garden", "Tulip", "Orchid", "Rose")
+WRAPPED = ("Juniper grows near the gate where the garden path turns toward the pond. "
+           "Follow the trail past the roses to Sunflower")
+EXTRA = ("initial-1120", "wrap-1120", "wrap-640", "large", "hidden", "selected")
 
 
 def actions(word):
@@ -97,8 +100,8 @@ def compact_group(path, pixel, width, top, highlight, dark):
     receipt = bounds(width-90, width-20, 54, 100, photo)
     print(path.stem, "room", edge, "line", line, "Birch", birch, "Maple", maple,
           "sender", sender, "clock", clock, "avatar", avatar, "receipt", receipt, flush=True)
-    assert line == (left, width-112, 0, 22), (path, line)
-    assert birch[:2] == (body+1, body+35) and maple[0] == body+1, (path, birch, maple)
+    assert line == (left, width-112, 0, 22) and abs(top-549) <= 2, (path, line, top)
+    assert birch[0] == maple[0] == body+1 and abs(birch[1]-body-35) <= 1, (path, birch, maple)
     assert 21 <= birch[2]-maple[2] <= 24 and abs(sender[0]-body) <= 1, (path, sender, maple, birch)
     assert abs(sum(clock[:2]) - 2*(left+23)) <= 3, (path, clock)
     assert avatar[:2] == (left+8, left+38) and avatar[3]-avatar[2] == 30, (path, avatar)
@@ -182,6 +185,11 @@ def element(page, shot):
         expect(options).to_be_attached()
         print("Element", edge, box, "Options", options.bounding_box(), flush=True)
         shot(edge)
+        if words == ROOM:
+            # Element's divider moves four pixels on the return from 640. Keep
+            # a pair with equal room widths too: one word is near the boundary.
+            page.evaluate("mxSettingsStore.setValue('useCompactLayout', null, 'device', true)")
+            element_wrap(page, shot, 1120, initial=True)
         for appearance in APPEARANCES if words == ROOM else reversed(APPEARANCES):
             theme, density = appearance.split("-")
             page.evaluate("v => mxSettingsStore.setValue('useCompactLayout', null, 'device', v)", density == "compact")
@@ -191,10 +199,80 @@ def element(page, shot):
                 element_window(page, width)
                 for word in words:
                     element_bar(page, shot, word, f"{appearance}-{width}-{word}", width)
+                if words == ROOM and appearance == "dark-compact":
+                    element_wrap(page, shot, width)
         element_window(page, 1120)
 
 
-def hover(app, until, word, width):
+def element_wrap(page, shot, width, initial=False):
+    from playwright.sync_api import expect
+    line = page.locator(".mx_EventTile_line").filter(has_text="Juniper")
+    def setting(key, value):
+        page.evaluate("([key,v]) => mxSettingsStore.setValue(key, null, 'device', v)", [key, value])
+    def capture(name):
+        line.hover(position={"x": 80, "y": 10})
+        expect(line.locator(".mx_MessageActionBar")).to_be_visible()
+        shot(name)
+        box = line.bounding_box()
+        content = line.locator(".mx_EventTile_content").bounding_box()
+        print("Element", name, box, content, flush=True)
+        assert content["x"] == box["x"]+64 and content["width"] == box["width"]-98, content
+    capture("initial-1120" if initial else "wrap-" + str(width))
+    if width == 1120:
+        return
+    setting("alwaysShowTimestamps", True)
+    setting("fontSizeDelta", 6)
+    expect(page.locator("html")).to_have_css("font-size", "22px")
+    capture("large")
+    setting("fontSizeDelta", 0)
+    setting("showReadReceipts", False)
+    expect(page.locator(".mx_RoomView_timeline_rr_enabled")).to_have_count(0)
+    capture("hidden")
+    setting("showReadReceipts", True)
+    expect(page.locator(".mx_RoomView_timeline_rr_enabled")).to_be_visible()
+    line.locator("a.mx_MessageTimestamp").click()
+    page.mouse.move(1, 1)
+    expect(page.locator(".mx_EventTile_selected").filter(has_text="Juniper")).to_be_visible()
+    shot("selected")
+    setting("alwaysShowTimestamps", False)
+
+
+def wrap_ink(client, name):
+    """Find Juniper's background and each line of ink without assuming a scroll offset."""
+    path = OUTPUT / f"{client}-{name}.png"
+    width = 1120 if name.endswith("-1120") else 640
+    data = subprocess.check_output(["magick", path, "-alpha", "off", "-depth", "8", "rgb:-"])
+    def pixel(x, y):
+        i = (y*width+x)*3
+        return data[i:i+3]
+    card = bytes.fromhex("1d1f24")
+    right = width - (32 if name == "hidden" else 112)
+    rows = [y for y in range(100, 640) if pixel(right-15, y) == card and pixel(right-60, y) == card]
+    top, bottom = min(rows), max(rows)+1
+    left = next(x for x in range(440 if width == 1120 else 82, width) if pixel(x, top+10) == card)
+    if name == "selected":
+        assert left == 104 and pixel(100, top+10)[1] > 170, (path, left)
+        left -= 4
+    if name == "wrap-1120" and client == "element":
+        assert left == 462, (path, left)
+    else:
+        assert left == (458 if width == 1120 else 100), (path, left)
+    assert pixel(right-1, top+10) == card and pixel(right, top+10) != card, path
+    lines = []
+    for y in range(top, bottom):
+        ink = [x for x in range(left+64, right) if pixel(x, y)[1] > 100]
+        if ink:
+            if not lines or y > lines[-1][3]+1:
+                lines.append([min(ink), max(ink)+1, y, y])
+            line = lines[-1]
+            line[0], line[1], line[3] = min(line[0], min(ink)), max(line[1], max(ink)+1), y
+    print(path.stem, "highlight", left, right, top, bottom, "ink", lines, flush=True)
+    assert lines and all(abs(x-left-64) <= 3 and end <= right-33 for x, end, *_ in lines), path
+    assert abs(bottom-top-len(lines)*(30.5 if name == "large" else 22)) <= 3, path
+    return [end-left for _, end, *_ in lines]
+
+
+def hover(app, until, word, width, line_height=22):
     app.xdo("mousemove", "--window", app.window, 1, 1)
     left = width - 315 if word in THREAD else 440 if width == 1120 else 82
     box = app.see(word, left=left, right=width)
@@ -204,10 +282,11 @@ def hover(app, until, word, width):
         app.accessible_controls("--toolbar-buttons", "Message Actions").strip() or "null"), 6)
     print(word, "text centre", y, "buttons", items, flush=True)
     # A synced reaction can add a footer between OCR and the first hover.
-    if not 39 <= y-items[0][2] <= 49:
+    offset = 32 + line_height // 2
+    if not offset-4 <= y-items[0][2] <= offset+6:
         box = app.see(word, left=left, right=width)
         y = int(box["top"]) + int(box["height"]) // 2
-        assert 39 <= y-items[0][2] <= 49, (word, y, items)
+        assert offset-4 <= y-items[0][2] <= offset+6, (word, y, items)
     return items
 
 
@@ -219,6 +298,15 @@ def chatrix_panel(app, until, words):
     assert 76 <= options[1] <= 90, (edge, options)
     app.run("import", "-window", app.window, OUTPUT / f"chatrix-{edge}.png")
     print("Chatrix", edge, "Options", options, flush=True)
+    if words == ROOM:
+        for density in ("off", "on"):
+            app.open_settings()
+            app.press_button("Appearance")
+            app.press_button("Compact layout: " + density)
+            app.press_button("Back to chat")
+            if density == "off":
+                hover(app, until, "Juniper", 1120)
+                app.run("import", "-window", app.window, OUTPUT / "chatrix-initial-1120.png")
     for appearance in APPEARANCES if words == ROOM else reversed(APPEARANCES):
         app.xdo("windowsize", "--sync", app.window, 1120, 740)
         if appearance != (APPEARANCES[0] if words == ROOM else APPEARANCES[-1]):
@@ -231,6 +319,9 @@ def chatrix_panel(app, until, words):
             app.press_button("Back to chat")
         for width in (1120, 640):
             app.xdo("windowsize", "--sync", app.window, width, 740)
+            if words == THREAD:
+                # The old room frame also contains "garden" until the resize paints.
+                until("thread at resized right edge", lambda: app.button_bounds("Thread options")[0] == width-84)
             for word in words:
                 name = f"{appearance}-{width}-{word}"
                 items = hover(app, until, word, width)
@@ -259,7 +350,64 @@ def chatrix_panel(app, until, words):
                     app.run("import", "-window", app.window, OUTPUT / f"chatrix-{name}-focus.png")
                     focus_ring("chatrix", name, items[1])
                     app.focus_button("Room info")
+            if words == ROOM and appearance == "dark-compact":
+                chatrix_wrap(app, until, width)
     app.xdo("windowsize", "--sync", app.window, 1120, 740)
+
+
+def chatrix_wrap(app, until, width):
+    def settings(page, *controls):
+        app.open_settings()
+        app.press_button(page)
+        for control in controls:
+            app.press_button(control)
+        app.press_button("Back to chat")
+        app.xdo("mousemove", "--window", app.window, 1, 1)
+
+    def capture(name):
+        items = hover(app, until, "Juniper", width, 30 if name == "large" else 22)
+        app.run("import", "-window", app.window, OUTPUT / f"chatrix-{name}.png")
+        return items[0][2]+32
+
+    top = capture("wrap-" + str(width))
+    if width == 1120:
+        return
+    end = app.see("Sunflower", left=160)
+    app.xdo("mousemove", "--window", app.window, 164, top+11, "mousedown", 1,
+            "mousemove", "--window", app.window, int(end["left"])+int(end["width"])+1,
+            int(end["top"])+5, "mouseup", 1, "click", 3)
+    app.press_button("Copy")
+    until("copied the entire wrapped body", lambda:
+          app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == WRAPPED)
+    settings("Preferences", "Always show timestamps on this device: off")
+    settings("Appearance", "Text size: 16 px", "22")
+    def clocks():
+        return sum(s.startswith("Go to message:") for s in json.loads(app.accessible_controls("--text")))
+    until("clocks on the wrapped message and both groups", lambda: clocks() >= 5)
+    capture("large")
+    cedar = app.see("Cedar", left=160)
+    _, y, _, h = app.button_bounds("Read by bob")
+    centre = int(cedar["top"]) + int(cedar["height"])//2
+    assert abs(centre - (y+h//2) - 13) <= 2, (cedar, y, h)
+    print("Enlarged Cedar text and receipt centres", centre, y+h//2, flush=True)
+    settings("Appearance", "Text size: 22 px", "16 (default)")
+    settings("Preferences", "Device timeline overrides", "Hide: Read receipts")
+    until("hidden reader", lambda: "Read by bob" not in json.loads(app.accessible_controls()))
+    capture("hidden")
+    settings("Preferences", "Device timeline overrides", "Inherit: Read receipts")
+    x, y, w, h = app.button_bounds("Read by bob")
+    app.xdo("mousemove", "--window", app.window, x+w//2, y+h//2, "click", 1)
+    app.button_bounds("Close read receipts")
+    app.xdo("key", "Escape")
+    until("receipt regained focus", lambda: "Read by bob" in json.loads(app.accessible_controls("--focused")))
+    app.xdo("mousemove", "--window", app.window, 123, top+11, "click", 1,
+            "mousemove", "--window", app.window, 1, 1)
+    app.focus_button("Room info")
+    until("selected Juniper", lambda: app.color_area((236, 237, 239), "4x300+100+220") > 80)
+    app.run("import", "-window", app.window, OUTPUT / "chatrix-selected.png")
+    settings("Preferences", "Use account timestamp visibility")
+    until("only the latest clock", lambda: clocks() == 1)
+    print("PASS: copied Juniper across wraps, restored readers and focus, followed the clock and reset timestamps.", flush=True)
 
 
 def interact(app, until, server, room, root, events):
@@ -335,6 +483,7 @@ def chatrix(app, server, until, open_element):
     bob = remote_sender(server, room, "bob")
     bob("RoomEdge", {"msgtype":"m.text", "body":"RoomEdge\n" + "·\n"*35})
     root = bob("Plant")
+    bob("Juniper", {"msgtype":"m.text", "body":WRAPPED})
     bob("ThreadEdge", {"msgtype":"m.text", "body":"ThreadEdge\n" + "·\n"*35,
                        "m.relates_to":{"rel_type":"m.thread", "event_id":root,
                                        "is_falling_back":True, "m.in_reply_to":{"event_id":root}}})
@@ -352,8 +501,16 @@ def chatrix(app, server, until, open_element):
             app.press_button("Open thread: 5 replies, bob: Rose")
         chatrix_panel(app, until, words)
     assert peer.wait(timeout=180) == 0
+    for name in EXTRA:
+        expected = wrap_ink("element", name)
+        actual = wrap_ink("chatrix", name)
+        assert len(actual) == len(expected), (name, actual, expected)
+        if name != "wrap-1120":  # compare ink endings only for equal room widths
+            assert all(abs(a-b) <= 3 for a, b in zip(actual, expected)), (name, actual, expected)
     for words in (ROOM, THREAD):
         names = ["RoomEdge" if words == ROOM else "ThreadEdge"]
+        if words == ROOM:
+            names.extend(EXTRA)
         for appearance in APPEARANCES:
             for width in (1120, 640):
                 names.extend(f"{appearance}-{width}-{word}" for word in (*words, words[-1]+"-focus"))
