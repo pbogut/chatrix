@@ -1396,7 +1396,7 @@ export default class Account extends View {
         if (action === "directoryVisibility") this.directoryEntry = result;
         if (action === "roomNotifications") {
           this.roomNotifications.value = result;
-          this.editor.retryNotificationMode = null;
+          this.editor.retryMute = false;
         }
         if (action === "roomTimelineSettings" && this.timelinePage) this.timelinePage.settings = result;
         if (action === "serversInRoom") this.serversInRoom = result;
@@ -1499,7 +1499,7 @@ export default class Account extends View {
       } catch (err) {
         if (notificationRead && this.readingNotifications !== notificationRead) return;
         // A mute override can sync before removal of the previous rule fails.
-        if (action === "roomNotifications") this.editor.retryNotificationMode = args[1];
+        if (action === "roomNotifications") this.editor.retryMute = args[1] === "mute";
         if ((action !== "listSessions" || this.sessionPage) && (!this.readingNotifications || this.notificationsPage === notificationPage)
           && (!this.readingEncryption || this.encryption === encryption)
           && (!this.readingHelp || this.about === about))
@@ -3756,7 +3756,7 @@ export default class Account extends View {
             .disabled(disabled).cursor_pointer().rounded(6).p(7).gap(4).items_center()
             .bg(selected ? c.selected : c.button).text_color(selected ? c.text : c.buttonText).focus(el => el.underline())
             .on_change((_, cx) => {
-              if (!disabled && (!selected || this.editor.retryNotificationMode === mode))
+              if (!disabled && (!selected || (mode === "mute" && this.editor.retryMute)))
                 this.run(cx, "roomNotifications", id, mode);
             })
             .when(selected, el => el.child(svg("shipped/icons/check.svg").w(16).h(16))).child(title));

@@ -439,6 +439,22 @@ def run(app, server, until, cleanup):
         app.press_button("Refresh")
         until("manual refresh", lambda: enabled("Refresh"))
         selection("Custom rule")
+        # A failed All messages request must not let a second activation
+        # replace a sound tweak that arrived from another device.
+        hold("/room/" + room, refuse=True)
+        app.press_button("All messages")
+        assert started.wait(5)
+        finish("Refresh")
+        until("failed All messages", refused)
+        custom = ["notify", {"set_tweak": "sound", "value": "ring"}]
+        matrix(server, session, path, {"actions": custom})
+        selection("All messages")
+        app.press_button("All messages")
+        app.press_button("Refresh")
+        until("refreshed sound tweak", lambda: enabled("Refresh"))
+        assert matrix(server, session, path)["actions"] == custom
+        matrix(server, session, path, {"actions": ["notify"]})
+        selection("Custom rule")
         for refuse in (True, False):
             hold("/room/" + room, refuse)
             click("Mentions & keywords")
