@@ -553,7 +553,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--notify-level")
+                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--poll-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--notify-level")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -589,6 +589,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     if mode == "--help-tabs":
                         from help_tabs_journey import element
                         element(page, shot)
+                        return
+                    if mode == "--poll-tabs":
+                        from poll_tabs_journey import element
+                        element(page, server, session, shot)
                         return
                     if mode == "--notification-tabs":
                         from notification_tabs_journey import element

@@ -863,6 +863,10 @@ with ExitStack() as cleanup:
         from encryption_tabs_journey import run
         run(alice, lambda: Desktop("laptop", root, cleanup), SERVER, until, cleanup)
         sys.exit(0)
+    if sys.argv[1:] == ["--poll-tabs"]:
+        from poll_tabs_journey import run
+        run(alice, SERVER, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--notification-tabs"]:
         from notification_tabs_journey import run
         run(alice, SERVER, until, cleanup)
