@@ -132,7 +132,7 @@ pub(super) async fn update_parent(space: &Room, room: &Room, child: Option<&str>
     let key = space.room_id().as_str();
     let attach = child.is_some();
     let previous = current(room, StateEventType::SpaceParent, key).await?;
-    if previous.is_some() == attach {
+    if previous.is_some() == attach || !may_write(room, StateEventType::SpaceParent).await? {
         return Ok(());
     }
     let content = if attach {
@@ -148,23 +148,21 @@ pub(super) async fn update_parent(space: &Room, room: &Room, child: Option<&str>
     } else {
         json!({})
     };
-    if may_write(room, StateEventType::SpaceParent).await? {
-        let forward = current(space, StateEventType::SpaceChild, room.room_id().as_str()).await?;
-        ensure!(
-            forward.as_ref().map(|(id, _)| id.as_str()) == child,
-            "space child changed during parent update"
-        );
-        let expected = previous.as_ref().map_or("", |(id, _)| id.as_str());
-        write(
-            room,
-            StateEventType::SpaceParent,
-            key,
-            expected,
-            content,
-            Some(space),
-        )
-        .await?;
-    }
+    let forward = current(space, StateEventType::SpaceChild, room.room_id().as_str()).await?;
+    ensure!(
+        forward.as_ref().map(|(id, _)| id.as_str()) == child,
+        "space child changed during parent update"
+    );
+    let expected = previous.as_ref().map_or("", |(id, _)| id.as_str());
+    write(
+        room,
+        StateEventType::SpaceParent,
+        key,
+        expected,
+        content,
+        Some(space),
+    )
+    .await?;
     Ok(())
 }
 
