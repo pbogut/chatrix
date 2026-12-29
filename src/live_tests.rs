@@ -158,6 +158,14 @@ async fn guest_session_reads_public_history() -> Result<()> {
         ensure!(error.to_string() == "sign in to change room access", "{key}: {error}");
     }
     println!("PASS: Chatrix rejected guest edits to guest access, history, join rules and encryption before checking room powers.");
+    for action in ["main", "clear", "advertise", "unlist", "add", "delete"] {
+        let error = backend.request(Command::Room(RoomAction::Addresses {
+            room: room.room_id().to_string(), action: action.into(),
+            address: if action == "add" { "fern" } else { "#fern:chatrix.test" }.into(),
+        })).await.expect_err("guest changed room addresses");
+        ensure!(error.to_string() == "sign in to change room addresses", "{action}: {error}");
+    }
+    println!("PASS: Chatrix rejected guest main, alternative and local address changes at power 100.");
     for action in [
         MessageAction::Reply("Guest reply".into(), false, None),
         MessageAction::Thread("Guest thread".into(), false, None),

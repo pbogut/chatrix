@@ -908,6 +908,39 @@ mod tests {
     }
 
     #[test]
+    fn moderator_address_edits_leave_join_rules_independent() {
+        let bob = user_id!("@bob:example.org");
+        let key = "event/m.room.canonical_alias";
+        for space in [false, true] {
+            let mut raw = json!({"users":{bob:50}, "state_default":50,
+                "events":{"m.room.power_levels":50, "m.room.join_rules":51}});
+            let levels = powers(&raw);
+            let previous = thresholds(space, !space, &raw, &levels).unwrap().remove(key).unwrap();
+            assert!(previous.inherited);
+            assert!(levels.user_can_send_state(bob, StateEventType::RoomCanonicalAlias));
+            assert!(!levels.user_can_send_state(bob, StateEventType::RoomJoinRules));
+            let mut edit = PermissionEdit {
+                id: key.into(), previous, level: Int::from(51),
+                default_level: Int::from(0), maximum: Some(Int::from(50)),
+            };
+            let before = raw.clone();
+            assert!(edit.apply(&mut raw, &levels, bob, space, !space).is_err());
+            assert_eq!(raw, before);
+            edit.level = Int::from(49);
+            edit.apply(&mut raw, &levels, bob, space, !space).unwrap();
+            assert_eq!(raw["events"], json!({"m.room.power_levels":50, "m.room.join_rules":51,
+                "m.room.canonical_alias":49}));
+            raw["state_default"] = json!(75);
+            raw["events"]["m.room.join_rules"] = json!(0);
+            raw["users"][bob.as_str()] = json!(48);
+            let demoted = powers(&raw);
+            assert_eq!(thresholds(space, !space, &raw, &demoted).unwrap()[key], Threshold::saved(Int::from(49)));
+            assert!(!demoted.user_can_send_state(bob, StateEventType::RoomCanonicalAlias));
+            assert!(demoted.user_can_send_state(bob, StateEventType::RoomJoinRules));
+        }
+    }
+
+    #[test]
     fn modify_widgets_tracks_state_default_until_an_explicit_override() {
         let kind = super::super::widgets::STATE_TYPE;
         let key = format!("event/{kind}");
