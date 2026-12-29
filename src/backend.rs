@@ -9,6 +9,7 @@ mod directory;
 pub use directory::Lookup;
 mod dm_trust;
 mod drafts;
+pub(crate) use drafts::Submission;
 mod edit_history;
 mod files;
 pub use edit_history::EditRequest;
@@ -292,6 +293,8 @@ pub struct Row {
     forward_location: Option<String>,
     pub timestamp: Option<u64>,
     pub event_id: Option<String>,
+    #[serde(skip)]
+    local_transaction: Option<matrix_sdk::ruma::OwnedTransactionId>,
     pub editable: bool,
     pub edit_body: Option<String>,
     pub room_mentions: Vec<usize>,
@@ -452,6 +455,7 @@ pub struct State {
     pub room_search_request: Option<RoomSearchRequest>,
     pub draft: Option<drafts::TextDraft>,
     unsaved_first_messages: std::collections::HashMap<String, String>,
+    pending_drafts: drafts::PendingDrafts,
     send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<(String, Vec<usize>)>>,
     pub user: String,
     pub identity: Option<Member>,
@@ -1013,14 +1017,8 @@ pub enum Command {
         longitude: f64,
         description: String,
     },
-    SaveDraft {
-        device: String,
-        room: String,
-        thread: Option<matrix_sdk::ruma::OwnedEventId>,
-        body: String,
-        room_mentions: Vec<usize>,
-    },
-    StoreMessageEdit { device: String, room: String, root: Option<matrix_sdk::ruma::OwnedEventId>, edit: Option<drafts::EditDraft> },
+    SaveDraft { device: String, target: crate::media::AttachmentTarget },
+    StoreMessageEdit { device: String, target: crate::media::AttachmentTarget },
     SendAttachment {
         target: crate::media::AttachmentTarget,
         draft: String,
@@ -1207,12 +1205,21 @@ impl Backend {
     // Queue the command at the call site, before another input event or a
     // mod reload can change the draft. Only waiting for the reply is async.
     pub fn start_request(&self, command: Command) -> impl Future<Output = Result<Value>> + use<> {
-        let (tx, rx) = oneshot::channel();
         let draft = self.take_submission(&command);
+        self.enqueue_request(command, draft)
+    }
+    // Keep the original command revision across an invitation prompt.
+    pub fn start_send(&self, command: Command) -> (impl Future<Output = Result<Value>> + use<>, Option<Submission>) {
+        let draft = self.take_submission(&command);
+        let confirmation = draft.as_ref().filter(|d| d.is_command()).cloned();
+        (self.enqueue_request(command, draft), confirmation)
+    }
+    pub fn enqueue_request(&self, command: Command, draft: Option<Submission>) -> impl Future<Output = Result<Value>> + use<> {
+        let (tx, rx) = oneshot::channel();
         if let Err(error) = self.tx.send(Event::Request(command, Some(tx), draft))
             && let Event::Request(_, _, Some(draft)) = error.0
         {
-            self.restore_submission(draft);
+            self.finish_taken_draft(draft, true);
         }
         async move { rx.await.context("Matrix worker stopped")? }
     }
@@ -1574,14 +1581,11 @@ impl Actor {
                     let result = if draft.as_ref().is_some_and(|d| !self.matches(&d.device)) {
                         Err(anyhow::anyhow!("session changed"))
                     } else {
-                        self.command(command).await
+                        self.command(command, draft.as_ref()).await
                     };
-                    if let Some(draft) = draft {
-                        let (device, target, text, positions) = if result.is_err() {
-                            self.handle.restore_submission(draft)
-                        } else {
-                            (draft.device, draft.target, String::new(), Vec::new())
-                        };
+                    if let Some((device, target, text, positions)) =
+                        draft.and_then(|d| self.handle.finish_taken_draft(d, result.is_err()))
+                    {
                         // save_draft ignores stale writes if typing has resumed.
                         let _ = self.save_draft(&device, &target.room, target.thread, text, positions).await;
                     }
@@ -2584,7 +2588,7 @@ impl Actor {
             }
         }));
     }
-    async fn command(&mut self, c: Command) -> Result<Value> {
+    async fn command(&mut self, c: Command, submission: Option<&drafts::Submission>) -> Result<Value> {
         ensure!(
             !self.handle.state.read().unwrap().restart_requested,
             "restart Chatrix to apply this device setting"
@@ -2753,7 +2757,7 @@ impl Actor {
         // Sending an encrypted source edit also needs the worker stack for
         // the SDK. Bypass the large signed_in_command frame for message actions.
         if let Command::Message { room, row, action } = c {
-            return Box::pin(self.message_action(&room, &row, action)).await;
+            return Box::pin(self.message_action(&room, &row, action, submission)).await;
         }
         // Sending the first DM opens a timeline before queueing the message.
         // The extra signed_in_command frame overflows the worker in debug builds.
@@ -2766,10 +2770,10 @@ impl Actor {
             Box::pin(self.navigate_history(forward, &account.client)).await?;
             return Ok(Value::Null);
         }
-        Box::pin(self.signed_in_command(c, account)).await
+        Box::pin(self.signed_in_command(c, account, submission)).await
     }
 
-    async fn signed_in_command(&mut self, c: Command, account: Arc<Account>) -> Result<Value> {
+    async fn signed_in_command(&mut self, c: Command, account: Arc<Account>, submission: Option<&drafts::Submission>) -> Result<Value> {
         let client = &account.client;
         if account.guest && matches!(&c, Command::LaunchManager { .. } | Command::LoadWidget { .. }
             | Command::RevokeWidgetLoad { .. } | Command::RemoveWidget { .. }
@@ -3055,8 +3059,8 @@ impl Actor {
                     }
                 }
                 let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
-                if commands && body.trim_start().starts_with('/') {
-                    self.clear_sent_draft(&room, &body, root.as_deref()).await;
+                if let Some(submission) = submission {
+                    self.clear_sent_draft(submission).await;
                 }
                 self.record_sent_text(&room, body, root, mentions.unwrap_or_default());
                 if let Some(destination) = direct_chat {
@@ -3428,15 +3432,9 @@ impl Actor {
                 }
                 self.select_space(id, client)?;
             }
-            Command::SaveDraft {
-                device,
-                room,
-                body,
-                thread,
-                room_mentions,
-            } => self.save_draft(&device, &room, thread, body, room_mentions).await?,
-            Command::StoreMessageEdit { device, room, root, edit } =>
-                self.store_message_edit(&device, &room, root.as_deref(), edit).await.context("Saving unfinished message edit")?,
+            Command::SaveDraft { device, target } => self.write_composer(&device, target).await?,
+            Command::StoreMessageEdit { device, target } =>
+                self.write_edit(&device, target).await.context("Saving unfinished message edit")?,
             Command::CreatePoll {
                 target,
                 question,
@@ -3783,7 +3781,9 @@ impl Actor {
                 };
                 invitation.send(&context, &self.deployment).await?;
                 if let Some(body) = body {
-                    self.clear_sent_draft(&room, &body, None).await;
+                    if let Some(submission) = submission {
+                        self.clear_sent_draft(submission).await;
+                    }
                     self.record_sent_text(&room, body, None, vec![]);
                 }
             }
@@ -4469,6 +4469,7 @@ impl Actor {
                     draft.text.clone_from(text);
                     draft.error = "First message not sent. Draft is only in memory.".into();
                 }
+                s.pending_drafts.apply(&crate::media::AttachmentTarget::room(id.to_owned()), &mut draft);
                 s.draft = Some(draft);
                 s.room_visibility = visibility;
                 s.pinned_rows.clear();
@@ -5100,6 +5101,7 @@ pub(crate) fn row(
         }
         row.read_receipts.sort_by_key(|r| std::cmp::Reverse(r.timestamp));
         row.event_id = e.event_id().map(ToString::to_string);
+        row.local_transaction = e.transaction_id().map(ToOwned::to_owned);
         row.failed_reaction_count = messages::failed_reactions(e, user).count();
         // Keep the SDK's insertion order for equal counts. A JS object can
         // reorder keys that look like integers, even with ordered JSON.

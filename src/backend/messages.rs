@@ -711,6 +711,7 @@ impl Actor {
         room: &str,
         row: &str,
         action: MessageAction,
+        submission: Option<&super::drafts::Submission>,
     ) -> Result<Value> {
         ensure!(
             !self.account.as_ref().context("sign in first")?.guest
@@ -858,6 +859,8 @@ impl Actor {
                 timeline.send_with_extra_content(message.into(), self.send_timing_metadata()).await?;
             }
             MessageAction::Edit(body, markdown, mentions) => {
+                let submission = submission.filter(|s| s.matches_edit(&id, event.transaction_id()))
+                    .context("the edit target changed")?;
                 ensure!(
                     event.is_editable()
                         && event
@@ -879,10 +882,10 @@ impl Actor {
                 } else {
                     timeline.edit(&id, EditedContent::RoomMessage(content)).await?;
                 }
-                if let Some(id) = event.event_id() {
-                    if let Err(e) = self.finish_message_edit(room, row.starts_with("thread-"), id, &body).await {
-                        self.handle.edit(|s| s.notice = format!("Message edited. Could not clear its saved edit: {e}"));
-                    }
+                if let Some(id) = event.event_id()
+                    && let Err(e) = self.finish_message_edit(submission, id).await
+                {
+                    self.handle.edit(|s| s.notice = format!("Message edited. Could not clear its saved edit: {e}"));
                 }
             }
             MessageAction::React(key) => {

@@ -465,7 +465,7 @@ export default class Members extends View {
     const pending = editText(this.replyRoom, menu.key, this.editReply.value(), presentation().markdown, positions);
     this.run(cx, async () => {
       await pending;
-      if (this.threadMenu === menu) this.threadMenu = null;
+      if (this.threadMenu === menu && !messageEditDraft(menu.root)) this.threadMenu = null;
     });
   }
   sendReply(cx) {

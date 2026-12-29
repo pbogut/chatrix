@@ -116,7 +116,7 @@ impl Actor {
             "this layout has no room panel"
         );
         let room = self.timeline(room)?.room();
-        let draft = super::drafts::TextDraft::load(room, Some(root)).await?;
+        let mut draft = super::drafts::TextDraft::load(room, Some(root)).await?;
         let (cache, _handles) = room
             .client()
             .event_cache()
@@ -143,6 +143,9 @@ impl Actor {
             .edit(|s| s.room_panel = Some(RoomPanel::Threads));
         self.refresh_room_panel().await?;
         self.handle.edit(|s| {
+            s.pending_drafts.apply(&crate::media::AttachmentTarget {
+                room: timeline.room().room_id().to_string(), thread: Some(root.to_owned()),
+            }, &mut draft);
             s.conversation = Some(Conversation {
                 root: root.to_string(),
                 target,

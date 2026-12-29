@@ -149,7 +149,7 @@ pub enum FramePage {
     MessageSource { room: String, row: String, session: String, history: Option<u64>, source: Value },
     RoomExport { room: String, session: String, name: String },
     EmailInvite { room: String, session: String, info: Value },
-    ComposerInfo { room: String, session: String, info: Value },
+    ComposerInfo { room: String, session: String, info: Value, draft: Option<crate::backend::Submission> },
 }
 
 pub fn chat(
@@ -1133,13 +1133,22 @@ pub fn chat(
             Ok(async move { execute(backend, Command::Room(action)).await })
         });
     }
+    // Capture the edit before another mod can replace it or change the open thread.
+    let edit_backend = backend.clone();
+    module = module.async_function("editText", move |args| {
+        let request = edit_backend.start_request(Command::Message {
+            room: args.string(0)?.into(),
+            row: args.string(1)?.into(),
+            action: MessageAction::Edit(args.string(2)?.into(), args.len() > 3 && args.boolean(3)?, mention_tokens(args.get(4))?),
+        });
+        Ok(async move { request.await.map(host).map_err(|e| HostError::new(format!("{e:#}"))) })
+    });
     for name in [
         "replyTo",
         "voteInPoll",
         "endPoll",
         "replyInThread",
         "forwardMessage",
-        "editText",
         "toggleReaction",
         "redactMessage",
         "reportMessage",
@@ -1159,14 +1168,14 @@ pub fn chat(
                 }),
                 "voteInPoll" => MessageAction::Vote(string_array(args.value(2)?)?),
                 "endPoll" => MessageAction::EndPoll,
-                "replyTo" | "replyInThread" | "editText" => {
+                "replyTo" | "replyInThread" => {
                     let body = args.string(2)?.into();
                     let markdown = args.len() > 3 && args.boolean(3)?;
                     let mentions = mention_tokens(args.get(4))?;
-                    match name {
-                        "replyTo" => MessageAction::Reply(body, markdown, mentions),
-                        "replyInThread" => MessageAction::Thread(body, markdown, mentions),
-                        _ => MessageAction::Edit(body, markdown, mentions),
+                    if name == "replyTo" {
+                        MessageAction::Reply(body, markdown, mentions)
+                    } else {
+                        MessageAction::Thread(body, markdown, mentions)
                     }
                 }
                 "forwardMessage" => MessageAction::Forward(args.string(2)?.into()),
@@ -1602,19 +1611,20 @@ pub fn chat(
             let prompts = composer_invites.clone();
             let session = backend.media.session_id().ok_or_else(|| HostError::new("sign in first"))?;
             let destination = room.clone();
-            let send = move |confirmed_invite| backend.start_request(Command::Send {
+            let send = move |confirmed_invite| Command::Send {
                 room: destination.clone(), body: body.clone(), root: root.clone(),
                 markdown, commands, mentions: mentions.clone(), confirmed_invite,
-            });
-            let request = send(None);
+            };
+            let (request, draft) = backend.start_send(send(None));
             Ok(async move {
                 let mut info = request.await.map_err(|e| HostError::new(format!("{e:#}")))?;
                 if let Some(message) = info["inviteWarning"].as_str() {
                     let choice = confirm_invitation(&prompts, message.to_owned()).await?;
-                    info = send(Some((session.clone(), choice))).await.map_err(|e| HostError::new(format!("{e:#}")))?;
+                    info = backend.enqueue_request(send(Some((session.clone(), choice))), draft.clone())
+                        .await.map_err(|e| HostError::new(format!("{e:#}")))?;
                 }
                 if !info.is_null() {
-                    frame.try_send(FramePage::ComposerInfo { room, session, info })
+                    frame.try_send(FramePage::ComposerInfo { room, session, info, draft })
                         .map_err(|_| HostError::new("window closed"))?;
                 }
                 Ok(HostValue::Null)
@@ -1995,12 +2005,16 @@ pub fn account(
     let verification_backend = backend.clone();
     let email_invite = match &initial_page {
         FramePage::EmailInvite { room, session, info } |
-        FramePage::ComposerInfo { room, session, info } if info["emailInvite"].is_object() =>
+        FramePage::ComposerInfo { room, session, info, .. } if info["emailInvite"].is_object() =>
             serde_json::from_value(info["emailInvite"].clone()).ok()
                 .map(|invite| (room.clone(), session.clone(), invite, info["command"].as_str().map(str::to_owned))),
         _ => None,
     };
     let invite_backend = backend.clone();
+    let invite_draft = match &initial_page {
+        FramePage::ComposerInfo { draft, .. } => draft.clone(),
+        _ => None,
+    };
     let export = match &initial_page {
         FramePage::RoomExport { room, session, name } => Some((room.clone(), session.clone(), name.clone())),
         _ => None,
@@ -2074,8 +2088,8 @@ pub fn account(
         .function("leaveSearchKey", |args| Ok(HostValue::Str(crate::backend::leave_search_key(args.string(0)?))))
         .async_function("confirmEmailInvite", move |_| {
             let (room, session, invitation, body) = email_invite.clone().ok_or_else(|| HostError::new("review an email invitation first"))?;
-            let backend = invite_backend.clone();
-            Ok(async move { execute(backend, Command::ConfirmEmailInvite { room, session, body, invitation }).await })
+            let request = invite_backend.enqueue_request(Command::ConfirmEmailInvite { room, session, body, invitation }, invite_draft.clone());
+            Ok(async move { request.await.map(host).map_err(|e| HostError::new(format!("{e:#}"))) })
         })
         .async_function("confirmDeviceFingerprint", move |_| {
             let (session, device, fingerprint) = fingerprint_review.clone().ok_or_else(|| HostError::new("open a device verification first"))?;

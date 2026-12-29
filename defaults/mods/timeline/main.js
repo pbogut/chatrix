@@ -375,7 +375,7 @@ export default class Timeline extends View {
   submit(cx) {
     const { room, target, mode } = this;
     if (this.busy || !target || !mode) return;
-    const actions = {Reply: replyTo, Thread: replyInThread, Edit: editText, React: toggleReaction,
+    const actions = {Reply: replyTo, Thread: replyInThread, React: toggleReaction,
       Remove: redactMessage, Report: reportMessage, Retry: retryMessage, Cancel: cancelMessage, "Copy link": messageLink, "End poll": endPoll,
       Pin: () => setMessagePinned(room, this.eventId, true), Unpin: () => setMessagePinned(room, this.eventId, false)};
     const input = mode === "Edit" ? this.editInput : this.input;
@@ -383,6 +383,7 @@ export default class Timeline extends View {
     const positions = mode === "Edit" ? this.editMentions.editTokens()
       : ["Reply", "Thread"].includes(mode) ? roomTokens(input) : null;
     if (mode === "Edit" && !positions) return;
+    const pendingEdit = mode === "Edit" && editText(room, target, value, presentation().markdown, positions);
     const ignore = mode === "Report" && this.ignoreSender;
     this.busy = true; this.error = ""; cx.notify();
     cx.spawn(async cx => {
@@ -390,14 +391,14 @@ export default class Timeline extends View {
         const args = [room, target];
         if (!["Retry", "Cancel", "Copy link", "End poll"].includes(mode)) args.push(value);
         if (positions) args.push(presentation().markdown, positions);
-        const result = await action(...args);
+        const result = await (pendingEdit || action(...args));
         if (mode === "Copy link") cx.write_to_clipboard(result);
         if (mode === "Report") {
           this.mode = "Reported";
           if (ignore) await setIgnored(ignore, true);
           return;
         }
-        if (this.target === target) this.target = null;
+        if (this.target === target && (mode !== "Edit" || !messageEditDraft())) this.target = null;
       } catch (e) { this.error = String(e); }
       finally { this.busy = false; cx.notify(); }
     });
