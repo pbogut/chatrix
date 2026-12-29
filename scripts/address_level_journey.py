@@ -1,43 +1,21 @@
 """Compare Publish addresses on Bob's Chatrix and Element devices."""
 import json
 import runpy
-from threading import Event
 from urllib.parse import quote
 
 from playwright.sync_api import expect
 
+from address_level_actions import ALIAS, JOIN, AddressProxy, addresses, seed
 from devtools_journey import matrix
 from invite_level_actions import start_drafts
 from permission_defaults_journey import (
     BOB, OUTPUT, SETTINGS, buttons, open_element_roles, open_roles, pair, review, row,
 )
 from role_order_journey import state
-from room_loading_journey import matrix_proxy
 from unban_permissions_journey import POWER, post
 
 
 LABEL = "Publish addresses"
-ALIAS = "m.room.canonical_alias"
-JOIN = "m.room.join_rules"
-
-
-class AddressProxy:
-    def __init__(self, server, cleanup):
-        self.sync, self.release = Event(), Event()
-        self.writes = []
-        self.sync.set()
-        self.release.set()
-        self.url = matrix_proxy(server, cleanup, self.intercept, edit_sync=self.delay_sync)
-        cleanup.callback(self.sync.set)
-        cleanup.callback(self.release.set)
-
-    def delay_sync(self, _):
-        assert self.sync.wait(45)
-
-    def intercept(self, path, body):
-        if body and path.rstrip("/").endswith("/state/" + POWER):
-            self.writes.append(json.loads(body))
-            assert self.release.wait(45)
 
 
 def run(alice, bob, server, root, until):
@@ -52,7 +30,7 @@ def run(alice, bob, server, root, until):
     matrix(server, owner, state(lab) + JOIN, {"join_rule": "public"})
     matrix(server, owner, "directory/list/room/" + quote(lab, safe=""), {"visibility": "public"})
     targets = [(room, False), (lab, True)]
-    saved = {}
+    saved, initial = {}, {}
     for target, space in targets:
         post(server, "join/" + quote(target, safe=""), {}, member)
         path = state(target) + POWER
@@ -62,6 +40,7 @@ def run(alice, bob, server, root, until):
         levels["events"].update({POWER: 50, JOIN: 75, "m.room.topic": 0, "org.example.flower": 42})
         levels.update({"state_default": 50, "org.example.keep": {"tags": ["lime"]}})
         matrix(server, owner, path, levels)
+        initial[target] = seed(server, owner, target, space)
     bob.xdo("key", "ctrl+k")
     bob.button_bounds("Close room switcher")
     bob.xdo("type", "Garden")
@@ -75,6 +54,12 @@ def run(alice, bob, server, root, until):
         print(f"Element Desktop {version} and Chatrix: Publish addresses, restart={restart}", flush=True)
         for target, space in targets:
             saved[target] = editors(page, bob, target, space, server, owner, proxy, until, saved.get(target))
+            if restart:
+                try:
+                    addresses(page, bob, target, space, server, owner, proxy, until, initial[target])
+                except Exception:
+                    page.screenshot(path=str(OUTPUT / "element-address-failure.png"))
+                    raise
 
     capture = runpy.run_path("scripts/capture-element.py")["capture"]
     profile = root / "reference"
