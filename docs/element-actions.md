@@ -30,7 +30,8 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Room header → Chat | Show or hide the conversation beside a widget. Close in the Chat header hides it too. | Maximised room widget and a layout with a right panel | `--widgets` checks reopening after restart, the room draft and a second device. `--layout` checks the saved chat width after switching cards. |
 | Header → voice / video | Start, join, minimise or maximise a call; handle ringing | Peer, configured calling service and devices | 4. Hear the other party; share a screen and reconnect. |
 | Timeline → sender / avatar | Open person's card | Visible event | 3. `--polls` opens the sender's profile without voting. `--audio` opens it in both the room and thread without playing either recording. `--historical-profiles` checks pictures and names before and after a rename. |
-| Timeline → unread marker / timestamp / reply reference | Jump to unread position, event or related event | Marked/read event or relation | `--timestamps` hovers an earlier message and clicks its clock to highlight it. Check the target event after paging back. |
+| Timeline → date and unread dividers | Read a date, jump to the first unread message with Shift+Page Up or dismiss with Escape. | Joined room spanning midnight, unread messages above the viewport | [Paired measurements](#date-and-unread-dividers). `--read-markers` also clicks the jump and Mark all as read buttons and checks receipt timing. |
+| Timeline → timestamp / reply reference | Jump to an event or related event | Event or relation | `--timestamps` hovers an earlier message and clicks its clock to highlight it. Check the target event after paging back. |
 | Timeline or thread → Matrix ID or room alias | Open a profile, room or public preview | Plain message with a full ID or alias | `--links` opens Charlie's profile from Bob's message and previews Juniper from a thread. `--message-selection` drags within and across an ID. |
 | Room or thread → read receipts | Open the list beside the receipt. Up and Down wrap, Home and End go to the ends, and Enter opens a profile. Escape, Tab or a click outside dismisses the list. | Other readers on an event and receipt visibility enabled | `--receipts` checks Bob's clock and profile. `--receipt-group` checks keyboard focus as readers arrive and leave. `--threads` opens Alice's profile without losing the room draft. `--visual` compares the popup with Element. |
 | Room or thread → Message Actions | Hover a message or Tab to it. Move between actions with Left, Right, Home and End. Escape returns from Options or the reaction picker. | Actions depend on the event, sender and room permissions. | [Paired measurements](#message-actions). `--message-tools` checks the same events in both clients. `--edit-keys` continues to Edit after cancelling React. |
@@ -80,6 +81,39 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Room / space settings → General / Advanced | Manage aliases, publishing, access, version/upgrade and predecessor | Administrator; published directory for visibility checks | 4, 5. Resolve the alias and follow the replacement room from another account. |
 | Desktop menus / tray | Open preferences, use edit/clipboard actions, zoom, manage windows, invoke help, quit | OS and configured tray/window options | 5. See the [per-command desktop checklist](element-controls.md#desktop-menus). |
 | Keyboard shortcuts | Composer editing/autocomplete, room/space movement, timeline navigation, panels, search, calls and help | Appropriate focused panel; OS-dependent modifiers | 2, 5. Drive every applicable [binding][keys] via the window system, including while typing. |
+
+### Date and unread dividers
+
+`scripts/test-synapse --timeline-dividers` opens Midnight as Alice in Element Desktop 1.12.25 and Chatrix. A Synapse application service sends the same messages to both clients with explicit timestamps. The test holds both marker timers at 180 seconds for screenshots. `--read-markers` checks the timers separately.
+
+The 16 `pair-{theme}-{density}-{size}-{width}.png` files show Element on the left. Both windows use Noto Sans at 1×, 1120 × 740 or 640 × 740. The table gives window y coordinates at 640 px in both themes. The three one-pixel rules label "Mon, Jan 15, 2024", "Yesterday" and "Today". The last column gives the top of the two-pixel line after Cedar.
+
+| Layout and text size | Element dates | Chatrix dates | Read line, Element / Chatrix |
+|---|---|---|---|
+| Comfortable 16 px | 318, 415, 513 | 324, 421, 518 | 596 / 602 |
+| Compact 16 px | 361, 446, 532 | 361, 446, 531 | 600 / 600 |
+| Comfortable 22 px | 223, 346, 468 | 237, 358, 479 | 574 / 584 |
+| Compact 22 px | 266, 377, 487 | 263, 375, 487 | 578 / 580 |
+
+Both clients inset the date rules 18 px on the left and 32 px on the right. At 640 px the Today rule spans x=100..309 and 399..608 at default size, excluding the right endpoints. The solid green spans 103..605 in Element and 102..605 in Chatrix. Element tints the end pixels. After resizing back to 1120 px, Element's room can start at x=452 instead of 440. The test measures each gutter from the room edge.
+
+| Paint | Dark | Light |
+|---|---|---|
+| Date rule | `#26282d` | `#e1e6ec` |
+| Date text | `#ebeef2` | `#1b1d22` |
+| Read line | `#007a62` | `#009b78` |
+
+`scripts/divider_pixels.py` counts ink where the green channel differs from the background by more than 48. At 640 px and default size the three labels measure 119, 66 and 41 px wide in Element and 119, 66 and 40 px in Chatrix. At 22 px they measure 163, 91 and 56 px in Element. Chatrix's Today is still one pixel narrower and Yesterday measures 90 px in light mode. The largest vertical difference is 14 px on the first comfortable 22 px rule. Relative to the read line, the difference drops to 4 px.
+
+At 1120 px, comfortable 16 px, Cedar and Maple were 72 px apart in Chatrix because the read line repeated the sender. Their text now starts 28 px apart, compared with 27 px in Element. A date still starts a new group. Both clients expose the date as a named separator. Clicking Today leaves it unfocused. Chatrix also names the read line "Read up to here" for assistive technology.
+
+`pair-midnight.png` puts `m.fully_read` on Birch at 23:59. Element draws the line at y=499 above Today at 513. Chatrix used to put it below Today. It now draws the line at 505 and Today at 520. Cedar at 00:00 starts a new sender group.
+
+With 67 messages after Willow, both clients show a 38 px jump button. Element places it at (1054, 88) with a green dot. Chatrix places it at (1058, 110) below Load earlier messages and omits the dot. `pair-jump.png` shows the result of Shift+Page Up from the draft. Chatrix highlights Willow, the last read message. Element leaves it unhighlighted. The line starts at y=265 in Element and 293 in Chatrix. Spruce, the first unread message, starts a new group eight minutes after Willow.
+
+Escape returns to Dogwood with the draft intact. Before Escape, Synapse has the unthreaded receipt at Birch, the main receipt at Dogwood and `m.fully_read` at Willow. Chatrix used to leave the marker at Willow when Dogwood was outside the historical page. It now checks the stored main receipts too. The test verifies Chatrix's write to Dogwood before pressing Escape in Element, since both clients share Alice's account.
+
+`pair-partial.png` shows a link to Seed150, halfway through 300 messages on January 14. Neither client inserts a date or read line on this page. Element shows its jump button even though the read position is newer. Chatrix offers Return to live. Ctrl+Home reaches Acacia in Chatrix, then Crocus after loading 40 earlier messages. Return to live restores Dogwood.
 
 ### Message Actions
 

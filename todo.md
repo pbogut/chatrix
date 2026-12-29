@@ -260,6 +260,10 @@ The [compact room measurements](docs/element-actions.md#compact-room-measurement
 - [ ] Match the spaces rail and room list: account menu, Home, space switcher, search, room creation, filters, favourites, DMs, invites, unread counts, mentions, previews and ordering. Include empty, loading, offline and long-list states.
 - [ ] Match the open-room view: room avatar, name, topic and header actions; grouped senders with avatars, timestamps, date and unread dividers, receipts and typing indicators; composer toolbar and message actions. Open people, room info, files, pins and threads in the right panel as in Element.
 
+`--timeline-dividers` compares [date and unread dividers](docs/element-actions.md#date-and-unread-dividers) in 16 pairs with Element Desktop 1.12.25. At 640 px the date rules span x=100..608 with a gap around each label. The green line is two pixels tall in both themes. Across it, Cedar and Maple now sit 28 px apart in comfortable Chatrix and 27 px in Element at default size. Today is one pixel narrower in Chatrix. At 22 px the first comfortable date sits 14 px lower, 4 px relative to the read line.
+
+With Birch read at 23:59, the line now sits 15 px above Today in Chatrix and 14 px above it in Element. Shift+Page Up reaches Willow in both clients. Chatrix's jump button sits 22 px lower and lacks Element's green dot. Both omit the date and read line on a partial page within January 14. Element still offers the unread jump there. Chatrix offers Return to live.
+
 `--message-tools` reached grouped room and thread messages by Tab with the pointer over another sender. Escape returned to Options and React. Bob edited Cedar while Options was open. Synapse confirmed two reactions and a reply on the original event, plus two reactions and a direct reply to Rose under Plant. RoomDraft and ThreadDraft stayed separate.
 
 `--image-viewer` compared the [message image toolbar](docs/element-actions.md#image-viewer) in both themes. Seven 32 px buttons start at x=808 in a 1120 px window and x=328 at 640 px, spaced 44 px apart. Tab cycles through the sender, timestamp and tools. Escape restored the source image and kept `ViewerDraft`. Enter on the sender opened Bob's profile.
@@ -474,15 +478,15 @@ The explorer also edits `scrollToBottomOnMessageSent`. `--send-scroll` enables i
 
 The explorer's numeric `autocompleteDelay` control exposes only device editing. `--autocomplete-delay` rejects booleans, strings, negative numbers, fractions and overflow without changing saved preferences. The first suggestion appeared in the accessibility tree after 0.95 s by default and 3.24 s after saving 2400 ms and restarting. A second device kept the default at 0.96 s. Reset with `null` restored the 900 ms deployment value, with the first suggestion at 1.75 s. The test checks the avatar separately.
 
-`--read-markers` checks the two-pixel "Read up to here" line between Rosemary and Welcome. If the room has no `m.fully_read`, the initial divider uses the user's receipt on entry. It stays there when the public receipt advances and disappears when the fully-read marker reaches the live end.
+`--read-markers` checks the two-pixel "Read up to here" line between Rosemary and Welcome. If the room has no `m.fully_read`, the initial divider uses the user's receipt on entry. It stays there when the public receipt advances and disappears when the fully-read marker reaches the live end. After a jump into history, Escape also checks the stored main-room receipts. `--timeline-dividers` verifies that the marker reaches Dogwood even with an older unthreaded receipt at Birch and keeps the draft intact.
 
 `--timeline-frame` sends 40 messages and moves the marker 20 times while a personal timeline draws. Each row checks its ID, index and list length again after reading its neighbours. Before Chatrix kept one row order per GPUI update, sync could change these values during layout and give two rows the same accessibility ID. The test also checks that the room preview catches up to the last message. Rust processes activity updates in the same queue as room-list rebuilds so a slow rebuild can't overwrite a newer count or preview.
 
 The same personal timeline switches six times between the DM and the encrypted workshop. It waits for a switch to finish during row measurement and checks that the old list finishes with its original rows. Moderation still checks each event against its own room.
 
-At 3200/7200 ms, the visible and offscreen markers advanced after 4.40/7.55 seconds, independently of receipts. Restart retains both overrides; a second device keeps its defaults. Explorer reset with `null` restores the deployment's 1600/4800 ms values in Preferences and preserves the draft.
+At 3200/7200 ms, the visible and offscreen markers advanced after 4.45/7.63 seconds, independently of receipts. Restart retains both overrides; a second device keeps its defaults. Explorer reset with `null` restores the deployment's 1600/4800 ms values in Preferences and preserves the draft.
 
-All six `--timezone` checks pass with the 15 px day separators. Honolulu split two messages at midnight, Tokyo grouped them on one day and disabling relative dates restored full dates after restart.
+`--timezone` checks that Honolulu splits two messages at midnight, Tokyo groups them on one day and disabling relative dates restores full dates after restart.
 
 The explorer also edits `autoplayGifs` and `autoplayVideo`. `--settings-explorer` checks both account values in both directions with Element and removes their overrides. `--video` enables account autoplay and disables it on the device through the explorer. The device choice survives restart; reset restores playback. Room and thread videos remain muted, and hiding them or closing the thread releases the decoder.
 
