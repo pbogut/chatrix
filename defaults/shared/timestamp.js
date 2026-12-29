@@ -11,10 +11,19 @@ export function continuesMessage(row, previous, inThread = false) {
     && row.timestamp >= previous.timestamp && row.timestamp - previous.timestamp <= 300000;
 }
 
-export function dateDivider(id, text, colors, fontDelta) {
+export function dateDivider(id, text, colors, fontDelta, roomPrefs) {
   const line = () => div().h(1).flex_1().bg(colors.selected);
-  return h_flex().id(id).items_center().py(4).gap(25)
-    .child(line()).child(div().text_size(15 + fontDelta).child(text)).child(line());
+  const row = h_flex().id(id).items_center().py(4).gap(25);
+  const label = div().text_size(15 + fontDelta);
+  if (roomPrefs) {
+    const scale = (16 + fontDelta) / 16;
+    // Approximate Element's tighter heading tracking with Noto Sans in GPUI.
+    label.text_size((roomPrefs.font === "Noto Sans" ? 14.4 : 15) * scale)
+      .line_height(`${18.75 * scale}px`).when(roomPrefs.compact, el => el.pt(6))
+      .when(!roomPrefs.theme.startsWith("custom-"), el => el.text_color(colors.activityDot));
+    row.role("splitter").accessibility_label(text);
+  }
+  return row.child(line()).child(label.child(text)).child(line());
 }
 
 export function eventClock(row, size, colors, t) {

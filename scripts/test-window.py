@@ -132,6 +132,10 @@ class Desktop:
         self.env = dict(os.environ, DISPLAY=":" + display.stdout.readline().strip(),
                         CHATRIX_CONFIG_DIR=str(self.config), CHATRIX_DATA_DIR=str(self.data))
         self.env.pop("WAYLAND_DISPLAY", None)
+        if sys.argv[1:] == ["--timeline-dividers"]:
+            self.config.mkdir(parents=True, exist_ok=True)
+            (self.config / "config.json").write_text(json.dumps({"setting_defaults":{
+                "readMarkerInViewThresholdMs":180000, "readMarkerOutOfViewThresholdMs":180000}}))
         if sys.argv[1:] == ["--startup"]:
             self.env.update(XDG_CONFIG_HOME=str(root / name / "xdg"), XDG_CONFIG_DIRS=str(root / "system-config"))
         if sys.argv[1:] == ["--notification-prompt"]:
@@ -1801,6 +1805,10 @@ with ExitStack() as cleanup:
         owner_proxy = AdvancedProxy(alice, SERVER)
     else:
         alice.login()
+    if sys.argv[1:] == ["--timeline-dividers"]:
+        from timeline_dividers_journey import chatrix
+        chatrix(alice, SERVER, until, open_element)
+        sys.exit(0)
     if sys.argv[1:] == ["--message-tools"]:
         from message_tools_journey import chatrix
         chatrix(alice, SERVER, until, open_element)

@@ -468,6 +468,11 @@ pub(super) async fn room_receipt(timeline: &super::Timeline, user: &matrix_sdk::
     receipts.extend(room.load_user_receipt(ReceiptType::Read, &ReceiptThread::Unthreaded, user).await?);
     if user == room.own_user_id() {
         receipts.extend(room.load_user_receipt(ReceiptType::ReadPrivate, &ReceiptThread::Unthreaded, user).await?);
+        // A focused /context timeline can cache an older receipt while our
+        // live main-room receipt is beyond the loaded page.
+        for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
+            receipts.extend(room.load_user_receipt(kind, &ReceiptThread::Main, user).await?);
+        }
     }
     if receipts.len() < 2 { return Ok(receipts.pop().map(|(event, _)| event)); }
     let items = timeline.items().await;

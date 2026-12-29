@@ -483,6 +483,8 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
         "force_verification": False, "default_theme": "dark", "disable_guests": True,
         **({"bug_report_endpoint_url":"local"} if mode == "--help-tabs" else {}),
         "setting_defaults": {"analyticsOptIn": False,
+            **({"readMarkerInViewThresholdMs":180000, "readMarkerOutOfViewThresholdMs":180000}
+               if mode == "--timeline-dividers" else {}),
             **({"UIFeature.advancedSettings":advanced} if mode == "--room-alternatives" else {}),
             **({"UIFeature.allowCreatingPublicSpaces":False} if mode == "--public-spaces" else {}),
             **({"UIFeature.allowCreatingPublicRooms":False} if mode == "--public-rooms" else {})},
@@ -556,7 +558,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--address-level", "--privacy-levels", "--profile-levels", "--redaction-levels", "--reference", "--visual", "--message-tools", "--image-viewer", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--poll-tabs", "--bridge-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--acl-level", "--notify-level", "--widget-level", "--message-levels", "--invite-level")
+                compare_font = mode in (None, "--address-level", "--privacy-levels", "--profile-levels", "--redaction-levels", "--reference", "--visual", "--message-tools", "--timeline-dividers", "--image-viewer", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--poll-tabs", "--bridge-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--acl-level", "--notify-level", "--widget-level", "--message-levels", "--invite-level")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -666,6 +668,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
+                    if mode == "--timeline-dividers":
+                        from timeline_dividers_journey import element
+                        element(page, shot)
+                        return
                     if mode == "--message-tools":
                         from message_tools_journey import element
                         element(page, shot)

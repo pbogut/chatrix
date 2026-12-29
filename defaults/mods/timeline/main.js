@@ -124,13 +124,14 @@ function offlineBanner({colors, fontDelta}, t) {
       .when(!guest, el => el.child(div().child(detail))));
 }
 
-function divider(row, colors, fontDelta, t) {
+function divider(row, prefs, t) {
+  const {colors, fontDelta} = prefs;
   if (row.divider === "read") {
     return div().id(row.id).role("status").accessibility_label(t("Read up to here"))
       .ml(20).mr(35).h(2).bg(colors.readMarker);
   }
   const text = formatTimestamp(row.timestamp)?.dayLabel || row.body;
-  return dateDivider(row.id, text, colors, fontDelta).pl(18).pr(32);
+  return dateDivider(row.id, text, colors, fontDelta, prefs).pl(18).pr(32);
 }
 
 const membershipText = {
@@ -1007,7 +1008,7 @@ export default class Timeline extends View {
             TextView.html("intro-topic-" + info.id, info.formattedTopic).scrollable(false).text_size(16 + fontDelta).text_color(colors.text) :
             div().child(info.topic)));
       }
-      if (r.divider) return divider(r, colors, fontDelta, t);
+      if (r.divider) return divider(r, prefs, t);
       if (!r.sender) return div().id(r.id).px(16).py(5).text_size(12 + fontDelta).text_color(colors.muted).child(r.body);
       const name = contactLabel(r.sender) || r.name || r.sender;
       if (r.hiddenByPolicy) return v_flex().id(r.id).px(16).py(5).cursor_pointer()
@@ -1019,7 +1020,9 @@ export default class Timeline extends View {
           .child(div().role("status").accessibility_label(t("Poll ended") + ": " + r.body).child(t("Poll ended")))
           .child(senderName(r, name, fontDelta)).child(eventClock(r, 12 + fontDelta, colors, t)))
         .child(pollCard({...r, poll:r.pollEnd}, false, prefs, t));
-      const previous = index > 0 ? timelineItem(index - 1) : null;
+      // Reading a message must not split a sender group. A date still does.
+      let previous = index > 0 ? timelineItem(index - 1) : null;
+      if (previous?.divider === "read" && index > 1) previous = timelineItem(index - 2);
       const grouped = layout === "group" && continuesMessage(r, previous);
       const large = imageSize === "large", media = large ? r.largeImage : r.image;
        const visibleMedia = (media || r.attachment?.video) && mediaPreviewVisible(room, r.sender, r.eventId || "");
