@@ -565,6 +565,8 @@ With several threads cached, Chatrix used to leave Linden marked as edited while
 
 [`--edit-keys`](../scripts/edit_keys_journey.py) also checked two edits on a room message and a reply in a second thread. Removing Maple and Violet kept history open and restored Birch and Lily. Removing those last edits closed history and restored Willow and Iris under their original event IDs. The room and thread drafts survived. After restart, Bob removed Acorn remotely. Alice's room preview returned to Oak before she opened the thread.
 
+In Chatrix, [`--links`](../scripts/link_journey.py) opened Bob's older reply Lodestone through the registered `matrix:` handler. Bob edited it to Magnet while Alice was reading it. Alice could view the edit but had no Remove action. Before the fix, history stayed open after Bob removed Magnet. Now the dialog closes and the marker disappears. Alice read the redacted edit and the original thread relation back from Synapse. Bob received her next message Compass in the room without a thread relation.
+
 With both thresholds at 100 and Synapse paused, Bob at 50 could still delete the pending Tulip locally. Magnolia arrived once after reconnection.
 
 The runner saves 11 `pair-redaction-*.png` files in `CHATRIX_TEST_ARTIFACTS`, with Element on the left and Chatrix on the right. Each window uses Noto Sans at 1120 × 740. See `send` and `levels` for the selectors, `member-own`, `member-peer`, `live` and `thread` for the menus, `stale` and `refused` for the two denial paths, and `edit`, `restored-Laurel` and `restored-Cedar` for edit history and the surviving replies.
@@ -1388,6 +1390,16 @@ Widget placement follows [ExtensionsCard](https://github.com/element-hq/element-
 Element's [message search](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/Searching.ts) requests one event on either side of a match. Its [results view](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/structures/RoomSearchView.tsx) merges overlapping context. `--search` finds two decrypted messages in the open room with the homeserver paused. Their three neighbours appear in reading order, with the shared neighbour shown once. A homeserver search shows Archive entry 43 as context before 20 matches. Fetching the next page shows entry 23 before 40 matches.
 
 With **On this device** selected and the homeserver paused, the same test finds Aster between Lupin and Dahlia in another encrypted room. The default **Search all rooms** finds Amber in two unencrypted rooms and the encrypted workshop. Each match appears once.
+
+[`--search`](../scripts/context_edits_journey.py) also follows a device result from Encrypted workshop to the seventh of 65 messages in Outside space. In the first reproduction, Alice's laptop edited Redwood to Hemlock and then Cypress. Both edits fell outside the page around Redwood. Removing Cypress left it marked as edited on that page even though Message edits and Synapse showed only Hemlock and Redwood.
+
+The [focused event cache](../vendor/matrix-sdk/src/event_cache/caches/event_focused/sync.rs) now applies edits and redactions to loaded messages. When the server bundled only the latest edit with the original, removing it can require another read of the original event. The test counts Synapse search requests separately. No new search reached Synapse.
+
+The regression adds three earlier edits, Elmwood, Alder and Birch, then a sixth edit, Chestnut, while history is open. Removing Cypress kept Chestnut. The test pauses Chatrix while the laptop removes Chestnut and sends Juniper followed by Walnut. The first fix showed Juniper even though history showed Walnut last. Reading the original can reveal Walnut before sync delivers Juniper. The focused cache now orders incoming replacements by server timestamp and breaks ties by event ID.
+
+On resume the test expects Walnut. Removing Walnut and then Juniper should restore Juniper and then Hemlock. **Later messages** loads Elmwood and Archive entry 37 while Hemlock is still outside that page. **Return to live** shows Driftwood. Reopening Redwood's `matrix.to` link should still show Hemlock. A second page reaches the laptop's edits. Removing Elmwood keeps Hemlock. Removing Hemlock restores Birch. Removing Alder keeps Birch. Removing Birch closes history and clears the marker.
+
+Starting Chatrix with the same link restored Redwood and the room draft. Removing Redwood cleared the open search result and its accessible action. Escape showed Message removed between Archive entries 5 and 7.
 
 The notification background follows Matrix push rules independently of the green search term. `--search-index` checks both colors on Welcome after a cold start with Synapse stopped, then again with local indexing off.
 

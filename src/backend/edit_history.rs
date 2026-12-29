@@ -4,6 +4,7 @@ use matrix_sdk::{
     Room, deserialized_responses::TimelineEvent,
     room::{IncludeRelations, RelationsOptions},
     ruma::{EventId, events::relation::RelationType},
+    serde_helpers::extract_relation,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,6 +37,22 @@ impl State {
         self.edit_history.is_some()
     }
 
+    // A fresh /context assigns new row IDs. Only follow the same event in
+    // the main timeline. check_edit_history still checks visibility and power.
+    pub(super) fn rebind_context_edit_history(&mut self) {
+        let Some(mut target) = self.edit_history.take() else { return };
+        if self.selection.room == target.room
+            && !target.row.starts_with("thread-") && !target.row.starts_with("pin-")
+            && let Some(row) = self.timeline_rows().iter()
+                .find(|row| row.event_id.as_ref() == Some(&target.event_id))
+        {
+            target.row = row.id.clone();
+            self.edit_revision = self.edit_revision.wrapping_add(1);
+            target.revision = self.edit_revision;
+        }
+        self.edit_history = Some(target);
+    }
+
     pub(super) fn check_edit_history(&mut self) {
         let Some(mut target) = self.edit_history.take() else { return };
         if !self.room_switcher_open && self.profile.is_none()
@@ -66,13 +83,15 @@ impl State {
             .then_some(target.revision)
     }
 
-    // Redacting an intermediate version leaves the visible timeline row
-    // unchanged. Invalidate the open history even in that case.
+    // A late edit or an intermediate redaction can leave the visible
+    // version's timestamp unchanged. Refresh the open history anyway.
     pub(super) fn invalidate_edits(&mut self, response: &matrix_sdk::sync::SyncResponse) {
         let Some(target) = self.edit_history.as_mut() else { return };
         if let Some(update) = response.rooms.joined.get(target.room.as_str())
             && update.timeline.events.iter().any(|e|
-                e.raw().get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.redaction"))
+                e.raw().get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.redaction")
+                || matches!(extract_relation(e.raw()), Some((RelationType::Replacement, id))
+                    if id.as_str() == target.event_id))
         {
             self.edit_revision = self.edit_revision.wrapping_add(1);
             target.revision = self.edit_revision;

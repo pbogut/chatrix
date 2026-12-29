@@ -2235,10 +2235,14 @@ with ExitStack() as cleanup:
                 json.loads(alice.accessible_controls()) if b.startswith("Show message from ") and text in b), None))
             alice.press_button(name)
             return name
+        def type_query(query):
+            # The query shifts up within the 84 px header once a count appears.
+            alice.xdo("mousemove", "--window", alice.window, 540, 98, "click", 1)
+            alice.xdo("key", "ctrl+a", "type", query)
         def search(query):
             alice.press_button("Search this room")
-            alice.click("Find", left=440, right=800)
-            alice.xdo("type", query)
+            alice.button_bounds("Search all rooms")
+            type_query(query)
         bob = Desktop("bob", root, cleanup)
         bob.login()
         for body in ["Hawthorn", "Scarlet Primrose", "Heather", "Scarlet Poppy", "Foxglove"]:
@@ -2305,18 +2309,19 @@ with ExitStack() as cleanup:
         alice.see("Newest", left=440, right=800)
         alice.press_button("Close")
         print("PASS: a pin outside loaded history opened with neighbouring messages. Returning to live restored the newest message.", flush=True)
-        search("beginn")
-        alice.press_button("Search earlier messages")
-        def earlier_page():
-            controls = json.loads(alice.accessible_controls())
-            if any(b.startswith("Show message from ") and b.endswith(": Beginning") for b in controls):
-                return "found"
-            if "Search earlier messages" in controls:
-                return "more"
-        for _ in range(4):
-            if until("older search page", earlier_page) == "found": break
-            alice.accessible_controls("--press-if-present", "Search earlier messages")
-        result("Beginning")
+        def find_older(query, body):
+            search(query)
+            def earlier_page():
+                controls = json.loads(alice.accessible_controls())
+                if any(b.startswith("Show message from ") and b.endswith(": " + body) for b in controls):
+                    return "found"
+                if "Search earlier messages" in controls:
+                    return "more"
+            for _ in range(5):
+                if until("older search page", earlier_page) == "found": break
+                alice.accessible_controls("--press-if-present", "Search earlier messages")
+            result(body)
+        find_older("beginn", "Beginning")
         alice.see("Beginning", left=440)
         alice.see("Archive", left=440)
         assert not any(w["text"] == "Newest" and int(w["left"]) > 440 for w in alice.words())
@@ -2370,10 +2375,7 @@ with ExitStack() as cleanup:
         alice.press_button("Search this room")
         alice.press_button("Search all rooms")
         def global_search(term):
-            # The query shifts up within the 84 px header once a count appears.
-            alice.xdo("mousemove", "--window", alice.window, 540, 98, "click", 1)
-            alice.xdo("key", "ctrl+a")
-            alice.xdo("type", term)
+            type_query(term)
             alice.xdo("key", "Return")
         global_search("Archive")
         alice.see("20", left=440)
@@ -2414,7 +2416,11 @@ with ExitStack() as cleanup:
                 labels = json.loads(alice.accessible_controls("--text"))
                 return count in labels and not any(word in label for word in deleted for label in labels)
             until(f"{count} and no accessible text for {deleted}", updated)
-            assert int(alice.see(query, left=440)["top"]) < 140
+            # The same word also appears in the results. Wait for the header
+            # itself to be readable between cursor blinks.
+            until("unchanged search query " + query, lambda: any(
+                int(word["top"]) < 140 and word["text"].casefold() == query.casefold()
+                for word in alice.words(region=(440, 920), enlarged=True)))
             alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/redacted-{query}.png")
             assert search_requests() == submitted
 
@@ -2515,6 +2521,18 @@ with ExitStack() as cleanup:
         alice.see("UnsentDraft", left=440)
         assert alice.selected() == ROOM
         print("PASS: device search found Aster between Lupin and Dahlia in another encrypted room with the server paused. Opening it restored the room and its draft.", flush=True)
+        from context_edits_journey import run
+        alice.press_button("Outside space")
+        alice.see("Brambleberrypie", left=440)
+        # Ignoring and unignoring Bob clears the SDK's cached history.
+        find_older("Elmwood", "Elmwood")
+        try:
+            run(alice, SERVER, remote, alice.selected(), until, search, global_search, BINARY)
+            assert search_requests() == submitted
+        except AssertionError:
+            print(alice.accessible_controls("--text"), flush=True)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/context-failure.png")
+            raise
         sys.exit(0)
     if sys.argv[1:] == ["--message-sharing"]:
         from message_sharing_journey import run as check_message_sharing

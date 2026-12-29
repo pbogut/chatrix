@@ -457,11 +457,18 @@ impl Caches {
             pinned_events.handle_joined_room_update(timeline).await?;
         }
 
-        // Event-focused.
-        {
-            // An event-focused cache isn't listening to live update.
-            // Consequently, it is not interested by this kind of update.
-            let _ = event_focused;
+        // A focused page keeps its own copies of events, including bundled
+        // edits that may never have appeared in the live room cache.
+        if original_timeline.limited || !original_timeline.events.is_empty() {
+            let caches: Vec<_> = event_focused.read().await.values().cloned().collect();
+            for cache in caches {
+                Box::pin(cache.handle_sync(
+                    room,
+                    &original_timeline.events,
+                    original_timeline.limited,
+                    &internals.room_version_rules.redaction,
+                )).await?;
+            }
         }
 
         Ok(())

@@ -165,6 +165,11 @@ impl EventLinkedChunk {
         self.chunks.replace_item_at(position, event)
     }
 
+    /// Insert a late relation before a previously received one.
+    pub(super) fn insert_event_at(&mut self, position: Position, event: Event) -> Result<(), Error> {
+        self.chunks.insert_items_at(position, [event])
+    }
+
     /// The UI drops its unedited snapshot once a local edit is acknowledged.
     /// Replay the cached original after a replacement is redacted so the UI
     /// reapplies any surviving edits, even when there are none left.
@@ -440,7 +445,7 @@ impl EventLinkedChunk {
         reached_start
     }
 
-    /// Add events from a forwards paginatino for this linked chunk by updating
+    /// Add events from a forwards pagination for this linked chunk by updating
     /// the in-memory linked chunk with the results.
     ///
     /// This is similar to [`Self::push_backwards_pagination_events`] but for
@@ -463,7 +468,11 @@ impl EventLinkedChunk {
         new_gap: Option<Gap>,
         events: &[Event],
     ) -> bool {
-        // First, replace the gap (if any) or append events.
+        // A focused timeline may already have live relations beyond the gap.
+        // Keep them after this page and its continuation token.
+        let live_start = next_gap_id.and_then(|id| {
+            self.chunks().skip_while(|c| c.identifier() != id).nth(1).map(|c| c.first_position())
+        });
         if let Some(gap_id) = next_gap_id {
             // There is a gap at the back, replace it with the new events.
             trace!("replacing next gap with forward-paginated events");
@@ -479,7 +488,11 @@ impl EventLinkedChunk {
         // Insert the new gap at the back if needed.
         let reached_end = new_gap.is_none();
         if let Some(new_gap) = new_gap {
-            self.chunks.push_gap_back(new_gap);
+            if let Some(pos) = live_start {
+                self.chunks.insert_gap_at(new_gap, pos).expect("first live event after the gap");
+            } else {
+                self.chunks.push_gap_back(new_gap);
+            }
         }
 
         trace!(?reached_end, "finished handling network forward-pagination");
@@ -539,9 +552,10 @@ impl EventLinkedChunk {
         })
     }
 
-    /// Return the last chunk as a gap, if it's one.
-    pub fn last_chunk_as_gap(&self) -> Option<(ChunkIdentifier, Gap)> {
-        self.rchunks().next().and_then(|chunk| {
+    /// The forward gap separates loaded history from any live relations.
+    /// The first chunk can only hold the backward token.
+    pub fn forward_gap(&self) -> Option<(ChunkIdentifier, Gap)> {
+        self.chunks().skip(1).find_map(|chunk| {
             if let ChunkContent::Gap(gap) = chunk.content() {
                 Some((chunk.identifier(), gap.clone()))
             } else {

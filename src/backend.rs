@@ -4611,12 +4611,19 @@ impl Actor {
                         && let Some(rows) = source.rows(s)
                     {
                         let changes = batch.len();
+                        let mut replaced = false;
                         for diff in batch {
+                            use matrix_sdk_ui::eyeball_im::VectorDiff;
+                            replaced |= matches!(diff, VectorDiff::Clear | VectorDiff::Reset { .. });
                             diff.map(|item| make_row(&item, &handle.media))
                                 .apply(rows);
                         }
                         if debug {
                             tracing::debug!(target:"chatrix::debug", "timeline: {changes} changes, {} rows", rows.len());
+                        }
+                        // Reloading /context after a gap replaces previously paged history.
+                        if replaced && matches!(source, RowSource::Main(_)) && s.navigation.historical {
+                            s.rebind_context();
                         }
                         handle.media.stop_replaced_audio(s);
                     }

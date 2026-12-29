@@ -192,6 +192,29 @@ def links(alice, bob, api, until):
     subprocess.run(["gio", "open", "matrix:roomid/" + quote(room[1:], safe=":") + "/e/" + quote(reply[1:], safe="")], check=True, env=env)
     alice.see("Lodestone", left=440)
     alice.see("live", left=440)
+    edit = api(bob, path+"magnet", "PUT", {
+        "msgtype":"m.text", "body":"* Magnet",
+        "m.new_content":{"msgtype":"m.text", "body":"Magnet"},
+        "m.relates_to":{"rel_type":"m.replace", "event_id":reply},
+    })["event_id"]
+    alice.see("Magnet", left=440)
+    x, y, w, h = alice.edit_marker(440, 1120)
+    alice.xdo("mousemove", "--window", alice.window, x + w//2, y + h//2, "click", 1)
+    alice.button_bounds("Close message edits")
+    alice.see("Original", left=740, right=930)
+    assert not any(name.startswith("Remove edit at ") for name in json.loads(alice.accessible_controls("--text")))
+    base = "rooms/" + quote(room, safe="")
+    api(bob, base + "/redact/" + quote(edit, safe="") + "/remove-magnet", "PUT", {})
+    assert api(alice, base + "/event/" + quote(edit, safe=""))["content"] == {}
+    restored = api(alice, base + "/event/" + quote(reply, safe=""))["content"]
+    assert restored["body"] == "Lodestone" and restored["m.relates_to"]["event_id"] == event
+    until("thread edit history closed", lambda: "Close message edits" not in json.loads(alice.accessible_controls()))
+    alice.see("Lodestone", left=440)
+    alice.button_bounds("Return to live")
+    assert not any("Magnet" in s or s.startswith("Edited at ") or s == "Click to view edits"
+                   for s in json.loads(alice.accessible_controls("--text")))
+    alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/restored-thread-link.png")
+    print("PASS: Alice could inspect Magnet without Remove. Bob's redaction restored Lodestone at the linked thread reply.", flush=True)
     alice.send("Compass")
     alice.see("Compass", left=440)
     history = "rooms/" + quote(room, safe="") + "/messages?dir=b&limit=4"

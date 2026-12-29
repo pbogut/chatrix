@@ -661,6 +661,8 @@ Element kept stale Remove actions until Bob reopened the menu or edit history. C
 
 `--edit-keys` kept history open for Birch in the room and Lily in a second thread. Removing those last edits restored Willow and Iris and kept the drafts. After restart, a remote edit removal changed the room preview from Acorn to Oak before the thread opened. `--message-source` checked that removing the intermediate encrypted edit Clementine kept Mandarin and the original in history.
 
+In `--links`, Alice opened an older thread reply by Matrix URI. She could inspect Bob's edit Magnet but could not remove it. Bob removed it remotely. History closed, Lodestone lost its edited marker and the next room message had no thread relation.
+
 Both clients kept the moderator's own-only permission after restart. With Synapse paused and neither permission, Bob cancelled Tulip locally. Magnolia arrived once. The wider Roles & Permissions checklist remains open.
 
 `--visual` measured Mute, Remove messages, Remove from room, Ban from room and Ignore in both themes. Element and Chatrix placed the 277 × 40 px actions at x=817 and y=676, 716, 756, 796 and 861 before scrolling. The captures also check the red text and icons in each row.
@@ -857,6 +859,8 @@ With `Ledger` staged in the room, Bob pasted an image into the thread, dropped `
 While the Amber results were open, `--search` ignored Bob from a second device. His encrypted and plaintext matches disappeared along with their context. Alice's match stayed visible. Unignore restored both matches without another search.
 
 In `--search`, redacting the edit Copper Sycamore restored one match for the original Amber Sycamore. Redacting the original and the encrypted neighbour Foxglove left Sequoia and Persimmon in the open Amber results. Device-only search dropped Zinnia and the shared neighbour Dahlia after reconnecting. The deleted text disappeared from the accessibility tree. Both queries stayed in place, Synapse received no further search requests, and opening Sequoia and Aster kept the drafts.
+
+[`--search`](scripts/context_edits_journey.py) also opens Cypress from another room by device search. Removing Cypress keeps the live edit Chestnut. While Chatrix is paused the laptop removes Chestnut and sends Juniper and Walnut. The test checks that Walnut wins, then removes both edits and checks Hemlock in history, the timeline and room search. After paging forward and returning to live, the original permalink still shows Hemlock. Across two pages of edits, removing Elmwood keeps Hemlock, removing Hemlock restores Birch and removing Alder keeps Birch. Removing Birch restores Redwood without the marker, including after restart. Removing Redwood clears its accessible search result. Both room drafts survive and Synapse sees no extra search requests.
 
 With Synapse paused, `--search` measured one 30 px picture for Bob's five messages in room search. Device search showed the Encrypted workshop heading, date, Bob's cached name and picture, and `Ultramarine Aster` between Lupin and Dahlia. End scrolled the final context row into view and showed its clock.
 

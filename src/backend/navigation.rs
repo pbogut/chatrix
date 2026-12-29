@@ -584,6 +584,24 @@ impl State {
         Some(self.menu_row(room, &event, thread)?.id.clone())
     }
 
+    // A replacement /context page can assign new row IDs to the same events.
+    pub(super) fn rebind_context(&mut self) {
+        self.navigation.at_start = false;
+        self.navigation.at_end = false;
+        if let Some(event) = self.navigation.event.clone() {
+            if let Some(row) = self.timeline_rows().iter()
+                .find(|r| r.event_id.as_ref() == Some(&event)).map(|r| r.id.clone())
+            {
+                if self.navigation.target.as_ref() != Some(&row) {
+                    self.navigation.reveal(row, event, self.navigation.viewport_fraction);
+                }
+            } else {
+                self.navigation.clear_target();
+            }
+        }
+        self.rebind_context_edit_history();
+    }
+
     fn event_row(&self, room: &str, event: &EventId) -> Option<String> {
         if self.selection.room != room {
             return None;

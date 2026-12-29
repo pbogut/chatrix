@@ -207,10 +207,22 @@ if sys.argv[5:] == ["--pin-media"]:
     seed(server, tokens[0], outside, api)
 for i in range(65):
     body = "Beginning" if i == 0 else "Newest" if i == 64 else f"Archive entry {i}"
+    if sys.argv[5:] == ["--search"] and i == 6:
+        body = "Redwood"
     if sys.argv[5:] == ["--layout"] and 0 < i < 64:
         body = f"Archive{i:02}"
     sent = api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
         {"msgtype": "m.text", "body": body}, tokens[0])
+    if sys.argv[5:] == ["--search"]:
+        if i == 6:
+            redwood = sent["event_id"]
+        if i == 30:
+            # The first forward page crosses this edit but not the laptop's later ones.
+            api("PUT", "rooms/" + quote(outside, safe="") + "/send/m.room.message/seed-elm", {
+                "msgtype": "m.text", "body": "* Elmwood",
+                "m.new_content": {"msgtype": "m.text", "body": "Elmwood"},
+                "m.relates_to": {"rel_type": "m.replace", "event_id": redwood},
+            }, tokens[0])
     if i == 0 and sys.argv[5:] in (["--search"], ["--layout"]):
         api("PUT", "rooms/" + quote(outside, safe="") + "/state/m.room.pinned_events",
             {"pinned":[sent["event_id"]]}, tokens[0])
