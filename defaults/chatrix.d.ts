@@ -80,6 +80,8 @@ declare module "chatrix" {
   export interface RoomAccess {
     /** replaced requires a joined successor with a matching creation predecessor. */
     tombstone: {replacementRoom: string | null; replaced: boolean} | null;
+    /** Current power to send m.room.tombstone. */
+    canUpgrade: boolean;
     elementCall: boolean | null; canChangeElementCall: boolean;
     join: string; history: string; guests: boolean; encrypted: boolean | null; knockSupported: boolean;
     canEditTopic: boolean; canEditAvatar: boolean; canEditCanonicalAlias: boolean;

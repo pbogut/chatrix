@@ -955,7 +955,11 @@ At 640 × 740 the saved workshop picture had shrunk to 53 px wide. `--room-tabs`
 
 `--poll-tabs` compared [Polls](docs/element-controls.md#room-settings--polls) in the same DM at 1120, 640 and 600 px. Both clients kept Polls selected in Active polls, Past polls and detail. At 480 px tall, Chatrix restored focus to Iris at y=293 after scrolling to View poll in timeline and back. A personal header opened the DM's polls without leaving the workshop. The unsaved DM rename survived switches through Roles & Permissions and the workshop draft survived Escape.
 
-`--room-settings` opened Security & Privacy from the encryption warning, checked that confirmation hid the tabs and verified the next encrypted message on the other device. Disabling Advanced removed it in both dialogs. Advanced still needs persistent tabs in both. Rooms also need them on Voice & Video and Bridges.
+`--room-settings` opened Security & Privacy from the encryption warning, checked that confirmation hid the tabs and verified the next encrypted message on the other device. Disabling Advanced removed it in both dialogs. Rooms still need persistent tabs on Voice & Video and Bridges.
+
+[`--room-tabs`](docs/element-controls.md#room-and-space-settings--advanced) kept the room and space tabs visible on Advanced at 1120, 640 and 600 px wide, at heights of 740 and 560 px. With Noto Sans, Element Desktop 1.12.25 kept its labels and scrolled horizontally at the two narrower widths. Chatrix gave Copy ID 638, 258 and 426 px respectively. Direct entry to the DM kept the workshop selected and both drafts intact. With Advanced disabled the same request opened General.
+
+`--upgrade` held Bob's sync while Alice upgraded. Refresh information found the replacement and Bob opened it. A late 403 stayed out of a new visit. Revoking Bob's permission stopped him from upgrading even before sync. Retrying a failed unlink wrote only the missing change. The room and space predecessors led back to the original IDs.
 
 Account, Sessions, Appearance, Notifications, Preferences, Keyboard, Sidebar, Security & Privacy, Encryption and Help & About share persistent [user settings tabs](docs/element-controls.md#user-settings-navigation). Labs and Ignored users use the same tabs when available. `--keyboard` checks All settings, Ctrl+/, keyboard and pointer switches, and Back to settings. It measures 220 × 40 px tabs at 1120 px and 40 × 40 px icons at 640 px. The Sessions list has 638 and 466 px for content at those widths.
 

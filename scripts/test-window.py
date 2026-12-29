@@ -1700,6 +1700,9 @@ with ExitStack() as cleanup:
     elif sys.argv[1:] == ["--element-previews"]:
         import room_media_journey
         media_proxy = room_media_journey.login(alice, SERVER, cleanup)
+    elif sys.argv[1:] == ["--upgrade"]:
+        from advanced_journey import AdvancedProxy
+        owner_proxy = AdvancedProxy(alice, SERVER)
     else:
         alice.login()
     if sys.argv[1:] == ["--section-keys"]:
@@ -2987,7 +2990,10 @@ with ExitStack() as cleanup:
         sys.exit(0)
     if sys.argv[1:] in (["--upgrade"], ["--upgrade-commands"]):
         bob = Desktop("bob", root, cleanup)
-        bob.login()
+        if sys.argv[1:] == ["--upgrade"]:
+            peer_proxy = AdvancedProxy(bob, SERVER)
+        else:
+            bob.login()
         def request(path, body=None, method=None):
             headers = {"Authorization":"Bearer " + alice.session()["session"]["access_token"], "Content-Type":"application/json"}
             data = None if body is None else json.dumps(body).encode()
@@ -3013,14 +3019,35 @@ with ExitStack() as cleanup:
             desktop.see("Recommended")
             desktop.press_button("Copy ID")
             assert desktop.run("xclip", "-selection", "clipboard", "-o").stdout == ROOM
-        assert not any(w["text"].lower() == "upgrade" for w in bob.words(True, enlarged=True))
+        assert "Upgrade" not in json.loads(bob.accessible_controls())
+        peer_proxy.permissions(bob, ROOM, target, request, state, until)
+        alice.xdo("windowsize", "--sync", alice.window, 640, 560)
         alice.press_button("Upgrade")
+        tabs = json.loads(alice.accessible_controls("--tabs"))
+        assert [name for name, selected, *_ in tabs if selected] == ["Advanced"]
+        def visible_review(label):
+            x, y, w, h = alice.button_bounds(label)
+            return 324 <= x and x + w <= 582 and 135 <= y and y + h <= 528
+        assert not visible_review("Cancel")
+        alice.focus_button("Back to General")
+        alice.xdo("key", "Page_Down")
+        until("paged to Cancel", lambda: visible_review("Cancel"))
+        alice.xdo("mousemove", "--window", alice.window, 410, 410, "click", "--repeat", 10, 4)
+        until("wheel returned to navigation", lambda: visible_review("Back to General"))
+        alice.focus_button("Copy ID")
+        alice.xdo("key", "Tab", "Tab")
+        until("Tab revealed the invitation choice", lambda: visible_review("Invite members to the replacement: on"))
+        assert json.loads(alice.accessible_controls("--tabs")) == tabs
         alice.press_button("Invite members to the replacement: on")
         alice.press_button("Report a problem")
         until("local diagnostic archive offered", lambda: "Download logs" in json.loads(alice.accessible_controls()))
+        assert not json.loads(alice.accessible_controls("--tabs"))
         assert "Send logs" not in json.loads(alice.accessible_controls())
         alice.press_button("Back to upgrade")
         until("report kept the invitation choice", lambda: "Invite members to the replacement: off" in json.loads(alice.accessible_controls()))
+        assert visible_review("Back to General") and "Back to General" in json.loads(alice.accessible_controls("--focused"))
+        alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+        print("PASS: Advanced stayed selected while paging, wheeling and tabbing at 640 × 560. Report return restored visible focus.", flush=True)
         alice.press_button("Cancel")
         try:
             state(ROOM, "m.room.tombstone")
@@ -3029,20 +3056,23 @@ with ExitStack() as cleanup:
             assert error.code == 404
         alice.press_button("Upgrade")
         until("fresh upgrade includes invitations by default", lambda: "Invite members to the replacement: on" in json.loads(alice.accessible_controls()))
-        alice.press_button("Confirm upgrade to " + target)
-        until("replacement room available", lambda: "Open replacement" in json.loads(alice.accessible_controls()))
+        peer_proxy.sync.clear()
+        owner_proxy.confirm(alice, ROOM, target, until)
         room = state(ROOM, "m.room.tombstone")["replacement_room"]
         for user in ["@bob:chatrix.test", "@charlie:chatrix.test"]:
             assert state(room, "m.room.member", user)["membership"] == "invite"
         assert state(room, "m.room.create")["room_version"] == target
         predecessor = state(room, "m.room.create")["predecessor"]
         assert predecessor["room_id"] == ROOM
+        owner_proxy.retry_links(alice, ROOM, room, until)
+        peer_proxy.replacement(bob, ROOM, room, until)
+        assert state(room, "m.room.member", "@bob:chatrix.test")["membership"] == "join"
         alice.press_button("Open replacement")
         until("opened the replacement", lambda: alice.selected() == room)
         advanced(alice)
         alice.press_button("Copy ID")
         assert alice.run("xclip", "-selection", "clipboard", "-o").stdout == room
-        alice.click("predecessor")
+        alice.press_button("Open predecessor")
         until("returned to the old timeline", lambda: alice.selected() == ROOM)
         if predecessor.get("event_id"):
             alice.see("live", left=440)
@@ -3059,12 +3089,20 @@ with ExitStack() as cleanup:
         alice.press_button("Confirm upgrade to " + target)
         alice.press_button("Open replacement")
         new_space = state(space, "m.room.tombstone")["replacement_room"]
-        assert state(new_space, "m.room.create")["type"] == "m.space"
+        create = state(new_space, "m.room.create")
+        assert create["type"] == "m.space" and create["room_version"] == target
+        assert create["predecessor"]["room_id"] == space
+        assert owner_proxy.posts == [(ROOM, target), (space, target)]
         until("selected the replacement space", lambda: selected_space() == new_space)
         assert state(new_space, "m.space.child", room)["via"]
         assert not any(e["type"] == "m.room.member" and e["state_key"] == "@bob:chatrix.test"
                        for e in request("rooms/" + quote(new_space, safe="") + "/state"))
         print("PASS: the replacement room invited both Bob and the pending invitee Charlie. Turning invitations off for the space left Bob uninvited there.", flush=True)
+        assert alice.selected() == ROOM
+        alice.space_menu("Space settings")
+        alice.press_button("Advanced")
+        alice.press_button("Open predecessor")
+        until("returned to the original space", lambda: selected_space() == space)
         assert alice.selected() == ROOM
         print("PASS: upgraded an unstable room and its parent space; preserved child links, opened the replacement and returned to predecessor history", flush=True)
         outside = next(r for r in request("joined_rooms")["joined_rooms"] if state(r, "m.room.name")["name"] == "Outside space")
@@ -3078,12 +3116,12 @@ with ExitStack() as cleanup:
         alice.click("Conservatory", left=70, right=438)
         advanced(alice)
         alice.see("federate")
-        alice.click("predecessor")
+        alice.press_button("Open predecessor")
         alice.see("Snowberry", left=440, right=800)
         alice.see("live", left=440)
         print("PASS: Advanced identified a non-federating room and opened the event named by its predecessor in timeline context.", flush=True)
         from join_rule_upgrade_journey import run as check_join_upgrades
-        check_join_upgrades(alice, bob, SERVER, request, state, until)
+        check_join_upgrades(alice, bob, SERVER, request, state, until, owner_proxy)
         sys.exit(0)
     if sys.argv[1:] == ["--addresses"]:
         bob = Desktop("bob", root, cleanup)
@@ -5247,6 +5285,18 @@ with ExitStack() as cleanup:
         alice.xdo("type", "Pending topic")
         alice.check_focused_text("Pending topic")
         alice.button_bounds("Save changes")
+        alice.press_button("Advanced")
+        alice.press_button("Refresh information")
+        alice.button_bounds("Copy ID")
+        alice.press_button("Back to General")
+        alice.button_bounds("Save changes")
+        alice.xdo("mousemove", "--window", alice.window, 560, 585, "click", "--repeat", 12, 5)
+        alice.click("Name", 28)
+        alice.check_focused_text("Pending")
+        alice.click("topic", 28)
+        alice.check_focused_text("Pending topic")
+        assert alice.selected() == ROOM and room_state() == original
+        print("PASS: Advanced refresh and Back kept the pending name and topic without writing either.", flush=True)
         alice.xdo("key", "Escape")
         alice.see("Unsaved", left=440)
         general(alice)

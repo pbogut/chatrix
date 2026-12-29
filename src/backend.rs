@@ -1537,6 +1537,22 @@ impl Actor {
                     });
                     continue;
                 }
+                // A slow Advanced refresh must not delay sync or a new tab.
+                // Keep upgrades and link writes on the serial command path.
+                Event::Request(Command::Room(RoomAction::Version { room, action, .. }), Some(reply), None)
+                    if matches!(action.as_str(), "read" | "refresh") =>
+                {
+                    let client = self.account.as_ref().map(|a| a.client.clone());
+                    tokio::spawn(async move {
+                        let result = async {
+                            let room = client.context("sign in first")?
+                                .get_room(&RoomId::parse(room)?).context("room not found")?;
+                            versions::version_page(&room, &action, "", false, None, &[]).await
+                        }.await;
+                        let _ = reply.send(result);
+                    });
+                    continue;
+                }
                 // A slow invite or kick must not block sync, another request or
                 // the next visit to People. Leave guest rejection and unban
                 // confirmation on the normal room command path.

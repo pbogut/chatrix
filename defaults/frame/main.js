@@ -675,15 +675,16 @@ export default class Account extends View {
     }
     cx.notify();
   }
-  readVersion(cx) {
+  readVersion(cx, mode = "read") {
+    if (this.busy && mode === "refresh") return;
     const id = this.editor.id;
-    const page = this.versionPage = {loading:true};
+    const page = this.versionPage = {loading:true, revision:details(id).roomStateRevision};
     this.version = null; this.confirmUpgrade = false;
     this.error = this.info = "";
     cx.notify();
     cx.spawn(async cx => {
       try {
-        const result = await perform("roomVersion", id, "read", "");
+        const result = await perform("roomVersion", id, mode, "");
         if (this.versionPage !== page) return;
         this.version = result;
       } catch (e) {
@@ -1536,6 +1537,12 @@ export default class Account extends View {
           && (!this.readingHelp || this.about === about))
           this.error = String(err.message ?? err);
         if (action === "createRoom" && this.newRoom?.join === "public") this.newRoom.address.focus();
+        if (action === "roomVersion" && args[1] === "upgrade") {
+          // A lost response can mean the server already created the room.
+          this.version = null; this.confirmUpgrade = false;
+          this.roomTabs.body.scroll_to_y(0);
+          this.settingsBack.focus();
+        }
         if ((action === "memberRoles" || action === "permissions") && args.length > 1) {
           this.returnToRoles(cx);
         }
@@ -1632,6 +1639,20 @@ export default class Account extends View {
     }
     const p = s.presentation, c = p.colors;
     const roomSettings = this.editor?.target === "room" ? roomAccess(this.editor.id) : null;
+    if (this.versionPage && !this.upgradeCommand && !this.busy) {
+      if (!roomSettings && !this.versionPage.left) {
+        this.versionPage = {left:true};
+        this.version = null;
+        this.error = "You are no longer in this room.";
+      } else if (this.version && !this.accessUpgrade && this.versionPage.revision !== s.roomStateRevision) {
+        // A refresh can be ahead of sync. Use it until the next room
+        // snapshot, even when sync batches a grant and its revocation.
+        this.versionPage.revision = s.roomStateRevision;
+        this.version.canUpgrade = roomSettings.canUpgrade;
+      }
+      if (!this.version?.canUpgrade || roomSettings?.tombstone ||
+          (this.accessUpgrade && (!roomSettings?.canJoinRule || !roomSettings.canUpgrade))) this.confirmUpgrade = false;
+    }
     if (this.rolesPage && !roomSettings && !this.busy && !this.rolesPage.left) {
       this.rolesPage = {left:true};
       this.membership = this.roles = this.permissions = null;
@@ -4017,9 +4038,13 @@ export default class Account extends View {
         .child(accountButton("back-chat", "Back to chat", () => closeSettings())));
       add(div().role("heading").aria_level(2).accessibility_label(title).font_semibold().child(title));
       if (roomTab) {
-        add(accountButton("version-refresh", "Refresh information", cx => this.readVersion(cx))
-          .disabled(!!(this.busy || this.versionPage.loading)));
+        add(accountButton("version-refresh", "Refresh information", cx => this.readVersion(cx, "refresh"))
+          .disabled(!!(this.busy || this.versionPage.loading || !roomSettings)));
         if (this.versionPage.loading) add(statusLabel(t("Working…")));
+      }
+      if (this.error || this.info) {
+        inlineError = true;
+        add(statusLabel(this.error || this.info).when(!!this.error, el => el.text_color(c.criticalText)));
       }
       if (v) {
         const paragraph = text => label(text).role("paragraph").accessibility_label(text);
@@ -4032,7 +4057,7 @@ export default class Account extends View {
           action("replacement", "Open replacement", cx => this.run(cx, "visitRoom", v.successor));
           if (v.inviteError) add(label("Upgraded, but invitations could not be completed: " + v.inviteError));
           if (v.linkError) add(label("Upgraded, but some space links could not be updated: " + v.linkError));
-          action("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", ""));
+          action("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", v.successor));
         } else if (v.recommended) {
           add(label((command ? "Requested version: " : "Recommended version: ") + v.target));
           if (this.confirmUpgrade) {
@@ -4049,7 +4074,7 @@ export default class Account extends View {
             action("cancel-upgrade", "Cancel", command ? () => closeSettings() : rule ? back : cx => {
               this.confirmUpgrade = false; cx.notify();
             });
-          } else if (v.canUpgrade) action("upgrade", "Upgrade", cx => {
+          } else if (roomTab && v.canUpgrade && !roomSettings?.tombstone) action("upgrade", "Upgrade", cx => {
             this.inviteAfterUpgrade = v.offerInvites; this.confirmUpgrade = true; cx.notify();
           });
         }

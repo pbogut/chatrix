@@ -46,6 +46,8 @@ def run(alice, bob, server, request, state, until):
     cmd = "/upgraderoom 12 " + bob_id
     command(alice, cmd)
     alice.see("creators")
+    assert not json.loads(alice.accessible_controls("--tabs"))
+    assert "Refresh information" not in json.loads(alice.accessible_controls())
     alice.press_button("Cancel")
     assert alice.selected() == original and no_replacement(original)
 

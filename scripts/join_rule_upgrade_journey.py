@@ -3,23 +3,41 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 
-def run(alice, bob, server, request, state, until):
-    original = request("createRoom", {"name":"Cloister", "room_version":"6"})["room_id"]
+def run(alice, bob, server, request, state, until, proxy):
+    charlie = "@charlie:chatrix.test"
+    original = request("createRoom", {"name":"Cloister", "room_version":"6", "invite":[charlie]})["room_id"]
     alice.click("Cloister", left=70, right=438)
     until("opened version 6 room", lambda: alice.selected() == original and
           "Room info: Cloister" in json.loads(alice.accessible_controls()))
     alice.press_button("Open room settings")
     alice.press_button("Security & Privacy")
     alice.press_button("Ask to join (upgrade required)")
+    alice.button_bounds("Cancel")
+    assert not json.loads(alice.accessible_controls("--tabs"))
+    assert "Refresh information" not in json.loads(alice.accessible_controls())
+    alice.press_button("Invite members to the replacement: on")
+    alice.press_button("Report a problem")
+    alice.button_bounds("Download logs")
+    alice.press_button("Back to upgrade")
+    alice.button_bounds("Invite members to the replacement: off")
     alice.press_button("Cancel")
+    alice.button_bounds("Ask to join (upgrade required)")
+    assert [name for name, selected, *_ in json.loads(alice.accessible_controls("--tabs")) if selected] == ["Security & Privacy"]
     old_state = request("rooms/" + quote(original, safe="") + "/state")
     assert not any(e["type"] == "m.room.tombstone" for e in old_state)
 
     def upgrade(rule, version, previous):
         alice.press_button(rule + " (upgrade required)")
+        alice.button_bounds("Invite members to the replacement: on")
         if rule == "Space members":
             alice.see("administrators")
+        else:
+            proxy.sync.clear()
+            request("rooms/" + quote(original, safe="") + "/kick", {"user_id": charlie})
         alice.press_button("Confirm upgrade to " + version)
+        if previous == original:
+            until("upgrade submitted before sync", lambda: (original, version) in proxy.posts)
+            proxy.sync.set()
         next_room = until("opened replacement for " + rule, lambda: alice.selected() if alice.selected() != previous else None)
         assert state(previous, "m.room.tombstone")["replacement_room"] == next_room
         assert state(next_room, "m.room.create")["room_version"] == version
@@ -27,6 +45,9 @@ def run(alice, bob, server, request, state, until):
         return next_room
 
     knocking = upgrade("Ask to join", "7", original)
+    assert not any(e["type"] == "m.room.member" and e["state_key"] == charlie
+                   for e in request("rooms/" + quote(knocking, safe="") + "/state"))
+    print("PASS: the upgrade skipped Charlie's withdrawn invitation before sync.", flush=True)
     alice.press_button("Ask to join")
     until("new room permits knocks", lambda: state(knocking, "m.room.join_rules")["join_rule"] == "knock")
     def peer(path, body, method="POST"):
