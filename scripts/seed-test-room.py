@@ -222,6 +222,22 @@ for i in range(65):
         body = f"Archive{i:02}"
     sent = api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
         {"msgtype": "m.text", "body": body}, tokens[0])
+    if sys.argv[5:] == ["--edit-pages"] and i == 20:
+        maple = api("PUT", path + "send/m.room.message/maple", {"msgtype":"m.text", "body":"Maple"}, bridge)
+        # A removed edit in Maple's historical page, before Alice's first sync.
+        fir = api("PUT", path + "send/m.room.message/fir?ts=1700000000099", {
+            "msgtype":"m.text", "body":"* Fir",
+            "m.new_content":{"msgtype":"m.text", "body":"Fir"},
+            "m.relates_to":{"rel_type":"m.replace", "event_id":maple["event_id"]},
+        }, bridge)
+        api("PUT", path + "redact/" + quote(fir["event_id"], safe="") + "/fir", {}, bridge)
+    if sys.argv[5:] == ["--edit-pages"] and i == 38:
+        for rank, word in enumerate(("Aspen", "Walnut", "Poplar", "Hazel", "Juniper")):
+            api("PUT", path + f"send/m.room.message/{word}?ts={1700000000100 + rank}", {
+                "msgtype":"m.text", "body":"* " + word,
+                "m.new_content":{"msgtype":"m.text", "body":word},
+                "m.relates_to":{"rel_type":"m.replace", "event_id":maple["event_id"]},
+            }, bridge)
     if sys.argv[5:] == ["--edit-pages"] and i in (5, 35):
         # Backwards from Newest, the first 40-event page has Alder. The
         # second has the two tied edits and the original. Cypress is newest.

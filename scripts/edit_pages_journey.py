@@ -1,13 +1,54 @@
 """Open a permalink, then page backwards over replacements before their parent."""
 import json
 import os
-from urllib.parse import quote
+from threading import Event
+from time import monotonic
+from urllib.parse import quote, unquote
+from urllib.request import Request, urlopen
 
 from devtools_journey import matrix
+from room_loading_journey import matrix_proxy
 
 
 def run(app, server, binary, until, cleanup):
-    app.login()
+    reads = []
+    responses = []
+    contexts = []
+    history_pages = []
+    held, release, returning = Event(), Event(), Event()
+    started = 0
+
+    def intercept(path, body):
+        nonlocal started
+        if "/context/" in path:
+            contexts.append(path)
+        if history_pages and unquote(path).endswith("/relations/" + original + "/m.replace"):
+            return 200, history_pages.pop()
+        if responses and unquote(path).endswith("/event/" + original):
+            response = responses.pop(0)
+            reads.append(response)
+            if response == "fail":
+                return {"errcode":"M_UNKNOWN", "error":"Parent unavailable"}
+            if response == "hold":
+                started = monotonic()
+                held.set()
+                assert release.wait(4)
+                returning.set()
+                return 200, stale
+            if response == "stale":
+                return 200, stale
+            if response == "wrong room":
+                return 200, wrong_room
+            if response == "wrong sender":
+                return 200, wrong_sender
+            if response == "historical":
+                return 200, historical
+            if response == "malformed":
+                return 200, malformed
+            assert response == "fresh", response
+
+    app.login(server=matrix_proxy(server, cleanup, intercept))
+    cleanup.callback(release.set)
     app.type_message("WorkshopDraft")
     app.all_rooms()
     app.click("Outside", left=70, right=438)
@@ -24,7 +65,10 @@ def run(app, server, binary, until, cleanup):
     def capture(name):
         app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/" + name + ".png")
 
-    events = {e["content"].get("body"): e for e in api("messages?dir=b&limit=100")["chunk"]}
+    messages = api("messages?dir=b&limit=100")["chunk"]
+    events = {e["content"].get("body"): e for e in messages}
+    fir = next(e for e in messages if e["origin_server_ts"] == 1700000000099)
+    assert fir["content"] == {} and "redacted_because" in fir["unsigned"]
     original = events["Redwood"]["event_id"]
     anchor = events["Newest"]["event_id"]
     tied = sorted(["Birch", "Cedar"], key=lambda w: events["* " + w]["event_id"], reverse=True)
@@ -43,25 +87,31 @@ def run(app, server, binary, until, cleanup):
         app.press_button("Search earlier messages")
     app.press_button(match)
 
-    def check(word):
-        app.button_bounds("Return to live")
+    def selected(word):
         body = app.see(word, left=440)
         # The hover background can cover the middle of the selected row.
-        assert app.color_area((38, 40, 45), f"40x10+1040+{body['top']}") > 350
+        return app.color_area((38, 40, 45), f"40x10+1040+{body['top']}") > 350
+
+    def check(word, base="Redwood"):
+        app.button_bounds("Return to live")
+        until("highlighted " + word, lambda: selected(word))
         app.see("ForestDraft", left=440)
         assert app.selected() == room
         capture("timeline-" + word)
         parent = api("event/" + quote(original, safe=""))
-        assert parent["event_id"] == original and parent["content"]["body"] == "Redwood"
-        print("Displayed", word, "original Redwood", original, flush=True)
-        if word == "Redwood":
+        assert parent["event_id"] == original and parent["content"]["body"] == base
+        print("Displayed", word, "original", base, original, flush=True)
+        if word == base:
             assert not any(label.startswith("Edited at ") or label == "Click to view edits"
                            for label in json.loads(app.accessible_controls()))
             return
         x, y, w, h = app.edit_marker(440, 1120)
         app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
         app.button_bounds("Close message edits")
-        app.see("Redwood", left=240, right=480)
+        if word == "Cypress":
+            app.press_button("Earlier edits")
+            assert not history_pages
+        app.see(base, left=240, right=480)
         capture("history-" + word)
         remaining = versions[versions.index(word):]
         assert sum(label.startswith("Remove edit at ") for label in json.loads(app.accessible_controls("--text"))) == len(remaining)
@@ -74,15 +124,133 @@ def run(app, server, binary, until, cleanup):
             app.button_bounds("Close message edits")
         app.press_button("Close message edits")
 
-    def remove(word):
-        event = events["* " + word]["event_id"]
+    def remove(word, event=None):
+        event = event or events["* " + word]["event_id"]
         api("redact/" + quote(event, safe="") + "/remove-" + word, {})
         assert api("event/" + quote(event, safe=""))["content"] == {}
 
-    for word in versions:
+    def return_snapshot():
+        # A timed-out read would discard the reply without checking its contents.
+        release.set()
+        assert returning.wait(1) and monotonic() - started < 4
+        print(f"Released stale parent after {monotonic() - started:.2f}s", flush=True)
+
+    # Serve a small first relations page. Let the client follow Synapse's
+    # continuation token normally, then inspect the merged order above.
+    url = server + f"/_matrix/client/v1/rooms/{quote(room, safe='')}/relations/{quote(original, safe='')}/m.replace?limit=3"
+    with urlopen(Request(url, headers={"Authorization":"Bearer " + app.session()["session"]["access_token"]})) as result:
+        page = json.load(result)
+    first = [e["content"]["body"] for e in page["chunk"]]
+    assert page["next_batch"] and "* Alder" in first and "* Birch" not in first, first
+    print("First history page:", first, flush=True)
+    history_pages.append(page)
+    check("Cypress")
+    stale = api("event/" + quote(original, safe=""))
+    assert stale["unsigned"]["m.relations"]["m.replace"]["event_id"] == events["* Cypress"]["event_id"]
+    before = len(contexts)
+    responses.extend(["fail", "stale", "malformed", "fresh"])
+    remove("Cypress")
+    malformed = api("event/" + quote(original, safe=""))
+    del malformed["unsigned"]["m.relations"]["m.replace"]["content"]["msgtype"]
+    until("fallback after failed parent read", lambda: reads)
+    app.see(tied[0], left=440)
+    until("retry stale parent without resetting the page", lambda: not responses or len(contexts) > before, timeout=50)
+    assert len(contexts) == before and reads == ["fail", "stale", "malformed", "fresh"], (contexts, reads)
+    print("PASS: failed read, stale Cypress, missing outer msgtype and fresh retry kept the paged hit.", flush=True)
+    for word in versions[1:]:
         check(word)
         remove(word)
     check("Redwood")
     app.press_button("Encrypted workshop")
     app.see("WorkshopDraft", left=440)
     print("PASS: backward pages preserved Matrix ordering and both drafts.", flush=True)
+
+    # Only the latest bundle and a redacted placeholder are on this page.
+    # No surviving predecessor is in /context or recent sync.
+    original = events["Maple"]["event_id"]
+    versions = ["Juniper", "Hazel", "Poplar", "Walnut", "Aspen"]
+    link = f"https://matrix.to/#/{quote(room, safe='')}/{quote(original, safe='')}"
+    app.run(binary, link)
+    check("Juniper", "Maple")
+    responses.extend(["fail", "historical", "malformed", "fresh"])
+    remove("Juniper")
+    until("parent read failed", lambda: responses == ["historical", "malformed", "fresh"])
+    historical = api("event/" + quote(original, safe=""))
+    historical["unsigned"]["m.relations"]["m.replace"]["event_id"] = fir["event_id"]
+    malformed = api("event/" + quote(original, safe=""))
+    del malformed["unsigned"]["m.relations"]["m.replace"]["content"]["m.new_content"]["msgtype"]
+    app.see("Maple", left=440)
+    capture("failed-parent")
+    until("response named the already redacted Fir", lambda: responses == ["malformed", "fresh"])
+    app.see("Maple", left=440)
+    until("response missing replacement msgtype", lambda: responses == ["fresh"])
+    app.see("Maple", left=440)
+    until("quiet room retry", lambda: not responses, timeout=40)
+    check("Hazel", "Maple")
+    print("PASS: Maple stayed visible through failure, historical redaction and missing msgtype, then recovered Hazel.", flush=True)
+
+    # Poplar is outside the page. Remove it before the currently bundled
+    # edit, while away. Simulate an out-of-date bundle with its real event.
+    app.press_button("Encrypted workshop")
+    app.see("WorkshopDraft", left=440)
+    stale = api("event/" + quote(original, safe=""))
+    stale["unsigned"]["m.relations"]["m.replace"] = events["* Poplar"]
+    remove("Poplar")
+    remove("Hazel")
+    wrong_room = api("event/" + quote(original, safe=""))
+    wrong_room["unsigned"]["m.relations"]["m.replace"]["room_id"] = app.selected()
+    wrong_sender = api("event/" + quote(original, safe=""))
+    wrong_sender["unsigned"]["m.relations"]["m.replace"]["sender"] = events["* Pine"]["sender"]
+    responses.extend(["stale", "wrong room", "wrong sender", "fresh"])
+    app.run(binary, link)
+    until("parent read with conflicting room", lambda: responses == ["wrong sender", "fresh"])
+    app.see("Maple", left=440)
+    until("parent read with conflicting sender", lambda: responses == ["fresh"])
+    app.see("Maple", left=440)
+    until("retried stale predecessor after reopening", lambda: not responses, timeout=40)
+    check("Walnut", "Maple")
+    print("PASS: reopening rejected removed Poplar, wrong room and wrong sender before recovering Walnut.", flush=True)
+
+    # Return a real snapshot of Aspen after its redaction and a newer edit.
+    responses.extend(["hold", "fresh"])
+    remove("Walnut")
+    assert held.wait(10)
+    stale = api("event/" + quote(original, safe=""))
+    assert stale["unsigned"]["m.relations"]["m.replace"]["event_id"] == events["* Aspen"]["event_id"]
+    remove("Aspen")
+    willow = api("send/m.room.message/willow", {
+        "msgtype":"m.text", "body":"* Willow", "m.new_content":{"msgtype":"m.text", "body":"Willow"},
+        "m.relates_to":{"rel_type":"m.replace", "event_id":original},
+    })["event_id"]
+    app.see("Willow", left=440)
+    assert responses == ["fresh"]
+    return_snapshot()
+    until("stale Aspen rejected and parent retried", lambda: not responses)
+    assert monotonic() - started < 7  # five-second timeout plus two-second retry
+    versions = ["Willow"]
+    check("Willow", "Maple")
+    release.clear()
+    held.clear()
+    returning.clear()
+    responses.append("hold")
+    remove("Willow", willow)
+    assert held.wait(10)
+    stale = api("event/" + quote(original, safe=""))
+    app.see("Maple", left=440)
+    print("PASS: Willow arrived during a held read. Removing Willow restored Maple without Aspen.", flush=True)
+    remove("Maple", original)
+    until("selected Maple removed while read held", lambda: selected("removed"), timeout=4)
+    return_snapshot()
+    app.press_button("Search this room")
+    app.button_bounds("Search all rooms")
+    app.xdo("type", "Maple")
+    until("original still gone after delayed response", lambda:
+          "No matches in loaded messages" in json.loads(app.accessible_controls("--text")))
+    app.xdo("key", "Escape")
+    assert selected("removed")
+    assert not any(w["text"] in ("Maple", "Willow", "Aspen", "Walnut", "Poplar", "Hazel", "Juniper")
+                   for w in app.words(region=(440, 1120)))
+    app.see("ForestDraft", left=440)
+    assert app.selected() == room
+    capture("removed-original")
+    print("PASS: the delayed original did not restore redacted Maple to the timeline or room search.", flush=True)

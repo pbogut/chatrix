@@ -116,8 +116,10 @@ pub struct EventFocusedCacheState {
     /// Replacements paged in before their original can be validated.
     pending_edits: BTreeMap<OwnedEventId, Vec<Event>>,
 
-    /// What to reload after a sync gap or a failed bundle lookup.
-    refresh: Option<sync::Refresh>,
+    /// Only a gap in sync requires replacing the whole context.
+    needs_context: bool,
+    parent_reads: BTreeMap<OwnedEventId, sync::ParentRead>,
+    redacted: BTreeMap<OwnedEventId, sync::RemovedEvent>,
 
     /// The `num_context_events` given to [`Self::start_from`].
     ///
@@ -181,7 +183,7 @@ impl EventFocusedCacheState {
     ) -> Result<Vec<VectorDiff<Event>>> {
         let _ = self.reload_impl().await?;
 
-        Ok(self.chunk.updates_as_vector_diffs())
+        Ok(self.replay_diffs())
     }
 
     /// Replace existing events, then load and store fresh events from
@@ -207,7 +209,8 @@ impl EventFocusedCacheState {
         tokens: crate::paginators::PaginationTokens,
         thread_mode: EventFocusThreadMode,
     ) {
-        self.refresh = None;
+        self.needs_context = false;
+        self.parent_reads.clear();
         self.members = result.state.iter()
             .filter(|ev| ev.get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.member"))
             .map(|ev| ev.clone().cast_unchecked()).collect();
@@ -320,7 +323,7 @@ impl EventFocusedCacheState {
         // Clear all existing events as we are about to insert initial events.
         self.chunk.reset();
         self.pending_edits.clear();
-        let page = Self::page_without_edits(&events);
+        let page = self.page_without_edits(&events);
 
         // Insert backward gap at the back if we have a token, and the events
         // themselves.
@@ -349,15 +352,14 @@ impl EventFocusedCacheState {
         }
     }
 
+    fn replay_diffs(&mut self) -> Vec<VectorDiff<Event>> {
+        self.chunk.updates_as_vector_diffs().into_iter()
+            .map(|diff| diff.map(Self::prepare_replay)).collect()
+    }
+
     /// Notify subscribers of timeline updates.
     fn notify_subscribers(&mut self, origin: EventsOrigin) {
-        // Backward pagination can also deliver an original after its edits.
-        let diffs: Vec<_> = self.chunk.updates_as_vector_diffs().into_iter()
-            .map(|diff| diff.map(|mut event| {
-                self.prepare_replay(&mut event);
-                event
-            }))
-            .collect();
+        let diffs = self.replay_diffs();
         if !diffs.is_empty() {
             let _ = self.update_sender.send(TimelineVectorDiffs { diffs, origin });
         }
@@ -418,7 +420,7 @@ impl EventFocusedCacheState {
 
         // Replace the gap and insert the new events.
         events.retain(|e| !e.event_id().is_some_and(|id| self.chunk.find_event(id).is_some()));
-        let page = Self::page_without_edits(&events);
+        let page = self.page_without_edits(&events);
         self.chunk.push_backwards_pagination_events(Some(gap_id), new_gap, &page);
         self.add_page_edits(&events);
 
@@ -530,7 +532,7 @@ impl EventFocusedCacheState {
         // new edits of loaded originals relative to those live edits, even
         // if pagination has overtaken sync. Keep the response in page order.
         events.retain(|e| !e.event_id().is_some_and(|id| self.chunk.find_event(id).is_some()));
-        let page = Self::page_without_edits(&events);
+        let page = self.page_without_edits(&events);
         self.chunk.push_forwards_pagination_events(Some(gap_id), new_gap, &page);
         self.add_page_edits(&events);
 
@@ -628,7 +630,9 @@ impl EventFocusedCache {
                         },
                         chunk: EventLinkedChunk::new(),
                         pending_edits: Default::default(),
-                        refresh: None,
+                        needs_context: false,
+                        parent_reads: Default::default(),
+                        redacted: Default::default(),
                         initial_num_context_events: 0, // dummy value
                         thread_mode: EventFocusThreadMode::Automatic, // dummy value
                         update_sender: Sender::new(32),
@@ -669,17 +673,15 @@ impl EventFocusedCache {
     /// Subscribe to updates from this event-focused timeline.
     pub async fn subscribe(&self) -> Result<(Vec<Event>, Receiver<TimelineVectorDiffs>)> {
         let _guard = self.sync_lock.lock().await;
-        if self.inner.read().await?.refresh.is_some() {
+        if self.inner.read().await?.needs_context {
             // Keep the HTTP future out of the timeline builder's stack frame.
             Box::pin(self.refresh_context()).await?;
         }
-        let state = self.inner.read().await?;
-        let events = state.chunk.events().map(|(_, item)| {
-            let mut item = item.clone();
-            state.prepare_replay(&mut item);
-            item
-        }).collect();
+        let mut state = self.inner.write().await?;
+        let events = state.chunk.events()
+            .map(|(_, item)| EventFocusedCacheState::prepare_replay(item.clone())).collect();
         let recv = state.update_sender.subscribe();
+        self.schedule_parent_reads(&mut state);
         Ok((events, recv))
     }
 
@@ -748,6 +750,9 @@ impl EventFocusedCache {
         let mut edits = Vec::new();
         for resolved in new_resolved_events.iter() {
             let Some(event) = resolved.as_resolved() else { continue };
+            if event.event_id().is_some_and(|id| state.redacted.contains_key(id)) {
+                continue;
+            }
             if matches!(matrix_sdk_base::serde_helpers::extract_relation(event.raw()),
                 Some((ruma::events::relation::RelationType::Replacement, _)))
             {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use std::{collections::BTreeMap, time::Duration};
+use std::time::Duration;
 
 use matrix_sdk_base::{
     apply_redaction, check_validity_of_replacement_events,
@@ -19,14 +19,18 @@ use super::{
 };
 use crate::event_cache::RoomEventCache;
 
-// Bound extra reads on the sync path, including any client retries.
+// Bound each read, including any client retries.
 const REFRESH_TIMEOUT: Duration = Duration::from_secs(5);
+const RETRY_DELAYS: [u64; 3] = [2, 8, 30];
 
-#[derive(Clone)]
-pub(super) enum Refresh {
-    Context,
-    // Original event ID to the removed replacement ID.
-    Parents(BTreeMap<OwnedEventId, OwnedEventId>),
+pub(super) struct ParentRead {
+    removed: OwnedEventId,
+    running: bool,
+}
+
+pub(super) enum RemovedEvent {
+    Replacement,
+    Other,
 }
 
 fn bundled_edit(event: &Event) -> Option<OwnedEventId> {
@@ -49,13 +53,37 @@ fn edit_order(event: &Event) -> Option<(ruma::MilliSecondsSinceUnixEpoch, &Event
     Some((event.raw().get_field("origin_server_ts").ok()??, event.event_id()?))
 }
 
+fn decode_edit(original: &Event, replacement: &Value) -> Option<Event> {
+    let raw = ruma::serde::Raw::new(replacement).ok()?;
+    let Some(info) = original.kind.unsigned_encryption_map()
+        .and_then(|map| map.get(&UnsignedEventLocation::RelationsReplace))
+    else {
+        return Some(Event::from_plaintext(raw.cast_unchecked()));
+    };
+    Some(Event::from_decrypted(
+        DecryptedRoomEvent {
+            event: raw.cast_unchecked(),
+            encryption_info: info.encryption_info()?.clone(),
+            unsigned_encryption_info: None,
+        },
+        None,
+    ))
+}
+
 impl EventFocusedCacheState {
     // UI aggregations rank by position before validating the winner. Wait
     // for the original, then insert only eligible edits across *all* pages.
-    pub(super) fn page_without_edits(events: &[Event]) -> Vec<Event> {
-        events.iter().filter(|event| event.kind.is_utd()
-            || !matches!(extract_relation(event.raw()), Some((RelationType::Replacement, _))))
-            .cloned().collect()
+    pub(super) fn page_without_edits(&self, events: &[Event]) -> Vec<Event> {
+        events.iter().filter(|event| {
+            // Pagination can deliver the edit again with its relation stripped.
+            if matches!(event.event_id().and_then(|id| self.redacted.get(id)),
+                Some(RemovedEvent::Replacement))
+            {
+                return false;
+            }
+            event.kind.is_utd()
+                || !matches!(extract_relation(event.raw()), Some((RelationType::Replacement, _)))
+        }).cloned().collect()
     }
 
     pub(super) fn add_page_edits(&mut self, events: &[Event]) {
@@ -89,24 +117,7 @@ impl EventFocusedCacheState {
                 continue;
             };
             let Some(replacement) = unsigned.pointer("/m.relations/m.replace") else { continue };
-            let raw = ruma::serde::Raw::new(replacement).unwrap();
-            let edit = if let Some(info) = original
-                .kind
-                .unsigned_encryption_map()
-                .and_then(|map| map.get(&UnsignedEventLocation::RelationsReplace))
-            {
-                let Some(encryption_info) = info.encryption_info() else { continue };
-                Event::from_decrypted(
-                    DecryptedRoomEvent {
-                        event: raw.cast_unchecked(),
-                        encryption_info: encryption_info.clone(),
-                        unsigned_encryption_info: None,
-                    },
-                    None,
-                )
-            } else {
-                Event::from_plaintext(raw.cast_unchecked())
-            };
+            let Some(edit) = decode_edit(original, replacement) else { continue };
             if let Some((RelationType::Replacement, parent)) = extract_relation(edit.raw())
                 && original.event_id() == Some(&parent)
             {
@@ -121,12 +132,52 @@ impl EventFocusedCacheState {
         self.add_bundled_edits(&[original]);
     }
 
-    // Keep the bundle in storage so a later redaction can fetch the next
-    // predecessor. Only suppress it when replaying an already positioned edit.
-    pub(super) fn prepare_replay(&self, event: &mut Event) {
-        if bundled_edit(event).is_some_and(|id| self.chunk.find_event(&id).is_some()) {
-            strip_edit(event);
+    // Keep bundles in the chunk for decryption and predecessor lookups.
+    // Readable edits have either been positioned or rejected by add_edit.
+    // Passing them to the UI again bypasses the focused cache's validation.
+    pub(super) fn prepare_replay(mut event: Event) -> Event {
+        if bundled_edit(&event).is_some() {
+            strip_edit(&mut event);
         }
+        event
+    }
+
+    fn valid_edit(&self, original: &Event, edit: &Event) -> bool {
+        // The SDK validates the relation, but doesn't parse the replacement
+        // message. An unusable edit must not consume a pending parent read.
+        use ruma::events::room::message::{OriginalSyncRoomMessageEvent, Relation};
+
+        if edit.raw().get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.message")
+            && !edit.raw().deserialize_as_unchecked::<OriginalSyncRoomMessageEvent>()
+                .is_ok_and(|msg| matches!(msg.content.relates_to, Some(Relation::Replacement(_))))
+        {
+            return false;
+        }
+        !original.raw().deserialize().is_ok_and(|e| e.is_redacted())
+            && edit.raw().get_field::<ruma::OwnedRoomId>("room_id")
+                .is_ok_and(|room| room.is_none_or(|room| room == self.room.room_id()))
+            && check_validity_of_replacement_events(
+                original.raw(),
+                original.encryption_info().map(AsRef::as_ref),
+                edit.raw(),
+                edit.encryption_info().map(AsRef::as_ref),
+            ).is_ok()
+    }
+
+    fn stale_bundle(&self, original: &Event) -> bool {
+        let Ok(Some(unsigned)) = original.raw().get_field::<Value>("unsigned") else { return false };
+        let Some(replacement) = unsigned.pointer("/m.relations/m.replace") else { return false };
+        let Some(id) = replacement.get("event_id").and_then(Value::as_str)
+            .and_then(|id| EventId::parse(id).ok()) else { return true };
+        self.redacted.contains_key(&id)
+            // A historical page can already show a removal that predates sync.
+            || self.chunk.find_event(&id).is_some_and(|(_, cached)| {
+                cached.raw().deserialize().is_ok_and(|e| e.is_redacted())
+            })
+            // Keep undecryptable bundles in the chunk for later key delivery.
+            || decode_edit(original, replacement).is_some_and(|edit| {
+                edit_order(&edit).is_none() || !self.valid_edit(original, &edit)
+            })
     }
 
     pub(super) fn add_edit(&mut self, event: &Event) -> bool {
@@ -137,25 +188,15 @@ impl EventFocusedCacheState {
             return false;
         };
         let Some(id) = event.event_id() else { return false };
+        if self.redacted.contains_key(id) || self.redacted.contains_key(&parent) {
+            return false;
+        }
         let Some(order) = edit_order(event) else { return false };
         if original.kind.is_utd() && !event.kind.is_utd() {
             self.pending_edits.entry(parent).or_default().push(event.clone());
             return false;
         }
-        if original.raw().deserialize().is_ok_and(|e| e.is_redacted())
-            || !event.raw().get_field::<ruma::OwnedRoomId>("room_id")
-                .is_ok_and(|room| room.is_none_or(|room| room == self.room.room_id()))
-        {
-            return false;
-        }
-        if check_validity_of_replacement_events(
-            original.raw(),
-            original.encryption_info().map(AsRef::as_ref),
-            event.raw(),
-            event.encryption_info().map(AsRef::as_ref),
-        )
-        .is_err()
-        {
+        if !self.valid_edit(&original, event) {
             return false;
         }
         if let Some((pos, cached)) = self.chunk.find_event(id) {
@@ -188,12 +229,12 @@ impl EventFocusedCache {
     fn retry_refresh(&self) {
         let cache = self.clone();
         matrix_sdk_common::executor::spawn(async move {
-            for delay in [2, 8, 30] {
+            for delay in RETRY_DELAYS {
                 matrix_sdk_base::sleep::sleep(Duration::from_secs(delay)).await;
                 let _guard = cache.sync_lock.lock().await;
                 {
                     let Ok(state) = cache.inner.read().await else { return };
-                    if state.refresh.is_none()
+                    if !state.needs_context
                         || state.update_sender.receiver_count() == 0
                         || state
                             .room
@@ -211,51 +252,15 @@ impl EventFocusedCache {
     }
 
     pub(super) async fn refresh_context(&self) -> Result<()> {
-        let (room, id, count, mode, refresh) = {
+        let (room, id, count, mode) = {
             let state = self.inner.read().await?;
             (
                 state.room.get().ok_or(EventCacheError::ClientDropped)?,
                 state.focused_event_id.clone(),
                 state.initial_num_context_events,
                 state.thread_mode,
-                state.refresh.clone(),
             )
         };
-        if let Some(Refresh::Parents(parents)) = refresh {
-            let mut failure = None;
-            for (id, removed) in parents {
-                let updated = match Self::fetch_parent(&room, &id).await {
-                    Ok(event) => event,
-                    Err(error) => {
-                        failure = Some(error);
-                        continue;
-                    }
-                };
-                let mut state = self.inner.write().await?;
-                let Some((_, original)) = state.chunk.find_event(&id) else { continue };
-                if updated.event_id() != Some(&id)
-                    || updated.sender() != original.sender()
-                    || bundled_edit(&updated).as_deref() == Some(&removed)
-                {
-                    state.refresh = Some(Refresh::Context);
-                    break;
-                }
-                state.update_parent(&id, updated);
-                if let Some(Refresh::Parents(pending)) = &mut state.refresh {
-                    pending.remove(&id);
-                }
-                state.propagate_changes();
-                state.notify_subscribers(EventsOrigin::Sync);
-            }
-            if let Some(error) = failure {
-                return Err(error);
-            }
-            let mut state = self.inner.write().await?;
-            if !matches!(state.refresh, Some(Refresh::Context)) {
-                state.refresh = None;
-                return Ok(());
-            }
-        }
         let paginator = Paginator::new(room);
         let result = timeout(Box::pin(paginator.start_from(&id, count.into())), REFRESH_TIMEOUT)
             .await
@@ -274,18 +279,30 @@ impl EventFocusedCache {
         rules: &RedactionRules,
     ) -> Result<()> {
         let _guard = self.sync_lock.lock().await;
-        let was_dirty = self.inner.read().await?.refresh.is_some();
+        // An unseen predecessor can be removed while idle, before the
+        // currently bundled edit. Remember explicit redactions even when
+        // a sync gap requires a fresh context instead of replaying the batch.
+        let redactions: Vec<_> = events.iter().filter_map(|event| {
+            event.event_id()?;
+            Some((event, extract_redaction_target(event.raw(), rules)?))
+        }).collect();
+        let mut state = self.inner.write().await?;
+        for (_, target) in &redactions {
+            let known_edit = state.chunk.find_event(target).is_some_and(|(_, event)| {
+                matches!(extract_relation(event.raw()), Some((RelationType::Replacement, _)))
+            }) || state.pending_edits.values().flatten().any(|e| e.event_id() == Some(target));
+            state.redacted.entry(target.clone()).or_insert(if known_edit {
+                RemovedEvent::Replacement
+            } else {
+                RemovedEvent::Other
+            });
+        }
+        let was_dirty = state.needs_context;
         if limited || was_dirty {
-            let mut state = self.inner.write().await?;
-            if limited {
-                state.refresh = Some(Refresh::Context);
-            }
+            state.needs_context = true;
             if state.update_sender.receiver_count() == 0 {
-                // This entire batch will be skipped, not just the pending parent.
-                state.refresh = Some(Refresh::Context);
                 return Ok(());
             }
-            let reloading_page = matches!(state.refresh, Some(Refresh::Context));
             drop(state);
             // A limited sync can omit the redaction entirely. Idle caches
             // refresh on their next subscription.
@@ -294,22 +311,17 @@ impl EventFocusedCache {
                 if !was_dirty {
                     self.retry_refresh();
                 }
-            } else if reloading_page {
+            } else {
                 // /context was fetched after this batch. Replaying older
                 // edits after its latest bundle would reverse their order.
                 return Ok(());
             }
+        } else {
+            drop(state);
         }
-        // A parent read during redaction can already contain the last edit
-        // of this batch. Give all edits their sync positions before the read.
-        let mut redactions = Vec::new();
+        // Give surviving edits their positions before replaying parents.
         for event in events {
-            if event.event_id().is_none() {
-                continue;
-            }
-            if let Some(target) = extract_redaction_target(event.raw(), rules) {
-                redactions.push((event, target));
-            } else if matches!(extract_relation(event.raw()), Some((RelationType::Replacement, _)))
+            if matches!(extract_relation(event.raw()), Some((RelationType::Replacement, _)))
             {
                 let mut state = self.inner.write().await?;
                 if state.add_edit(event) {
@@ -321,7 +333,87 @@ impl EventFocusedCache {
         for (event, target) in redactions {
             self.redact(room_cache, event, &target, rules).await?;
         }
+        let mut state = self.inner.write().await?;
+        self.schedule_parent_reads(&mut state);
         Ok(())
+    }
+
+    // A slow /event must not block sync. Only the read for this particular
+    // removal can update the parent. A context reset or parent redaction
+    // cancels it by dropping the entry.
+    pub(super) fn schedule_parent_reads(&self, state: &mut EventFocusedCacheState) {
+        if state.needs_context || state.update_sender.receiver_count() == 0 {
+            return;
+        }
+        for (parent, read) in &mut state.parent_reads {
+            if read.running {
+                continue;
+            }
+            read.running = true;
+            let cache = self.clone();
+            let id = parent.clone();
+            let removed = read.removed.clone();
+            matrix_sdk_common::executor::spawn(async move {
+                cache.recover_parent(&id, &removed).await;
+            });
+        }
+    }
+
+    async fn recover_parent(&self, id: &EventId, removed: &EventId) {
+        let current = |state: &EventFocusedCacheState| {
+            state.parent_reads.get(id).is_some_and(|read| read.removed == removed)
+        };
+        for delay in std::iter::once(0).chain(RETRY_DELAYS) {
+            if delay != 0 {
+                matrix_sdk_base::sleep::sleep(Duration::from_secs(delay)).await;
+            }
+            let room = {
+                let Ok(state) = self.inner.read().await else { return };
+                if !current(&state) {
+                    return;
+                }
+                let Some(room) = state.room.get() else { return };
+                if state.needs_context || state.update_sender.receiver_count() == 0
+                    || room.state() != crate::RoomState::Joined
+                {
+                    break;
+                }
+                room
+            };
+            let Ok(updated) = Self::fetch_parent(&room, id).await else { continue };
+            // Commit between complete sync batches, never between locating
+            // a bundled target and applying its redaction.
+            let _guard = self.sync_lock.lock().await;
+            let Ok(mut state) = self.inner.write().await else { return };
+            if !current(&state) {
+                return;
+            }
+            if state.needs_context || room.state() != crate::RoomState::Joined {
+                break;
+            }
+            let Some((_, original)) = state.chunk.find_event(id) else { break };
+            if updated.event_id() != Some(id)
+                || updated.sender() != original.sender()
+                || (updated.kind.is_utd() && !original.kind.is_utd())
+                || !updated.raw().get_field::<ruma::OwnedRoomId>("room_id")
+                    .is_ok_and(|r| r.is_none_or(|r| r == room.room_id()))
+                || state.stale_bundle(&updated)
+            {
+                continue;
+            }
+            state.parent_reads.remove(id);
+            state.update_parent(id, updated);
+            state.propagate_changes();
+            state.notify_subscribers(EventsOrigin::Sync);
+            return;
+        }
+        // A subsequent sync or subscription can resume after the retry budget.
+        if let Ok(mut state) = self.inner.write().await
+            && let Some(read) = state.parent_reads.get_mut(id)
+            && read.removed == removed
+        {
+            read.running = false;
+        }
     }
 
     async fn fetch_parent(room: &crate::Room, parent: &EventId) -> Result<Event> {
@@ -343,41 +435,27 @@ impl EventFocusedCache {
         // can be outside both the focused page and the live cache. Ask for
         // just that original again, without holding the cache state lock.
         let bundle = {
-            let mut state = self.inner.write().await?;
-            state.pending_edits.remove(target);
-            for edits in state.pending_edits.values_mut() {
-                edits.retain(|e| e.event_id() != Some(target));
-            }
-            let bundle = state.chunk.events().find_map(|(_, e)| {
+            let state = self.inner.read().await?;
+            state.chunk.events().find_map(|(_, e)| {
                 if bundled_edit(e).as_deref() != Some(target) {
                     return None;
                 }
-                Some((e.event_id()?.to_owned(), state.room.get()?))
-            });
-            if bundle.is_some() && state.update_sender.receiver_count() == 0 {
-                state.refresh = Some(Refresh::Context);
-                return Ok(());
-            }
-            bundle
+                e.event_id().map(ToOwned::to_owned)
+            })
         };
-        let (fresh, local) = if let Some((parent, room)) = &bundle {
-            match Self::fetch_parent(room, parent).await {
-                Ok(updated) => (Some(updated), Vec::new()),
-                // Room sync has already applied this batch's redactions.
-                // Keep known predecessors in case another edit is removed
-                // while the HTTP read retries.
-                Err(_) => (
-                    None,
-                    room_cache
-                        .find_event_relations(parent, Some(vec![RelationType::Replacement]))
-                        .await
-                        .unwrap_or_default(),
-                ),
-            }
+        let local = if let Some(parent) = &bundle {
+            // Room sync already applied this batch's redactions.
+            room_cache.find_event_relations(parent, Some(vec![RelationType::Replacement]))
+                .await.unwrap_or_default()
         } else {
-            (None, Vec::new())
+            Vec::new()
         };
         let mut state = self.inner.write().await?;
+        state.parent_reads.remove(target);
+        state.pending_edits.remove(target);
+        for edits in state.pending_edits.values_mut() {
+            edits.retain(|e| e.event_id() != Some(target));
+        }
         let stored = state.chunk.find_event(target);
         if stored.is_none() && bundle.is_none() {
             return Ok(());
@@ -388,7 +466,12 @@ impl EventFocusedCache {
             state.chunk.push_live_events(None, std::slice::from_ref(event));
         }
         if let Some((pos, old)) = stored {
-            if let Some(raw) = apply_redaction(old.raw(), event.raw().cast_ref_unchecked(), rules) {
+            if matches!(extract_relation(old.raw()), Some((RelationType::Replacement, _))) {
+                // A redacted replacement loses its relation. Replaying it
+                // on resubscription would add a spurious message at the end
+                // of the page and push the focused row out of view.
+                state.chunk.remove_events_by_position(vec![pos]).expect("just found in this chunk");
+            } else if let Some(raw) = apply_redaction(old.raw(), event.raw().cast_ref_unchecked(), rules) {
                 let mut redacted = old.clone();
                 redacted.replace_raw(raw.cast_unchecked());
                 state.chunk.replace_event_at(pos, redacted).expect("just found in this chunk");
@@ -399,31 +482,15 @@ impl EventFocusedCache {
                 state.chunk.refresh_edit_parent(&old);
             }
         }
-        if let Some((parent, _)) = bundle
+        if let Some(parent) = bundle
             && let Some((_, mut original)) = state.chunk.find_event(&parent)
         {
-            if let Some(updated) = fresh.filter(|e| {
-                e.event_id() == Some(&parent)
-                    && e.sender() == original.sender()
-                    && bundled_edit(e).as_deref() != Some(target)
-            }) {
-                original = updated;
-            } else {
-                strip_edit(&mut original);
-                for edit in &local {
-                    if edit.event_id() != Some(target) {
-                        state.add_edit(edit);
-                    }
-                }
-                if state.refresh.is_none() {
-                    state.refresh = Some(Refresh::Parents(BTreeMap::new()));
-                    self.retry_refresh();
-                }
-                if let Some(Refresh::Parents(pending)) = &mut state.refresh {
-                    pending.insert(parent.clone(), target.to_owned());
-                }
+            strip_edit(&mut original);
+            for edit in &local {
+                state.add_edit(edit);
             }
             state.update_parent(&parent, original);
+            state.parent_reads.insert(parent, ParentRead { removed: target.to_owned(), running: false });
         }
         state.propagate_changes();
         state.notify_subscribers(EventsOrigin::Sync);
