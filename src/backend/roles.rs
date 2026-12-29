@@ -758,6 +758,38 @@ mod tests {
     }
 
     #[test]
+    fn server_acl_override_is_room_only_and_survives_a_new_state_default() {
+        let owner = user_id!("@owner:example.org");
+        let bob = user_id!("@bob:example.org");
+        let kind = "m.room.server_acl";
+        let key = "event/m.room.server_acl";
+        let mut raw = json!({"users":{owner:100, bob:37}, "state_default":37, "events_default":0,
+            "events":{"org.example.flower":42}});
+        let levels = powers(&raw);
+        let mut rows = thresholds(false, true, &raw, &levels).unwrap();
+        assert!(rows[key].inherited);
+        assert_eq!(rows[key].level, Int::from(37));
+        assert!(rows["state_default"].affected.iter().any(|e| e == kind));
+        let edit = PermissionEdit {
+            id: key.into(), previous: rows.remove(key).unwrap(), level: Int::from(37),
+            default_level: Int::from(0), maximum: Some(Int::from(100)),
+        };
+        assert!(!thresholds(true, false, &raw, &levels).unwrap().contains_key(key));
+        assert!(edit.apply(&mut raw, &levels, owner, true, false).is_err());
+        edit.apply(&mut raw, &levels, owner, false, true).unwrap();
+        assert_eq!(raw["events"], json!({kind:37, "org.example.flower":42}));
+        raw["state_default"] = json!(38);
+        let explicit = powers(&raw);
+        let rows = thresholds(false, true, &raw, &explicit).unwrap();
+        assert_eq!(rows[key], Threshold::saved(Int::from(37)));
+        assert!(!rows["state_default"].affected.iter().any(|e| e == kind));
+        assert!(explicit.user_can_send_state(bob, kind.into()));
+        assert!(!thresholds(true, false, &raw, &explicit).unwrap().contains_key(key));
+        raw["events"].as_object_mut().unwrap().remove(kind);
+        assert!(!powers(&raw).user_can_send_state(bob, kind.into()));
+    }
+
+    #[test]
     fn modify_widgets_tracks_state_default_until_an_explicit_override() {
         let kind = super::super::widgets::STATE_TYPE;
         let key = format!("event/{kind}");

@@ -33,7 +33,7 @@ const eventNames = {
   "m.room.avatar": "Change picture", "m.room.name": "Change name",
   "m.room.topic": "Change topic", "m.room.canonical_alias": "Publish addresses", "m.space.child": "Manage space contents",
   "m.room.history_visibility": "Change history visibility", "m.room.power_levels": "Change permissions",
-  "m.room.tombstone": "Upgrade room", "m.room.server_acl": "Change server access", "m.room.pinned_events": "Pin messages",
+  "m.room.tombstone": "Upgrade room", "m.room.server_acl": "Change server ACLs", "m.room.pinned_events": "Pin messages",
   "m.room.encryption": "Enable encryption", "m.reaction": "Send reactions", "m.room.redaction": "Remove own messages",
   "org.matrix.msc3401.call": "Start calls", "org.matrix.msc3401.call.member": "Join calls", "im.vector.modular.widgets": "Modify widgets",
 };
