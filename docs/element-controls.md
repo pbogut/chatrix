@@ -29,7 +29,7 @@ The [room dialog][room-dialog] and [space dialog][space-dialog] use Element's [v
 
 Chatrix's [settings window](../defaults/frame/main.js) keeps the [side tabs](../defaults/frame/room-tabs.js) on General, [People](#room-settings--people), Security & Privacy and both [Roles & Permissions lists](#room-and-space-settings--roles--permissions). Rooms list General, People for eligible Ask to join rooms, Voice & Video unless `element_call.disable` is set, Security & Privacy, Roles & Permissions, Notifications, Bridges with `feature_bridge_state`, Polls and Advanced. Spaces list General, Security & Privacy, Roles & Permissions and Advanced. Both omit Advanced when `UIFeature.advancedSettings` is off.
 
-[`--room-tabs`](../scripts/room_tabs_journey.py) measured both desktop clients with Noto Sans at 1×. The seven default room tabs and four space tabs each measured 220 × 40 px in both windows. The tab list stayed in place on General, Security & Privacy and Roles & Permissions.
+[`--room-tabs`](../scripts/room_tabs_journey.py) measured both desktop clients with Noto Sans at 1×. At 1120 and 640 px wide, the seven default room tabs and four space tabs each measured 220 × 40 px in both clients. The tab list stayed in place on General, Security & Privacy and Roles & Permissions.
 
 | Window | First tab in both clients | Panel starts at | Element scroll area | Chatrix control width |
 |---|---|---|---|---|
@@ -304,7 +304,7 @@ Both dialogs use [RolesRoomSettingsTab][room-roles]. Roles and thresholds share 
 
 In [`--room-tabs`](../scripts/room_tabs_journey.py), Down from Security & Privacy focused Roles & Permissions in both clients without switching panels. Enter opened it and kept focus on the tab. In Chatrix, Tab reached Back to General and Shift+Tab returned to the tab. Space opened Permission levels. Clicks switched between the lists. Banned users, Add privileged members, individual level editors and confirmations still open separately.
 
-At 1120, 640 and 600 px wide, Chatrix's Change permissions button measured 638 × 35, 258 × 56 and 426 × 35 px respectively in both dialogs. At 640 px Bob's member row and the permission label wrapped. At 600 px the selected icon left Add privileged members unobstructed. Element kept its 220 px labels even at 600 × 560, with 254 px for the scrolling panel.
+At 1120, 640 and 600 px wide, Chatrix's Change permissions button measured 638 × 35, 258 × 56 and 426 × 35 px respectively in both dialogs. At 640 px Bob's member row and the permission label wrapped. At 600 px the selected icon left Add privileged members unobstructed. Element kept its 220 px tabs and started the panel at x=324. At 600 × 740 its General scroll area measured 264 × 558 px. At 600 × 560 the Roles & Permissions scroll area measured 254 × 404 px.
 
 At 560 px tall, Page Down scrolled the Chatrix list and Tab brought Back to chat and then Ban users into view. The wheel reached Default role while the tabs stayed fixed. Clicking that row focused the saved 0. Choosing Moderator, cancelling and clicking Back to permissions restored the list. Switching to Security & Privacy and back reopened Member roles at the top. Back to General focused Back to settings. Set `CHATRIX_TEST_ARTIFACTS` to keep the side-by-side captures, including `pair-room-roles-640.png` and `pair-space-permissions-short-600.png`.
 
@@ -335,13 +335,14 @@ In Chatrix, **Roles & Permissions > Add privileged members** opens a separate fo
 
 Search by part of a name or ID, with or without `@`. Once you type a colon, Chatrix requires an exact Matrix ID. Searching `chatrix.test` returned five of six eligible members. `@charlie:chatrix.test` matched Charlie alone even though Reed's display name was `charlie:chatrix.test`. Enter on `@absent:chatrix.test` selected nobody despite Rose's matching display name.
 
-At 1120 × 740 with Noto Sans and the dark theme, Mint's suggestion measured 636 × 38.5 px at (343, 544) in Element and 420 × 39 px at (350, 388) in Chatrix. The measurements were the same in the room and space. Element overlays the suggestions and shows names on selected pills. Chatrix places suggestions above the level controls in its narrower form and shows the selected IDs.
+At 1120 × 740 with Noto Sans and the dark theme, Mint's suggestion measured 636 × 38.5 px at (343, 544) in Element and 420 × 39 px at (350, 350) in Chatrix. The measurements were the same in the room and space. Element overlays the suggestions and shows names on selected pills. Chatrix places suggestions above the level controls in its narrower form and shows the selected IDs.
 
 The following checks ran in both targets on Synapse 1.166.0:
 
 | Action in Chatrix | Result |
 |---|---|
 | Enter 101 as Bob, then enter 37 and cancel the review | Chatrix blocked 101 locally. Cancel kept both picks, the search `iris` and 37. Neither action wrote to the server. |
+| Change Charlie's level to 25 or revoke Bob's edit permission while Confirm change has focus | Sync closed the review, kept both picks and disabled Apply role. Charlie's promotion returned focus to the search field with `iris` intact. Revocation focused Back to General. |
 | Pause sync and change Charlie's -2 to 0, then to 25 in separate reviews | Rust rejected both before PUT. Charlie still qualified at 0, but Bob had reviewed -2. At 25 Charlie already had a privileged role. Mint kept 5. |
 | Lower Bob and the power event threshold to 37 after review | Bob could still edit roles, but granting his own level now required a warning. Rust rejected the old review before PUT. |
 | Restore the original levels and change an unrelated nested field before confirmation | Confirm change sent one `m.room.power_levels` PUT. Synapse returned both 37s, the newer nested field and unchanged event thresholds. The picker stayed open with an empty search, no picks, level 5 and Apply disabled. Reopening the pending edits showed Ivy's 50 to 0 and Elm's 0 to 50. |
