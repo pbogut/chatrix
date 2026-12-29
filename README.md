@@ -218,6 +218,8 @@ Use `/rainbow Gardenia` for colored text or `/rainbowme waves` for a colored emo
 
 Use `/confetti`, `/fireworks`, `/rainfall`, `/snowfall`, `/spaceinvaders` or `/hearts` in a room to send an animated effect. Add a message after the command or leave it blank for the default emote. Turn off **Show chat effects** in Preferences to keep the message text without the animation.
 
+To mention someone in an effect, type `/confetti Great work @` and choose a member. You can also select `@room` if you have permission to notify everyone. Press Escape to keep the typed text without sending a mention.
+
 Use `/spoiler <message>` in a room or thread to send concealed text. Choose **Reveal spoiler** to read it. When a message has several spoilers, each has its own control. A reason appears on the control if the sender supplied one.
 
 **Preferences > Link previews** controls whether the homeserver looks up links in drafts and messages. Set the account default or override it on this device. **Room settings** lets you make a local exception for one room. Encrypted rooms also require a separate opt-in on each device.
@@ -577,6 +579,8 @@ scripts/test-synapse --interop
 The first command runs local tests. The other commands provision disposable Synapse instances with Docker and Python 3. The window test drives two Linux GPUI clients on private X displays; it also needs Xvfb, Openbox, xdotool, ImageMagick, and English Tesseract data. The interoperability test needs Node 22+ and npm to run a separate `matrix-js-sdk` verification peer.
 
 `scripts/test-synapse --reference` captures Element Desktop 1.12.25 and Chatrix against the same rooms. It needs the window test dependencies, Element Desktop, Noto Sans and Python Playwright. Set `PLAYWRIGHT_PYTHON` to the interpreter with Playwright installed and `CHATRIX_TEST_ARTIFACTS` to the directory for screenshots. Both clients use a disposable profile, a private display and a 1120 × 740 dark window at 1× scale.
+
+`scripts/test-synapse --effects` compares effect mentions with Element Desktop and checks the receiving account's notifications and decrypted message source. It needs the `--reference` dependencies, Dunst and xclip.
 
 Use `scripts/test-synapse --visual` for side-by-side screenshots of Home, the DM and the encrypted workshop in light and dark themes, at 1120 × 740 and 640 × 740. Each `pair-*.png` shows Element on the left and Chatrix on the right.
 

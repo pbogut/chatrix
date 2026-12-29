@@ -252,7 +252,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, portal)
             assert portal.stdout.readline().strip() == "ready"
         if (name == "alice" and sys.argv[1:] == ["--room-mentions"]) or (
-                name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"])) or (
+                name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"], ["--effects"])) or (
                 sys.argv[1:] == ["--notification-prompt"] and name in ("bob", "laptop")):
             dunst_config = root / "dunstrc"
             dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
@@ -1208,9 +1208,16 @@ with ExitStack() as cleanup:
         from link_preview_journey import run
         run(alice, lambda: Desktop("laptop", root, cleanup), until)
         sys.exit(0)
+    def open_element(mode="--sections", **env):
+        peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
+                                 os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
+                                 "scripts/capture-element.py", mode], env=dict(os.environ, **env))
+        cleanup.callback(stop, peer)
+        return peer
+
     if sys.argv[1:] == ["--effects"]:
         from effects_journey import run
-        run(alice, SERVER, until, lambda: Desktop("laptop", root, cleanup))
+        run(alice, SERVER, until, lambda name: Desktop(name, root, cleanup), open_element)
         sys.exit(0)
     if sys.argv[1:] == ["--timezone"]:
         from timezone_journey import run
@@ -1699,12 +1706,6 @@ with ExitStack() as cleanup:
         run(alice, Desktop("bob", root, cleanup), SERVER, until)
         sys.exit(0)
     if sys.argv[1:] in (["--settings-explorer"], ["--sections"], ["--recent-searches"], ["--recent-emoji"], ["--space-people"], ["--session-records"], ["--redactions"], ["--membership-events"], ["--directory-servers"], ["--invite-warning"], ["--poll-buttons"], ["--sticker-buttons"], ["--send-scroll"], ["--widgets"], ["--widget-permissions"], ["--integration-provisioning"], ["--code-blocks"], ["--analytics"], ["--gif-autoplay"], ["--mention-images"], ["--room-mentions"], ["--historical-profiles"]):
-        def open_element(mode="--sections", **env):
-            peer = subprocess.Popen(["xvfb-run", "-a", "-s", "-screen 0 1280x900x24 -nolisten tcp",
-                                     os.environ.get("PLAYWRIGHT_PYTHON", sys.executable),
-                                     "scripts/capture-element.py", mode], env=dict(os.environ, **env))
-            cleanup.callback(stop, peer)
-            return peer
         if sys.argv[1:] == ["--settings-explorer"]:
             from settings_explorer_journey import chatrix
             chatrix(alice, SERVER, until, open_element, root)

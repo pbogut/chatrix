@@ -1,5 +1,6 @@
 """Send Element's effect commands and sample the particles in the real timeline."""
 import json
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
@@ -9,7 +10,25 @@ from session_record_journey import account_data
 from timeline_visibility_journey import open_dm, room_overrides
 
 
-def run(app, server, until, new_desktop):
+def element(page):
+    from playwright.sync_api import expect
+
+    later = page.get_by_role("button", name="Later", exact=True)
+    page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
+    composer = page.locator(".mx_RoomView_body .mx_MessageComposer [contenteditable=true]").first
+    composer.click()
+    page.keyboard.type("/confetti ElmBloom @bo")
+    expect(page.locator(".mx_Autocomplete_Completion_title").filter(has_text="bob")).to_be_visible()
+    page.keyboard.press("Tab")
+    page.keyboard.type("@ro")
+    expect(page.get_by_text("Notify the whole room", exact=True)).to_be_visible()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(composer).to_have_text("")
+    expect(page.locator(".mx_EventTile").filter(has_text="ElmBloom")).to_be_visible()
+
+
+def run(app, server, until, new_desktop, open_element):
     app.sign_in()
     if "Dismiss sections announcement" in json.loads(app.accessible_controls()):
         app.press_button("Dismiss sections announcement")
@@ -38,12 +57,6 @@ def run(app, server, until, new_desktop):
             content["m.relates_to"] = {"rel_type":"m.thread", "event_id":relation,
                                        "m.in_reply_to":{"event_id":relation}, "is_falling_back":True}
         return request(api + "send/m.room.message/" + str(time.monotonic_ns()), content, "PUT", peer)["event_id"]
-    def lookup(kind, body):
-        for event in request(api + "messages?dir=b&limit=18", token=peer)["chunk"]:
-            content = event["content"]
-            if content.get("msgtype") == kind and content.get("body") == body:
-                assert content.get("m.mentions") == {}, content
-                return event["event_id"]
     def confetti(device=app):
         return device.color_area((252,83,125), "660x555+442+85") > 30
     def preferences():
@@ -53,10 +66,170 @@ def run(app, server, until, new_desktop):
         app.run("gdbus", "call", "--session", "--dest", "org.freedesktop.portal.Desktop", "--object-path",
                 "/org/freedesktop/portal/desktop", "--method", "test.chatrix.Appearance.SetReducedMotion", str(value))
 
+    # Turn off generic messages so Bob's feed tests the actual mention rules.
+    for rule in ("room_one_to_one", "message", "encrypted_room_one_to_one", "encrypted"):
+        request("pushrules/global/underride/.m.rule." + rule + "/actions", {"actions":[]}, "PUT", peer)
+
+    def feed():
+        return {n["event"]["event_id"] for n in request("notifications?limit=80", token=peer)["notifications"]
+                if "notify" in n["actions"]}
+
+    silent = set()
+    def received(kind, body, mentions):
+        prefix = body.split(" @")[0]
+        event = until(body, lambda: next((e for e in request(api + "messages?dir=b&limit=30", token=peer)["chunk"]
+                      if e["content"].get("body", "").startswith(prefix)), None))
+        content = event["content"]
+        assert content["msgtype"] == kind and content["body"] == body, content
+        assert content.get("m.mentions") == mentions, content
+        if mentions:
+            until("Bob alerted for " + body, lambda: event["event_id"] in feed())
+        else:
+            silent.add(event["event_id"])
+        print("Bob received:", content, flush=True)
+
+    user = "@bob:chatrix.test"
+    member = {"user_ids":[user]}
+    both = {**member, "room":True}
+    def choose(text, key="Tab", device=app):
+        device.xdo("type", text)
+        label = "@room: Notify the whole room"
+        if text.startswith("@bo"):
+            label = "Mention bob " + user
+        elif text == "@al":
+            label = "Mention alice @alice:chatrix.test"
+        device.button_bounds(label)
+        device.xdo("key", key)
+        until("completion closed", lambda: label not in json.loads(device.accessible_controls()))
+
+    assert open_element("--effects", CHATRIX_TEST_ROOM=app.selected()).wait(timeout=90) == 0
+    received("nic.custom.confetti", f"ElmBloom {user} @room", both)
+    app.type_message("/hearts Literal ")
+    choose(user, "Escape")
+    app.xdo("type", " ")
+    choose("@room", "Escape")
+    app.xdo("key", "Return")
+    received("io.element.effect.hearts", f"Literal {user} @room", {})
+    escaped = r"Escaped \[@bob:chatrix.test](<https://matrix.to/#/@bob:chatrix.test>)"
+    send("/rainfall " + escaped)
+    received("io.element.effect.rainfall", escaped, {})
+    app.type_message("/fireworks Everyone ")
+    choose("@ro")
+    app.xdo("type", "today")
+    app.xdo("key", "Return")
+    received("nic.custom.fireworks", "Everyone @room today", {"room":True})
+    app.type_message("/confetti Rosebud ")
+    choose("@bo")
+    choose("@bo")
+    choose("@ro")
+    app.xdo("type", "today")
+    app.xdo("key", "Return")
+    received("nic.custom.confetti", f"Rosebud {user} {user} @room today", both)
+
+    bob = new_desktop("bob")
+    bob.sign_in()
+    if "Dismiss sections announcement" in json.loads(bob.accessible_controls()):
+        bob.press_button("Dismiss sections announcement")
+    bob.click("DM", left=70, right=438)
+    bob.button_bounds("Room info: Workshop DM")
+    power = api + "state/m.room.power_levels"
+    levels = request(power)
+    def set_level(level):
+        request(power, {**levels, "users":{**levels.get("users", {}), user:level}}, "PUT")
+
+    set_level(50)
+    bob.type_message("/hearts Laurel ")
+    choose("@al", device=bob)
+    choose("@ro", device=bob)
+    bob.xdo("type", "today")
+    set_level(49)
+    bob.xdo("key", "Return")
+    laurel = until("Alice received Laurel", lambda: next((e["content"] for e in
+                   request(api + "messages?dir=b&limit=10")["chunk"]
+                   if e["content"].get("body", "").startswith("Laurel")), None))
+    assert laurel["body"] == "Laurel @alice:chatrix.test @room today", laurel
+    assert laurel["m.mentions"] == {"user_ids":["@alice:chatrix.test"]}, laurel
+    request(power, levels, "PUT")
+    print("PASS: demotion from 50 to 49 after selection removed only the room flag:", laurel, flush=True)
+
+    bob.enable_device_tools()
+    workshop = os.environ["CHATRIX_TEST_ROOM"]
+    app.all_rooms()
+    app.click("Encrypted", left=70, right=438)
+    until("encrypted workshop selected", lambda: app.selected() == workshop)
+    def history():
+        bob.run("dunstctl", "close-all")
+        return bob.run("dunstctl", "history").stdout
+
+    encrypted = [
+        ("Birch", f"{user} @room", {}),
+        ("Juniper", user, member),
+        ("Clover", f"{user} @room", both),
+    ]
+    for word, suffix, mentions in encrypted:
+        app.type_message(f"/confetti {word} ")
+        if mentions:
+            choose("@bo")
+            if mentions.get("room"):
+                choose("@ro")
+            app.xdo("key", "BackSpace")
+        else:
+            app.xdo("type", suffix)
+            app.button_bounds("@room: Notify the whole room")
+            app.xdo("key", "Escape")
+        app.xdo("key", "Return")
+        if mentions:
+            until("Bob's desktop alerted for " + word, lambda: word in history(), 15)
+    assert "Birch" not in history()
+    bob.all_rooms()
+    bob.click("Encrypted", left=70, right=438)
+    until("Bob opened the workshop", lambda: bob.selected() == workshop)
+    for word, suffix, mentions in encrypted:
+        row = bob.see(word, left=440)
+        bob.xdo("mousemove", "--window", bob.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+        bob.press_button("View source")
+        bob.press_button("Copy decrypted event source")
+        raw = until("copied " + word, lambda:
+                    (text := bob.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
+                    and word in text and text)
+        clear = json.loads(raw)
+        assert clear["type"] == "m.room.message" and clear["sender"] == session["user_id"]
+        content = clear["content"]
+        assert content["msgtype"] == "nic.custom.confetti" and content["body"] == word + " " + suffix, content
+        assert content.get("m.mentions") == mentions, content
+        event = clear["event_id"]
+        wire = request("rooms/" + quote(workshop, safe="") + "/event/" + quote(event, safe=""), token=peer)
+        assert wire["type"] == "m.room.encrypted" and "ciphertext" in wire["content"]
+        assert not {"m.mentions", "body", "msgtype"} & wire["content"].keys()
+        assert event not in feed()
+        print("Bob decrypted:", event, content, flush=True)
+        bob.press_button("Close")
+    print("PASS: Bob's desktop alerted for Juniper and Clover only. All three decrypted IDs matched encrypted events outside his Synapse feed.", flush=True)
+    app.click("DM", left=70, right=438)
+    app.button_bounds("Room info: Workshop DM")
+
+    until("previous animation expired", lambda: not confetti())
     root = post("Dahlia")
     until("pink confetti from Bob's emoji", confetti, timeout=6)
     until("particles cleared", lambda: not confetti())
-    app.see("Dahlia", left=440)
+    row = app.see("Dahlia", left=440)
+    app.xdo("mousemove", "--window", app.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+    app.press_button("Reply in thread")
+    app.type_message("/confetti Branch ", left=800)
+    choose("@bo")
+    app.xdo("key", "Return")
+    app.see("command", left=800)
+    app.see("Branch", left=800)
+    reply = post("Freesia", root, "nic.custom.confetti")
+    app.see("Freesia", left=800)
+    assert not confetti()
+    events = request(api + "messages?dir=b&limit=10", token=peer)["chunk"]
+    assert all("Branch" not in e["content"].get("body", "") for e in events)
+    relation = next(e["content"]["m.relates_to"] for e in events if e["event_id"] == reply)
+    assert relation["rel_type"] == "m.thread" and relation["event_id"] == root
+    app.press_button("Close")
+    until("thread closed", lambda: "Thread options" not in json.loads(app.accessible_controls()))
+    print("PASS: the thread kept the rejected /confetti draft. Bob's custom reply reached Dahlia without animating the room.", flush=True)
     for command, kind in [
         ("confetti","nic.custom.confetti"), ("fireworks","nic.custom.fireworks"),
         ("rainfall","io.element.effect.rainfall"), ("snowfall","io.element.effect.snowfall"),
@@ -64,9 +237,16 @@ def run(app, server, until, new_desktop):
     ]:
         body = "Orchard " + command
         send("/" + command + " " + body)
-        until("Bob received " + kind, lambda: lookup(kind, body))
+        received(kind, body, {})
+        app.type_message("/" + command + " Bloom " + command + " ")
+        choose("@bo")
+        app.xdo("type", "today")
+        app.xdo("key", "Return")
+        received(kind, f"Bloom {command} {user} today", member)
     send("/snowfall")
-    until("Bob received the fallback emote", lambda: lookup("m.emote", "sends snowfall ❄"))
+    received("m.emote", "sends snowfall ❄", {})
+    assert silent.isdisjoint(feed()), silent & feed()
+    print("PASS: Bob received member alerts for all six effects. Element and Chatrix kept both selections. Duplicate IDs appeared once in user_ids. Escaped markup, dismissed choices and unselected effects stayed quiet.", flush=True)
     print("PASS: Bob received all six effect message types with their text, and /snowfall without text sent the fallback emote. Bob's ordinary party emoji animated in the room and then cleared.", flush=True)
 
     key = "im.vector.web.settings"
@@ -125,7 +305,7 @@ def run(app, server, until, new_desktop):
     assert settings["gardeningFixture"] == "mint" and "showChatEffects" not in settings
     print("PASS: disabling effects kept the incoming text; reset restored animation and preserved unrelated account data. Linux reduced motion stopped a running effect and suppressed the next one. A thread emoji did not animate the room.", flush=True)
 
-    laptop = new_desktop()
+    laptop = new_desktop("laptop")
     open_dm(laptop)
     flowers = iter("Jasmine Magnolia Tulip Violet Poppy Lily Cosmos Peony Zinnia Heather Orchid".split())
     def check(shown, synced, body=None):

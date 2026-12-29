@@ -543,7 +543,11 @@ Opening the DM clears both the icon and the counter, reduces Home's count from t
 
 With Markdown off, the same journey sends `/rainbow Gardenia` to the room and `/rainbowme sprouts!` to a thread. Element renders the second as an emote. Both have the same eight letter colors as Element's own `/rainbow Hyacinth`.
 
-`--effects` sends all six effect commands from the room composer without selecting a mention. Bob's session confirmed the message types, bodies and empty `m.mentions` for all six and the `/snowfall` fallback emote. A party emoji triggers confetti in the DM but not in a thread. Turning off chat effects keeps the message visible. Linux reduced motion also stops an animation in progress.
+`--effects` reproduced a lost member mention in `/confetti`. Bob received the draft link and empty `m.mentions`. All six effects now send the selected Matrix ID in the body and `user_ids`. Bob received alerts for all six. Selecting him twice alongside `@room` kept both names in the body and one ID in the list. Demoting Bob from 50 to 49 before he sent `/hearts` kept Alice's ID and dropped only the room flag.
+
+In the encrypted workshop Bob's [decrypted source](docs/element-controls.md#room-mentions) matched three ciphertext event IDs. His desktop alerted for Juniper and Clover and skipped the literal Birch. The DM's escaped link, dismissed suggestions, six unselected effects and `/snowfall` fallback emote all carried `{}` and stayed out of his feed.
+
+The thread composer kept the rejected `/confetti` draft. Neither an incoming custom effect nor a party emoji in a thread animated the room. Turning off chat effects kept the message visible. Linux reduced motion stopped an animation in progress.
 
 Chatrix reveals Element's two spoilers independently, with their reasons. Element receives `/spoiler Elderberry <Bud>` in the encrypted thread and reveals the angle brackets as literal text. `--previews` reveals Magnolia in the encrypted room while the sidebar keeps it hidden. `--room-notifications` checks the native banner contains `Petals [Spoiler]` without the concealed word.
 

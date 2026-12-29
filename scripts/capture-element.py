@@ -726,6 +726,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         from code_block_journey import element
                         element(page)
                         return
+                    if mode == "--effects":
+                        from effects_journey import element
+                        element(page)
+                        return
                     if mode == "--room-mentions":
                         from room_mentions_journey import element
                         element(page, shot)

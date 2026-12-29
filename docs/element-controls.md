@@ -1296,7 +1296,13 @@ The room and thread editors opened `Canyon` and `Brook` with `@room Meadow` on t
 
 Element's [message composer](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/components/views/rooms/SendMessageComposer.tsx) attaches mentions to effect commands. Both clients sent `nic.custom.confetti` with the command prefix removed. At power 50 Bob selected `@room` in `/confetti Congratulations @room`. Synapse stored `Congratulations @room` with `m.mentions.room: true` and Alice received the alert. Escape and a demotion to 49 after selection each produced an empty `m.mentions` and no alert.
 
-`--effects` checked the other direction. Bob's client received all six effect types without a selected mention. Each carried `m.mentions: {}`, including the `m.emote` fallback for `/snowfall` without an argument.
+In `--effects`, Element Desktop 1.12.25 sent `ElmBloom @bob:chatrix.test @room` with `{"room":true,"user_ids":["@bob:chatrix.test"]}`. Before the fix, selecting Bob in Chatrix sent `Rosebud [@bob:chatrix.test](<https://matrix.to/#/@bob:chatrix.test>) today` with `{}`. Selecting Bob twice and the room now sends `Rosebud @bob:chatrix.test @bob:chatrix.test @room today` with the same mention fields as Element.
+
+Bob's feed included all six effects when Alice selected him, and `/fireworks` with just a selected `@room`. With generic alerts off, the six unselected messages, the `/snowfall` fallback emote, an escaped link and both dismissed suggestions carried `m.mentions: {}` and stayed quiet. When Bob selected Alice and `@room` in `/hearts` at power 50 and sent at 49, Alice received `Laurel @alice:chatrix.test @room today` with only her ID in `m.mentions`.
+
+Bob opened **View source** on three encrypted `/confetti` messages. `Birch @bob:chatrix.test @room` had `{}`, `Juniper @bob:chatrix.test` had only Bob's ID and `Clover @bob:chatrix.test @room` had both fields. Dunst recorded Juniper and Clover. Synapse returned ciphertext for those same three event IDs, with no visible body, message type or mentions. None reached Bob's server feed.
+
+The [pinned command registry](https://github.com/element-hq/element-web/blob/a2a996ae50d802878bf48e4bbf3730004bdcc55c/apps/web/src/slash-commands/SlashCommands.tsx#L854-L855) limits effects to rooms. Chatrix kept `Branch` in the thread composer after rejecting `/confetti`. The incoming `nic.custom.confetti` reply `Freesia` appeared under `Dahlia` without animating the room.
 
 In Encrypted workshop, Synapse stored five `m.room.encrypted` events with no visible body or `m.mentions`. The reply retained its thread relation. With generic encrypted notifications off, none of the five event IDs appeared in Alice's server feed. After decryption her desktop delivered `SecretBell`, `SecretThread` and the `/confetti` message `SecretParty` to Dunst. It skipped both literals, `HiddenPlain` and `HiddenParty`.
 
