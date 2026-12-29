@@ -232,13 +232,36 @@ def run(alice, bob, until, server):
     menu(alice, "Huckleberry", "Source URL")
     until("bridge source opened", lambda: opened.exists() and opened.read_text().strip() == source)
     relation = {"rel_type":"m.thread", "event_id":root, "is_falling_back":True, "m.in_reply_to":{"event_id":root}}
-    send("bridged", "Mountainberry", relation, external_url=source + "/reply")
+    bridged = send("bridged", "Mountainberry", relation, external_url=source + "/reply")
     alice.press_button("Room info")
     alice.click("Threads", left=800)
     alice.press_button("Open thread: Huckleberry")
     alice.button_bounds("Thread options")
     menu(alice, "Mountainberry", "Source URL", left=800)
     until("thread reply source opened", lambda: opened.read_text().strip() == source + "/reply")
+    alice.type_message("BerryDraft", left=800)
+    alice.type_message("DraftFern", left=440, right=800)
+    # Fill more than a viewport without exceeding a single sync batch.
+    for i in range(7):
+        send(f"twig-{i}", "\n".join(f"Twig {i}.{j}" for j in range(6)), relation)
+    send("last-reply", "Blackthorn", relation)
+    alice.see("Blackthorn", left=800)
+    alice.focus_button("Thread options")
+    alice.xdo("key", "ctrl+Home")
+    top = int(alice.see("Mountainberry", left=800)["top"])
+    room_top = int(alice.see("Huckleberry", left=440, right=800)["top"])
+    menu(alice, "Mountainberry", "View source", left=800)
+    assert copy("event ID") == bridged and copy("thread root ID") == root
+    alice.click("View", right=200)  # Move focus from Close to the viewer background.
+    alice.xdo("key", "Escape")
+    assert abs(int(alice.see("Mountainberry", left=800)["top"]) - top) <= 2
+    assert abs(int(alice.see("Huckleberry", left=440, right=800)["top"]) - room_top) <= 2
+    alice.see("BerryDraft", left=800)
+    alice.see("DraftFern", left=440, right=800)
+    assert not any(w["text"] == "Blackthorn" for w in alice.words(region=(800, 1120)))
+    alice.xdo("key", "ctrl+End")
+    alice.see("Blackthorn", left=800)
+    print(f"PASS: Escape kept Mountainberry at y={top}, Huckleberry at y={room_top} and both drafts. Ctrl+End reached Blackthorn in the thread.", flush=True)
     alice.press_button("Close")
     edit_content = {"msgtype":"m.text", "body":"Winterberry", "external_url":"file:///not-a-web-page"}
     send("changed-bridge", "* Winterberry", {"rel_type":"m.replace", "event_id":root}, **{"m.new_content":edit_content})
@@ -249,7 +272,6 @@ def run(alice, bob, until, server):
     for i in range(35):
         send(str(i), f"Leaf {i}")
     send("reply", "Cloudberry", {"m.in_reply_to":{"event_id":root}})
-    alice.type_message("DraftFern")
     menu(alice, "Cloudberry")
     assert "View related event" not in json.loads(alice.accessible_controls())
     alice.press_button("Close")

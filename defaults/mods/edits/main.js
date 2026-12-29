@@ -104,6 +104,7 @@ export default class EditHistory extends View {
   }
   inspect(page, version, cx) {
     if (page.inspecting) return;
+    version.source.focus();
     page.inspecting = true;
     page.sourceError = "";
     cx.spawn(async cx => {

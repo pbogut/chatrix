@@ -100,6 +100,10 @@ impl State {
     }
 
     pub(super) fn visible_message(&self, room: &str, row: &str) -> Option<&Row> {
+        self.visible_row(room, row).filter(|r| r.message)
+    }
+
+    pub(crate) fn visible_row(&self, room: &str, row: &str) -> Option<&Row> {
         if self.selection.room != room || matches!(self.room_list_page, RoomListPage::LinkedRoom(_)) {
             return None;
         }
@@ -112,7 +116,7 @@ impl State {
         } else {
             self.timeline_rows().iter().find(|r| r.id == row)?
         };
-        (message.message && !self.ignored_users.contains(&message.sender)
+        (!self.ignored_users.contains(&message.sender)
             && !self.hidden_by_policy(room, &message.sender, message.event_id.as_deref()))
             .then_some(message)
     }

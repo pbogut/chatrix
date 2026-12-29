@@ -380,6 +380,11 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.settingsBack = cx.focus_handle();
+    if (this.source) {
+      cx.bind_keys([{keystroke:"escape", action:"close-source", context:"ChatrixMessageSource"}]);
+      this.sourceBackground = cx.focus_handle();
+      this.settingsBack.focus();
+    }
     this.pollRow = cx.focus_handle();
     this.pollFilter = cx.focus_handle();
     this.bridgeRetry = cx.focus_handle();
@@ -2039,6 +2044,8 @@ export default class Account extends View {
         }))
         .when(open, el => el.child(copy(name, value)).child(div().child(value)));
       return v_flex().id("source-scroll").size_full().overflow_y_scrollbar().p(16).gap(8)
+        .key_context("ChatrixMessageSource").track_focus(this.sourceBackground).tab_stop(false)
+        .on_action("close-source", () => closeSettings())
         .bg(c.panel).text_color(c.text).text_size(16 + p.fontDelta)
         .child(h_flex().items_center().child(div().flex_1().font_semibold().child("View source"))
            .when(!!source.editor && !this.sentSource, el => el.child(button("edit-source", "Edit source", cx => {
@@ -2050,7 +2057,7 @@ export default class Account extends View {
              this.editContent = TextareaState.new(); this.editContent.set_value(JSON.stringify(source.editor.content, null, 2));
              this.error = ""; cx.notify();
            })))
-           .child(button("close-source", "Close", () => closeSettings())))
+           .child(button("close-source", "Close", () => closeSettings()).track_focus(this.settingsBack)))
          .when(!!this.sentSource, el => el.child(label("Event sent: " + this.sentSource)))
         .child(label("Room ID: " + source.room)).child(copy("room ID", source.room))
         .child(label("Event ID: " + source.event)).child(copy("event ID", source.event))

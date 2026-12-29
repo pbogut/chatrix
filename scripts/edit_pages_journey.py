@@ -30,7 +30,7 @@ def run(app, server, binary, until, cleanup):
         if edit_responses and unquote(path).endswith("/event/" + edit_responses[-1]["event_id"]):
             return 200, edit_responses.pop()
         if history_pages and unquote(path).endswith("/relations/" + original + "/m.replace"):
-            return 200, history_pages.pop()
+            return history_pages.pop()
         if responses and unquote(path).endswith("/event/" + original):
             response = responses.pop(0)
             reads.append(response)
@@ -56,6 +56,7 @@ def run(app, server, binary, until, cleanup):
 
     app.login(server=matrix_proxy(server, cleanup, intercept))
     cleanup.callback(release.set)
+    app.enable_device_tools()
     app.type_message("WorkshopDraft")
     app.all_rooms()
     app.click("Outside", left=70, right=438)
@@ -96,18 +97,24 @@ def run(app, server, binary, until, cleanup):
 
     def selected(word):
         body = app.see(word, left=440)
-        # The hover background can cover the middle of the selected row.
-        return app.color_area((38, 40, 45), f"40x10+1040+{body['top']}") > 350
+        # Sample between the hover toolbar and the floating jump button.
+        if app.color_area((38, 40, 45), f"40x10+1008+{body['top']}") > 350:
+            return int(body["top"])
+
+    def focused(label):
+        until("focus returned to " + label, lambda: label in json.loads(app.accessible_controls("--focused")))
 
     def removal_count():
         return sum(label.startswith("Remove edit at ") for label in json.loads(app.accessible_controls("--text")))
 
     def open_history():
-        x, y, w, h = app.edit_marker(440, 1120)
+        marker = app.edit_marker(440, 1120)
+        x, y, w, h = marker
         app.xdo("mousemove", "--window", app.window, x + w//2, y + h//2, "click", 1)
         app.button_bounds("Close message edits")
+        return marker
 
-    def check_refetches(event_id):
+    def check_refetches(event_id, word):
         # Break only the subsequent /event reads for an edit that loaded
         # correctly in the dialog, leaving the server copy intact.
         path = "event/" + quote(event_id, safe="")
@@ -119,10 +126,13 @@ def run(app, server, binary, until, cleanup):
         edit_responses.append(invalid)
         app.press_button(source)
         app.see("available", left=180, right=940)
+        focused(source)
         assert not edit_responses and "Copy event ID" not in json.loads(app.accessible_controls())
-        capture("source-rejected")
+        capture(word + "-source-rejected")
 
-        app.press_button(source)
+        app.xdo("key", "Return")
+        focused("Close")
+        assert "Edit source" not in json.loads(app.accessible_controls())
         app.press_button("Copy original event source")
         text = until("plaintext source", lambda:
                      (value := app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout)
@@ -130,54 +140,77 @@ def run(app, server, binary, until, cleanup):
         wire = json.loads(text)
         assert wire["event_id"] == valid["event_id"] and wire["content"] == valid["content"]
         app.press_button("Close")
-        app.focus_button(source)
+        focused(source)
+        capture(word + "-after-source")
         app.xdo("key", "shift+Tab", "Return")
         app.button_bounds("Remove")
-        app.see("Spruce", left=330, right=780)
+        app.see(word, left=330, right=780)
         edit_responses.append(invalid)
         app.press_button("Remove")
         until("malformed edit rejected on confirmation", lambda:
               "this edit is no longer available" in app.accessible_controls("--status"))
         assert not edit_responses and not redactions, redactions
         assert api(path)["content"] == valid["content"]
-        capture("removal-rejected")
+        capture(word + "-removal-rejected")
         app.xdo("key", "Escape")
-        app.press_button("Close message edits")
-        app.see("ForestDraft", left=440)
-        print("PASS: malformed Spruce blocked source and removal. Valid source matched Synapse; no redaction sent.", flush=True)
+        app.button_bounds("Close message edits")
+        print(f"PASS: malformed {word} blocked source and removal. Valid source matched Synapse; no redaction sent.", flush=True)
 
     def check(word, base="Redwood"):
         app.button_bounds("Return to live")
-        until("highlighted " + word, lambda: selected(word))
+        y = until("highlighted " + word, lambda: selected(word))
+        if base == "Redwood":
+            assert abs(y - search_y) <= 2, (word, y, search_y)
         app.see("ForestDraft", left=440)
         assert app.selected() == room
         capture("timeline-" + word)
         parent = api("event/" + quote(original, safe=""))
         assert parent["event_id"] == original and parent["content"]["body"] == base
-        print("Displayed", word, "original", base, original, flush=True)
+        print("Displayed", word, "at y =", y, "original", base, original, flush=True)
         if word == base:
             assert not any(label.startswith("Edited at ") or label == "Click to view edits"
                            for label in json.loads(app.accessible_controls()))
             return
-        open_history()
+        marker = open_history()
         if word == "Cypress":
             app.button_bounds("Earlier edits")
             capture("first-page")
             assert removal_count() == 2  # Cypress and Alder only
+            source = "View source of edit 1"
+            app.press_button(source)
+            focused("Close")
+            app.xdo("key", "Escape")
+            focused(source)
+            assert app.edit_marker(440, 1120) == marker and removal_count() == 2
+            history_pages.append({"errcode":"M_UNKNOWN", "error":"Earlier edits unavailable"})
             app.press_button("Earlier edits")
+            app.press_button("Retry")
             assert not history_pages
         app.see(base, left=240, right=480)
         capture("history-" + word)
         remaining = versions[versions.index(word):]
         assert removal_count() == len(remaining)
         # Inspect the actual version under each diff without confirming removal.
-        for expected in remaining:
+        for index, expected in enumerate(remaining):
+            if index:
+                app.xdo("key", "Tab")  # Skip the previous version's View source.
             app.xdo("key", "Tab", "Return")
             app.button_bounds("Remove")
             app.see(expected, left=330, right=780)
             app.xdo("key", "Escape")
             app.button_bounds("Close message edits")
-        app.press_button("Close message edits")
+        if word == "Cypress":
+            check_refetches(events["* Cypress"]["event_id"], word)
+            assert app.edit_marker(440, 1120) == marker
+            app.xdo("key", "Escape")
+            until("focus returned to the edit marker", lambda: any(
+                label.startswith("Edited at ") or label == "Click to view edits"
+                for label in json.loads(app.accessible_controls("--focused"))))
+            assert selected(word) == y
+            capture("after-history-" + word)
+            print(f"PASS: Source Escape, Earlier edits, retry and Close kept Cypress at y={y} and restored marker focus.", flush=True)
+        else:
+            app.press_button("Close message edits")
 
     def remove(word, event=None):
         event = event or events["* " + word]["event_id"]
@@ -204,18 +237,20 @@ def run(app, server, binary, until, cleanup):
     del hemlock["content"]["msgtype"]
     page["chunk"].insert(0, hemlock)
     print("First history page: Hemlock without outer msgtype, then", first, flush=True)
-    history_pages.append(page)
+    history_pages.append((200, page))
+    app.button_bounds("Return to live")
+    search_y = until("selected Cypress", lambda: selected("Cypress"))
+    before = len(contexts)
     check("Cypress")
     print("PASS: history rejected Hemlock and kept Cypress first and the real Birch in order.", flush=True)
     stale = api("event/" + quote(original, safe=""))
     assert stale["unsigned"]["m.relations"]["m.replace"]["event_id"] == events["* Cypress"]["event_id"]
-    before = len(contexts)
     responses.extend(["fail", "stale", "malformed", "fresh"])
     remove("Cypress")
     malformed = api("event/" + quote(original, safe=""))
     del malformed["unsigned"]["m.relations"]["m.replace"]["content"]["msgtype"]
     until("fallback after failed parent read", lambda: reads)
-    app.see(tied[0], left=440)
+    assert abs(until("selected fallback", lambda: selected(tied[0])) - search_y) <= 2
     until("retry stale parent without resetting the page", lambda: not responses or len(contexts) > before, timeout=50)
     assert len(contexts) == before and reads == ["fail", "stale", "malformed", "fresh"], (contexts, reads)
     print("PASS: failed read, stale Cypress, missing outer msgtype and fresh retry kept the paged hit.", flush=True)
@@ -223,6 +258,15 @@ def run(app, server, binary, until, cleanup):
         check(word)
         remove(word)
     check("Redwood")
+    elm = api("send/m.room.message/elm", {
+        "msgtype":"m.text", "body":"* Elm", "m.new_content":{"msgtype":"m.text", "body":"Elm"},
+        "m.relates_to":{"rel_type":"m.replace", "event_id":original},
+    })["event_id"]
+    assert abs(until("selected new edit", lambda: selected("Elm")) - search_y) <= 2
+    remove("Elm", elm)
+    assert abs(until("selected original", lambda: selected("Redwood")) - search_y) <= 2
+    assert len(contexts) == before
+    print("PASS: new Elm edit and removal kept Redwood selected without reloading context.", flush=True)
     app.press_button("Encrypted workshop")
     app.see("WorkshopDraft", left=440)
     print("PASS: backward pages preserved Matrix ordering and both drafts.", flush=True)
@@ -317,9 +361,7 @@ def run(app, server, binary, until, cleanup):
     capture("removed-original")
     print("PASS: the delayed original did not restore redacted Maple to the timeline or room search.", flush=True)
 
-    # Opening the source viewer can change the timeline's scroll position.
-    # Exercise it separately after the paged search and parent retry checks.
-    app.enable_device_tools()
+    # Check a fresh permalink independently of the paged search result.
     original = events["Redwood"]["event_id"]
     spruce = api("send/m.room.message/spruce", {
         "msgtype":"m.text", "body":"* Spruce", "m.new_content":{"msgtype":"m.text", "body":"Spruce"},
@@ -328,4 +370,10 @@ def run(app, server, binary, until, cleanup):
     app.run(binary, f"https://matrix.to/#/{quote(room, safe='')}/{quote(original, safe='')}")
     app.see("Spruce", left=440)
     open_history()
-    check_refetches(spruce)
+    check_refetches(spruce, "Spruce")
+    app.press_button("Close message edits")
+    until("fresh link still highlighted", lambda: selected("Spruce"))
+    app.press_button("Return to live")
+    app.see("Newest", left=440)
+    app.see("ForestDraft", left=440)
+    print("PASS: the fresh Spruce link selected Redwood's new edit. Return to live reached Newest with ForestDraft.", flush=True)

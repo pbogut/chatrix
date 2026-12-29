@@ -751,6 +751,15 @@ impl ChatWindow {
                                     approve:false, remember:false, selected:Default::default(),
                                 });
                             }
+                            // The reply menu closes on activation. Return keyboard
+                            // jumps to its thread only if the row is still there.
+                            if let bridge::FramePage::MessageSource { room, row, history: None, .. } = &this.frame_page
+                                && matches!(page, bridge::FramePage::Chat)
+                                && row.starts_with("thread-")
+                                && this.backend.state.read().unwrap().visible_row(room, row).is_some()
+                            {
+                                this.focus_before_viewer = this.panels.get("members").map(|p| p.focus.clone());
+                            }
                             this.frame_page = page;
                         }
                         if let Err(e) = this.update_frame(window, cx) {
@@ -955,7 +964,7 @@ impl ChatWindow {
         // Ctrl+/ can start inside a dialog. Keep its input and focus handles
         // alive until the shortcut list closes or the dialog loses its target.
         let shortcuts = matches!(self.frame_page, bridge::FramePage::Keyboard);
-        self.runtime.set_focus_enabled(!shortcuts);
+        self.runtime.set_focus_enabled(!shortcuts && !version_source);
         let keep_dialog = version_source || guest_picker || shortcuts;
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {
             window.set_window_title(match self.frame_page {
@@ -1760,7 +1769,11 @@ impl Render for ChatWindow {
             && self.dialog.as_ref().is_some_and(|dialog| dialog.name == "switcher");
         let focus_draft = state.focus_draft.is_some() && !closing_picker;
         drop(state);
-        if matches!(self.frame_page, bridge::FramePage::Keyboard | bridge::FramePage::Image(_)) {
+        // Full-window viewers temporarily replace the measured lists. Keep
+        // their keyed positions and focus handles until chat renders again.
+        if matches!(self.frame_page, bridge::FramePage::Keyboard | bridge::FramePage::Image(_)
+            | bridge::FramePage::MessageSource { .. })
+        {
             herdr_shell::retain_navigation_state(window);
         }
         // Give a newly mounted composer first choice of focus. A fallback to
