@@ -378,6 +378,8 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.settingsBack = cx.focus_handle();
+    this.accountNotificationLink = cx.focus_handle();
+    this.soundLink = cx.focus_handle();
     this.labControls = new Map(["new-notification-settings", "reset-notification-lab", "bridge-lab",
       "reset-bridge-lab", "mjolnir-lab", "reset-mjolnir"].map(id => [id, cx.focus_handle()]));
     this.settingsScroll = ScrollHandle.new();
@@ -399,7 +401,7 @@ export default class Account extends View {
         // A tab switch leaves the room editor too. Only the explicit back
         // link returns to the room and its independent notification rule.
         if (this.roomNotifications) {
-          this.roomNotifications = false;
+          this.roomNotifications = null;
           this.editor = this.draft = null;
         }
       }
@@ -627,12 +629,13 @@ export default class Account extends View {
     this.membership = null;
     this.rolesPage = this.roles = this.permissions = this.roleUser = this.confirmRole = this.roleGroup = null;
     this.pendingRoles = null;
+    this.roomNotifications = this.soundPage = this.chosenSound = null;
     this.accessPage = name === "Security & Privacy";
     this.addressCheck = null;
     this.advancedAccess = false;
     this.error = this.info = "";
     this.roomTabs.body.scroll_to_y(0);
-    if (back || (name !== "General" && name !== "People" && name !== "Roles & Permissions" && !this.accessPage)) this.settingsBack.focus();
+    if (back || (!["General", "People", "Roles & Permissions", "Notifications"].includes(name) && !this.accessPage)) this.settingsBack.focus();
     else if (name === "General" && this.fields.space && this.fields.canName) this.roomName.focus();
     else this.roomTabs.focusPage(name, cx);
     switch (name) {
@@ -649,9 +652,8 @@ export default class Account extends View {
         this.roleFilter = "all"; this.roleQuery.set_value("");
         return this.readRoles(cx, "memberRoles");
       case "Notifications":
-        this.roomRulesRevision = details(id).pushRulesRevision;
-        this.notificationMode = null; this.roomNotifications = true;
-        return this.run(cx, "roomNotifications", id, "read");
+        this.roomNotifications = {revision:details(id).pushRulesRevision};
+        return this.readRoomNotifications(cx);
       case "Bridges":
         this.bridgePage = {revision:null, cards:null, loading:false};
         break;
@@ -880,6 +882,27 @@ export default class Account extends View {
     this.directoryEntry = null;
     this.directoryPage = true;
     this.run(cx, "directoryVisibility", this.editor.id);
+  }
+  readRoomNotifications(cx) {
+    const id = this.editor.id, sound = this.soundPage;
+    const page = sound || this.roomNotifications;
+    if (this.busy || page.loading) return;
+    const revision = page.revision;
+    const current = () => page === (this.soundPage || this.roomNotifications)
+      && (sound || revision === details(id).pushRulesRevision);
+    this.error = "";
+    page.loading = true; cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const result = await perform(sound ? "roomSound" : "roomNotifications", id, "read");
+        // A sync received during Refresh already supplied a newer selection.
+        if (current()) page.value = result;
+      } catch (err) {
+        if (current()) this.error = String(err.message ?? err);
+      } finally {
+        page.loading = false; cx.notify();
+      }
+    });
   }
   openNotifications(cx) {
     if (this.busy) return;
@@ -1287,8 +1310,9 @@ export default class Account extends View {
     if (this.busy) return;
     // Retire any in-flight sync read and recheck after the write.
     if (this.rolesPage && !this.membership) this.rolesPage = {revision:null};
-    this.readingNotifications = (action === "accountNotifications" && args[0] === "read")
-      || (action === "notificationTargets" && !args.length);
+    const notificationRead = (action === "accountNotifications" && args[0] === "read")
+      || (action === "notificationTargets" && !args.length) ? {} : null;
+    this.readingNotifications = notificationRead;
     const notificationPage = this.notificationsPage;
     this.readingEncryption = action === "encryptionStatus";
     const encryption = this.encryption;
@@ -1304,6 +1328,7 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try {
         const result = action === "scanQrImage" ? await scanQrImage(...args) : await perform(action, ...args);
+        if (notificationRead && this.readingNotifications !== notificationRead) return;
         if (action === "launchManager") {
           if (!result?.terms) closeSettings();
           else {
@@ -1367,10 +1392,13 @@ export default class Account extends View {
         }
         if (this.discoveryPage && !this.shareEntry) this.settingsBack.focus();
         if (action === "directoryVisibility") this.directoryEntry = result;
-        if (action === "roomNotifications") this.notificationMode = result;
+        if (action === "roomNotifications") {
+          this.roomNotifications.value = result;
+          this.editor.retryNotificationMode = null;
+        }
         if (action === "roomTimelineSettings" && this.timelinePage) this.timelinePage.settings = result;
         if (action === "serversInRoom") this.serversInRoom = result;
-        if (action === "roomSound") { this.roomSound = result; this.chosenSound = null; }
+        if (action === "roomSound") { this.soundPage.value = result; this.chosenSound = null; }
         if (action === "accountNotifications" && this.notificationsPage === notificationPage) this.notificationsEnabled = result;
         if (action === "testNotification") this.info = result;
         if (action === "subscribePolicy") this.policyPage?.address.set_value("");
@@ -1467,6 +1495,9 @@ export default class Account extends View {
           this.applySessions(await perform("listSessions"));
         }
       } catch (err) {
+        if (notificationRead && this.readingNotifications !== notificationRead) return;
+        // A mute override can sync before removal of the previous rule fails.
+        if (action === "roomNotifications") this.editor.retryNotificationMode = args[1];
         if ((action !== "listSessions" || this.sessionPage) && (!this.readingNotifications || this.notificationsPage === notificationPage)
           && (!this.readingEncryption || this.encryption === encryption)
           && (!this.readingHelp || this.about === about))
@@ -1605,7 +1636,7 @@ export default class Account extends View {
       .child(field(t(repeat), this.repeatPassword, !!this.busy));
     const makeButton = (id, title, action, contents = title) => Button.new(id).justify_start().rounded(6).p(7)
       .bg(c.button).text_color(c.buttonText).focus(el => el.bg(c.selected).text_color(c.text))
-      .when(id === "back-settings" || (id === "back-general" && !this.roomNotifications),
+      .when(id === "back-settings" || id === "back-general",
         el => el.track_focus(this.settingsBack))
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(contents);
@@ -2027,8 +2058,15 @@ export default class Account extends View {
         if (this.settingsNavigationLocked()) return;
         if (nested) this.showNotifications(cx);
         else if (this.roomNotifications) {
+          // A pending account read must not lock the restored room or
+          // complete a later visit to the same account page.
+          if (this.readingNotifications) {
+            this.readingNotifications = null;
+            this.busy = false;
+          }
           this.leaveNotifications();
-          this.settingsBack.focus();
+          this.accountNotificationLink.focus();
+          this.roomTabs.body.scroll_to_item(this.roomNotifications.accountIndex);
           cx.notify();
         } else this.openAccount(cx);
       };
@@ -3665,45 +3703,73 @@ export default class Account extends View {
       } else if (!page.loading && roomSettings) {
         content.child(accountButton("roles-refresh", "Refresh", cx => this.readRoles(cx, action, "refresh")));
       }
-    } else if (this.soundPage && this.editor) {
-      content.child(button("back-notifications", "Back to notifications", cx => {
-        if (!this.busy) { this.soundPage = false; this.chosenSound = null; this.error = ""; cx.notify(); }
-      })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Room notification sound"));
-      if (this.roomSound) content.child(statusLabel("Current sound: " + (this.roomSound.name || "Default")))
-        .when(this.roomSound.overridden, el => el.child(button("reset-sound", "Reset", cx => this.run(cx, "roomSound", this.editor.id, "reset"))));
-      content.child(button("pick-sound", "Browse audio files", cx => {
-        if (this.busy) return;
-        this.busy = true; this.error = ""; cx.notify();
-        cx.spawn(async cx => {
-          try { this.chosenSound = await chooseRoomSound(this.editor.id) || this.chosenSound; }
-          catch (err) { this.error = String(err.message ?? err); }
-          this.busy = false; cx.notify();
-        });
-      })).when(!!this.chosenSound, el => el.child(statusLabel("Selected: " + this.chosenSound))
-        .child(button("save-sound", "Save sound", cx => this.run(cx, "roomSound", this.editor.id, "save"))));
-      inlineError = !!this.error;
-      if (inlineError) content.child(statusLabel(this.error.replace(/^`account\.\w+`: /, "")).text_color(c.criticalText));
     } else if (this.roomNotifications && this.editor) {
-      if (!this.busy && this.roomRulesRevision !== s.pushRulesRevision) {
-        this.roomRulesRevision = s.pushRulesRevision;
-        this.notificationMode = s.syncedRoomMode;
+      roomTab = "Notifications";
+      const rules = this.roomNotifications, sound = this.soundPage;
+      const scroll = this.roomTabs.body, loading = (sound || rules).loading;
+      const disabled = !!(this.busy || loading);
+      content = this.roomTabs.panel(this.busy);
+      let count = 0;
+      const add = row => {
+        const index = count++;
+        content.child(row.flex_none().on_key_up(({key}, cx) => {
+          if (key === "tab") { scroll.scroll_to_item(index); cx.notify(); }
+        }));
+      };
+      const back = sound ? accountButton("back-settings", "Back to notifications", cx => {
+        this.soundPage = this.chosenSound = null; this.error = "";
+        this.soundLink.focus(); scroll.scroll_to_item(rules.soundIndex); cx.notify();
+      }) : accountButton("back-general", "Back to General", cx => this.openRoomTab(cx, "General", true));
+      inlineError = !!(disabled || this.error);
+      add(h_flex().flex_wrap().gap(8).child(back).child(accountButton("back-chat", "Back to chat", () => closeSettings())));
+      add(div().font_semibold().child(sound ? "Room notification sound" : "Room notifications"));
+      if (disabled) add(statusLabel(t("Working…")));
+      if (this.error) add(statusLabel(this.error.replace(/^`account\.\w+`: /, "")).text_color(c.criticalText));
+      if (sound) {
+        if (sound.value) add(statusLabel("Current sound: " + (sound.value.name || "Default")));
+        if (sound.value?.overridden) add(accountButton("reset-sound", "Reset", cx => this.run(cx, "roomSound", id, "reset")));
+        add(accountButton("pick-sound", "Browse audio files", cx => {
+          if (disabled) return;
+          this.busy = true; this.error = ""; cx.notify();
+          cx.spawn(async cx => {
+            try { this.chosenSound = await chooseRoomSound(id) || this.chosenSound; }
+            catch (err) { this.error = String(err.message ?? err); }
+            this.busy = false; cx.notify();
+          });
+        }).disabled(disabled));
+        if (this.chosenSound) {
+          add(statusLabel("Selected: " + this.chosenSound));
+          add(accountButton("save-sound", "Save sound", cx => this.run(cx, "roomSound", id, "save")));
+        }
+      } else {
+        if (!this.busy && rules.revision !== s.pushRulesRevision) {
+          rules.revision = s.pushRulesRevision;
+          rules.value = s.syncedRoomMode;
+        }
+        const modes = {default:"Default", all:"All messages", mentions:"Mentions & keywords", mute:"Mute"};
+        add(statusLabel("Current setting: " + (modes[rules.value] || (rules.value ? "Custom rule" : loading ? "Loading…" : "Unavailable"))));
+        for (const [mode, title] of Object.entries(modes)) {
+          const selected = mode === rules.value;
+          add(Toggle.new("notifications-" + mode).pressed(selected).accessibility_label(title)
+            .disabled(disabled).cursor_pointer().rounded(6).p(7).gap(4).items_center()
+            .bg(selected ? c.selected : c.button).text_color(selected ? c.text : c.buttonText).focus(el => el.underline())
+            .on_change((_, cx) => {
+              if (!disabled && (!selected || this.editor.retryNotificationMode === mode))
+                this.run(cx, "roomNotifications", id, mode);
+            })
+            .when(selected, el => el.child(svg("shipped/icons/check.svg").w(16).h(16))).child(title));
+        }
+        rules.accountIndex = count;
+        add(accountButton("account-notification-settings", "Account notification settings", cx => this.openNotifications(cx))
+          .disabled(disabled).track_focus(this.accountNotificationLink));
+        rules.soundIndex = count;
+        add(accountButton("room-sound", "Notification sound", cx => {
+          if (disabled) return;
+          this.soundPage = {}; scroll.scroll_to_y(0); this.settingsBack.focus();
+          this.readRoomNotifications(cx);
+        }).disabled(disabled).track_focus(this.soundLink));
+        add(accountButton("refresh-notifications", "Refresh", cx => this.readRoomNotifications(cx)).disabled(disabled));
       }
-      const modes = {default:"Default", all:"All messages", mentions:"Mentions & keywords", mute:"Mute"};
-      content.child(button("back-general", "Back to General", cx => {
-        if (!this.busy) { this.roomNotifications = false; this.error = ""; cx.notify(); }
-      })).child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Room notifications"))
-        .child(label("Current setting: " + (modes[this.notificationMode] || (this.notificationMode ? "Custom rule" : "Loading…"))))
-        .children(Object.entries(modes).map(([mode, title]) => button("notifications-" + mode, title,
-          cx => this.run(cx, "roomNotifications", this.editor.id, mode))))
-        .child(accountButton("account-notification-settings", "Account notification settings", cx => this.openNotifications(cx))
-          .track_focus(this.settingsBack))
-        .child(button("room-sound", "Notification sound", cx => {
-          if (this.busy) return;
-          this.roomSound = null; this.chosenSound = null; this.soundPage = true; this.run(cx, "roomSound", this.editor.id, "read");
-        }))
-        .child(button("refresh-notifications", "Refresh", cx => this.run(cx, "roomNotifications", this.editor.id, "read")));
     } else if (this.timelinePage) {
       const page = this.timelinePage, id = this.editor?.id || "";
       if (page.revision !== s.roomStateRevision && !page.loading && !this.busy) {

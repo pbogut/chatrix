@@ -1,23 +1,81 @@
-"""Compare the two account notification editors in real desktop windows."""
+"""Compare room and account notification tabs in real desktop windows."""
 import json
 import os
 import re
 from pathlib import Path
 from threading import Event
+from urllib.parse import quote, unquote
 
 from devtools_journey import matrix
 from room_loading_journey import matrix_proxy
+from room_tabs_journey import CHATRIX_SIZES, ROOM, rectangles
 
 
 MASTER = "pushrules/global/override/.m.rule.master"
 REJECTION = {"errcode": "M_FORBIDDEN", "error": "Notification write refused"}
 EDITORS = ("legacy", "grouped")
 TAB_BOUNDS = {1120: [62, 260, 220, 40], 640: [44, 255, 40, 40]}
+MODES = ("Default", "All messages", "Mentions & keywords", "Mute")
+
+
+def element_room(page, shot):
+    from playwright.sync_api import expect
+
+    version = page.evaluate("window.mxPlatformPeg.get().getAppVersion()")
+    assert version.lstrip("v") == "1.12.25", version
+    room = os.environ["CHATRIX_TEST_ROOM"]
+    page.evaluate("id => location.hash = '/room/' + id", room)
+    page.get_by_role("button", name="Open room settings").click()
+    dialog = page.locator(".mx_RoomSettingsDialog")
+    tabs = dialog.get_by_role("tablist").get_by_role("tab")
+    expect(tabs).to_have_text(ROOM)
+    tab = dialog.get_by_role("tab", name="Notifications", exact=True)
+    panel = dialog.locator(".mx_TabbedView_tabPanelContent")
+    for width, x, y, *_ in CHATRIX_SIZES:
+        page.set_viewport_size({"width": width, "height": 740})
+        tabs.first.focus()
+        for _ in range(ROOM.index("Notifications")):
+            page.keyboard.press("ArrowDown")
+        expect(tab).to_be_focused()
+        expect(tabs.first).to_have_attribute("aria-selected", "true")
+        page.keyboard.press("Enter")
+        expect(tab).to_have_attribute("aria-selected", "true")
+        expect(tab).to_be_focused()
+        expect(dialog.get_by_role("radio")).to_have_count(4)
+        expect(dialog.get_by_role("radio").first).to_be_checked()
+        for height in (740, 560):
+            page.set_viewport_size({"width": width, "height": height})
+            page.mouse.move(1, 1)
+            shot(f"room-notifications-{width}-{height}")
+            box = tab.bounding_box()
+            print("Element", version, width, height, "Notifications", box, "panel", panel.bounding_box(), flush=True)
+            assert [box["width"], box["height"]] == [220, 40]
+            if height == 740 and width >= 640:
+                assert [box["x"], box["y"]] == [x, y + 40 * ROOM.index("Notifications")]
+            dialog.locator(".mx_NotificationSound_browse").scroll_into_view_if_needed()
+            assert tab.bounding_box() == box
+        tabs.first.click()
+        expect(tabs.first).to_have_attribute("aria-selected", "true")
+    # A notify-only rule has no sound tweak and matches none of the presets.
+    page.evaluate("id => window.mxMatrixClientPeg.get().addPushRule('global', 'room', id, {actions:['notify']})", room)
+    page.wait_for_function("id => window.mxMatrixClientPeg.get().getRoomPushRule('global', id)?.enabled", arg=room)
+    tab.click()
+    expect(dialog.locator("#roomNotificationSetting-all_messages")).not_to_be_checked()
+    expect(dialog.locator("input[name=roomNotificationSetting]:checked")).to_have_count(0)
+    shot("room-custom-rule")
+    page.evaluate("id => window.mxMatrixClientPeg.get().deletePushRule('global', 'room', id)", room)
+    page.mouse.move(1, 1)
+    dialog.focus()
+    expect(page.get_by_role("tooltip")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    page.set_viewport_size({"width": 1120, "height": 740})
 
 
 def element(page, shot):
     from playwright.sync_api import expect
 
+    element_room(page, shot)
     page.get_by_role("button", name="User menu").first.click()
     page.get_by_role("menuitem", name="All settings", exact=True).click()
     dialog = page.locator(".mx_UserSettingsDialog")
@@ -114,7 +172,7 @@ def run(app, server, until, cleanup):
     def intercept(path, body):
         if path.endswith(MASTER + "/enabled"):
             writes.append(json.loads(body)["enabled"])
-        if pending and path.rstrip("/").endswith(pending):
+        if pending and unquote(path.rstrip("/")).endswith(pending):
             started.set()
             assert release.wait(30)
             if reject:
@@ -126,11 +184,11 @@ def run(app, server, until, cleanup):
         release.clear()
         pending, reject = path, refuse
 
-    def finish():
+    def finish(control="Sessions"):
         nonlocal pending
         pending = None
         release.set()
-        until("finished request", lambda: enabled("Sessions"))
+        until("finished request", lambda: enabled(control))
 
     def enabled(name):
         return app.accessible_controls("--can-press", name).strip() == "true"
@@ -262,7 +320,8 @@ def run(app, server, until, cleanup):
         app.button_bounds("Roles & Permissions")
         app.press_button("Notifications")
         until("room notifications loaded", lambda: enabled("Account notification settings"))
-        assert not json.loads(app.accessible_controls("--tabs"))
+        room_tabs = json.loads(app.accessible_controls("--tabs"))
+        assert [n for n, active, *_ in room_tabs if active] == ["Notifications"], room_tabs
         if not override():
             app.press_button("Mentions & keywords")
         rule = until("room override", override)
@@ -273,7 +332,8 @@ def run(app, server, until, cleanup):
         key("shift+Tab", "Notifications")
         key("Tab", "Back to room notifications")
         key("Return", "Account notification settings")
-        assert not json.loads(app.accessible_controls("--tabs"))
+        assert json.loads(app.accessible_controls("--tabs")) == room_tabs
+        assert json.loads(app.accessible_controls("--pressed", "Mentions & keywords"))
         key("Return", "Back to room notifications")
         app.button_bounds(on)
         reopen()
@@ -282,9 +342,169 @@ def run(app, server, until, cleanup):
         print(f"PASS: {mode} at {width}, the room link returned focus and kept the mentions rule. "
               "Changing tabs cleared the room return link.", flush=True)
 
+    def selection(label):
+        until(label, lambda: "Current setting: " + label in json.loads(app.accessible_controls("--status")))
+        pressed = json.loads(app.accessible_controls("--switches"))
+        assert [name for name in MODES if pressed[name]["pressed"]] == ([label] if label in MODES else []), pressed
+
+    def room_navigation():
+        app.press_button("Open room settings")
+        app.button_bounds("Room addresses")
+        app.click("Name", 28)
+        app.xdo("key", "ctrl+a")
+        app.xdo("type", "Linden")
+        app.button_bounds("Save changes")
+        for width, x, y, left, usable in CHATRIX_SIZES:
+            def tabs(active):
+                boxes = rectangles(x, y, ROOM, 40 if width < 640 else 220)
+                expected = [[name, name == active, *box] for name, box in zip(ROOM, boxes)]
+                until(f"room {active} at {width}", lambda: json.loads(app.accessible_controls("--tabs")) == expected, 6)
+                return boxes[ROOM.index(active)]
+
+            app.xdo("windowsize", "--sync", app.window, width, 740)
+            tabs("General")
+            app.focus_button("General")
+            for name in ROOM[1:ROOM.index("Notifications")+1]:
+                key("Down", name)
+            tabs("General")
+            key("Return", "Notifications")
+            box = tabs("Notifications")
+            selection("Default")
+            key("Tab", "Back to General")
+            key("shift+Tab", "Notifications")
+            top = app.button_bounds("Back to General")[1]
+            assert top == y
+            for name in (*MODES, "Account notification settings", "Notification sound", "Refresh"):
+                rect = app.button_bounds(name)
+                assert rect[0::2] == [left, usable] and y <= rect[1] <= 740 - 32 - rect[3], (name, rect)
+            for height in (740, 560, 480):
+                app.xdo("windowsize", "--sync", app.window, width, height)
+                if height < 740:
+                    app.xdo("mousemove", "--window", app.window, left + 80, 400, "click", "--repeat", 10, 5)
+                if height == 480:
+                    until("scrolled room rules", lambda: app.button_bounds("Back to General")[1] < top)
+                tabs("Notifications")
+                refresh = app.button_bounds("Refresh")
+                assert refresh[1] + refresh[3] <= height - 32, refresh
+                app.xdo("mousemove", "--window", app.window, 1, 1)
+                app.run("import", "-window", app.window, str(output / f"chatrix-room-notifications-{width}-{height}.png"))
+                print("Chatrix", width, height, "Notifications", box, "Refresh", refresh, flush=True)
+            click("General")
+            tabs("General")
+            click("Notifications")
+            tabs("Notifications")
+            selection("Default")
+            assert app.button_bounds("Back to General")[1] == top
+            app.focus_button("Notifications")
+            for name in ("Back to General", "Back to chat", *MODES, "Account notification settings", "Notification sound", "Refresh"):
+                key("Tab", name)
+                _, by, _, bh = app.button_bounds(name)
+                assert y <= by <= 480 - 32 - bh, (name, by, bh)
+            key("shift+Tab", "Notification sound")
+            key("Return", "Back to notifications")
+            app.button_bounds("Browse audio files")
+            tabs("Notifications")
+            key("Return", "Notification sound")
+            app.focus_button("Notifications")
+            key("Home", "General")
+            key("space", "General")
+            tabs("General")
+        app.xdo("windowsize", "--sync", app.window, 1120, 740)
+        click("Notifications")
+        selection("Default")
+        room = app.selected()
+        path = "pushrules/global/room/" + quote(room, safe="")
+        hold("/pushrules", refuse=True)
+        app.press_button("Refresh")
+        assert started.wait(5)
+        click("General")
+        app.button_bounds("Back to settings")
+        click("Notifications")
+        app.button_bounds("Back to General")
+        finish("Refresh")
+        selection("Default")
+        assert not refused()
+        hold("/pushrules", refuse=True)
+        app.press_button("Refresh")
+        assert started.wait(5)
+        matrix(server, session, path, {"actions": ["notify"]})
+        selection("Custom rule")
+        finish("Refresh")
+        assert not refused()
+        click("General")
+        app.button_bounds("Back to settings")
+        click("Notifications")
+        selection("Custom rule")
+        app.press_button("Refresh")
+        until("manual refresh", lambda: enabled("Refresh"))
+        selection("Custom rule")
+        for refuse in (True, False):
+            hold("/room/" + room, refuse)
+            click("Mentions & keywords")
+            assert started.wait(5)
+            for name in ("General", "Back to General", "Back to chat", *MODES, "Account notification settings", "Notification sound"):
+                assert not enabled(name), name
+            click("General")
+            app.xdo("key", "Escape")
+            assert "Back to General" in json.loads(app.accessible_controls())
+            finish("Refresh")
+            if refuse:
+                until("room error", refused)
+                selection("Custom rule")
+                assert matrix(server, session, path)["actions"] == ["notify"]
+        selection("Mentions & keywords")
+        assert not refused() and not matrix(server, session, path)["actions"]
+        # Fail the second half of Mute. Sync can select the newly installed
+        # override while the previous room rule still needs removal.
+        hold("/room/" + room, refuse=True)
+        app.press_button("Mute")
+        assert started.wait(5)
+        finish("Refresh")
+        until("failed mute cleanup", refused)
+        selection("Mute")
+        assert not matrix(server, session, path)["actions"]
+        click("General")
+        app.button_bounds("Back to settings")
+        click("Notifications")
+        selection("Mute")
+        assert not refused()
+        app.press_button("Mute")
+        until("retry removed room rule", lambda: all(r["rule_id"] != room for r in matrix(server, session, "pushrules/")["global"]["room"]))
+        until("mute saved", lambda: enabled("Refresh"))
+        assert not refused()
+        app.press_button("Mentions & keywords")
+        selection("Mentions & keywords")
+        until("mentions saved", lambda: enabled("Refresh"))
+        hold("/pushrules", refuse=True)
+        app.press_button("Account notification settings")
+        assert started.wait(5)
+        key("Return", "Account notification settings")
+        assert enabled("General")
+        key("Return", "Back to room notifications")
+        finish()
+        app.button_bounds("Notifications for this account: on")
+        assert not refused()
+        app.press_button("Back to room notifications")
+        selection("Mentions & keywords")
+        app.press_button("Back to General")
+        app.button_bounds("Back to settings")
+        app.click("Name", 28)
+        app.check_focused_text("Linden")
+        app.press_button("Cancel")
+        app.press_button("Back to chat")
+        app.button_bounds("Open room settings")
+        print("PASS: fixed room tabs, focus, sound, abandoned refresh, synced custom rule, rejected write and retry.", flush=True)
+
     app.login(server=matrix_proxy(server, cleanup, intercept))
     cleanup.callback(release.set)
     session = app.session()["session"]
+    try:
+        room_navigation()
+    except AssertionError:
+        print("Room:", app.accessible_controls("--tabs"), app.accessible_controls("--text"),
+              app.accessible_controls("--focused"), flush=True)
+        app.run("import", "-window", app.window, str(output / "chatrix-room-failure.png"))
+        raise
     on, off = ["Notifications for this account: " + state for state in ("on", "off")]
     for mode in EDITORS:
         if mode == "grouped":
