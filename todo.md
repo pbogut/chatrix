@@ -525,6 +525,8 @@ At 640 px, clicking the grip after a manual wide resize reopened a 205.2 px row 
 
 The bell opens four choices 8 px below the button without shifting the list. `--visual` compares them with Element and dismisses the menu with an outside click. `--keyboard` wraps through the choices and returns focus to the row with Escape. `--element-notifications` reads Element's mute and verifies that Element receives All messages from Chatrix.
 
+[`--notify-replies`](docs/element-controls.md#reply-and-keyword-delivery) compared Mentions & keywords with Element Desktop 1.12.25 on Synapse 1.166.0. Of nine events in each room, five raised banners on both desktops. Replies without a mention or keyword stayed quiet. The feed held five plaintext IDs and no encrypted IDs. Two thread alerts left the room badge at 3. Restart, mute and reset kept unrelated rules and separate drafts. `--thread-activity` verified that reset restored all four muted thread indicators. Still to check: whether Element's **Mark all as read** clears several threads in Chatrix.
+
 More Options uses the same anchor and keyboard controls. `--visual` compares the five DM actions with Element. `--long-list` clicks Favourited for Grove 00, checks its new section and reopens the menu to verify the switch. `--sections` exercises the shared actions from the right-click menu.
 
 Right-click opens the room menu at the pointer. `--sections` checks that the DM stays in place, Notifications and Back keep the same anchor, and Escape focuses the DM row without switching away from the workshop draft.
