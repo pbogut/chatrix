@@ -92,6 +92,7 @@ declare module "chatrix" {
     encryptionForceDisabled: boolean;
   }
   export interface Room { id: string; name: string; space: boolean; children: string[]; avatar: MediaRef | null; topic: string; direct: boolean; dmPartner: string | null; canRedactOwn: boolean; canRedactOthers: boolean;
+    leaveVersion: string | null;
     sectionTags: string[];
     spacePeople: {enabled: boolean; inherited: boolean; dmPartners: string[]} | null;
     access: RoomAccess;
@@ -240,6 +241,7 @@ declare module "chatrix" {
   export interface OtherRoom {
     id: string; name: string; space: boolean; direct: boolean; avatar: MediaRef | null;
     membership: "invited" | "left" | "knocked";
+    leaveVersion: string | null;
     favourite: boolean; lowPriority: boolean; sectionTags: string[];
   }
   /** Refresh the account tags omitted from invitation sync. Updates otherRooms(). */
@@ -336,7 +338,10 @@ declare module "chatrix" {
    * Null until the first response or after closing/changing the link. Revision changes with data or errors. */
   export function linkedRoomPreviewUpdate(): {revision: number; page: LinkedRoomPreviewPage | null; error: string | null; history: LinkedRoomPreviewPage["messages"]} | null;
   export function knockRoom(idOrAlias: string, reason: string, viaServer?: string): Promise<void>;
+  /** Pass the original summary's non-null leaveVersion across a confirmation or async work.
+   * Without it, Rust captures the visible membership when called. */
   export function leaveRoom(id: string): Promise<void>;
+  export function leaveRoom(id: string, leaveVersion: string): Promise<void>;
   export function forgetRoom(id: string): Promise<void>;
   export function setFavourite(id: string, favourite: boolean): Promise<void>;
   export function setLowPriority(id: string, lowPriority: boolean): Promise<void>;

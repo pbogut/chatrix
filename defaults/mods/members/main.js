@@ -485,12 +485,17 @@ export default class Members extends View {
     const form = v_flex().gap(10);
     if (report.sent) {
       return form.child("Report sent to your homeserver")
-        .when(report.leave, el => el.child("Leave " + room.name + "?")
-          .child(control("confirm-leave", "Confirm leave room", cx => this.run(cx, async () => {
-            await leaveRoom(room.id);
-            if (this.report === report) this.report = null;
-          }))))
-        .child(control("close-report", report.leave ? "Stay in room" : "Done", close))
+        .when(!!report.leaveVersion, el => el.child("Leave " + room.name + "?")
+          .child(control("confirm-leave", "Confirm leave room", cx => {
+            const version = report.leaveVersion;
+            if (!version || this.report !== report || this.busy) return;
+            report.leaveVersion = null;
+            this.run(cx, async () => {
+              await leaveRoom(report.roomId, version);
+              if (this.report === report) this.report = null;
+            });
+          })))
+        .child(control("close-report", report.leaveVersion ? "Stay in room" : "Done", close))
         .when(!!this.error, el => el.child(this.error));
     }
     return form.child(div().font_semibold().child("Report " + room.name))
@@ -498,8 +503,9 @@ export default class Members extends View {
       .child(Textarea.new(report.reason).disabled(!!this.busy).h(90).px(6).bg(colors.field))
       .child("Your homeserver administrator will receive this report.")
       .when(!!reportNotice(), el => el.child(TextView.html("report-notice", reportNotice()).scrollable(false).text_color(colors.text)))
-      .child(control("leave-after-report", "Leave room: " + (report.leave ? "on" : "off"),
-        cx => { report.leave = !report.leave; cx.notify(); }))
+      .child(control("leave-after-report", "Leave room: " + (report.leaveVersion ? "on" : "off"),
+        cx => { report.leaveVersion = report.leaveVersion ? null : room.leaveVersion; cx.notify(); })
+        .disabled(!!this.busy || !room.leaveVersion))
       .child(control("send-report", "Send report", cx => this.run(cx, async () => {
         await reportRoom(room.id, report.reason.value());
         report.sent = true;
@@ -546,7 +552,11 @@ export default class Members extends View {
     if (roomPanel() !== "pins" || this.pinAction?.room !== room?.id || guest) this.pinAction = null;
     if (roomPanel() !== "pins" || this.unpinReview?.room !== room?.id || !room?.canPin || guest) this.unpinReview = null;
     if (guest || room?.id !== this.invite?.roomId) this.invite = null;
-    if (roomPanel() !== "info" || room?.id !== this.report?.roomId) this.report = null;
+    if (panel !== "info" || room?.id !== this.report?.roomId) this.report = null;
+    if (this.report?.leaveVersion && room.leaveVersion !== this.report.leaveVersion) {
+      this.report.leaveVersion = null;
+      this.error = "Membership changed. Review the room again.";
+    }
     const previousRoot = this.replyRoot;
     this.replyRoot = null;
     if (panel !== "threads" || !room?.canSendMessages || threadConversation()?.root !== previousRoot) {
@@ -1366,7 +1376,7 @@ export default class Members extends View {
           .child(section().child(entry("report-room", t("Report room"), cx => {
               const reason = TextareaState.new({placeholder:"Reason"});
               reason.on("change", (_, cx) => cx.notify());
-              this.report = {roomId: room.id, reason, leave:false, sent:false};
+              this.report = {roomId: room.id, leaveVersion: null, reason, sent:false};
               this.error = ""; cx.notify();
             }).text_color(colors.critical))
             .child(entry("leave-room", t("Leave room"), () => openRoomSettings(room.id, "leave")).text_color(colors.critical)))

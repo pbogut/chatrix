@@ -1,4 +1,4 @@
-use super::Actor;
+use super::{Actor, direct_leave::LeaveIntent};
 use crate::sections::TagChange;
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
@@ -283,6 +283,8 @@ impl ReactionPreview {
 
 #[derive(Clone, PartialEq, Serialize)]
 pub struct OtherRoom {
+    #[serde(rename = "leaveVersion")]
+    pub(super) leave: Option<LeaveIntent>,
     pub id: String,
     pub name: String,
     pub space: bool,
@@ -295,6 +297,17 @@ pub struct OtherRoom {
     inviter: Option<String>,
     #[serde(flatten)]
     tags: crate::sections::InvitationTags,
+}
+
+#[cfg(test)]
+impl OtherRoom {
+    pub(super) fn test_invitation(id: String, leave: LeaveIntent) -> Self {
+        Self {
+            id, leave: Some(leave), membership: "invited", name: String::new(),
+            space: false, direct: false, joined_member_count: 0, avatar: None,
+            inviter: None, tags: Default::default(),
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize)]
@@ -422,7 +435,7 @@ pub enum RoomAction {
         rooms: Vec<String>,
     },
     Knock(String, String, Option<OwnedServerName>),
-    Leave(String),
+    Leave(LeaveIntent),
     ResumeRoomQueue(String),
     DiscardFailed(String, String),
     LeaveFromSettings {
@@ -507,17 +520,24 @@ impl Actor {
         Ok(())
     }
 
-    pub(super) async fn other_rooms(&self, hide_invite_avatars: bool) -> Result<Vec<OtherRoom>> {
+    pub(super) async fn other_rooms(&self, hide_invite_avatars: bool, session: &str) -> Result<Vec<OtherRoom>> {
         let client = &self.account.as_ref().context("sign in first")?.client;
         let mut rooms = Vec::new();
         for room in client.rooms() {
-            let membership = match room.state() {
+            let state = room.state();
+            let membership = match state {
                 RoomState::Invited => "invited",
                 RoomState::Knocked => "knocked",
                 RoomState::Left | RoomState::Banned => "left",
                 _ => continue,
             };
+            let (leave, sender) = if membership == "left" {
+                (None, None)
+            } else {
+                LeaveIntent::summary(&room, state, session).await?
+            };
             rooms.push(OtherRoom {
+                leave,
                 id: room.room_id().to_string(),
                 name: room.display_name().await?.to_string(),
                 space: room.is_space(),
@@ -529,10 +549,7 @@ impl Actor {
                     self.handle.media.avatar(room.avatar_url())
                 },
                 membership,
-                inviter: if membership == "invited" {
-                    room.get_member_no_sync(room.own_user_id()).await?
-                        .map(|member| member.event().sender().to_string())
-                } else { None },
+                inviter: if membership == "invited" { sender } else { None },
                 tags: if room.state() == RoomState::Invited {
                     crate::sections::InvitationTags::cached(&room).await?
                 } else {
@@ -1330,18 +1347,7 @@ impl Actor {
                     )
                     .await?;
             }
-            RoomAction::Leave(id) => {
-                let room = client
-                    .get_room(&RoomId::parse(id)?)
-                    .context("room not found")?;
-                let expected = room.state();
-                if expected == RoomState::Joined
-                    && let Some(pending) = super::leaving::pending_send(&room).await?
-                {
-                    anyhow::bail!("{}", pending["message"].as_str().unwrap_or("Unsent messages in this room"));
-                }
-                room.leave_only_this_room(expected).await?
-            }
+            RoomAction::Leave(intent) => Box::pin(intent.execute(&self.handle, client)).await?,
             RoomAction::ResumeRoomQueue(id) => {
                 let room = client.get_room(&RoomId::parse(id)?).context("room not found")?;
                 ensure!(room.state() == RoomState::Joined, "you have already left");

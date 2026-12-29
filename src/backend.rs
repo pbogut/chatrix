@@ -23,6 +23,7 @@ mod identity_directory;
 pub use identity_directory::DirectoryReview;
 mod invite_policy;
 pub use invite_policy::InviteRule;
+mod direct_leave;
 mod leaving;
 pub(crate) use leaving::leave_search_key;
 mod media_policy;
@@ -148,6 +149,8 @@ struct SavedSelection {
 
 #[derive(Clone, PartialEq, Serialize)]
 pub struct Room {
+    #[serde(rename = "leaveVersion")]
+    leave: Option<direct_leave::LeaveIntent>,
     #[serde(flatten)]
     pub activity: rooms::Activity,
     #[serde(rename = "sectionTags")]
@@ -2317,6 +2320,10 @@ impl Actor {
                 sync_started = None;
                 let event = match response {
                     Ok(r) => {
+                        if !r.rooms.is_empty() {
+                            let mut state = activity_handle.state.write().unwrap();
+                            if state.device == device { state.invalidate_pending_leaves(&r); }
+                        }
                         if !guest && let Some(key) = secret_storage::DefaultKey::from_sync(&r.account_data, first && initial_sync) {
                             key_lookup = None.into();
                             set_default_key(key);
@@ -4738,6 +4745,7 @@ impl Actor {
             let mut pending_room_media = self.handle.state.read().unwrap().pending_room_media.clone();
             let room_creation = room_creation::RoomCreationPolicy::read(client).await?;
             let joined = client.joined_rooms();
+            let session = self.handle.media.session_id().context("session changed")?;
             let show_presence = presence::enabled(client, &self.deployment);
             let mut presence_users = Vec::new();
             let partners = joined.iter().flat_map(|room| room.direct_targets())
@@ -4817,6 +4825,9 @@ impl Actor {
                     profile_editor::formatted_topic(&room).await?
                 };
                 rooms.push(Room {
+                    leave: direct_leave::LeaveIntent::summary(
+                        &room, matrix_sdk::RoomState::Joined, &session,
+                    ).await?.0,
                     show_media_previews,
                     media_preview_override,
                     access: room_access::RoomAccess::read(
@@ -4893,7 +4904,7 @@ impl Actor {
             {
                 presence::apply(&mut rooms, &mut [], presence::parse(events));
             }
-            let other_rooms = self.other_rooms(account_media_previews.hide_invite_avatars()).await?;
+            let mut other_rooms = self.other_rooms(account_media_previews.hide_invite_avatars(), &session).await?;
             let subscriptions = {
                 let state = self.handle.state.read().unwrap();
                 state.mjolnir_enabled().then(|| (
@@ -4920,6 +4931,7 @@ impl Actor {
                 {
                     s.selection.space.clear();
                 }
+                s.reuse_leave_versions(&mut rooms, &mut other_rooms);
                 s.rooms = rooms;
                 s.check_history_permission();
                 s.clear_disabled_typing();

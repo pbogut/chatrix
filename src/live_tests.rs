@@ -878,7 +878,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
         .id
         .clone();
     alice
-        .request(Command::Room(RoomAction::Leave(invitation.clone())))
+        .request(Command::Room(alice.leave_action(&invitation, None)?))
         .await?;
     wait(alice, "declined invitation disappeared", |s| {
         !s.other_rooms
@@ -926,13 +926,19 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
             .any(|r| r.id == created && r.membership == "invited")
     })
     .await?;
-    bob.request(Command::Room(RoomAction::Join(created.clone(), None)))
-        .await?;
+    // A one-argument personal mod saw the invitation, but its request
+    // reaches the actor behind the acceptance from another panel.
+    let decline = bob.leave_action(&created, None)?;
+    let joining = bob.start_request(Command::Room(RoomAction::Join(created.clone(), None)));
+    let declining = bob.start_request(Command::Room(decline));
+    joining.await?;
+    ensure!(declining.await.unwrap_err().to_string().contains("Membership changed"));
     bob.request(plain_text(&created, "Joined Orchard")).await?;
     wait(alice, "new encrypted room message", |s| {
         s.rows.iter().any(|r| r.body == "Joined Orchard")
     })
     .await?;
+    println!("PASS: a queued invitation decline failed after acceptance. Alice received Bob's encrypted Orchard message.");
     let space = alice
         .request(Command::Room(RoomAction::CreateSpace {
             name: "Gardens".into(),
@@ -999,7 +1005,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
     println!(
         "PASS: moderator linked and removed a suggested room; another space member saw both changes and could not remove it"
     );
-    bob.request(Command::Room(RoomAction::Leave(created.clone())))
+    bob.request(Command::Room(bob.leave_action(&created, None)?))
         .await?;
     wait(bob, "left room", |s| {
         s.other_rooms

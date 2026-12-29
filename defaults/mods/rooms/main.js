@@ -229,7 +229,7 @@ export default class Rooms extends View {
     add("Leave room", "Leave " + name, "leave", cx => {
       this.closeRowMenu(cx, anchor, false);
       if (invited) {
-        this.confirm = id;
+        this.membershipReview = room;
         showRoomListPage({invitation:id});
       } else openRoomSettings(id, "leave");
     });
@@ -680,16 +680,28 @@ export default class Rooms extends View {
       .hover(el => el.bg(colors.selected)).cursor_pointer().on_click((_, cx) => act(cx)).child(title);
     const value = () => this.query.value().trim();
     const other = otherRooms();
-    const confirm = (id, label, action) => button("remove-" + id,
-      this.confirm === id ? "Confirm " + label.toLowerCase() : label, cx => {
-        if (this.confirm !== id) { this.confirm = id; cx.notify(); return; }
-        this.run(cx, async () => { await action(id); this.confirm = null; });
-      });
+    const current = rooms().find(r => r.id === selectedRoom());
+    const review = this.membershipReview;
+    const matches = r => r && r.id === review?.id && r.membership === review.membership
+      && r.leaveVersion === review.leaveVersion;
+    if (review && ((invitation && invitation !== review.id) || (!matches(current) && !other.some(matches)))) {
+      this.membershipReview = null;
+    }
+    const confirm = (room, label) => {
+      const confirming = matches(room);
+      return button("remove-" + room.id, confirming ? "Confirm " + label.toLowerCase() : label, cx => {
+        if (this.busy) return;
+        if (!confirming) { this.membershipReview = room; cx.notify(); return; }
+        if (this.membershipReview !== review) return;
+        this.membershipReview = null;
+        this.run(cx, () => review.membership === "left" ? forgetRoom(review.id)
+          : leaveRoom(review.id, review.leaveVersion));
+      }).disabled(room.membership !== "left" && !room.leaveVersion);
+    };
     const entry = r => v_flex().id(r.id).gap(2).child(h_flex().items_center().gap(6)
       .child(avatar(r.avatar, r.name, r.id, 32, r.space)).child(div().child(r.name)))
       .when(r.membership === "invited", d => d.child(button("accept-" + r.id, "Accept", cx => this.join(cx, r.id))))
-      .child(r.membership === "left" ? confirm(r.id, "Forget", forgetRoom)
-        : confirm(r.id, r.membership === "invited" ? "Decline" : "Withdraw request", leaveRoom));
+      .child(confirm(r, r.membership === "left" ? "Forget" : r.membership === "invited" ? "Decline" : "Withdraw request"));
     if (invitation) {
       const room = other.find(r => r.id === invitation && r.membership === "invited");
       return root.gap(8).child(button("back", "Back to rooms", () => showRoomListPage("rooms")))
@@ -737,9 +749,8 @@ export default class Rooms extends View {
       })))
       .when(other.length > 0, el => el.child(div().font_semibold().child("Invitations and past rooms"))
         .children(other.map(entry)))
-      .when(!!selectedRoom(), el => el.child(div().font_semibold().child("Current room"))
-        .child(div().child(rooms().find(r => r.id === selectedRoom())?.name ?? selectedRoom()))
-         .child(confirm(selectedRoom(), "Leave room", leaveRoom))));
+      .when(!!current, el => el.child(div().font_semibold().child("Current room"))
+        .child(div().child(current.name)).child(confirm(current, "Leave room"))));
   }
   spaceContents(root, space, joined, colors) {
     const button = (id, title, act) => Button.new(id).accessibility_label(title).justify_start()
@@ -920,6 +931,9 @@ export default class Rooms extends View {
       .text_size(12 + fontDelta).border(1).border_color(colors.border).bg(selected ? colors.selected : colors.panel)
        .cursor_pointer().hover(el => el.bg(colors.field)).on_click((_, cx) => act(cx)).child(label);
     const page = roomListPage();
+    const reviewing = !!page.invitation || page === "directory";
+    if (this.reviewing && !reviewing) this.membershipReview = null;
+    this.reviewing = reviewing;
     const id = "room-scroll-" + group + "-" + this.filter;
     if (page !== "rooms" || this.keyboardDrag?.list !== id || !this.dragFocus.is_focused()) this.keyboardDrag = null;
     if (page !== "rooms" || this.pointerDrag?.list !== id) this.pointerDrag = null;
@@ -1039,7 +1053,7 @@ export default class Rooms extends View {
       this.revealRoom = next.id;
       this.contextRoom = null;
       if (invitedIds.has(next.id)) {
-        this.confirm = null;
+        this.membershipReview = null;
         showRoomListPage({invitation: next.id});
       } else {
         if (page.invitation) showRoomListPage("rooms");
@@ -1341,7 +1355,7 @@ export default class Rooms extends View {
         .when(active, el => el.child(div().absolute().left(0).top(i ? 9 : 5)
           .bottom(i < visible.length - 1 ? 9 : 5).w(4).rounded(2).bg(colors.brand)));
     };
-    const directory = () => { this.confirm = null; showRoomListPage("directory"); };
+    const directory = () => { this.membershipReview = null; showRoomListPage("directory"); };
     const searchHeight = Math.max(36, 24 + 2 * fontDelta);
     this.find.set_placeholder(t("Search rooms"));
     return navigation(root).on_action("focus-room-search", () => this.searchFocus.focus())
@@ -1433,7 +1447,7 @@ export default class Rooms extends View {
               return;
             }
             this.contextRoom = null;
-            if (invitedIds.has(id)) { this.confirm = null; showRoomListPage({invitation:id}); }
+            if (invitedIds.has(id)) { this.membershipReview = null; showRoomListPage({invitation:id}); }
             else selectRoom(id);
             cx.notify();
           })

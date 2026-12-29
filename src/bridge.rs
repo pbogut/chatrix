@@ -997,6 +997,16 @@ pub fn chat(
             Ok(async move { execute(backend, Command::People(action)).await })
         });
     }
+    let leaving = backend.clone();
+    module = module.async_function("leaveRoom", move |args| {
+        let version = if args.len() > 1 { Some(args.string(1)?) } else { None };
+        let action = leaving.leave_action(args.string(0)?, version);
+        let backend = leaving.clone();
+        Ok(async move {
+            let action = action.map_err(|e| HostError::new(e.to_string()))?;
+            execute(backend, Command::Room(action)).await
+        })
+    });
     for name in [
         "createRoom",
         "createRoomListSection",
@@ -1025,7 +1035,6 @@ pub fn chat(
         "seekPreviewAudio",
         "previewLinkedRoomSpoilers",
         "knockRoom",
-        "leaveRoom",
         "forgetRoom",
         "setFavourite",
         "refreshInvitationTags",
@@ -1120,7 +1129,6 @@ pub fn chat(
                     revealed: string_array(args.value(3)?)?,
                 },
                 "knockRoom" => RoomAction::Knock(id, args.string(1)?.into(), via(2)?),
-                "leaveRoom" => RoomAction::Leave(id),
                 "setFavourite" => RoomAction::Favourite(id, args.boolean(1)?),
                 "refreshInvitationTags" => RoomAction::RefreshInvitationTags(id),
                 "setLowPriority" => RoomAction::LowPriority(id, args.boolean(1)?),
