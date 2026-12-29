@@ -1263,6 +1263,11 @@ with ExitStack() as cleanup:
         from sso_journey import sign_in
         sign_in(alice, root, until, SERVER)
         sys.exit(0)
+    if sys.argv[1:] == ["--room-rows"]:
+        from room_rows_journey import chatrix
+        alice.login()
+        chatrix(alice, Path(os.environ["CHATRIX_TEST_ARTIFACTS"]), until)
+        sys.exit(0)
     if sys.argv[1:] == ["--visual"]:
         from visual_journey import capture_chatrix
         alice.login()
@@ -7353,9 +7358,9 @@ with ExitStack() as cleanup:
                 x, y, w, h = alice.button_bounds("Encrypted workshop", 68, 440)
                 focus_key(key, "Mark Encrypted workshop as unread")
                 mx, my, _, _ = alice.button_bounds("Mark Encrypted workshop as unread")
-                # The prepaint rectangle excludes the row's 2 px focus border.
+                # The focus ring leaves the row's 12 px inset and popup's 8 px padding intact.
                 # The popup shifts up if it would extend past the window.
-                assert mx == x + 22 and 0 < my <= y + h + 18, (mx, my, x, y, h)
+                assert mx == x + 20 and 0 < my <= y + h + 18, (mx, my, x, y, h)
                 focus_key("End", "Close menu for Encrypted workshop")
                 focus_key("Up", "Leave Encrypted workshop")
                 focus_key("Up", "Settings for Encrypted workshop")

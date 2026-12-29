@@ -1,0 +1,318 @@
+"""Compare long unread rows without opening either conversation."""
+import json
+import re
+import subprocess
+from urllib.parse import quote
+
+
+ROOM = "Garden illustrators planning the summer exhibition and reception"
+DM = "Rosalind Greenhouse and the friends of the botanical garden"
+SENDER = "Christopher Evergreen from the exhibition committee"
+APPEARANCES = ("dark-comfortable", "dark-compact", "light-compact", "light-comfortable")
+
+
+def element_sizes(page, appearance):
+    from playwright.sync_api import expect
+    separator = page.locator(".mx_Separator").first
+    if appearance != APPEARANCES[0]:
+        page.set_viewport_size({"width": 1120, "height": 740})
+        separator.press("End")
+        page.get_by_role("button", name="User menu").first.click()
+        page.get_by_role("menuitem", name="All settings", exact=True).click()
+        dialog = page.locator(".mx_UserSettingsDialog")
+        dialog.get_by_text("Appearance", exact=True).first.click()
+        if appearance == "light-compact":
+            dialog.get_by_text("Light", exact=True).click()
+            expect(dialog.get_by_role("radio", name="Light", exact=True)).to_be_checked()
+        else:
+            control = dialog.get_by_role("switch", name="Show compact text and messages")
+            control.click()
+            expect(control).to_be_checked(checked=appearance.endswith("compact"))
+        page.keyboard.press("Escape")
+    yield "default"
+    separator.press("Home")
+    expect(separator).to_have_attribute("data-separator-type", "bar")
+    separator.press("ArrowRight")
+    expect(separator).to_have_attribute("data-separator-type", "border")
+    yield "minimum"
+    if appearance.startswith("dark"):
+        separator.press("End")
+        page.wait_for_function("document.querySelector('.mx_RoomListItemView')?.offsetWidth >= 367")
+    page.set_viewport_size({"width": 640, "height": 740})
+    expect(separator).to_have_attribute("data-separator-type", "bar")
+    separator.click()
+    expect(separator).to_have_attribute("data-separator-type", "border")
+    yield "reopened"
+
+
+def chatrix_sizes(app, until, appearance):
+    def divider(*keys):
+        until("divider", lambda: app.accessible_controls("--focus-splitter", "Resize rooms").strip() == "focused")
+        app.xdo("key", *keys)
+    if appearance != APPEARANCES[0]:
+        app.xdo("windowsize", "--sync", app.window, 1120, 740)
+        divider("End")
+        app.open_settings()
+        app.press_button("Appearance")
+        if appearance == "light-compact":
+            app.click("Light")
+            until("light", lambda: app.corner() == "ffffff")
+        else:
+            app.press_button("Compact layout: " + ("off" if appearance.endswith("compact") else "on"))
+        app.press_button("Back to chat")
+    yield "default"
+    divider("Home", "Right")
+    yield "minimum"
+    if appearance.startswith("dark"):
+        divider("End")
+    app.xdo("windowsize", "--sync", app.window, 640, 740)
+    until("collapsed list", lambda: "Room Options" not in json.loads(app.accessible_controls()))
+    app.xdo("mousemove", "--window", app.window, 76, 360, "click", 1)
+    yield "reopened"
+
+
+def seed(api, tokens, bob, outside, dm):
+    for room, name in [(outside, ROOM), (dm, DM)]:
+        path = "rooms/" + quote(room, safe="") + "/"
+        api("PUT", path + "state/m.room.name", {"name": name}, tokens[0])
+        if room == outside:
+            api("POST", path + "invite", {"user_id": bob}, tokens[0])
+            api("POST", "join/" + quote(room, safe=""), {}, tokens[1])
+            member = path + "state/m.room.member/" + quote(bob, safe="")
+            api("PUT", member, {**api("GET", member, token=tokens[1]), "displayname": SENDER}, tokens[1])
+        for i in range(11):
+            api("PUT", path + "send/m.room.message/row" + str(i),
+                {"msgtype": "m.text", "body": "Meeting\non Tuesday to discuss the spring exhibition"}, tokens[1])
+
+
+def measure(path, dm, state, dark):
+    # Keep the entire hit target in the crop, including first/last item padding.
+    _, dimensions, _, rgb = subprocess.check_output(
+        ["convert", path, "-strip", "-depth", "8", "ppm:-"], stderr=subprocess.PIPE).split(b"\n", 3)
+    w, h = map(int, dimensions.split())
+    center = 22 if dm else 26
+    assert h == center + 26, (path, h)
+
+    def pixel(x, y):
+        i = 3 * (y * w + x)
+        return rgb[i:i + 3]
+
+    accent = bytes.fromhex("129a78" if dark else "007a61")
+    green = [(x, y) for y in range(center - 12, center + 12)
+             for x in range(w - 76, w - 12) if pixel(x, y) == accent]
+    if state == "focus":
+        assert abs(pixel(60, 0)[2] - pixel(60, center)[2]) > 75, path
+    if state != "idle":
+        assert not green, path
+        edge = w - 72
+        for x in (edge + 12, edge + 40):
+            assert sum(abs(pixel(i, j)[0] - pixel(60, j)[0]) > 75
+                       for i in range(x - 9, x + 9) for j in range(center - 10, center + 10)) > 12, path
+    else:
+        counter = [(x, y) for x, y in green if x >= w - 46]
+        assert len(counter) > 160, (path, len(counter))
+        ys = [y for _, y in counter]
+        assert abs(min(ys) - center + 10) <= 1 and max(ys) - min(ys) == 19, path
+        edge = min(x for x, _ in counter)
+        assert 42 <= w - edge <= 44, (path, w - edge)
+        # Both numbers start with 1. The bottom of the 2 in 12 has a
+        # horizontal stroke where the second 1 in 11 has a narrow stem.
+        digits = [(x, y) for y in range(center - 6, center + 6) for x in range(w - 40, w - 24)
+                  if abs(pixel(x, y)[1] - accent[1]) > 50]
+        baseline = max(y for _, y in digits)
+        assert any(x < w - 33 and y == baseline for x, y in digits), path
+        stroke = sum(x >= w - 33 and y == baseline for x, y in digits)
+        assert (stroke >= 4 if dm else 1 <= stroke <= 3), (path, stroke)
+        if dm:
+            edge -= 24
+            assert sum(x < edge + 20 for x, _ in green) > 20, path
+            assert not any(edge + 20 <= x < edge + 24 for x, _ in green), path
+
+    def line(start, stop, span):
+        ink = [(x, y) for y in range(start, stop) for x in range(61, edge - 2)
+               if abs(pixel(x, y)[0] - pixel(60, y)[0]) > 50]
+        right = max(x for x, y in ink)
+        # Find three separate dots on one baseline. The preceding letter
+        # can come within a pixel of the first dot.
+        dots = [(x, y) for x, y in ink if x > right - span]
+        columns = {x for x, _ in dots}
+        assert sum(x - 1 not in columns for x in columns) == 3, (path, dots)
+        assert max(y for _, y in dots) - min(y for _, y in dots) <= 2, (path, dots)
+        gap = edge - right - 1
+        assert 8 <= gap <= 23, (path, gap)
+        return min(x for x, _ in ink), min(y for _, y in ink), max(y for _, y in ink), gap
+
+    return line(center - 19, center + 1, 10), line(center + 1, center + 21, 8)
+
+
+def compare(output):
+    for appearance in APPEARANCES:
+        for size in ("default", "minimum", "reopened"):
+            for name in (ROOM, DM):
+                for state in ("idle", "hover", "focus"):
+                    key = f"{appearance}-{size}-{name[:3]}-{state}"
+                    images = [output / f"{client}-{key}.png" for client in ("element", "chatrix")]
+                    subprocess.run(["convert", *images, "+append", output / f"pair-{key}.png"],
+                                   check=True, stderr=subprocess.PIPE)
+                    reference, actual = [measure(path, name == DM, state, appearance.startswith("dark"))
+                                         for path in images]
+                    print(key, "name and preview (left, top, bottom, gap):", reference, actual, flush=True)
+                    for expected, observed in zip(reference, actual):
+                        # The last visible letter can change the descender and the remaining space.
+                        assert all(abs(a - b) <= tolerance for a, b, tolerance in
+                                   zip(expected, observed, (1, 2, 4, 8))), (key, expected, observed)
+                    if state == "hover":
+                        hovered = actual
+                    if state == "focus":
+                        assert actual == hovered, (key, hovered, actual)
+    print("PASS: both themes and densities, default, minimum and reopened at 640. "
+          "Names and previews ended in three dots clear of the badges and actions.", flush=True)
+
+
+def element(page, output):
+    from playwright.sync_api import expect
+    later = page.get_by_role("button", name="Later", exact=True)
+    page.add_locator_handler(later, lambda: later.evaluate("button => button.click()"))
+    page.get_by_role("button", name="Room Options", exact=True).press("Enter")
+    page.get_by_role("menuitemcheckbox", name="Show message previews").press("Enter")
+    page.keyboard.press("Escape")
+    assert page.evaluate("devicePixelRatio") == 1
+    for appearance in APPEARANCES:
+        for size in element_sizes(page, appearance):
+            page.mouse.move(600, 400)
+            for name in (ROOM, DM):
+                row = page.locator(".mx_RoomListItemView").filter(has_text=name)
+                title = row.get_by_test_id("room-name")
+                expect(title).to_have_css("font-family", re.compile("Noto Sans"))
+                suffix = "12 unread mentions" if name == DM else "11 unread messages"
+                expect(row).to_have_accessible_name(f"Open room {name} with {suffix}.")
+                expect(row).to_contain_text(("bob" if name == DM else SENDER) + ": Meeting on Tuesday")
+                for text in (title, row.locator('[data-testid="room-name"] + div')):
+                    expect(text).to_have_css("text-overflow", "ellipsis")
+                    assert text.evaluate("e => e.scrollWidth > e.clientWidth")
+                more = row.get_by_role("button", name="More Options")
+                bell = row.get_by_role("button", name="Notification options")
+                for state in ("idle", "hover", "focus"):
+                    if state == "hover":
+                        row.hover(position={"x": 32, "y": 24})
+                    if state == "focus":
+                        page.mouse.move(600, 400)
+                        page.keyboard.press("Tab")
+                        page.locator(".mx_Separator").first.focus()
+                        row.focus()
+                        expect(row).to_be_focused()
+                    expect(more).to_be_visible(visible=state != "idle")
+                    key = f"{appearance}-{size}-{name[:3]}-{state}"
+                    box = row.bounding_box()
+                    assert box["height"] == (48 if name == DM else 52), box
+                    if size == "default":
+                        assert 367 <= box["width"] <= 370, box
+                    elif size == "minimum":
+                        assert box["width"] == 200, box
+                    if state == "idle":
+                        decoration = row.get_by_test_id("notification-decoration")
+                        expect(decoration).to_have_text("12" if name == DM else "11")
+                        expect(decoration.locator("svg")).to_have_count(1 if name == DM else 0)
+                        print("Element", key, box, decoration.bounding_box(), flush=True)
+                    else:
+                        for button, inset in ((more, 72), (bell, 44)):
+                            b = button.bounding_box()
+                            assert b["width"] == b["height"] == 24 and b["x"] == box["x"] + box["width"] - inset, b
+                            assert b["y"] == box["y"] + (10 if name == DM else 14), b
+                    # CDP changes the viewport for a clipped screenshot, losing :hover.
+                    crop = "{:.0f}x{:.0f}+{:.0f}+{:.0f}".format(box["width"], box["height"], box["x"], box["y"])
+                    subprocess.run(["convert", "png:-", "-crop", crop, "+repage", output / f"element-{key}.png"],
+                                   input=page.screenshot(), check=True, stderr=subprocess.PIPE)
+                    if state == "focus":
+                        page.keyboard.press("Tab")
+                        expect(more).to_be_focused()
+                        page.keyboard.press("Tab")
+                        expect(bell).to_be_focused()
+                        if size == "minimum":
+                            page.keyboard.press("Enter")
+                            expect(page.get_by_role("menuitem", name="Mute room")).to_be_visible()
+                            page.keyboard.press("Escape")
+                        page.locator(".mx_Separator").first.focus()
+                    if state == "hover" and size == "reopened":
+                        more.click(position={"x": 21, "y": 3})
+                        expect(page.get_by_role("menuitem", name="Mark as read")).to_be_visible()
+                        page.keyboard.press("Escape")
+                        page.locator(".mx_Separator").first.focus()
+                        expect(page.locator(".mx_HomePage")).to_be_visible()
+                page.mouse.move(600, 400)
+
+
+def chatrix(app, output, until):
+    assert app.run("fc-match", "-f", "%{family}", "Noto Sans").stdout == "Noto Sans"
+    app.click("Close", left=800)
+    original = app.selected()
+    app.type_message("OrchidDraft")
+    app.click("Home", right=68)
+    app.press_button("Room Options")
+    app.press_button("Show message previews: off")
+    labels = {ROOM: ROOM + ", 11 unread notifications", DM: DM + ", 12 unread notifications, including 1 mention"}
+
+    def focused(label):
+        until(label, lambda: label in json.loads(app.accessible_controls("--focused")))
+
+    # AT-SPI can focus a row other than the current tab stop.
+    x, y, w, h = app.button_bounds(labels[ROOM])
+    app.focus_button(labels[ROOM])
+    app.button_bounds("More Options: " + ROOM)
+    assert app.button_bounds(labels[ROOM]) == [x, y, w, h]
+    direct = output / "chatrix-direct-focus.png"
+    app.run("import", "-window", app.window, "-crop", f"{w}x{h}+{x}+{y}", "+repage", str(direct))
+    measure(direct, False, "focus", True)
+    app.focus_button("Jump to room")
+
+    for appearance in APPEARANCES:
+        for size in chatrix_sizes(app, until, appearance):
+            app.xdo("mousemove", "--window", app.window, 590, 400)
+            for name, label in labels.items():
+                more, bell = "More Options: " + name, "Notification options: " + name
+                x, y, w, h = app.button_bounds(label)
+                expected = 199 if size == "minimum" or size == "reopened" and appearance.startswith("light") else 371
+                assert (x, y, w, h) == (68, 174 if name == DM else 222, expected, 48 if name == DM else 52)
+                print("Chatrix", appearance, size, name, x, y, w, h, flush=True)
+                for state in ("idle", "hover", "focus"):
+                    if state == "hover":
+                        app.xdo("mousemove", "--window", app.window, x + 32, y + 24)
+                    if state == "focus":
+                        app.xdo("mousemove", "--window", app.window, 590, 400)
+                        app.focus_button("Jump to room")
+                        app.xdo("key", "F6")
+                        focused(labels[DM])
+                        if name == ROOM:
+                            app.xdo("key", "Down")
+                            focused(label)
+                    if state != "idle":
+                        top = y + (10 if name == DM else 14)
+                        assert app.button_bounds(more) == [x + w - 72, top, 24, 24]
+                        assert app.button_bounds(bell) == [x + w - 44, top, 24, 24]
+                        assert app.button_bounds(label) == [x, y, w, h]
+                    key = f"{appearance}-{size}-{name[:3]}-{state}"
+                    app.run("import", "-window", app.window, "-crop", f"{w}x{h}+{x}+{y}", "+repage",
+                            str(output / f"chatrix-{key}.png"))
+                    if state == "focus":
+                        app.xdo("key", "Tab")
+                        focused(more)
+                        app.xdo("key", "Tab")
+                        focused(bell)
+                        if size == "minimum":
+                            app.xdo("key", "Return")
+                            focused("Match default settings")
+                            app.xdo("key", "Escape")
+                            focused(label)
+                    if state == "hover" and size == "reopened":
+                        mx, my, _, _ = app.button_bounds(more)
+                        app.xdo("mousemove", "--window", app.window, mx + 21, my + 3, "click", 1)
+                        app.button_bounds("Mark " + name + " as read")
+                        app.xdo("key", "Escape")
+                        focused(label)
+                app.xdo("mousemove", "--window", app.window, 590, 400)
+                app.focus_button("Jump to room")
+                assert app.selected() == original
+    app.xdo("windowsize", "--sync", app.window, 1120, 740)
+    app.type_message("")
+    app.check_focused_text("OrchidDraft")
+    compare(output)

@@ -796,7 +796,7 @@ export default class Rooms extends View {
   render(cx) {
     const joined = rooms();
     const prefs = presentation();
-    const { colors, compact, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, language, shortcutModifier } = prefs;
+    const { colors, fontDelta, messagePreviews, showRoomActivity, roomListSort, showSections, language, shortcutModifier } = prefs;
     const t = translator(language);
     if (showSections !== this.showSections) {
       this.filter = "";
@@ -1189,9 +1189,9 @@ export default class Rooms extends View {
     // The list positions the top of the row. Leave half a row above centre.
     const nameHeight = 1.5 * (15 + fontDelta);
     const previewHeight = 1.5 * (13 + fontDelta);
-    const roomHeight = room => Math.max(compact ? 38 : 44,
+    const roomHeight = room => Math.max(44,
       nameHeight + (messagePreviews && (room?.preview || room?.previewReaction) ? previewHeight : 0));
-    const rowHeight = visible[revealIndex]?.key ? 44 : roomHeight(visible[revealIndex]) + (compact ? 0 : 8);
+    const rowHeight = visible[revealIndex]?.key ? 44 : roomHeight(visible[revealIndex]) + 8;
     const viewportFraction = this.scrollTarget?.center && this.listHeight
       ? Math.max(0, (1 - rowHeight / this.listHeight) / 2) : 0;
     this.scrollTarget = null;
@@ -1220,7 +1220,7 @@ export default class Rooms extends View {
     const rowFocus = (button, i) => button.tab_stop(i === focusIndex)
       .when(!drag && canDrag(visible[i]), el => el.item_key_action("space", "drag:" + visible[i].id))
       .when(i === focusIndex, el => el.track_focus(this.roomFocus))
-      .focus(el => el.border(2).border_color(colors.accent));
+      .when(!!visible[i].key, el => el.focus(b => b.border(2).border_color(colors.accent)));
     const reorder = !guest && sections.length > 1 ? {
       labels: Object.fromEntries(visible.filter(canDrag).map(r => [r.id, title(r)])),
       targets: (pointer?.key ? movable : sections)
@@ -1246,13 +1246,13 @@ export default class Rooms extends View {
         });
       },
     } : undefined;
-    const badges = ({failed, invited, mentioned, count, markedUnread, activity, muted}) => h_flex().items_center().gap(4).text_color(colors.brand)
+    const badges = ({key, failed, invited, mentioned, count, markedUnread, activity, muted}) => h_flex().items_center().gap(4).text_color(colors.brand)
       .when(failed, el => el.child(svg("shipped/icons/alert.svg").w(20).h(20).text_color(colors.critical)))
       .when(invited, el => el.child(svg("shipped/icons/invitation.svg").w(20).h(20)))
       // Mentions and online presence both use Compound's --cpd-color-icon-accent-primary.
       .when(mentioned, el => el.child(svg("shipped/icons/mention.svg").w(20).h(20).flex_none().text_color(colors.onlineIcon)))
-      .when(count > 0 || markedUnread, el => el.child(h_flex().min_w(20).min_h(20).px(4).justify_center().items_center()
-        .rounded(12).bg(colors.brand).text_color(colors.background).font_semibold().text_size(12 + fontDelta)
+      .when(count > 0 || markedUnread, el => el.child(h_flex().min_w(20).min_h(20).px(key ? 4 : 6).justify_center().items_center()
+        .rounded(12).bg(colors.brand).text_color(colors.background).font_semibold().text_size((key ? 12 : 11) + fontDelta)
         .when(count > 0, counter => counter.child(count > 99 ? "99+" : String(count)))))
       .when(activity && !markedUnread && !count, el => el.child(div().w(8).h(8).rounded(4).bg(colors.listMuted)))
       .when(muted, el => el.child(svg("shipped/icons/muted.svg").w(20).h(20).text_color(colors.listMuted)));
@@ -1304,15 +1304,17 @@ export default class Rooms extends View {
         : r.previewEmote ? `* ${r.previewSender} ${r.preview}` : `${r.previewSender}: ${r.preview}`;
       const background = active ? colors.selected : menu ? colors.field : colors.panel;
       const count = r.muted ? 0 : Math.max(r.mentions || 0, r.notificationCount || 0);
-      let label = failed ? r.name + t(", failed sends") : invited ? "Invitation to " + r.name : !r.muted && r.mentions ? `${r.name}, ${r.mentions} mentions`
+      let label = failed ? r.name + t(", failed sends") : invited ? "Invitation to " + r.name
+        : r.mentions && count > r.mentions ? `${r.name}, ${count} unread notifications, including ${r.mentions} ${r.mentions === 1 ? "mention" : "mentions"}`
+        : !r.muted && r.mentions ? `${r.name}, ${r.mentions} mentions`
         : count ? `${r.name}, ${count} unread notifications` : r.name;
       if (r.muted) label += t(", muted");
       const content = h_flex().mx(12).px(8).min_h(roomHeight(r))
-        .items_center().gap(12).rounded(8).text_size(15 + fontDelta)
+        .items_center().gap(8).rounded(8).text_size(15 + fontDelta)
         .bg(background).text_color(active || bold || menu ? colors.listText : colors.listMuted)
         .hover(el => el.bg(active ? colors.selected : colors.field).text_color(colors.listText))
         .child(roomAvatar(r, 32, colors, t, background))
-        .child(v_flex().flex_1().min_w(0)
+        .child(v_flex().ml(4).flex_1().min_w(0)
           .child(div().id("name-" + r.id).truncate().tooltip(r.name)
             .line_height(`${nameHeight}px`).when(bold, el => el.font_semibold()).child(r.name))
           .when(!!preview, el => el.child(div().id("preview-" + r.id).truncate().tooltip(preview).text_size(13 + fontDelta)
@@ -1322,10 +1324,13 @@ export default class Rooms extends View {
       return rowFocus(Button.new(r.id), i).item_action(r.id).relative().w_full()
         .when(!invited || !guest, el => el.item_key_action("shift-f10", "context:" + r.id, true)
           .item_key_action("menu", "context:" + r.id, true))
-        .pt(i && !compact ? 4 : 0).pb(i < visible.length - 1 && !compact ? 4 : 0)
+        .pt(i ? 4 : 0).pb(i < visible.length - 1 ? 4 : 0)
         .cursor_pointer().accessibility_label(label).child(content.flex_1().min_w(0))
-        .when(active, el => el.child(div().absolute().left(0).top(i && !compact ? 9 : 5)
-          .bottom(i < visible.length - 1 && !compact ? 9 : 5).w(4).rounded(2).bg(colors.brand)));
+        // A border on the button changes row height and moves the action targets.
+        .when(this.focusedItem === r.id, el => el.child(
+          div().absolute().inset_0().border(2).border_color(colors.accent)))
+        .when(active, el => el.child(div().absolute().left(0).top(i ? 9 : 5)
+          .bottom(i < visible.length - 1 ? 9 : 5).w(4).rounded(2).bg(colors.brand)));
     };
     const directory = () => { this.confirm = null; showRoomListPage("directory"); };
     const searchHeight = Math.max(36, 24 + 2 * fontDelta);

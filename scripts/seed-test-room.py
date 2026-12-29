@@ -273,6 +273,9 @@ if sys.argv[5:] in (["--message-notifications"], ["--grouped-notifications"]):
     api("POST", "logout", {}, third["access_token"])
 api("PUT", "rooms/" + quote(dm, safe="") + "/send/m.room.message/mention",
     {"msgtype": "m.text", "body": "Welcome " + a["user_id"], "m.mentions": {"user_ids": [a["user_id"]]}}, tokens[1])
+if sys.argv[5:] == ["--room-rows"]:
+    from room_rows_journey import seed
+    seed(api, tokens, b["user_id"], outside, dm)
 if sys.argv[5:] == ["--search-index"]:
     member = "rooms/" + quote(dm, safe="") + "/state/m.room.member/" + quote(b["user_id"], safe="")
     original = api("GET", member, token=tokens[1])

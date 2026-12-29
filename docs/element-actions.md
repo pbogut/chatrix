@@ -19,6 +19,7 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Home → Explore public rooms | Browse or search public rooms | A discoverable room | 4. Join using the other account and exchange messages. |
 | Room list → filters / sections | Unreads, People, Rooms, Mentions, Invites, plus Favourites and Low priority when sections are off. Expand, collapse, sort and manage sections. | Matching room types; unread DM mention | 2. Check which fixture rooms remain under each filter. |
 | Room list → unread mention | Collapse Chats to see the mention on the heading. Expand it and open the DM to clear the mention and count. | Unread mention in Workshop DM, sections enabled | 2. `--visual` checks the 20 px accent icon and 4 px gap before the unread counter, then checks that both clear on read. `--sections` compares the collapsed heading in both clients. |
+| Room list → long names and previews | Turn on Show message previews. Hover over the row or focus it and Tab through More Options and Notification options. | Long room and DM names, two-digit counts and a DM mention | 2. `--room-rows` compares the painted ellipses, badge and button positions, accessible names and menu actions at three list sizes. |
 | Room context menu → Favourite / Low priority | Add or remove room tag | Joined room | 2, 4. Compare the tag on another signed-in device, then remove it. |
 | Room context menu → Mark read / unread | Change the room's read state | Unread event or joined room | 2, 4. Check badge and read position after restart. |
 | Room context menu → Notifications | Choose room notification level or inherit default | Joined room, push rules | 5. Trigger a mention and ordinary message under both settings. |
@@ -77,6 +78,24 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Room / space settings → General / Advanced | Manage aliases, publishing, access, version/upgrade and predecessor | Administrator; published directory for visibility checks | 4, 5. Resolve the alias and follow the replacement room from another account. |
 | Desktop menus / tray | Open preferences, use edit/clipboard actions, zoom, manage windows, invoke help, quit | OS and configured tray/window options | 5. See the [per-command desktop checklist](element-controls.md#desktop-menus). |
 | Keyboard shortcuts | Composer editing/autocomplete, room/space movement, timeline navigation, panels, search, calls and help | Appropriate focused panel; OS-dependent modifiers | 2, 5. Drive every applicable [binding][keys] via the window system, including while typing. |
+
+### Long room rows
+
+Run `scripts/test-synapse --room-rows` with Element Desktop 1.12.25, 1× scale and Noto Sans. Each `pair-*.png` shows Element on the left. The fixture leaves both chats unread. Garden has a long sender name and 11 unread messages. Rosalind has one mention followed by 11 messages. Both latest messages break after `Meeting`.
+
+| Measurement | Element | Chatrix |
+|---|---|---|
+| Row x and width at 1120 × 740, default | 69, 370 px | 68, 371 px |
+| Minimum expanded row width | 200 px | 199 px |
+| Reopened at 640 × 740 after maximum in dark or minimum in light | 204.3 px | 371 or 199 px |
+| First DM and next room height, both densities | 48 and 52 px | 48 and 52 px |
+| First painted pixel of the name and preview, relative to row left | 65 px | 65 px |
+| DM name and preview top, relative to row top | 7 and 27 px | 7 and 28 px |
+| Space after the final painted dot across all samples | 9 to 17 px | 9 to 16 px |
+
+Both buttons measure 24 × 24 px, with their left edges 72 and 44 px from the right edge of the row. The journey clicks inside More Options at 640 px and opens Notification options with Tab and Enter at minimum width. Escape closes each menu. Chatrix keeps the workshop draft. Its focus ring uses the accent color. Element uses a contrasting outline. Font rendering and the final visible letter can differ.
+
+Element announces "12 unread mentions" for Rosalind. Chatrix announces "12 unread notifications, including 1 mention". Both keep the full name available when only a few letters fit. Chatrix includes the chat name in both action labels. `--previews` checks concealed spoilers in the row and its tooltip.
 
 ### Conditional slash commands
 

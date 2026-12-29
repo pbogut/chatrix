@@ -553,7 +553,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--notify-level")
+                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--notify-level")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -614,6 +614,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         Path(os.environ["CHATRIX_ANNOUNCEMENT_READY"]).touch()
                         expect(intro).to_be_hidden(timeout=60000)
                         print("PASS: Element dismissed its open sections announcement after Chatrix acknowledged it.", flush=True)
+                        return
+                    if mode == "--room-rows":
+                        from room_rows_journey import element
+                        element(page, output)
                         return
                     if mode == "--visual":
                         from visual_journey import capture_element

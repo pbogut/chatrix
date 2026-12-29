@@ -517,6 +517,10 @@ The open room keeps its position within its section while other rooms change ord
 
 Hovering or focusing a joined room shows More Options and Notification options in place of its badge. `--keyboard` tabs through both controls in the shipped and personal lists. `--room-notifications` opens each menu with a pointer and mutes a DM without switching away from the workshop draft.
 
+`--room-rows` compares 72 pairs of rows in Element Desktop 1.12.25 and Chatrix at 1× with Noto Sans. Both kept the first DM at 48 px and the next room at 52 px in compact and comfortable layouts. The focus border used to add 4 px and move the buttons. The ring now leaves the 24 px targets in place. Both text lines started 65 px into the row and ended in three dots, with at least 9 px clear before the badge or actions in both themes.
+
+The preview still starts 1 px lower in Chatrix. At 640 px Element reopened a 204.3 px row. Chatrix restored its previous width, giving a 371 or 199 px row. See the [row measurements](docs/element-actions.md#long-room-rows) for the remaining differences.
+
 The bell opens four choices 8 px below the button without shifting the list. `--visual` compares them with Element and dismisses the menu with an outside click. `--keyboard` wraps through the choices and returns focus to the row with Escape. `--element-notifications` reads Element's mute and verifies that Element receives All messages from Chatrix.
 
 More Options uses the same anchor and keyboard controls. `--visual` compares the five DM actions with Element. `--long-list` clicks Favourited for Grove 00, checks its new section and reopens the menu to verify the switch. `--sections` exercises the shared actions from the right-click menu.
