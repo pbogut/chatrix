@@ -15,6 +15,7 @@ const KEY: &str = "search-index.key";
 const DIRECTORY: &str = "search-index";
 const ENABLED: &str = "event-indexing";
 const REMOVE: &str = "remove-search-index";
+const REMOVE_INSTRUCTION: &[u8] = b"remove";
 
 pub(super) fn choice(store: &Path) -> Result<Option<bool>> {
     match fs::read(store.join(ENABLED)) {
@@ -61,7 +62,13 @@ fn remove_index(store: &Path) -> Result<()> {
 
 /// Called before constructing the SDK client, while no index files are open.
 pub(super) fn restore(store: &Path) -> Result<Option<SearchIndexStoreKind>> {
-    if store.join(REMOVE).try_exists()? {
+    let marker = store.join(REMOVE);
+    if let Some(entry) = entry(&marker)? {
+        ensure!(
+            entry.kind.is_file()
+                && entry.len == REMOVE_INSTRUCTION.len() as u64
+                && fs::read(marker)? == REMOVE_INSTRUCTION
+        );
         disable(store)?;
         return Ok(None);
     }
@@ -107,7 +114,7 @@ pub(super) fn configure(store: &Path, enabled: bool) -> Result<()> {
     } else {
         // Writers may still be active. Record explicit removal for next startup.
         let marker = store.join(REMOVE);
-        write_file(&marker, b"")?;
+        write_file(&marker, REMOVE_INSTRUCTION)?;
         if let Err(error) = remove_file(&key_path) {
             remove_file(&marker)?;
             return Err(error);
@@ -235,6 +242,24 @@ mod tests {
         assert!(FailedIndex::capture(store).is_err());
         assert!(restore(store)?.is_none());
         assert!(!index.exists() && !store.join(KEY).exists() && !store.join(REMOVE).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn an_obstructed_removal_marker_cannot_authorize_deletion() -> Result<()> {
+        let profile = tempfile::tempdir()?;
+        let store = profile.path();
+        configure(store, true)?;
+        let key = fs::read(store.join(KEY))?;
+        let index = store.join(DIRECTORY);
+        fs::create_dir(&index)?;
+        let marker = store.join(REMOVE);
+        fs::create_dir(&marker)?;
+        assert!(restore(store).is_err());
+        fs::remove_dir(&marker)?;
+        fs::write(&marker, b"broken")?;
+        assert!(restore(store).is_err());
+        assert!(index.is_dir() && fs::read(store.join(KEY))? == key);
         Ok(())
     }
 
