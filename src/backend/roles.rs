@@ -577,7 +577,7 @@ fn thresholds(
         "m.room.pinned_events",
         CALL,
         CALL_MEMBER,
-        "im.vector.modular.widgets",
+        super::widgets::STATE_TYPE,
         "m.room.encryption",
     ];
     for key in common {
@@ -755,6 +755,36 @@ mod tests {
         let encrypted = thresholds(false, true, &raw, &levels).unwrap();
         assert_eq!(encrypted["events_default"].affected, ["m.room.encrypted", "m.room.redaction"]);
         assert!(!encrypted.contains_key("event/m.room.encryption"));
+    }
+
+    #[test]
+    fn modify_widgets_tracks_state_default_until_an_explicit_override() {
+        let kind = super::super::widgets::STATE_TYPE;
+        let key = format!("event/{kind}");
+        let owner = user_id!("@owner:example.org");
+        let bob = user_id!("@bob:example.org");
+        let mut raw = json!({"users":{owner:100}, "state_default":17, "events_default":0,
+            "events":{"io.element.widgets.layout":50}});
+        let levels = powers(&raw);
+        let mut rows = thresholds(false, false, &raw, &levels).unwrap();
+        assert!(rows[&key].inherited);
+        assert_eq!(rows[&key].level, Int::from(17));
+        assert!(rows["state_default"].affected.iter().any(|e| e == kind));
+        assert!(!levels.user_can_send_state(bob, kind.into()));
+        let mut edit = PermissionEdit {
+            id: key.clone(), previous: rows.remove(&key).unwrap(), level: Int::from(17),
+            default_level: Int::from(0), maximum: Some(Int::from(100)),
+        };
+        edit.apply(&mut raw, &levels, owner, false, false).unwrap();
+        let explicit = powers(&raw);
+        assert!(!thresholds(true, false, &raw, &explicit).unwrap().contains_key(&key));
+        edit.level = Int::from(0);
+        assert!(edit.apply(&mut raw, &explicit, owner, false, false).is_err());
+        edit.previous = thresholds(false, true, &raw, &explicit).unwrap().remove(&key).unwrap();
+        edit.apply(&mut raw, &explicit, owner, false, true).unwrap();
+        assert!(powers(&raw).user_can_send_state(bob, kind.into()));
+        assert!(!powers(&raw).user_can_send_state(bob, "io.element.widgets.layout".into()));
+        assert_eq!(raw["state_default"], 17);
     }
 
     #[test]
