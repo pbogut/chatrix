@@ -115,6 +115,18 @@ async fn guest_session_reads_public_history() -> Result<()> {
     member.client.join_room_by_id(room.room_id()).await?;
     owner.client.sync_once(SyncSettings::default()).await?;
     let powers = room.update_power_levels(vec![(&user, 100.into())]).await?;
+    let mut request = Request::new();
+    request.preset = Some(RoomPreset::PublicChat);
+    request.creation_content = Some(Raw::new(&serde_json::json!({"type":"m.space"}))?.cast_unchecked());
+    request.initial_state = vec![Raw::new(&serde_json::json!({
+        "type":"m.room.guest_access", "state_key":"", "content":{"guest_access":"can_join"},
+    }))?.cast_unchecked()];
+    let space = owner.client.create_room(request).await?;
+    guest.client.join_room_by_id(space.room_id()).await?;
+    owner.client.sync_once(SyncSettings::default()).await?;
+    space.update_power_levels(vec![(&user, 100.into())]).await?;
+    let child = space.send_state_event_raw("m.space.child", room.room_id().as_str(),
+        serde_json::json!({"via":["chatrix.test"]})).await?;
     room.ban_user(matrix_sdk::ruma::user_id!("@fern:chatrix.test"), None).await?;
     room.send_state_event_raw("m.room.join_rules", "", serde_json::json!({"join_rule":"knock"})).await?;
     let bob_data = tempfile::tempdir()?;
@@ -144,6 +156,19 @@ async fn guest_session_reads_public_history() -> Result<()> {
     check_guest_moderation(&backend, &room, member.client.user_id().unwrap(), &powers.event_id).await?;
     let row = backend.state.read().unwrap().rows.iter().find(|r| r.body == "GuestMarigold").unwrap().id.clone();
     use crate::backend::{EditTarget, MessageAction, People, ProfileEdit, RoomAction};
+    wait(&backend, "guest space child", |s| s.rooms.iter().any(|r| r.id == space.room_id().as_str()
+        && r.child_links.contains_key(room.room_id().as_str()) && !r.can_manage_children)).await?;
+    for link in [None, Some(crate::backend::SpaceLink { suggested: true, order: None })] {
+        let error = backend.request(Command::Room(RoomAction::SetSpaceChild {
+            parent: space.room_id().to_string(), child: room.room_id().to_string(), link,
+        })).await.expect_err("guest changed a space child");
+        ensure!(error.to_string() == "sign in to change space children", "{error}");
+    }
+    let state = owner.client.send(matrix_sdk::ruma::api::client::state::get_state_events::v3::Request::new(
+        space.room_id().to_owned())).await?.room_state;
+    ensure!(state.iter().any(|e| e.get_field::<String>("event_id").ok().flatten().as_deref()
+        == Some(child.event_id.as_str())));
+    println!("PASS: a level 100 guest saw a read-only space. Edit and removal kept the original child event.");
     for edit in [ProfileEdit::Name("Marigold".into()), ProfileEdit::Avatar(None)] {
         let error = backend.request(Command::EditProfile(
             EditTarget::Membership(room.room_id().to_string()), edit,

@@ -878,6 +878,7 @@ impl Actor {
                 link,
             } => {
                 use matrix_sdk::ruma::events::StateEventType;
+                ensure!(!account.guest, "sign in to change space children");
                 let parent_id = RoomId::parse(&parent)?;
                 let child_id = RoomId::parse(&child)?;
                 let space = client.get_room(&parent_id).context("unknown space")?;

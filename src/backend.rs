@@ -4934,7 +4934,7 @@ impl Actor {
                             matrix_sdk::ruma::events::StateEventType::RoomTopic,
                             matrix_sdk::ruma::events::StateEventType::RoomJoinRules,
                         ].into_iter().any(|kind| power.user_can_send_state(room.own_user_id(), kind)),
-                    can_manage_children: room.is_space()
+                    can_manage_children: !account.guest && room.is_space()
                         && power.user_can_send_state(
                             room.own_user_id(),
                             matrix_sdk::ruma::events::StateEventType::SpaceChild,
