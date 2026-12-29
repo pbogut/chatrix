@@ -85,13 +85,14 @@ Run `scripts/test-synapse --room-rows` with Element Desktop 1.12.25, 1× scale a
 
 | Measurement | Element | Chatrix |
 |---|---|---|
-| Row x and width at 1120 × 740, default | 69, 370 px | 68, 371 px |
+| Row x and width at 1120 × 740, default | 69, 370 px on launch, 368.3 to 370 px after End | 68, 371 px |
 | Minimum expanded row width | 200 px | 199 px |
-| Reopened at 640 × 740 after maximum in dark or minimum in light | 204.3 px | 371 or 199 px |
+| Reopened at 640 × 740 after maximum in dark | 204.3 px | 371 px |
+| Reopened at 640 × 740 after minimum in light | 204.3 or 376.2 px across runs | 199 px |
 | First DM and next room height, both densities | 48 and 52 px | 48 and 52 px |
 | First painted pixel of the name and preview, relative to row left | 65 px | 65 px |
 | DM name and preview top, relative to row top | 7 and 27 px | 7 and 28 px |
-| Space after the final painted dot across all samples | 9 to 17 px | 9 to 16 px |
+| Space after the final painted dot across both runs | 9 to 18 px | 9 to 16 px |
 
 Both buttons measure 24 × 24 px, with their left edges 72 and 44 px from the right edge of the row. The journey clicks inside More Options at 640 px and opens Notification options with Tab and Enter at minimum width. Escape closes each menu. Chatrix keeps the workshop draft. Its focus ring uses the accent color. Element uses a contrasting outline. Font rendering and the final visible letter can differ.
 

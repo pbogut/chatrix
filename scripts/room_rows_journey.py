@@ -46,12 +46,23 @@ def element_sizes(page, appearance):
 
 
 def chatrix_sizes(app, until, appearance):
-    def divider(*keys):
+    def divider(*steps):
         until("divider", lambda: app.accessible_controls("--focus-splitter", "Resize rooms").strip() == "focused")
-        app.xdo("key", *keys)
+        until("divider focused", lambda: "Resize rooms" in json.loads(app.accessible_controls("--focused")))
+
+        def sidebar_end():
+            bounds = app.accessible_controls("--splitter-bounds", "Resize rooms").strip()
+            if bounds:
+                x, _, width, _ = json.loads(bounds)
+                return x + width
+
+        for key, end in steps:
+            app.xdo("key", key)
+            until(f"{key} moved the divider to {end}", lambda: sidebar_end() == end)
+
     if appearance != APPEARANCES[0]:
         app.xdo("windowsize", "--sync", app.window, 1120, 740)
-        divider("End")
+        divider(("End", 440))
         app.open_settings()
         app.press_button("Appearance")
         if appearance == "light-compact":
@@ -61,10 +72,10 @@ def chatrix_sizes(app, until, appearance):
             app.press_button("Compact layout: " + ("off" if appearance.endswith("compact") else "on"))
         app.press_button("Back to chat")
     yield "default"
-    divider("Home", "Right")
+    divider(("Home", 82), ("Right", 268))
     yield "minimum"
     if appearance.startswith("dark"):
-        divider("End")
+        divider(("End", 440))
     app.xdo("windowsize", "--sync", app.window, 640, 740)
     until("collapsed list", lambda: "Room Options" not in json.loads(app.accessible_controls()))
     app.xdo("mousemove", "--window", app.window, 76, 360, "click", 1)
@@ -165,6 +176,16 @@ def compare(output):
                         hovered = actual
                     if state == "focus":
                         assert actual == hovered, (key, hovered, actual)
+                    if size == "default" and state == "idle":
+                        # The DM must show words on both sides of the newline.
+                        # In Garden the sender alone fills the available line.
+                        crop = "218x18+62+26" if name == DM else "222x18+62+30"
+                        line = subprocess.check_output(
+                            ["convert", images[1], "-crop", crop, "+repage", "-colorspace", "gray",
+                             "-resize", "400%", "-contrast-stretch", "2%x2%", "png:-"], stderr=subprocess.PIPE)
+                        text = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "7"], input=line).decode()
+                        expected = "bob: Meeting on Tuesday" if name == DM else "Christopher Evergreen"
+                        assert expected in text, (key, text)
     print("PASS: both themes and densities, default, minimum and reopened at 640. "
           "Names and previews ended in three dots clear of the badges and actions.", flush=True)
 
@@ -272,8 +293,8 @@ def chatrix(app, output, until):
                 more, bell = "More Options: " + name, "Notification options: " + name
                 x, y, w, h = app.button_bounds(label)
                 expected = 199 if size == "minimum" or size == "reopened" and appearance.startswith("light") else 371
-                assert (x, y, w, h) == (68, 174 if name == DM else 222, expected, 48 if name == DM else 52)
                 print("Chatrix", appearance, size, name, x, y, w, h, flush=True)
+                assert (x, y, w, h) == (68, 174 if name == DM else 222, expected, 48 if name == DM else 52)
                 for state in ("idle", "hover", "focus"):
                     if state == "hover":
                         app.xdo("mousemove", "--window", app.window, x + 32, y + 24)
