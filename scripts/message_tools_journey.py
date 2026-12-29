@@ -54,6 +54,9 @@ def measure(path, boxes):
     highlight = bytes.fromhex("1d1f24" if dark else "f0f2f5")
     assert pixel(x+14, y+31) == border and pixel(x+14, y+32) == highlight, path
     assert pixel(x-15, y+31) != highlight, path
+    if path.stem.endswith("-Birch"):
+        row = [i for i in range(stride // 3) if pixel(i, y+43) == highlight]
+        print(path.stem, "highlight left and right edges", min(row), max(row)+1, flush=True)
     result = []
     for x, y, w, h in boxes:
         assert w == h == 28
@@ -123,6 +126,9 @@ def element_bar(page, shot, word, name, width):
 
 def element(page, shot):
     from playwright.sync_api import expect
+    version = page.evaluate("window.mxPlatformPeg.get().getAppVersion()")
+    print("Element Desktop version", version, flush=True)
+    assert version.lstrip("v") == "1.12.25", version
     assert page.evaluate("devicePixelRatio") == 1
     for words in (ROOM, THREAD):
         if words == THREAD:
