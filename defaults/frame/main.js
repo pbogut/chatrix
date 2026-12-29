@@ -679,6 +679,7 @@ export default class Account extends View {
     if (this.busy && mode === "refresh") return;
     const id = this.editor.id;
     const page = this.versionPage = {loading:true, revision:details(id).roomStateRevision};
+    if (mode === "refresh") page.previousReplacement = roomAccess(id)?.tombstone?.replacementRoom;
     this.version = null; this.confirmUpgrade = false;
     this.error = this.info = "";
     cx.notify();
@@ -686,12 +687,35 @@ export default class Account extends View {
       try {
         const result = await perform("roomVersion", id, mode, "");
         if (this.versionPage !== page) return;
+        page.ahead = mode === "refresh" && result.canUpgrade !== roomAccess(id)?.canUpgrade;
         this.version = result;
       } catch (e) {
         if (this.versionPage !== page) return;
         this.error = String(e);
       }
       page.loading = false;
+      cx.notify();
+    });
+  }
+  syncUpgradePower(cx, access, revision) {
+    const page = this.versionPage, v = this.version;
+    if (page.checking || page.revision === revision || v.successor || !v.recommended) return;
+    page.revision = revision;
+    if (!page.ahead || v.canUpgrade === access.canUpgrade) {
+      page.ahead = false;
+      v.canUpgrade = access.canUpgrade;
+      return;
+    }
+    // A revision can belong to another room. If Refresh saw a grant or
+    // revocation before sync, resolve the disagreement at the server.
+    page.checking = true;
+    cx.spawn(async cx => {
+      let allowed = false;
+      try { allowed = await perform("roomVersion", v.id, "permission", ""); }
+      catch { /* Stay read-only until Refresh or the next sync. */ }
+      if (this.versionPage !== page || this.version !== v) return;
+      page.checking = false;
+      v.canUpgrade = allowed;
       cx.notify();
     });
   }
@@ -1460,7 +1484,8 @@ export default class Account extends View {
         if (action === "roomAccess" && args[1] === "encryption") this.confirmEncryption = null;
         if (action === "roomAccess" && args[1] === "recipients" && this.editor?.id === args[0])
           this.fields.trustedRecipientOverride = args[2] === "inherit" ? null : args[2] === "verified";
-        if (action === "roomVersion") {
+        if (action === "roomVersion" && args[1] === "visit") closeSettings();
+        else if (action === "roomVersion") {
           this.version = result; this.confirmUpgrade = false;
           if (args[1] === "reviewAccess") {
             this.confirmUpgrade = true; this.inviteAfterUpgrade = result.offerInvites;
@@ -1644,11 +1669,12 @@ export default class Account extends View {
         this.versionPage = {left:true};
         this.version = null;
         this.error = "You are no longer in this room.";
-      } else if (this.version && !this.accessUpgrade && this.versionPage.revision !== s.roomStateRevision) {
-        // A refresh can be ahead of sync. Use it until the next room
-        // snapshot, even when sync batches a grant and its revocation.
-        this.versionPage.revision = s.roomStateRevision;
-        this.version.canUpgrade = roomSettings.canUpgrade;
+      } else if (this.version && !this.accessUpgrade) {
+        // A live successor takes precedence over the old synced tombstone
+        // until sync delivers a different one, including a redaction.
+        if (this.versionPage.previousReplacement !== roomSettings.tombstone?.replacementRoom)
+          this.versionPage.previousReplacement = undefined;
+        this.syncUpgradePower(cx, roomSettings, s.roomStateRevision);
       }
       if (!this.version?.canUpgrade || roomSettings?.tombstone ||
           (this.accessUpgrade && (!roomSettings?.canJoinRule || !roomSettings.canUpgrade))) this.confirmUpgrade = false;
@@ -4053,8 +4079,12 @@ export default class Account extends View {
         add(paragraph("Room version: " + v.version));
         if (!v.federated) add(statusLabel("This room cannot federate with other homeservers."));
         if (v.predecessor) action("predecessor", "Open predecessor", cx => this.run(cx, "visitPredecessor", v.predecessor));
-        if (v.successor) {
-          action("replacement", "Open replacement", cx => this.run(cx, "visitRoom", v.successor));
+        const synced = roomSettings?.tombstone;
+        if (v.successor && synced && synced.replacementRoom !== v.successor &&
+            synced.replacementRoom !== this.versionPage.previousReplacement) {
+          add(statusLabel("Room replacement changed."));
+        } else if (v.successor) {
+          action("replacement", "Open replacement", cx => this.run(cx, "roomVersion", v.id, "visit", v.successor));
           if (v.inviteError) add(label("Upgraded, but invitations could not be completed: " + v.inviteError));
           if (v.linkError) add(label("Upgraded, but some space links could not be updated: " + v.linkError));
           action("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", v.successor));

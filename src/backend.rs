@@ -1540,7 +1540,7 @@ impl Actor {
                 // A slow Advanced refresh must not delay sync or a new tab.
                 // Keep upgrades and link writes on the serial command path.
                 Event::Request(Command::Room(RoomAction::Version { room, action, .. }), Some(reply), None)
-                    if matches!(action.as_str(), "read" | "refresh") =>
+                    if matches!(action.as_str(), "read" | "refresh" | "permission") =>
                 {
                     let client = self.account.as_ref().map(|a| a.client.clone());
                     tokio::spawn(async move {

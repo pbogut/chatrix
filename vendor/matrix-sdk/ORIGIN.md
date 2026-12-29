@@ -24,6 +24,8 @@ refresh as `invite_user_by_id`, and accepts an optional invitation reason.
 the invitation POST. A manual retry checks the current join request again.
 `RequestConfig::disable_retry_after_refresh` keeps token renewal enabled but
 prevents the SDK from replaying a decision after renewal.
+`Client::join_room_by_id_with_config` lets Advanced disable retries for a
+replacement join. Each attempt checks the original room's tombstone first.
 
 Client discovery keeps the homeserver's `io.element.e2ee` policy, falling
 back to `im.vector.riot.e2ee`. The cache survives a restart by homeserver URL.

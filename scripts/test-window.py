@@ -3105,6 +3105,25 @@ with ExitStack() as cleanup:
         until("returned to the original space", lambda: selected_space() == space)
         assert alice.selected() == ROOM
         print("PASS: upgraded an unstable room and its parent space; preserved child links, opened the replacement and returned to predecessor history", flush=True)
+        advanced(alice)
+        alice.button_bounds("Open replacement")
+        owner_proxy.sync.clear()
+        path = "rooms/" + quote(ROOM, safe="") + "/"
+        request(path + "state/m.room.tombstone", {"body":"Changed destination", "replacement_room":new_space}, "PUT")
+        alice.press_button("Refresh information")
+        alice.button_bounds("Open replacement")
+        alice.button_bounds("Update space links")
+        print("PASS: Refresh offered the new destination while sync still named the previous replacement.", flush=True)
+        event = next(e["event_id"] for e in request(path + "state") if e["type"] == "m.room.tombstone")
+        request(path + "redact/" + quote(event, safe="") + "/remove-upgrade", {}, "PUT")
+        alice.press_button("Open replacement")
+        until("stale replacement rejected", lambda: "replacement changed" in alice.accessible_controls("--status"))
+        owner_proxy.sync.set()
+        until("redaction hid Advanced links", lambda: {"Open replacement", "Update space links", "Upgrade"}
+              .isdisjoint(json.loads(alice.accessible_controls())))
+        assert alice.selected() == ROOM
+        alice.press_button("Back to chat")
+        print("PASS: Open replacement rejected a redacted tombstone before sync. Both Advanced links disappeared after sync.", flush=True)
         outside = next(r for r in request("joined_rooms")["joined_rooms"] if state(r, "m.room.name")["name"] == "Outside space")
         landmark = request("rooms/" + quote(outside, safe="") + "/send/m.room.message/landmark",
                            {"msgtype":"m.text", "body":"Snowberry"}, "PUT")

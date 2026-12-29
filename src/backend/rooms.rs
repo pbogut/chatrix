@@ -699,6 +699,12 @@ impl Actor {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
+                if action == "visit" {
+                    let next = RoomId::parse(target)?;
+                    let joined = super::versions::open_replacement(&room, &next).await?;
+                    self.open_joined(&joined).await?;
+                    return Ok(Value::Null);
+                }
                 let required_version = if matches!(action.as_str(), "reviewAccess" | "upgradeAccess") {
                     let versions = super::room_access::JoinRuleVersions::read(
                         &room,

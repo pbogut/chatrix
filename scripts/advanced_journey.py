@@ -10,6 +10,8 @@ class AdvancedProxy:
     def __init__(self, desktop, server):
         self.posts = []
         self.links = []
+        self.join_target = None
+        self.join_attempts = []
         self.sync, self.read, self.write = Event(), Event(), Event()
         self.reading, self.replied = Event(), Event()
         for gate in self.sync, self.read, self.write:
@@ -17,6 +19,13 @@ class AdvancedProxy:
             desktop.cleanup.callback(gate.set)
 
         def intercept(path, body):
+            if self.join_target:
+                if path.rstrip("/").endswith("/state/m.room.tombstone"):
+                    self.join_attempts.append("check")
+                if unquote(path).endswith("/rooms/" + self.join_target + "/join"):
+                    self.join_attempts.append("join")
+                    if self.join_attempts.count("join") == 1:
+                        return 429, {"errcode": "M_LIMIT_EXCEEDED", "error": "Retry later", "retry_after_ms": 10}
             if "/state/m.space.child/" in path and body:
                 self.links.append((unquote(path.split("/")[-1]), bool(json.loads(body).get("via"))))
                 if len(self.links) == 2:
@@ -94,6 +103,13 @@ class AdvancedProxy:
         assert app.selected() == old and not self.posts
         assert "Upgrade" not in json.loads(app.accessible_controls())
         self.sync.set()
+        self.join_target = new
+        app.press_button("Open replacement")
+        until("rate limit surfaced without replay", lambda: "M_LIMIT_EXCEEDED" in app.accessible_controls("--status"))
+        assert self.join_attempts == ["check", "join"] and app.selected() == old
         app.press_button("Open replacement")
         until("joined Alice's replacement from refreshed Advanced", lambda: app.selected() == new)
+        assert self.join_attempts == ["check", "join", "check", "join"], self.join_attempts
+        self.join_target = None
+        print("PASS: after a rate limit only an explicit retry checked the tombstone again and joined.", flush=True)
         print("PASS: before sync, Refresh information found Alice's replacement. Bob opened it without another upgrade.", flush=True)

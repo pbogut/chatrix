@@ -21,6 +21,13 @@ use serde_json::{Value, json};
 
 use super::rooms::link_content;
 
+fn once(room: &Room) -> matrix_sdk::config::RequestConfig {
+    room.client()
+        .request_config()
+        .disable_retry()
+        .disable_retry_after_refresh()
+}
+
 async fn current_state<T: serde::de::DeserializeOwned>(
     room: &Room,
     kind: StateEventType,
@@ -76,7 +83,7 @@ async fn replace_space_links(room: &Room, replacement: &RoomId, retry: bool) -> 
                 return Ok(());
             }
             let new = child(replacement.as_str()).await?.unwrap_or_default();
-            let once = parent.client().request_config().disable_retry();
+            let once = once(&parent);
             if !linked(&new) {
                 old["via"] = json!([room.own_user_id().server_name()]);
                 parent
@@ -113,12 +120,40 @@ async fn invite_to_replacement(
     .context("the replacement room has not synced yet")?;
     let mut failures = Vec::new();
     for user in users {
-        if let Err(error) = next.invite_user_by_id(user).await {
+        if let Err(error) = next
+            .invite_user_by_id_with_config(user, None, Some(once(&next)))
+            .await
+        {
             failures.push(format!("{user}: {error}"));
         }
     }
     ensure!(failures.is_empty(), "{}", failures.join("; "));
     Ok(())
+}
+
+pub(super) async fn open_replacement(room: &Room, expected: &RoomId) -> Result<Room> {
+    let event = current_state::<PossiblyRedactedRoomTombstoneEventContent>(
+        room,
+        StateEventType::RoomTombstone,
+        "",
+    )
+    .await?;
+    ensure!(
+        room.state() == RoomState::Joined
+            && expected != room.room_id()
+            && event.and_then(|e| e.replacement_room).as_deref() == Some(expected),
+        "room replacement changed"
+    );
+    let client = room.client();
+    if let Some(joined) = client
+        .get_room(expected)
+        .filter(|r| r.state() == RoomState::Joined)
+    {
+        return Ok(joined);
+    }
+    Ok(client
+        .join_room_by_id_with_config(expected, Some(once(room)))
+        .await?)
 }
 
 pub(super) async fn version_page(
@@ -133,6 +168,13 @@ pub(super) async fn version_page(
         room.state() == RoomState::Joined,
         "join the room to manage its version"
     );
+    if action == "permission" {
+        let (_, power) = super::roles::read_levels(room).await?;
+        return Ok(json!(power.user_can_send_state(
+            room.own_user_id(),
+            StateEventType::RoomTombstone
+        )));
+    }
     let client = room.client();
     let create = room
         .create_content()
@@ -238,7 +280,7 @@ pub(super) async fn version_page(
         request.additional_creators = creators.to_vec();
         let next = client
             .send(request)
-            .with_request_config(client.request_config().disable_retry())
+            .with_request_config(once(room))
             .await?
             .replacement_room;
         if !invitees.is_empty() {
