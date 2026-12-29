@@ -1104,7 +1104,7 @@ pub enum Command {
     EncryptionStatus,
     RecipientSettings(String),
     TrustedRecipientsOnly(Option<bool>),
-    SearchStorage(bool),
+    SearchStorage(bool, Option<String>),
     ResetSearchIndex(String),
     EventIndexing(Option<bool>),
     SearchIndexStats,
@@ -4145,7 +4145,9 @@ impl Actor {
                     self.handle.edit(|s| s.restart_requested = true);
                 }
             }
-            Command::SearchStorage(enabled) => {
+            Command::SearchStorage(enabled, failure) => {
+                ensure!(self.handle.state.read().unwrap().search_reset_id == failure,
+                    "The search index changed. Reopen Security & Privacy.");
                 if enabled != account.persistent_search || account.search_error.is_some() {
                     account.change_search_storage(enabled)?;
                     self.handle.edit(|s| s.restart_requested = true);

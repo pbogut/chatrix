@@ -237,6 +237,7 @@ impl EventCache {
         let rooms = client.joined_rooms();
         info!(total_rooms = rooms.len(), "reindexing stored events");
 
+        let mut complete = true;
         for room in rooms {
             let room_id = room.room_id();
 
@@ -250,6 +251,7 @@ impl EventCache {
             let Ok((room_cache, events)) = loaded.await.inspect_err(|err| {
                 warn!(%room_id, "couldn't load the room's stored events: {err}");
             }) else {
+                complete = false;
                 continue;
             };
 
@@ -265,11 +267,12 @@ impl EventCache {
                 .await
             {
                 warn!(%room_id, "couldn't index the room's stored events: {err}");
+                complete = false;
             }
         }
 
-        // Only now, so an interrupted reindex starts over next time.
-        if let Some(dir) = dir
+        // Retry an interrupted or incomplete reindex on the next startup.
+        if complete && let Some(dir) = dir
             && let Err(err) = std::fs::create_dir_all(dir)
                 .and_then(|()| std::fs::write(dir.join(REINDEX_MARKER), b""))
         {

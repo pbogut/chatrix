@@ -275,11 +275,15 @@ def check_index(alice, bob, until):
     alice.press_button("Reset event store")
     until("stale reset rejected", lambda: "Could not reset" in alice.accessible_controls("--status"))
     alice.press_button("Cancel")
+    alice.press_button("Remove encrypted index")
+    alice.press_button("Apply and restart")
+    until("stale removal rejected", lambda: "Could not remove" in alice.accessible_controls("--status"))
+    alice.press_button("Cancel")
     alice.press_button("Back to chat")
     alice.see("LavenderDraft", left=440)
     close_indexed_window()
     assert snapshot() == damaged and key.read_bytes() == old_key
-    print("PASS: reset rejected an obstructed key path and a stale confirmation after restoring the key. Cancel returned to the draft with the damaged index intact.", flush=True)
+    print("PASS: reset rejected an obstructed key path. Restoring the key invalidated both Reset and Remove. Cancel returned to the draft with the damaged index intact.", flush=True)
 
     alice.start()
     alice.see("LavenderDraft", left=440)

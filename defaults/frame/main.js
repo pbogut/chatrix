@@ -2215,7 +2215,7 @@ export default class Account extends View {
       settingsTab = "Security & Privacy";
       return displayPage(id, title, backToSecurity);
     };
-    const confirmIndex = openSubpage(() => { this.confirmSearchStorage = true; });
+    const confirmIndex = openSubpage(() => { this.confirmSearchStorage = {id:s.searchResetId}; });
     const cancelIndex = () => button("cancel-search-storage", "Cancel",
       openSubpage(() => { this.confirmSearchStorage = false; })).track_focus(this.settingsBack);
     // Both the summary and Manage show the latest statistics from this visit.
@@ -2812,17 +2812,21 @@ export default class Account extends View {
         .child(button("cancel-index-reset", "Cancel", openSubpage(() => {
           if (this.security?.resetIndex === review) this.security.resetIndex = null;
         })).track_focus(this.settingsBack));
-    } else if (this.security && this.confirmSearchStorage && !s.scopedSettings.enableEventIndexing.effective) {
+    } else if (this.security && this.confirmSearchStorage && this.confirmSearchStorage.id === s.searchResetId
+      && !s.scopedSettings.enableEventIndexing.effective) {
       content.child(div().font_semibold().child("Enable local message search?"))
         .child(label("Chatrix will restart and index incoming messages in memory, including decrypted messages."))
         .child(button("apply-indexing", "Apply and restart", cx => this.run(cx, "eventIndexing", true)))
         .child(cancelIndex());
-    } else if (this.security && this.confirmSearchStorage) {
+    } else if (this.security && this.confirmSearchStorage && this.confirmSearchStorage.id === s.searchResetId) {
+      const review = this.confirmSearchStorage;
       const remove = s.persistentSearch || !!s.searchStorageError;
       content.child(div().font_semibold().child(remove ? "Remove the encrypted search index?" : "Save a search index on this device?"))
         .child(label(remove ? "Chatrix will restart and delete the index. Your messages and room keys stay on this device."
           : "Chatrix will restart and index saved messages, then download up to three months of history for local search."))
-        .child(button("apply-search-storage", "Apply and restart", cx => this.run(cx, "searchStorage", !remove)))
+        .child(button("apply-search-storage", "Apply and restart", cx => {
+          if (this.confirmSearchStorage === review) this.run(cx, "searchStorage", !remove, review.id);
+        }))
         .child(cancelIndex());
     } else if (this.security && this.manageSearch && s.persistentSearch) {
       const progress = s.searchCrawl, page = searchStats();

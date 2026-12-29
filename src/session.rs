@@ -301,6 +301,11 @@ impl Account {
     pub fn change_search_storage(&self, enabled: bool) -> Result<()> {
         ensure!(!self.guest && (!enabled || self.search_error.is_none()), "search storage changed");
         ensure!(!enabled || self.event_indexing != Some(false), "enable local message search first");
+        if self.search_error.is_some() {
+            let failed = self.failed_index.as_ref().context("Search storage is unavailable.")?;
+            failed.check(&self.directory, self.event_indexing)
+                .map_err(|_| anyhow::anyhow!("Could not remove the search index. Restart Chatrix to check it again."))?;
+        }
         search::configure(&self.directory, enabled).map_err(|_| anyhow::anyhow!("Could not change search storage. Check device storage and restart Chatrix."))
     }
 

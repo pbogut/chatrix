@@ -159,7 +159,7 @@ impl FailedIndex {
         })
     }
 
-    pub(super) fn reset(&self, store: &Path, expected: Option<bool>) -> Result<()> {
+    pub(super) fn check(&self, store: &Path, expected: Option<bool>) -> Result<()> {
         ensure!(
             expected != Some(false)
                 && choice(store)? == expected
@@ -168,6 +168,11 @@ impl FailedIndex {
                 && open_index(store).is_err(),
             "search storage changed"
         );
+        Ok(())
+    }
+
+    pub(super) fn reset(&self, store: &Path, expected: Option<bool>) -> Result<()> {
+        self.check(store, expected)?;
         // Stage and sync the replacement first. Keep the old key if removing
         // the failed index is denied, and never reuse a stale reindex marker.
         let key = new_key(store)?;
@@ -291,6 +296,7 @@ mod tests {
         fs::remove_dir(store.join(KEY))?;
         let missing = FailedIndex::capture(store)?;
         fs::write(store.join(KEY), [42; 32])?;
+        assert!(missing.check(store, None).is_err());
         assert!(missing.reset(store, None).is_err());
         assert!(fs::read(store.join(KEY))? == [42; 32]);
         FailedIndex::capture(store)?.reset(store, None)?;

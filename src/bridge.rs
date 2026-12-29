@@ -2702,7 +2702,7 @@ pub fn account(
                 "eventIndexing" => Command::EventIndexing(if args.len() > 1 {
                     Some(args.boolean(1)?)
                 } else { None }),
-                "searchStorage" => Command::SearchStorage(args.boolean(1)?),
+                "searchStorage" => Command::SearchStorage(args.boolean(1)?, args.string(2).ok().map(str::to_owned)),
                 "resetSearchIndex" => Command::ResetSearchIndex(arg(1)?),
                 "searchIndexStats" => Command::SearchIndexStats,
                 "crawlerDelay" => Command::CrawlerDelay(if args.len() > 1 {
