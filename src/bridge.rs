@@ -1649,6 +1649,7 @@ pub fn chat(
             let tab = match args.get(1).filter(|value| !value.is_null()) {
                 Some(_) => match args.string(1)? {
                     "security" => "security",
+                    "advanced" => "advanced",
                     "general" => "general",
                     "avatar" => "avatar",
                     "topic" => "topic",

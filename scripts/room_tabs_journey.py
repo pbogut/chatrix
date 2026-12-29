@@ -2,6 +2,7 @@
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from urllib.parse import quote
 
@@ -48,8 +49,27 @@ def element(page, shot):
             first.focus()
             page.keyboard.press("End")
             expect(tabs.last).to_be_focused()
+            page.keyboard.press("Enter")
+            expect(tabs.last).to_have_attribute("aria-selected", "true")
+            expect(tabs.last).to_be_focused()
+            identifier = dialog.get_by_text("Internal room ID", exact=True)
+            version = dialog.get_by_text("Room version", exact=True)
+            expect(identifier).to_be_visible()
+            assert [row.bounding_box() for row in tabs.all()] == boxes
+            for height, suffix in [(740, ""), (560, "-short")]:
+                page.set_viewport_size({"width": width, "height": height})
+                version.scroll_into_view_if_needed()
+                expect(tabs.last).to_be_in_viewport()
+                assert panel.bounding_box()["x"] == left
+                print("Element Advanced", kind, width, height, tabs.last.bounding_box(), panel.bounding_box(),
+                      identifier.bounding_box(), version.bounding_box(), flush=True)
+                shot(f"{kind}-advanced{suffix}-{width}")
+            page.set_viewport_size({"width": width, "height": 740})
             page.keyboard.press("ArrowDown")
             expect(first).to_be_focused()
+            expect(tabs.last).to_have_attribute("aria-selected", "true")
+            first.click()
+            first.focus()
             for _ in range(names.index(SECURITY)):
                 page.keyboard.press("ArrowDown")
             expect(security).to_be_focused()
@@ -149,6 +169,42 @@ def run(app, room, until):
         bx, by, bw, bh = box
         assert left <= bx and 0 < bw <= left + usable - bx, box
         assert y <= by and 0 < bh <= height - 32 - by, box
+
+    def advanced():
+        app.focus_button(GENERAL)
+        key("End", "Advanced")
+        check(GENERAL)
+        key("Return", "Advanced")
+        check("Advanced")
+        visible(app.button_bounds("Copy ID"))
+        identifier = json.loads(app.accessible_controls("--paragraph-bounds", "Internal ID: " + target))
+        assert identifier[0::2] == [left, usable], identifier
+        visible(identifier)
+        pair("advanced")
+        key("Tab", "Back to General")
+        key("shift+Tab", "Advanced")
+        key("Tab", "Back to General")
+        key("Tab", "Back to chat")
+        key("Tab", "Refresh information")
+        app.xdo("key", "Return")
+        app.button_bounds("Copy ID")
+        app.xdo("windowsize", "--sync", app.window, width, 560)
+        check("Advanced")
+        app.focus_button("Refresh information")
+        key("Tab", "Copy ID")
+        visible(app.button_bounds("Copy ID"), 560)
+        print("Chatrix Advanced", kind, width, identifier, app.button_bounds("Copy ID"), flush=True)
+        pair("advanced-short")
+        app.xdo("key", "space")
+        until("copied settings target", lambda: app.run("xclip", "-selection", "clipboard", "-o").stdout == target)
+        click(SECURITY)
+        check(SECURITY)
+        click("Advanced")
+        check("Advanced")
+        key("Tab", "Back to General")
+        key("Return", "Back to settings")
+        check(GENERAL)
+        app.xdo("windowsize", "--sync", app.window, width, 740)
 
     def roles():
         app.xdo("windowsize", "--sync", app.window, width, 740)
@@ -327,6 +383,7 @@ def run(app, room, until):
             check(SECURITY)
             try:
                 roles()
+                advanced()
             except Exception:
                 shot("roles-failure")
                 print("Focus:", app.accessible_controls("--focused"), app.accessible_controls("--text"), flush=True)
@@ -420,6 +477,24 @@ def run(app, room, until):
     app.press_button("Back to chat")
     app.see("WorkshopDraft", left=440)
     assert app.selected() == room
+    script.write_text(script.read_text().replace("DM security", "DM advanced").replace(
+        f'openRoomSettings("{dm}", "security")', f'openRoomSettings("{dm}", "advanced")'))
+    app.press_button("DM advanced")
+    check("Advanced")
+    subprocess.run(["xclip", "-selection", "clipboard", "-i"], input=room.encode(), env=app.env, check=True)
+    app.press_button("Copy ID")
+    until("direct Advanced copied the DM's ID", lambda: app.run("xclip", "-selection", "clipboard", "-o").stdout == dm)
+    app.focus_button("Back to General")
+    key("shift+Tab", "Advanced")
+    key("Home", GENERAL)
+    key("space", GENERAL)
+    check(GENERAL)
+    click("Advanced")
+    check("Advanced")
+    app.focus_button("Copy ID")
+    app.xdo("key", "Escape")
+    app.see("WorkshopDraft", left=440)
+    assert app.selected() == room
     app.xdo("key", "alt+Right")
     app.see("IrisDraft", left=440)
     assert app.selected() == dm and '"personal-header"' in layout.read_text()
@@ -432,6 +507,11 @@ def run(app, room, until):
         "element_call": {"disable": True}, "setting_defaults": {"UIFeature.advancedSettings": False},
     }))
     app.start()
+    app.see("IrisDraft", left=440)
+    names = [GENERAL, SECURITY, ROLES, "Notifications", "Bridges", "Polls"]
+    app.press_button("DM advanced")
+    check(GENERAL)
+    app.press_button("Back to chat")
     app.see("IrisDraft", left=440)
     app.open_settings()
     # A deployment can enable Bridges even when neither beta makes Labs visible.

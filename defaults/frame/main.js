@@ -591,6 +591,7 @@ export default class Account extends View {
       if (this.editor?.target === "room") {
         if (tab === "notifications" && !this.fields.space) return this.openRoomTab(cx, "Notifications", true);
         if (tab === "polls" && !this.fields.space) return this.openRoomTab(cx, "Polls", true);
+        if (tab === "advanced" && details(id).advancedSettings) this.readVersion(cx);
         if (tab === "topic" && this.fields.canTopic) {
           this.editor.topicFirst = true;
           this.topic.focus();
@@ -634,7 +635,8 @@ export default class Account extends View {
     const id = this.editor.id;
     if (name === "People" && !offersPeople(this.fields, roomAccess(id))) name = "General";
     // Keep the profile draft and the editor's target across page changes.
-    // Retire the previous list before starting another read or switching tabs.
+    // Retire the previous page before starting another read or switching tabs.
+    this.versionPage = this.version = this.confirmUpgrade = null;
     this.membership = null;
     this.rolesPage = this.roles = this.permissions = this.roleUser = this.confirmRole = this.roleGroup = null;
     this.pendingRoles = null;
@@ -644,7 +646,7 @@ export default class Account extends View {
     this.advancedAccess = false;
     this.error = this.info = "";
     this.roomTabs.body.scroll_to_y(0);
-    if (back || (!["General", "People", "Roles & Permissions", "Notifications", "Polls"].includes(name) && !this.accessPage)) this.settingsBack.focus();
+    if (back || (!["General", "People", "Roles & Permissions", "Notifications", "Polls", "Advanced"].includes(name) && !this.accessPage)) this.settingsBack.focus();
     else if (name === "General" && this.fields.space && this.fields.canName) this.roomName.focus();
     else this.roomTabs.focusPage(name, cx);
     switch (name) {
@@ -669,11 +671,28 @@ export default class Account extends View {
       case "Polls":
         this.pollsPage = {past:false};
         return this.run(cx, "openPollHistory", id);
-      case "Advanced":
-        this.version = null; this.versionPage = true; this.confirmUpgrade = false;
-        return this.run(cx, "roomVersion", id, "read", "");
+      case "Advanced": return this.readVersion(cx);
     }
     cx.notify();
+  }
+  readVersion(cx) {
+    const id = this.editor.id;
+    const page = this.versionPage = {loading:true};
+    this.version = null; this.confirmUpgrade = false;
+    this.error = this.info = "";
+    cx.notify();
+    cx.spawn(async cx => {
+      try {
+        const result = await perform("roomVersion", id, "read", "");
+        if (this.versionPage !== page) return;
+        this.version = result;
+      } catch (e) {
+        if (this.versionPage !== page) return;
+        this.error = String(e);
+      }
+      page.loading = false;
+      cx.notify();
+    });
   }
   refreshProfile(cx, revision) {
     const editor = this.editor, f = this.fields;
@@ -953,6 +972,10 @@ export default class Account extends View {
     this.report = {endpoint, issue:InputState.new(), context:InputState.new()};
     this.info = ""; this.error = ""; cx.notify();
   }
+  restoreReportFocus() {
+    if (this.versionPage && !this.accessUpgrade && !this.upgradeCommand) this.roomTabs.body.scroll_to_y(0);
+    if (this.about || (this.versionPage && !this.upgradeCommand)) this.settingsBack.focus();
+  }
   submitReport(cx) {
     if (this.busy) return;
     const report = this.report, form = report || this.feedback;
@@ -968,7 +991,7 @@ export default class Account extends View {
           else if (this.commandInfo || this.feedback) this.commandInfo = {title:"Report sent", text:"The collector accepted your diagnostic report."};
           else {
             this.info = "Report sent";
-            if (this.about) this.settingsBack.focus();
+            this.restoreReportFocus();
           }
         } else {
           this.error = result.error; form.policy = result.policy;
@@ -2746,7 +2769,7 @@ export default class Account extends View {
           if (this.commandInfo) closeSettings();
           else {
             this.report = null; this.info = ""; this.error = "";
-            if (this.about) this.settingsBack.focus();
+            this.restoreReportFocus();
             cx.notify();
           }
         }).when(!!this.about, el => el.track_focus(this.settingsBack)));
@@ -3972,37 +3995,64 @@ export default class Account extends View {
       const rule = this.accessUpgrade;
       const command = this.upgradeCommand;
       const back = cx => {
-        if (!this.busy) { this.versionPage = false; this.accessUpgrade = null; this.error = ""; cx.notify(); }
+        if (this.busy) return;
+        this.accessUpgrade = null;
+        this.openRoomTab(cx, rule ? "Security & Privacy" : "General", true);
       };
-      content.when(!command, el => el.child(button("back-general", rule ? "Back to Security & Privacy" : "Back to General", back)))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child(command ? "Upgrade " + command.title : rule ? "Upgrade required for " + (rule === "knock" ? "Ask to join" : "Space members") : "Advanced"))
-        .when(!rule && !command, el => el.child(button("version-refresh", "Refresh information", cx => this.run(cx, "roomVersion", this.editor.id, "read", ""))));
+      if (!rule && !command) {
+        roomTab = "Advanced";
+        content = this.roomTabs.listPanel(this.busy);
+      }
+      let index = 0;
+      const add = el => {
+        const i = index++;
+        content.child(el.flex_none().on_key_up(({key}, cx) => {
+          if (key === "tab" && roomTab) { this.roomTabs.body.scroll_to_item(i); cx.notify(); }
+        }));
+      };
+      const action = (id, title, click) => add(accountButton(id, title, click, div().min_w(0).child(title)));
+      const title = command ? "Upgrade " + command.title : rule ? "Upgrade required for " + (rule === "knock" ? "Ask to join" : "Space members") : "Advanced";
+      add(h_flex().flex_wrap().gap(8)
+        .when(!command, el => el.child(accountButton("back-general", rule ? "Back to Security & Privacy" : "Back to General", back)))
+        .child(accountButton("back-chat", "Back to chat", () => closeSettings())));
+      add(div().role("heading").aria_level(2).accessibility_label(title).font_semibold().child(title));
+      if (roomTab) {
+        add(accountButton("version-refresh", "Refresh information", cx => this.readVersion(cx))
+          .disabled(!!(this.busy || this.versionPage.loading)));
+        if (this.versionPage.loading) add(statusLabel(t("Working…")));
+      }
       if (v) {
-        content.child(label("Internal ID: " + v.id)).child(button("copy-id", "Copy ID", cx => cx.write_to_clipboard(v.id)))
-          .child(label("Room version: " + v.version))
-          .when(!v.federated, el => el.child(statusLabel("This room cannot federate with other homeservers.")))
-          .when(v.predecessor, el => el.child(button("predecessor", "Open predecessor", cx => this.run(cx, "visitPredecessor", v.predecessor))))
-          .when(v.successor, el => el.child(button("replacement", "Open replacement", cx => this.run(cx, "visitRoom", v.successor)))
-            .when(v.inviteError, d => d.child(label("Upgraded, but invitations could not be completed: " + v.inviteError)))
-            .when(v.linkError, d => d.child(label("Upgraded, but some space links could not be updated: " + v.linkError)))
-            .child(button("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", ""))))
-          .when(!v.successor && v.recommended, el => el.child(label((command ? "Requested version: " : "Recommended version: ") + v.target))
-            .when(v.canUpgrade && !this.confirmUpgrade, d => d.child(button("upgrade", "Upgrade", cx => {
-              this.inviteAfterUpgrade = v.offerInvites; this.confirmUpgrade = true; cx.notify();
-            })))
-            .when(this.confirmUpgrade, d => d.child(label("This creates a new room. History stays here. Members must join the new room."))
-              .when(command?.creators.length, box => box.child(label("Additional creators: " + command.creators.join(", "))))
-              .when(this.fields?.reportEndpoint, box => box.child(button("report-upgrade", "Report a problem", cx =>
-                this.openReport(this.fields.reportEndpoint, cx))))
-              .when(v.cannotRelink, box => box.child(label("You cannot update all parent spaces. Ask their administrators to link the replacement room.")))
-              .when(v.offerInvites, box => box.child(button("invite-members", "Invite members to the replacement: " + (this.inviteAfterUpgrade ? "on" : "off"), cx => {
-                if (!this.busy) { this.inviteAfterUpgrade = !this.inviteAfterUpgrade; cx.notify(); }
-              })))
-              .child(button("confirm-upgrade", "Confirm upgrade to " + v.target, cx =>
-                this.run(cx, "roomVersion", v.id, command ? "upgradeCommand" : rule ? "upgradeAccess" : "upgrade",
-                  rule || v.target, this.inviteAfterUpgrade, ...(command?.creators || []))).disabled(!!this.busy))
-              .child(button("cancel-upgrade", "Cancel", command ? () => closeSettings() : rule ? back : cx => { this.confirmUpgrade = false; cx.notify(); }).disabled(!!this.busy))));
+        const paragraph = text => label(text).role("paragraph").accessibility_label(text);
+        add(paragraph("Internal ID: " + v.id).truncate().tooltip(v.id));
+        action("copy-id", "Copy ID", cx => cx.write_to_clipboard(v.id));
+        add(paragraph("Room version: " + v.version));
+        if (!v.federated) add(statusLabel("This room cannot federate with other homeservers."));
+        if (v.predecessor) action("predecessor", "Open predecessor", cx => this.run(cx, "visitPredecessor", v.predecessor));
+        if (v.successor) {
+          action("replacement", "Open replacement", cx => this.run(cx, "visitRoom", v.successor));
+          if (v.inviteError) add(label("Upgraded, but invitations could not be completed: " + v.inviteError));
+          if (v.linkError) add(label("Upgraded, but some space links could not be updated: " + v.linkError));
+          action("retry-links", "Update space links", cx => this.run(cx, "roomVersion", v.id, "relink", ""));
+        } else if (v.recommended) {
+          add(label((command ? "Requested version: " : "Recommended version: ") + v.target));
+          if (this.confirmUpgrade) {
+            add(label("This creates a new room. History stays here. Members must join the new room."));
+            if (command?.creators.length) add(label("Additional creators: " + command.creators.join(", ")));
+            if (this.fields?.reportEndpoint) action("report-upgrade", "Report a problem", cx => this.openReport(this.fields.reportEndpoint, cx));
+            if (v.cannotRelink) add(label("You cannot update all parent spaces. Ask their administrators to link the replacement room."));
+            if (v.offerInvites) action("invite-members", "Invite members to the replacement: " + (this.inviteAfterUpgrade ? "on" : "off"), cx => {
+              this.inviteAfterUpgrade = !this.inviteAfterUpgrade; cx.notify();
+            });
+            action("confirm-upgrade", "Confirm upgrade to " + v.target, cx =>
+              this.run(cx, "roomVersion", v.id, command ? "upgradeCommand" : rule ? "upgradeAccess" : "upgrade",
+                rule || v.target, this.inviteAfterUpgrade, ...(command?.creators || [])));
+            action("cancel-upgrade", "Cancel", command ? () => closeSettings() : rule ? back : cx => {
+              this.confirmUpgrade = false; cx.notify();
+            });
+          } else if (v.canUpgrade) action("upgrade", "Upgrade", cx => {
+            this.inviteAfterUpgrade = v.offerInvites; this.confirmUpgrade = true; cx.notify();
+          });
+        }
       }
     } else if (this.aliasPage && this.editor) {
       const a = this.aliases, id = this.editor.id, access = this.aliasAccess(id, s.guest);
