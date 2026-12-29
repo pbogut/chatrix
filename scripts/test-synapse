@@ -139,7 +139,7 @@ with open("/data/homeserver.yaml", "a") as config:
     config.write(f"cas_config:\n  server_url: http://127.0.0.1:{sys.argv[2]}\n")
 PY
 fi
-if [[ ${1:-} == --event-notifications || ${1:-} == --grouped-notifications || ${1:-} == --long-list || ${1:-} == --creation-policy || ${1:-} == --room-alternatives || ${1:-} == --account || ${1:-} == --leave-intent ]]; then
+if [[ ${1:-} == --event-notifications || ${1:-} == --grouped-notifications || ${1:-} == --long-list || ${1:-} == --creation-policy || ${1:-} == --room-alternatives || ${1:-} == --account || ${1:-} == --leave-intent || ${1:-} == --upgrade-level ]]; then
     docker run --rm -i -v "$volume:/data" --entrypoint python "$image" - <<'PY'
 with open("/data/homeserver.yaml", "a") as config:
     config.write("\nrc_joins:\n  local: {per_second: 20, burst_count: 40}\n")
@@ -269,7 +269,7 @@ elif [[ ${1:-} == --notify-replies || ${1:-} == --thread-read-all ]]; then
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" xvfb-run -a -s "-screen 0 1280x900x24 -nolisten tcp" \
         dbus-run-session -- "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py "$1"
-elif [[ ${1:-} == --address-level ||
+elif [[ ${1:-} == --upgrade-level || ${1:-} == --address-level ||
     ${1:-} == --privacy-levels || ${1:-} == --profile-levels || ${1:-} == --permission-defaults || ${1:-} == --acl-level || ${1:-} == --notify-level || ${1:-} == --widget-level || ${1:-} == --message-levels || ${1:-} == --invite-level ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix

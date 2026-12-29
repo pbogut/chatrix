@@ -636,7 +636,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Password", 30)
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
-        if sys.argv[1:] in (["--address-level"], ["--privacy-levels"], ["--profile-levels"], ["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"], ["--acl-level"], ["--notify-level"], ["--widget-level"], ["--message-levels"], ["--invite-level"]):
+        if sys.argv[1:] in (["--upgrade-level"], ["--address-level"], ["--privacy-levels"], ["--profile-levels"], ["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"], ["--acl-level"], ["--notify-level"], ["--widget-level"], ["--message-levels"], ["--invite-level"]):
             # The sections announcement can obscure the workshop title.
             self.button_bounds("Room info: Encrypted workshop")
         else:
@@ -1730,6 +1730,16 @@ with ExitStack() as cleanup:
     elif sys.argv[1:] == ["--permission-defaults"]:
         from permission_defaults_journey import run
         run(alice, Desktop("bob", root, cleanup), SERVER, root, until)
+        sys.exit(0)
+    elif sys.argv[1:] == ["--upgrade-level"]:
+        from upgrade_level_journey import run
+        bob = Desktop("bob", root, cleanup)
+        try:
+            run(alice, bob, SERVER, root, until)
+        except Exception:
+            print(bob.accessible_controls("--text"), flush=True)
+            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/bob-failure.png")
+            raise
         sys.exit(0)
     elif sys.argv[1:] == ["--address-level"]:
         from address_level_journey import run

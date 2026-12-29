@@ -248,6 +248,10 @@ pub(super) async fn version_page(
     }
     // Check after the potentially slow member lookup, including while the
     // sync containing a revocation or replacement is still in flight.
+    if upgrading {
+        // A former member can still read powers and the tombstone.
+        super::membership::check_current(room, room.own_user_id(), &MembershipState::Join).await?;
+    }
     let (power, tombstone) = if live {
         let (_, power) = super::roles::read_levels(room).await?;
         (
