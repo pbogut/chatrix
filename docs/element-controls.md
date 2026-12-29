@@ -27,9 +27,9 @@ The [contextual settings audit](contextual-settings.md) maps all 17 room-scoped 
 
 The [room dialog][room-dialog] and [space dialog][space-dialog] use Element's [vertical tabs][room-tabs-view]. Both omit the `responsive` option that [hides user settings labels][room-tabs-style] at 1024 px. Labels follow [Element's English strings][room-strings].
 
-Chatrix's [settings window](../defaults/frame/main.js) keeps the [side tabs](../defaults/frame/room-tabs.js) on General, [People](#room-settings--people) and Security & Privacy. Rooms list General, People for eligible Ask to join rooms, Voice & Video unless `element_call.disable` is set, Security & Privacy, Roles & Permissions, Notifications, Bridges with `feature_bridge_state`, Polls and Advanced. Spaces list General, Security & Privacy, Roles & Permissions and Advanced. Both omit Advanced when `UIFeature.advancedSettings` is off.
+Chatrix's [settings window](../defaults/frame/main.js) keeps the [side tabs](../defaults/frame/room-tabs.js) on General, [People](#room-settings--people), Security & Privacy and both [Roles & Permissions lists](#room-and-space-settings--roles--permissions). Rooms list General, People for eligible Ask to join rooms, Voice & Video unless `element_call.disable` is set, Security & Privacy, Roles & Permissions, Notifications, Bridges with `feature_bridge_state`, Polls and Advanced. Spaces list General, Security & Privacy, Roles & Permissions and Advanced. Both omit Advanced when `UIFeature.advancedSettings` is off.
 
-[`--room-tabs`](../scripts/room_tabs_journey.py) measured both desktop clients at 1×. The seven default room tabs and four space tabs each measured 220 × 40 px in both windows. The tab list stayed in place on General and Security & Privacy.
+[`--room-tabs`](../scripts/room_tabs_journey.py) measured both desktop clients with Noto Sans at 1×. The seven default room tabs and four space tabs each measured 220 × 40 px in both windows. The tab list stayed in place on General, Security & Privacy and Roles & Permissions.
 
 | Window | First tab in both clients | Panel starts at | Element scroll area | Chatrix control width |
 |---|---|---|---|---|
@@ -42,9 +42,9 @@ Up and Down wrap. Home and End move focus without changing the open panel. Enter
 
 With calls and Advanced disabled, Bridges appeared before Polls. The deployment can enable Bridges even when [Labs](#labs-and-ignored-users) is hidden. Changing the DM to Ask to join added People. In `--room-tabs`, Up from Security & Privacy focused People. Enter opened the empty list. Tab reached Back to General and Shift+Tab returned to People. Activating Back to General focused Back to settings. Restoring the previous rule while People had focus returned focus to General.
 
-In a personal layout, a replacement header called [`openRoomSettings(dm, "security")`](mods.md#the-mod-api) to open the DM's Security & Privacy while the workshop stayed selected. The test checked Enable encryption, copied the DM's ID from Advanced and went back through General to Account. Both chat drafts survived.
+In a personal layout, a replacement header called [`openRoomSettings(dm, "security")`](mods.md#the-mod-api) to open the DM's Security & Privacy while the workshop stayed selected. Space opened Roles & Permissions. The test checked Enable encryption in the DM's permission list, copied the DM's ID from Advanced and went back through General to Account. Both chat drafts survived.
 
-Roles & Permissions and Advanced still open separate pages with Back to General in both dialogs. The room dialog also needs persistent tabs on Voice & Video, Notifications, Bridges and Polls. Room creation, managing allowed spaces and confirming public access or encryption stay outside the tab list.
+Advanced still opens a separate page with Back to General in both dialogs. The room dialog also needs persistent tabs on Voice & Video, Notifications, Bridges and Polls. Room creation, managing allowed spaces and confirming public access or encryption stay outside the tab list.
 
 Script names refer to `scripts/test-synapse` options. A **gap** identifies an untested action or a missing control. Tests that use another route say so.
 
@@ -301,6 +301,14 @@ When creating a room, a server-enforced preset takes precedence over the discove
 ## Room and space settings > Roles & Permissions
 
 Both dialogs use [RolesRoomSettingsTab][room-roles]. Roles and thresholds share `m.room.power_levels`. A change affects everyone in the target room or space. [Chatrix](../src/backend/roles.rs) separates Member roles and Permission levels and asks for confirmation before writing either.
+
+In [`--room-tabs`](../scripts/room_tabs_journey.py), Down from Security & Privacy focused Roles & Permissions in both clients without switching panels. Enter opened it and kept focus on the tab. In Chatrix, Tab reached Back to General and Shift+Tab returned to the tab. Space opened Permission levels. Clicks switched between the lists. Banned users, Add privileged members, individual level editors and confirmations still open separately.
+
+At 1120, 640 and 600 px wide, Chatrix's Change permissions button measured 638 × 35, 258 × 56 and 426 × 35 px respectively in both dialogs. At 640 px Bob's member row and the permission label wrapped. At 600 px the selected icon left Add privileged members unobstructed. Element kept its 220 px labels even at 600 × 560, with 254 px for the scrolling panel.
+
+At 560 px tall, Page Down scrolled the Chatrix list and Tab brought Back to chat and then Ban users into view. The wheel reached Default role while the tabs stayed fixed. Clicking that row focused the saved 0. Choosing Moderator, cancelling and clicking Back to permissions restored the list. Switching to Security & Privacy and back reopened Member roles at the top. Back to General focused Back to settings. Set `CHATRIX_TEST_ARTIFACTS` to keep the side-by-side captures, including `pair-room-roles-640.png` and `pair-space-permissions-short-600.png`.
+
+[`--permission-defaults`](../scripts/permission_defaults_journey.py) kept two unrelated member reviews across permission edits. Switching to Security & Privacy discarded the remaining review. A delayed Refresh returned 403 after Bob left and reopened Roles. The new list showed no stale error. During a permission PUT, Back, Cancel and Confirm change were disabled. In [`--unban-permissions`](../scripts/unban_permissions_journey.py), Back from Banned users kept a review until Bob lost and regained edit power inside that view. Losing space membership removed the permission controls.
 
 Run `scripts/test-synapse --role-order` with the [reference capture dependencies](../README.md#verify). Element Desktop 1.12.25 and Chatrix use the same v12 workshop and v11 Lab space. At level 25, `@_ivy:chatrix.test` comes before `@-ash:chatrix.test`. At -2, `@elm:chatrix.test` comes before `@Yarrow:chatrix.test`. Lab lists Alice at 100. In the workshop, Alice and additional creator Fern get their power from `m.room.create`. Neither appears in the override lists. Chatrix shows both as read-only Creator in All.
 
