@@ -76,9 +76,18 @@ fn same_selection(saved: &[usize], submitted: &[usize]) -> bool {
 #[derive(Default)]
 pub(super) struct PendingDrafts {
     composers: HashMap<AttachmentTarget, PendingComposer>,
+    // After restart a retry uses the ordinary room composer. Even a failed
+    // clear must shadow the SDK copy, which now contains sent text.
+    unsaved_rooms: HashMap<String, UnsavedRoom>,
     edits: HashMap<AttachmentTarget, Option<EditDraft>>,
     commands: Submissions,
     replacements: Submissions,
+}
+
+struct UnsavedRoom {
+    text: String,
+    offsets: Vec<usize>,
+    notice: String,
 }
 
 // Navigation can reload the same draft. Only a write to this editor
@@ -108,6 +117,13 @@ struct PendingComposer {
 }
 
 impl PendingComposer {
+    fn submit(&mut self, text: String, offsets: Vec<usize>) -> usize {
+        let slot = self.recovery.len();
+        self.recovery.push(Some((text, offsets)));
+        self.sending += 1;
+        slot
+    }
+
     fn apply(&self, draft: &mut TextDraft) {
         draft.text.clone_from(&self.text);
         draft.room_mentions.clone_from(&self.offsets);
@@ -154,6 +170,16 @@ impl PendingDrafts {
     pub(super) fn apply(&self, target: &AttachmentTarget, draft: &mut TextDraft) {
         if let Some(pending) = self.composers.get(target) {
             pending.apply(draft);
+        } else if target.thread.is_none()
+            && let Some(copy) = self.unsaved_rooms.get(&target.room)
+        {
+            draft.text.clone_from(&copy.text);
+            draft.room_mentions.clone_from(&copy.offsets);
+            draft.error = if copy.text.is_empty() {
+                "Could not clear the stored draft. It may return after restart."
+            } else {
+                "Draft is only in memory."
+            }.into();
         }
         if let Some(edit) = self.edits.get(target) {
             draft.edit.clone_from(edit);
@@ -317,6 +343,153 @@ async fn caption_and_plain_send_cannot_take_or_restore_an_old_selection() -> Res
         assert_eq!(state.draft.as_ref().unwrap().text, "@room");
         assert!(state.draft_room_mentions(None).is_empty());
     }
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn picker_recovery_precedes_later_submissions_and_typing() -> Result<()> {
+    let data = tempfile::tempdir()?;
+    let (backend, _) = Backend::start(data.path().into(), Default::default(), &tokio::runtime::Handle::current());
+    backend.flush().await;
+    let room = "!a:test";
+    let target = AttachmentTarget::room(room.into());
+    for (first_failed, next_failed) in [(true, true), (true, false), (false, true), (false, false)] {
+        let first = backend.begin_first_message(&target, "Fern".into());
+        backend.edit(|state| {
+            state.selection.room = room.into();
+            state.draft = Some(TextDraft::default());
+        });
+        let body = "🍃 @room @room";
+        backend.set_draft(room, body, None, vec![9])?;
+        let later = backend.take_submission(&Command::Send {
+            room: room.into(), body: body.into(), root: None, markdown: false,
+            commands: true, mentions: Some(vec![9]), confirmed_invite: None,
+        }).unwrap();
+        backend.set_draft(room, "New @room", None, vec![4])?;
+        assert!(backend.finish_taken_draft(first, first_failed).is_none());
+        let (_, _, text, offsets) = backend.finish_taken_draft(later, next_failed).unwrap();
+        let (expected, positions) = match (first_failed, next_failed) {
+            (true, true) => ("Fern\n🍃 @room @room\nNew @room", vec![14, 24]),
+            (true, false) => ("Fern\nNew @room", vec![9]),
+            (false, true) => ("🍃 @room @room\nNew @room", vec![9, 19]),
+            (false, false) => ("New @room", vec![4]),
+        };
+        assert_eq!(text, expected);
+        assert_eq!(offsets, positions);
+        let state = backend.state.read().unwrap();
+        assert_eq!(state.draft.as_ref().unwrap().text, expected);
+        assert_eq!(state.draft_room_mentions(None), positions);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn picker_storage_failure_keeps_the_latest_unsaved_draft_in_its_room() -> Result<()> {
+    let data = tempfile::tempdir()?;
+    let (backend, _) = Backend::start(data.path().into(), Default::default(), &tokio::runtime::Handle::current());
+    backend.flush().await;
+    let room = "!a:test";
+    let target = AttachmentTarget::room(room.into());
+    let first = backend.begin_first_message(&target, "Fern".into());
+    // Opening the timeline failed before the composer became available.
+    let (_, _, text, offsets) = backend.finish_taken_draft(first, true).unwrap();
+    let failure = Err(anyhow::anyhow!("disk full"));
+    backend.edit(|state| {
+        state.draft_save_result(room, None, text, offsets, &failure);
+        state.first_message_notice(room, "Chat created. Could not save the unsent draft.".into());
+        let mut reopened = TextDraft::default();
+        state.pending_drafts.apply(&target, &mut reopened);
+        assert_eq!(reopened.text, "Fern");
+        assert!(reopened.error.contains("only in memory"));
+        state.draft_save_result(room, None, reopened.text.clone(), vec![], &Ok(()));
+        assert!(state.notice.is_empty());
+        state.selection.room = room.into();
+        state.draft = Some(reopened);
+    });
+    let body = "Fern\n🍃 @room @room";
+    backend.set_draft(room, body, None, vec![14])?;
+    let later = backend.take_submission(&Command::Send {
+        room: room.into(), body: body.into(), root: None, markdown: false,
+        commands: true, mentions: Some(vec![14]), confirmed_invite: None,
+    }).unwrap();
+    backend.set_draft(room, "New @room", None, vec![4])?;
+    let (_, _, text, offsets) = backend.finish_taken_draft(later, true).unwrap();
+    let mut state = backend.state.write().unwrap();
+    state.draft_save_result(room, None, text, offsets, &failure);
+    assert!(state.draft.as_ref().unwrap().error.contains("disk full"));
+    let mut reopened = TextDraft { text: "old @room".into(), room_mentions: vec![4], ..Default::default() };
+    state.pending_drafts.apply(&target, &mut reopened);
+    assert_eq!(reopened.text, format!("{body}\nNew @room"));
+    assert_eq!(reopened.room_mentions, [14, 24]);
+    state.draft_save_result(room, None, reopened.text, reopened.room_mentions, &Ok(()));
+    assert!(state.pending_drafts.unsaved_rooms.is_empty());
+    // Retry after a successful save, then fail to persist the new typing
+    // or the clear. Neither may bring back the sent text on navigation.
+    for (body, positions) in [("New @room", vec![4]), ("", vec![])] {
+        state.draft_save_result(room, None, body.into(), positions.clone(), &failure);
+        let mut stale = TextDraft { text: "sent @room".into(), room_mentions: vec![5], ..Default::default() };
+        state.pending_drafts.apply(&target, &mut stale);
+        assert_eq!(stale.text, body);
+        assert_eq!(stale.room_mentions, positions);
+        assert!(!stale.error.is_empty());
+        state.draft_save_result(room, None, body.into(), positions, &Ok(()));
+        assert!(state.pending_drafts.unsaved_rooms.is_empty());
+        assert!(state.notice.is_empty());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn picker_fallback_follows_selection_changes_and_command_cleanup() -> Result<()> {
+    let data = tempfile::tempdir()?;
+    let (backend, _) = Backend::start(data.path().into(), Default::default(), &tokio::runtime::Handle::current());
+    backend.flush().await;
+    let room = "!a:test";
+    let target = AttachmentTarget::room(room.into());
+    let failure = Err(anyhow::anyhow!("disk full"));
+    let first = backend.begin_first_message(&target, "Fern @room".into());
+    backend.edit(|state| {
+        state.selection.room = room.into();
+        state.draft = Some(TextDraft::default());
+    });
+    backend.set_draft(room, "Fern @room", None, vec![5])?;
+    let (_, _, text, offsets) = backend.finish_taken_draft(first, true).unwrap();
+    assert_eq!(text, "Fern @room");
+    backend.edit(|state| {
+        state.draft_save_result(room, None, text, offsets, &failure);
+        let mut reopened = TextDraft::default();
+        state.pending_drafts.apply(&target, &mut reopened);
+        assert_eq!(reopened.room_mentions, [5]);
+    });
+    let send = |body: &str, offsets| backend.take_submission(&Command::Send {
+        room: room.into(), body: body.into(), root: None, markdown: false,
+        commands: true, mentions: Some(offsets), confirmed_invite: None,
+    }).unwrap();
+    let retry = send("Fern @room", vec![5]);
+    backend.set_draft(room, "Next", None, vec![])?;
+    let (_, _, text, offsets) = backend.finish_taken_draft(retry, false).unwrap();
+    backend.edit(|state| {
+        state.draft_save_result(room, None, text, offsets, &failure);
+        let mut reopened = TextDraft::default();
+        state.pending_drafts.apply(&target, &mut reopened);
+        assert_eq!(reopened.text, "Next");
+        assert_eq!(reopened.error, "Draft is only in memory.");
+        assert!(!state.notice.contains("first message"));
+    });
+    let next = send("Next", vec![]);
+    backend.set_draft(room, "/plain follow-up", None, vec![])?;
+    let command = send("/plain follow-up", vec![]);
+    let (_, _, text, offsets) = backend.finish_taken_draft(next, true).unwrap();
+    let mut state = backend.state.write().unwrap();
+    state.draft_save_result(room, None, text, offsets, &failure);
+    assert!(state.clear_submitted(&command, None));
+    state.draft_save_result(room, None, "Next".into(), vec![], &Ok(()));
+    let draft = state.draft.as_ref().unwrap();
+    assert_eq!(draft.text, "Next");
+    assert!(draft.error.is_empty() && state.pending_drafts.unsaved_rooms.is_empty());
     Ok(())
 }
 
@@ -603,6 +776,37 @@ impl TextDraft {
 }
 
 impl State {
+    pub(super) fn first_message_notice(&mut self, room: &str, notice: String) {
+        if let Some(copy) = self.pending_drafts.unsaved_rooms.get_mut(room) {
+            copy.notice.clone_from(&notice);
+        }
+        self.notice = notice;
+    }
+
+    fn draft_save_result(
+        &mut self, room: &str, thread: Option<&EventId>, body: String, offsets: Vec<usize>, result: &Result<()>,
+    ) {
+        if let Err(error) = result
+            && let Some(draft) = self.open_draft(room, thread)
+                .filter(|d| d.text == body && d.room_mentions == offsets)
+        {
+            draft.error = if thread.is_some() {
+                format!("Draft was not saved: {error}")
+            } else {
+                format!("{error:#}")
+            };
+        }
+        if thread.is_some() { return; }
+        let unsaved = &mut self.pending_drafts.unsaved_rooms;
+        if let Err(error) = result {
+            // Dispatched saves also report this error through the actor.
+            self.notice = format!("{error:#}");
+            unsaved.insert(room.into(), UnsavedRoom { text: body, offsets, notice: self.notice.clone() });
+        } else if let Some(copy) = unsaved.remove(room) && self.notice == copy.notice {
+            self.notice.clear();
+        }
+    }
+
     fn edit_context(&self, thread: Option<&str>) -> Option<(&TextDraft, &super::Rows)> {
         match thread {
             Some(root) => self.conversation.as_ref().filter(|c| c.root == root).map(|c| (&c.draft, &c.rows)),
@@ -663,14 +867,12 @@ impl State {
                     draft.room_mentions.retain(|offset| *offset < end);
                     draft.selection = None;
                     draft.insertion_caret = None;
+                    draft.error.clear();
                 }
                 self.pending_drafts.commands.active.remove(target);
                 self.pending_drafts.composers.remove(target);
-                if target.thread.is_none() {
-                    self.unsaved_first_messages.remove(&target.room);
-                    if let Some(sender) = &self.typing_sender {
-                        sender.send_replace(None);
-                    }
+                if target.thread.is_none() && let Some(sender) = &self.typing_sender {
+                    sender.send_replace(None);
                 }
             }
             _ => return false,
@@ -680,6 +882,14 @@ impl State {
 }
 
 impl Backend {
+    // Reserve the first slot before selecting the room exposes its composer.
+    pub(super) fn begin_first_message(&self, target: &AttachmentTarget, text: String) -> Submission {
+        let mut state = self.state.write().unwrap();
+        let pending = state.pending_drafts.composers.entry(target.clone()).or_default();
+        let slot = pending.submit(text, vec![]);
+        Submission { device: state.device.clone(), target: target.clone(), kind: Submitted::Taken(slot) }
+    }
+
     pub(super) fn take_submission(&self, command: &Command) -> Option<Submission> {
         let (target, body, mentions, deferred) = match command {
             Command::Message { room, row, action: MessageAction::Edit(body, _, mentions, expected) } => {
@@ -734,9 +944,7 @@ impl Backend {
         let pending = state.pending_drafts.composers.entry(target.clone()).or_default();
         pending.text.clear();
         pending.offsets.clear();
-        let slot = pending.recovery.len();
-        pending.recovery.push(Some((text, room_mentions)));
-        pending.sending += 1;
+        let slot = pending.submit(text, room_mentions);
         if target.thread.is_none() && let Some(sender) = &state.typing_sender {
             sender.send_replace(None);
         }
@@ -1010,27 +1218,13 @@ impl Actor {
         Ok(())
     }
 
-    pub(super) async fn recover_first_message(&self, target: AttachmentTarget, text: String) -> Result<()> {
-        let (device, body, positions) = {
-            let mut state = self.handle.state.write().unwrap();
-            let mut pending = state.pending_drafts.composers.remove(&target).unwrap_or_default();
-            pending.recovery.push(Some((text, vec![])));
-            pending.supersede();
-            if pending.sending > 0 {
-                state.pending_drafts.composers.insert(target, pending);
-                return Ok(());
-            }
-            pending.recover(&mut state, &target);
-            let _ = self.handle.wake.try_send(());
-            (state.device.clone(), pending.text, pending.offsets)
+    pub(super) async fn finish_first_message(&self, first: Submission, failed: bool) -> Result<bool> {
+        let Some((device, target, body, offsets)) = self.handle.finish_taken_draft(first, failed) else {
+            // A later send still owns the final write.
+            return Ok(false);
         };
-        if let Err(error) = self.save_draft(&device, &target.room, None, body.clone(), positions).await {
-            // Opening the timeline can fail before there's an editor. Keep
-            // the text across room switches until the next successful save.
-            self.handle.edit(|s| { s.unsaved_first_messages.insert(target.room, body); });
-            return Err(error);
-        }
-        Ok(())
+        if body.is_empty() { return Ok(false); }
+        self.save_draft(&device, &target.room, None, body, offsets).await
     }
 
     pub(super) async fn store_message_edit(&self, device: &str, room: &str, root: Option<&EventId>, edit: Option<EditDraft>) -> Result<()> {
@@ -1063,7 +1257,7 @@ impl Actor {
         thread: Option<OwnedEventId>,
         body: String,
         room_mentions: Vec<usize>,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let thread = thread.as_deref();
         if !self.matches(device)
             || self
@@ -1074,8 +1268,25 @@ impl Actor {
                 .open_draft(room, thread)
                 .is_some_and(|d| d.text != body || d.room_mentions != room_mentions)
         {
-            return Ok(());
+            return Ok(false);
         }
+        let result = self.store_draft(room, thread, &body, &room_mentions).await;
+        let result = if thread.is_some() { result } else {
+            result.context(if body.is_empty() {
+                "Could not clear the stored draft. It may return after restart"
+            } else {
+                "Could not save the draft"
+            })
+        };
+        let mut state = self.handle.state.write().unwrap();
+        if result.is_err() || (thread.is_none() && state.pending_drafts.unsaved_rooms.contains_key(room)) {
+            state.draft_save_result(room, thread, body, room_mentions, &result);
+            let _ = self.handle.wake.try_send(());
+        }
+        result.map(|()| true)
+    }
+
+    async fn store_draft(&self, room: &str, thread: Option<&EventId>, body: &str, room_mentions: &[usize]) -> Result<()> {
         let target = self
             .account
             .as_ref()
@@ -1089,8 +1300,8 @@ impl Actor {
             target
                 .save_composer_draft(
                     ComposerDraft {
-                        plain_text: body.clone(),
-                        html_text: draft_html(&body, &room_mentions),
+                        plain_text: body.to_owned(),
+                        html_text: draft_html(body, room_mentions),
                         draft_type: ComposerDraftType::NewMessage,
                         attachments: Vec::new(),
                     },
@@ -1098,21 +1309,6 @@ impl Actor {
                 )
                 .await
         };
-        if thread.is_none() {
-            let mut s = self.handle.state.write().unwrap();
-            if result.is_ok() || body.is_empty() {
-                s.unsaved_first_messages.remove(room);
-            } else if let Some(text) = s.unsaved_first_messages.get_mut(room) {
-                text.clone_from(&body);
-            }
-        }
-        if let Err(e) = &result {
-            self.handle.edit(|s| {
-                if let Some(draft) = s.open_draft(room, thread).filter(|d| d.text == body) {
-                    draft.error = format!("Draft was not saved: {e}");
-                }
-            });
-        }
         Ok(result?)
     }
 

@@ -497,6 +497,10 @@ impl Actor {
                 };
                 let id = room.room_id().as_str();
                 let target = crate::media::AttachmentTarget::room(id.to_owned());
+                // The picker sends literal text. A recalled or recovered
+                // "/msg" must not become a command in the room composer.
+                let text = if text.trim_start().starts_with('/') { format!("/plain {text}") } else { text };
+                let first = self.handle.begin_first_message(&target, text.clone());
                 let result: Result<()> = async {
                     super::rooms::wait_for_creation(&room).await?;
                     self.select_direct_chat(&room).await?;
@@ -509,14 +513,13 @@ impl Actor {
                     room.send_queue().send(super::RoomMessageEventContent::from(message).into()).await?;
                     Ok(())
                 }.await;
-                // The picker sends literal text. A recalled or recovered
-                // "/msg" must not become a command in the room composer.
-                let text = if text.trim_start().starts_with('/') { format!("/plain {text}") } else { text };
+                let saved = self.finish_first_message(first, result.is_err()).await;
                 let result = if let Err(error) = result {
                     // The invitation already exists. Retry in that chat, never
                     // by resubmitting the room creation form.
-                    match self.recover_first_message(target.clone(), text).await {
-                        Ok(()) => Err(error.context("First message saved as a draft")),
+                    match saved {
+                        Ok(true) => Err(error.context("First message not sent. Draft saved")),
+                        Ok(false) => Err(error.context("First message not sent")),
                         Err(save) => Err(save.context(format!("Could not save the unsent draft after: {error}"))),
                     }
                 } else {
@@ -531,7 +534,7 @@ impl Actor {
                         s.focus_draft = Some(target);
                     }
                     if let Err(error) = &result {
-                        s.notice = format!("Chat with {} created. {error:#}", recipients.join(", "));
+                        s.first_message_notice(id, format!("Chat with {} created. {error:#}", recipients.join(", ")));
                     }
                 });
                 result.context("Chat created, but the first message was not sent")?;

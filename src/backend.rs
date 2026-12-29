@@ -454,7 +454,6 @@ pub struct State {
     poll_watch: Option<polls::Watch>,
     pub room_search_request: Option<RoomSearchRequest>,
     pub draft: Option<drafts::TextDraft>,
-    unsaved_first_messages: std::collections::HashMap<String, String>,
     pending_drafts: drafts::PendingDrafts,
     send_history: std::collections::HashMap<crate::media::AttachmentTarget, std::collections::VecDeque<(String, Vec<usize>)>>,
     pub user: String,
@@ -4466,10 +4465,6 @@ impl Actor {
                 s.selection.home = false;
                 if let Some(sender) = &s.typing_sender {
                     sender.send_replace(None);
-                }
-                if let Some(text) = s.unsaved_first_messages.get(id) {
-                    draft.text.clone_from(text);
-                    draft.error = "First message not sent. Draft is only in memory.".into();
                 }
                 s.pending_drafts.apply(&crate::media::AttachmentTarget::room(id.to_owned()), &mut draft);
                 s.draft = Some(draft);
