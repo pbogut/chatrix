@@ -74,14 +74,15 @@ def start_drafts(bob, server, owner, room):
 
 def check_drafts(bob, room):
     assert bob.selected() == room
-    bob.click_room_action("Threads")
-    bob.click("Mulberry", left=800)
+    if "Thread options" not in buttons(bob):
+        bob.click_room_action("Threads")
+        bob.click("Mulberry", left=800)
     bob.see("Orchard", left=800)
     bob.type_message("", left=800)
     bob.check_focused_text("Willow")
     bob.type_message("")
     bob.check_focused_text("RoomDraft")
-    print("PASS: RoomDraft and Willow survived edits, restart, invitations and approvals.", flush=True)
+    print("PASS: Garden kept RoomDraft and its Mulberry thread kept Willow after restart.", flush=True)
 
 
 def element_invite(page, space, user):

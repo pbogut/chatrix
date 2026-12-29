@@ -120,7 +120,7 @@ declare module "chatrix" {
     previewEmote: boolean;
     /** A newer reaction to a cached message. A null sender means you reacted. */
     previewReaction: {sender: string | null; key: string; message: string} | null;
-    canManageChildren: boolean; canInvite: boolean; canInviteByEmail: boolean; childLinks: Record<string, { suggested: boolean; order: string | null }>;
+    canManageChildren: boolean; canInvite: boolean; canInviteByEmail: boolean; childLinks: Record<string, { eventId: string; suggested: boolean; order: string | null }>;
     unread: number; notificationCount: number; mentions: number; markedUnread: boolean; favourite: boolean; lowPriority: boolean; muted: boolean; timestamp: number; preview: string; pinnedEvents: string[]; canPin: boolean; callRoom: boolean }
   export interface Member { id: string; name: string; avatar: MediaRef | null }
   /** Render Matrix HTML with unrevealed spoiler spans masked. Keys belong to this version of the HTML. */
@@ -260,10 +260,12 @@ declare module "chatrix" {
    * allow parent members by default; pass membersCanJoin=false for invitation-only access.
    * Call setSpaceChild() separately to link the returned space. */
   export function createSpace(name: string, publicSpace: boolean, aliasLocalpart: string, topic: string, parentSpace?: string, membersCanJoin?: boolean): Promise<string>;
-  export function setSpaceChild(spaceId: string, childId: string, suggested: boolean, order: string): Promise<void>;
+  /** Pass the reviewed childLinks entry's eventId, or "" to require an unlinked child. */
+  export function setSpaceChild(spaceId: string, childId: string, suggested: boolean, order: string, expectedEventId?: string): Promise<void>;
   /** Include DMs with members of this space and its subspaces. Omit enabled to reset. */
   export function setSpacePeople(spaceId: string, enabled?: boolean): Promise<void>;
-  export function removeSpaceChild(spaceId: string, childId: string): Promise<void>;
+  /** Pass the reviewed childLinks entry's eventId to reject replacement links. */
+  export function removeSpaceChild(spaceId: string, childId: string, expectedEventId?: string): Promise<void>;
   /** Third-party network instances advertised by this homeserver. An empty instance ID searches Matrix. */
   export function directoryNetworks(): Promise<{ id: string; name: string }[]>;
   export function directoryServers(): { home: string; selected: string; configured: string[]; personal: string[] };

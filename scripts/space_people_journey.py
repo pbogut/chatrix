@@ -441,7 +441,7 @@ def chatrix(alice, until, open_element):
     # Retrying must link the already-created room to Lab, not create it again.
     main = alice.config / "mods/personal-rooms/main.js"
     source = main.read_text()
-    link = 'await setSpaceChild(parent.id, this.createdSpaceRoom, false, "");'
+    link = 'await linkCreated(parent, this.createdSpaceRoom);'
     assert link in source
     source = source.replace(link, 'if (!this.deniedSpaceLink) { this.deniedSpaceLink = true; '
         + 'await setSpaceChild(' + json.dumps(bay_selection["space"]) + ', this.createdSpaceRoom, false, ""); }\n'

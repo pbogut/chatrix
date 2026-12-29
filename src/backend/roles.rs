@@ -807,6 +807,28 @@ mod tests {
     }
 
     #[test]
+    fn child_review_requires_a_space_and_the_same_source_for_the_level() {
+        let owner = user_id!("@owner:example.org");
+        let bob = user_id!("@bob:example.org");
+        let mut raw = json!({"users":{owner:100, bob:37}, "state_default":37,
+            "events":{"m.space.parent":38}});
+        let levels = powers(&raw);
+        let id = "event/m.space.child";
+        let review = PermissionEdit {
+            id: id.into(), previous: thresholds(true, false, &raw, &levels).unwrap().remove(id).unwrap(),
+            level: Int::from(0), default_level: Int::from(0), maximum: Some(Int::from(100)),
+        };
+        assert!(review.previous.inherited);
+        assert!(review.apply(&mut raw, &levels, owner, false, false).is_err());
+        raw["events"]["m.space.child"] = json!(37);
+        let explicit = powers(&raw);
+        assert!(review.apply(&mut raw, &explicit, owner, true, false).is_err());
+        assert_eq!(raw["events"], json!({"m.space.child":37, "m.space.parent":38}));
+        assert!(explicit.user_can_send_state(bob, StateEventType::SpaceChild));
+        assert!(!explicit.user_can_send_state(bob, StateEventType::SpaceParent));
+    }
+
+    #[test]
     fn invite_edits_keep_kick_independent_and_reject_a_replaced_threshold() {
         let owner = user_id!("@owner:example.org");
         let bob = user_id!("@bob:example.org");

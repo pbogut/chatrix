@@ -161,6 +161,7 @@ async fn guest_session_reads_public_history() -> Result<()> {
     for link in [None, Some(crate::backend::SpaceLink { suggested: true, order: None })] {
         let error = backend.request(Command::Room(RoomAction::SetSpaceChild {
             parent: space.room_id().to_string(), child: room.room_id().to_string(), link,
+            expected: child.event_id.to_string(),
         })).await.expect_err("guest changed a space child");
         ensure!(error.to_string() == "sign in to change space children", "{error}");
     }
@@ -1026,10 +1027,11 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
     bob.request(Command::Room(RoomAction::Join(space.clone(), None)))
         .await
         .context("join Gardens")?;
-    let change = |linked: bool| {
+    let change = |backend: &Backend, linked: bool| {
         Command::Room(RoomAction::SetSpaceChild {
             parent: space.clone(),
             child: created.clone(),
+            expected: backend.child_event(&space, &created),
             link: linked.then_some(crate::backend::SpaceLink {
                 suggested: true,
                 order: Some("A".into()),
@@ -1037,7 +1039,7 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
         })
     };
     alice
-        .request(change(true))
+        .request(change(alice, true))
         .await
         .context("link Orchard to Gardens")?;
     wait(bob, "suggested child visible to another member", |s| {
@@ -1050,8 +1052,9 @@ async fn check_room_membership(alice: &Backend, bob: &Backend, workshop: &str) -
         })
     })
     .await?;
-    ensure!(bob.request(change(false)).await.is_err());
-    alice.request(change(false)).await?;
+    ensure!(bob.request(change(bob, false)).await.is_err());
+    wait(alice, "own child link", |s| s.rooms.iter().any(|r| r.id == space && r.child_links.contains_key(&created))).await?;
+    alice.request(change(alice, false)).await?;
     wait(bob, "unlinked room still joined", |s| {
         s.rooms.iter().any(|r| r.id == created)
             && s.rooms

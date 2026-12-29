@@ -1,4 +1,4 @@
-use super::{Actor, direct_leave::LeaveIntent};
+use super::{Actor, direct_leave::LeaveIntent, space_links};
 use crate::sections::TagChange;
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
@@ -311,6 +311,13 @@ impl OtherRoom {
 }
 
 #[derive(Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChildLink {
+    pub event_id: String,
+    pub suggested: bool,
+    pub order: Option<String>,
+}
+
 pub struct SpaceLink {
     pub suggested: bool,
     pub order: Option<String>,
@@ -405,6 +412,7 @@ pub enum RoomAction {
     SetSpaceChild {
         parent: String,
         child: String,
+        expected: String,
         link: Option<SpaceLink>,
     },
     DismissSectionsAnnouncement,
@@ -875,6 +883,7 @@ impl Actor {
             RoomAction::SetSpaceChild {
                 parent,
                 child,
+                expected,
                 link,
             } => {
                 use matrix_sdk::ruma::events::StateEventType;
@@ -886,13 +895,9 @@ impl Actor {
                     space.is_space() && space.state() == RoomState::Joined,
                     "join the parent space first"
                 );
-                ensure!(
-                    space
-                        .power_levels_or_default()
-                        .await
-                        .user_can_send_state(space.own_user_id(), StateEventType::SpaceChild),
-                    "your role cannot change this space's children"
-                );
+                let current = space_links::current(&space, StateEventType::SpaceChild, &child).await?;
+                ensure!(current.as_ref().map_or("", |(id, _)| id) == expected
+                    && (current.is_some() || link.is_some()), "space child changed; review the link again");
                 let attach = link.is_some();
                 let content = if let Some(link) = link {
                     ensure!(parent != child, "a space cannot contain itself");
@@ -902,9 +907,9 @@ impl Actor {
                             "order must be at most 50 printable ASCII characters"
                         );
                     }
-                    let mut content =
-                        link_content(&space, StateEventType::SpaceChild, &child).await?;
-                    if !content["via"].as_array().is_some_and(|via| !via.is_empty()) {
+                    let mut content = if let Some((_, content)) = current {
+                        content
+                    } else {
                         let room = client
                             .get_room(&child_id)
                             .context("join the room before adding it")?;
@@ -933,50 +938,32 @@ impl Actor {
                             !via.is_empty(),
                             "no routing server available for the child room"
                         );
-                        content = json!({"via":via});
-                    }
+                        json!({"via":via})
+                    };
                     let fields = content.as_object_mut().context("invalid space child")?;
                     fields.insert("suggested".into(), json!(link.suggested));
                     if let Some(order) = link.order {
                         fields.insert("order".into(), json!(order));
-                    } else {
+                    } else if fields.get("order").and_then(Value::as_str) != Some("") {
+                        // The form shows both an absent order and an explicit
+                        // empty (first) order as blank. Keep the latter on retry.
                         fields.remove("order");
                     }
                     content
                 } else {
                     json!({})
                 };
-                space
-                    .send_state_event_raw("m.space.child", &child, content)
-                    .await?;
-                if let Some(room) = client.get_room(&child_id)
-                    && room.state() == RoomState::Joined
-                    && room
-                        .power_levels_or_default()
-                        .await
-                        .user_can_send_state(room.own_user_id(), StateEventType::SpaceParent)
-                {
-                    use matrix_sdk::ruma::events::space::parent::SpaceParentEventContent;
-                    let existing =
-                        link_content(&room, StateEventType::SpaceParent, &parent).await?;
-                    let linked = existing["via"].as_array().is_some_and(|v| !v.is_empty());
-                    if attach && !linked {
-                        room.send_state_event_for_key(
-                            &parent_id,
-                            SpaceParentEventContent::new(
-                                space
-                                    .route()
-                                    .await
-                                    .context("find routing servers for parent space")?,
-                            ),
-                        )
-                        .await
-                        .context("child added, but updating its parent failed")?;
-                    } else if !attach && linked {
-                        room.send_state_event_raw("m.space.parent", &parent, json!({}))
-                            .await
-                            .context("child removed, but removing its parent failed")?;
-                    }
+                space_links::check_manager(&space).await?;
+                let room = client.get_room(&child_id);
+                let joined = if expected.is_empty() {
+                    Some(room.as_ref().context("join the room before adding it")?)
+                } else {
+                    None
+                };
+                let sent = space_links::write(&space, StateEventType::SpaceChild, &child, &expected, content, joined).await?;
+                if let Some(room) = room {
+                    space_links::update_parent(&space, &room, attach.then_some(sent.as_str())).await
+                        .context("space child changed, but updating its parent failed")?;
                 }
             }
             RoomAction::RefreshInvitationTags(id) => {
@@ -1188,12 +1175,9 @@ impl Actor {
                 };
                 ensure!(!name.trim().is_empty(), "enter a space name");
                 let parent = if let Some(id) = parent {
-                    use matrix_sdk::ruma::events::StateEventType;
                     let space = client.get_room(&RoomId::parse(id)?).context("unknown parent space")?;
                     ensure!(space.is_space() && space.state() == RoomState::Joined, "join the parent space first");
-                    ensure!(space.power_levels_or_default().await
-                        .user_can_send_state(space.own_user_id(), StateEventType::SpaceChild),
-                        "your role cannot change this space's children");
+                    space_links::check_manager(&space).await?;
                     Some(space)
                 } else { None };
                 let mut request = create_room::v3::Request::new();

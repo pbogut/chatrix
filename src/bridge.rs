@@ -1087,6 +1087,14 @@ pub fn chat(
                     }
                 }
                 "setSpaceChild" | "removeSpaceChild" => RoomAction::SetSpaceChild {
+                    expected: {
+                        let index = if name == "setSpaceChild" { 4 } else { 2 };
+                        if args.get(index).is_some_and(|v| !v.is_null()) {
+                            args.string(index)?.to_owned()
+                        } else {
+                            backend.child_event(&id, args.string(1)?)
+                        }
+                    },
                     parent: id,
                     child: args.string(1)?.to_owned(),
                     link: if name == "setSpaceChild" {

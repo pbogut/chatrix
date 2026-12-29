@@ -52,6 +52,7 @@ mod room_access;
 mod room_creation;
 mod rooms;
 pub(crate) mod panel_history;
+mod space_links;
 mod space_people;
 mod space_tree;
 mod search;
@@ -163,7 +164,7 @@ pub struct Room {
     pub space_people: Option<space_people::SpacePeople>,
     pub children: Vec<String>,
     #[serde(rename = "childLinks")]
-    pub child_links: std::collections::BTreeMap<String, rooms::SpaceLink>,
+    pub child_links: std::collections::BTreeMap<String, rooms::ChildLink>,
     #[serde(rename = "canManageChildren")]
     pub can_manage_children: bool,
     #[serde(rename = "canOpenSpaceSettings")]
@@ -4821,7 +4822,8 @@ impl Actor {
                             ));
                             child_links.insert(
                                 id,
-                                rooms::SpaceLink {
+                                rooms::ChildLink {
+                                    event_id: e.event_id.to_string(),
                                     order,
                                     suggested: e.content.suggested,
                                 },

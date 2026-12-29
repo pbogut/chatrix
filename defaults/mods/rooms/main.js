@@ -13,6 +13,11 @@ import { accountMenuOpen, dismissSectionsAnnouncement, failedSendRooms, roomCrea
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, spaceRailExpanded, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
+function linkCreated(parent, child) {
+  const link = parent.childLinks[child];
+  return setSpaceChild(parent.id, child, !!link?.suggested, link?.order ?? "", link?.eventId ?? "");
+}
+
 function roomRank(room, sort, showActivity, failures) {
   if (sort === "Unread") {
     if (room.membership === "invited") return 0;
@@ -760,20 +765,32 @@ export default class Rooms extends View {
     const names = new Map(joined.map(r => [r.id, r.name]));
     const edit = (id, cx) => {
       const link = space.childLinks[id];
+      this.childEvent = link?.eventId || "";
       this.child = id; this.suggested = !!link?.suggested; this.order.set_value(link?.order || "");
       this.confirm = null; this.notice = ""; cx.notify();
     };
     const link = space.childLinks[this.child];
+    if (this.child && (!space.canManageChildren || (link?.eventId || "") !== this.childEvent ||
+        (!link && !names.has(this.child)))) {
+      this.child = null;
+      this.confirm = null;
+      if (!this.busy && !this.notice) this.notice = "Space contents or permissions changed. Select the room again.";
+    }
     const query = this.childSearch.value().toLowerCase().trim();
     const available = joined.filter(r => r.id !== space.id && !space.childLinks[r.id] &&
       (!query || r.name.toLowerCase().includes(query) || r.id.includes(query)));
     const title = id => names.get(id) || id;
     const save = (cx, remove) => {
       const child = this.child;
+      const expected = this.childEvent;
       this.run(cx, async () => {
-        if (remove) await removeSpaceChild(space.id, child);
-        else await setSpaceChild(space.id, child, this.suggested, this.order.value());
-        this.child = null;
+        try {
+          if (remove) await removeSpaceChild(space.id, child, expected);
+          else await setSpaceChild(space.id, child, this.suggested, this.order.value(), expected);
+          this.child = null;
+        } finally {
+          this.confirm = null;
+        }
       });
     };
     return root.child(v_flex().id("space-contents").size_full().overflow_y_scrollbar().gap(6)
@@ -803,7 +820,8 @@ export default class Rooms extends View {
           await invitePerson(this.invitee.value().trim(), space.id);
           this.invitee.set_value(""); this.notice = "Invitation sent";
         }))))
-      .when(!!this.notice || this.busy, el => el.child(this.notice || "Saving…")));
+      .when(!!this.notice || this.busy, el => el.child(div().role("status")
+        .accessibility_label(this.notice || "Saving…").child(this.notice || "Saving…"))));
   }
   render(cx) {
     const joined = rooms();
@@ -1096,6 +1114,7 @@ export default class Rooms extends View {
       this.contentsTarget = page.spaceContents;
       const target = spaces.get(page.spaceContents);
       if (target) return this.spaceContents(root, target, joined, colors);
+      this.child = null;
       return root.child("Space unavailable").child(chip("Back", false, () => showRoomListPage("rooms"), "Back to rooms"));
     }
     this.contentsTarget = null;
@@ -1133,10 +1152,10 @@ export default class Rooms extends View {
           this.createdSpaceRoom ? "Add created room to space" : "Create room", cx => this.run(cx, async () => {
             if (standalone) return createRoom(this.childRoomName.value(), this.childRoomPublic, encrypted);
             if (!this.createdSpaceRoom) this.createdSpaceRoom = await createRoom(this.childRoomName.value(), this.childRoomPublic, encrypted);
-            await setSpaceChild(parent.id, this.createdSpaceRoom, false, "");
+            await linkCreated(parent, this.createdSpaceRoom);
             selectSpace(parent.id); showRoomListPage("rooms");
           })).disabled(!!this.busy || (!this.createdSpaceRoom && !this.childRoomName.value().trim()))))
-        .child(button("cancel-space-room", this.createdSpaceRoom ? "Keep room without adding" : "Cancel room creation",
+        .child(button("cancel-space-room", this.createdSpaceRoom ? "Keep room and close" : "Cancel room creation",
           () => showRoomListPage("rooms")))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
@@ -1174,10 +1193,10 @@ export default class Rooms extends View {
         .child(chip("Save space", false, cx => this.run(cx, async () => {
           if (!form.created) form.created = await createSpace(this.spaceName.value(), this.spacePublic,
             this.alias.value(), this.topic.value(), form.parent, form.membersCanJoin);
-          if (form.parent) await setSpaceChild(form.parent, form.created, false, "");
+          if (form.parent) await linkCreated(parent, form.created);
           if (this.creating === form) showRoomListPage("rooms");
         }), form.created ? "Add created space" : "Save space"))
-        .child(chip(form.created ? "Keep space without adding" : "Cancel", false,
+        .child(chip(form.created ? "Keep space and close" : "Cancel", false,
           () => { if (!this.busy) showRoomListPage("rooms"); }, "Cancel space creation"))
         .when(!!this.notice || this.busy, el => el.child(this.notice || "Creating…")));
     }
