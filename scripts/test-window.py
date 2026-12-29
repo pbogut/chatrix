@@ -1737,6 +1737,9 @@ with ExitStack() as cleanup:
         sys.exit(0)
     elif sys.argv[1:] == ["--invite-level"]:
         from invite_level_journey import run
+        config = root / "bob" / "config"
+        config.mkdir(parents=True)
+        (config / "config.json").write_text(json.dumps({"features": {"feature_ask_to_join": True}}))
         run(alice, Desktop("bob", root, cleanup), SERVER, root, until)
         sys.exit(0)
     elif sys.argv[1:] == ["--notify-level"]:

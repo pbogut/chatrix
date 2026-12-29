@@ -1,17 +1,16 @@
 """Compare Invite users in Garden and Lab on Bob's two devices."""
 import json
 import runpy
-from threading import Event
 from urllib.parse import quote
 
 from playwright.sync_api import expect
 
 from devtools_journey import matrix
+from invite_level_actions import InviteProxy, check_drafts, invitations, start_drafts
 from permission_defaults_journey import (
     BOB, OUTPUT, buttons, open_element_roles, open_roles, pair, review, row,
 )
 from role_order_journey import state
-from room_loading_journey import matrix_proxy
 from unban_permissions_journey import POWER, post
 
 
@@ -45,23 +44,10 @@ def close_both(page, bob):
 
 
 def run(alice, bob, server, root, until):
-    sync, release = Event(), Event()
-    sync.set()
-    release.set()
-    writes = []
-
-    def intercept(path, body):
-        if body and path.rstrip("/").endswith("/state/" + POWER):
-            writes.append(json.loads(body))
-            assert release.wait(45)
-
-    def delay_sync(_):
-        assert sync.wait(45)
-
     alice.login()
-    bob.login(server=matrix_proxy(server, bob.cleanup, intercept, edit_sync=delay_sync))
-    bob.cleanup.callback(sync.set)
-    bob.cleanup.callback(release.set)
+    proxy = InviteProxy(server, bob.cleanup)
+    writes = proxy.writes
+    bob.login(server=proxy.url)
     assert bob.run("fc-match", "-f", "%{family}", "Noto Sans").stdout == "Noto Sans"
     owner, member = (app.session()["session"] for app in (alice, bob))
     lab, = [r for r in matrix(server, owner, "joined_rooms")["joined_rooms"]
@@ -84,6 +70,7 @@ def run(alice, bob, server, root, until):
     bob.xdo("type", "Garden")
     bob.press_button("Open Garden")
     bob.button_bounds("Room info: Garden")
+    start_drafts(bob, server, owner, room)
 
     final = {}
 
@@ -92,7 +79,7 @@ def run(alice, bob, server, root, until):
         assert version.lstrip("v") == "1.12.25", version
         print(f"Element Desktop {version}, Chatrix and Synapse: Invite users", flush=True)
         for target, space in targets:
-            final[target] = exercise(page, bob, target, space, server, owner, sync, release, writes, until)
+            final[target] = exercise(page, bob, target, space, server, owner, proxy, until)
 
     def restored(page):
         for target, space in targets:
@@ -112,6 +99,13 @@ def run(alice, bob, server, root, until):
             check(page, bob, 29)
             assert writes == [{**reset, "invite": 29}]
             writes.clear()
+            close_both(page, bob)
+            try:
+                invitations(page, bob, target, space, server, owner, proxy, until)
+            except Exception:
+                page.screenshot(path=str(OUTPUT / "element-invitation-failure.png"))
+                raise
+            open_both(page, bob, target, space, 29)
             del reset["invite"]
             matrix(server, owner, path, reset)
             check(page, bob, 0)
@@ -131,6 +125,7 @@ def run(alice, bob, server, root, until):
         bob.button_bounds("Room info: Garden")
         assert bob.session()["session"]["device_id"] == member["device_id"]
         capture(profile, OUTPUT, "--invite-level", resume_device=device, on_room=restored)
+        check_drafts(bob, room)
     except Exception:
         print(bob.accessible_controls("--text"), flush=True)
         bob.run("import", "-window", bob.window, str(OUTPUT / "bob-failure.png"))
@@ -145,7 +140,8 @@ def element_edit(page, old, new):
     return put.value
 
 
-def exercise(page, bob, target, space, server, owner, sync, release, writes, until):
+def exercise(page, bob, target, space, server, owner, proxy, until):
+    sync, release, writes = proxy.sync, proxy.release, proxy.writes
     name = "Lab" if space else "Garden"
     path = state(target) + POWER
 

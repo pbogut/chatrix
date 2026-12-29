@@ -491,7 +491,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
         **(labs if labs is not None else {"show_labs_settings": True,
             "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir",
                          **({"feature_bridge_state": "enable"} if mode == "--bridge-tabs" else {}),
-                         **({"feature_ask_to_join": True} if mode == "--join-requests" else {})}}),
+                         **({"feature_ask_to_join": True} if mode in ("--join-requests", "--invite-level") else {})}}),
     }))
     env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / "config"),
                XDG_DATA_HOME=str(root / "data"), XDG_CACHE_HOME=str(root / "cache"))

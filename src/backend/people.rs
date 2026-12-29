@@ -563,10 +563,11 @@ impl Actor {
         let target = UserId::parse(user)?;
         let room = client.get_room(&matrix_sdk::ruma::RoomId::parse(room)?).context("room not found")?;
         ensure!(room.state() == matrix_sdk::RoomState::Joined, "join the room before inviting people");
-        let (_, powers) = super::roles::read_levels(&room).await?;
-        ensure!(powers.user_can_invite(room.own_user_id()), "your role cannot invite people to this room");
-        let warn = self.handle.state.read().unwrap().prompt_before_invite();
-        if never_warn.is_none() && warn
+        let lookup = never_warn.is_none() && self.handle.state.read().unwrap().prompt_before_invite();
+        if lookup || never_warn == Some(true) {
+            check_invite_power(&room).await?;
+        }
+        if lookup
             && let Err(error) = client.account().fetch_user_profile_of(&target).await
         {
             let reason = match error.client_api_error_kind() {
@@ -581,9 +582,17 @@ impl Actor {
                 client, "promptBeforeInviteUnknownUsers", "false",
             ).await?);
         }
+        // Invite power can change during the profile lookup or preference write.
+        check_invite_power(&room).await?;
         room.invite_user_by_id_with_reason(&target, reason).await?;
         Ok(Value::Null)
     }
+}
+
+async fn check_invite_power(room: &matrix_sdk::Room) -> Result<()> {
+    let (_, powers) = super::roles::read_levels(room).await?;
+    ensure!(powers.user_can_invite(room.own_user_id()), "your role cannot invite people to this room");
+    Ok(())
 }
 
 // Another device may have edited the list since the last sync. Preserve

@@ -217,6 +217,7 @@ if [[ ${1:-} == --oauth || ${1:-} == --login-qr ]]; then
     exit
 fi
 users=(alice bob)
+if [[ ${1:-} == --invite-level ]]; then users+=(charlie fern mint ivy); fi
 if [[ ${1:-} == --unban-permissions ]]; then users+=(charlie); fi
 if [[ ${1:-} == --role-order || ${1:-} == --admin-warning || ${1:-} == --join-requests ]]; then users+=(charlie fern); fi
 if [[ ${1:-} == --privileged-picker ]]; then users+=(charlie fern mint iris reed rose rue); fi
