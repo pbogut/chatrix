@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::{HighlightStyle, Hsla, Rems, StyleRefinement, rems};
+use gpui::{rems, HighlightStyle, Hsla, Rems, StyleRefinement};
 
 use crate::ColorTokens;
 
@@ -380,7 +380,7 @@ fn oklab_lightness(color: Hsla) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Styled as _, px};
+    use gpui::{px, Styled as _};
 
     use super::*;
 

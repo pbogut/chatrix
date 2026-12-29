@@ -6,11 +6,11 @@
 //! keeps the fallback engine honest.
 
 use crate::{
-    HostModule, HostValue, ScriptView, ShellRuntime, capability::Capabilities, policy::Policy,
+    capability::Capabilities, policy::Policy, HostModule, HostValue, ScriptView, ShellRuntime,
 };
 use gpui::{
-    AppContext as _, IntoElement as _, Modifiers, ParentElement as _, TestAppContext,
-    VisualTestContext, point, px,
+    point, px, AppContext as _, IntoElement as _, Modifiers, ParentElement as _, TestAppContext,
+    VisualTestContext,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -391,17 +391,17 @@ fn a_script_view_produces_an_element_description(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_registered_component_payload_reaches_its_materializer(cx: &mut TestAppContext) {
-    use gpui::{AnyElement, IntoElement as _, ParentElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _, ParentElement as _};
     use std::sync::{
-        Arc,
         atomic::{AtomicUsize, Ordering},
+        Arc,
     };
 
     use crate::{
-        COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor, ComponentMaterializer,
-        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
         snapshot::RenderSnapshot,
         spec::{Component, RegisteredComponentSpec, SpecArena},
+        ComponentDescriptor, ComponentMaterializer, ComponentPayload, ComponentRegistry,
+        ConstructorDescriptor, MaterializeRequest, COMPONENT_REGISTRY_API_VERSION,
     };
 
     struct TestBoxMaterializer(Arc<AtomicUsize>);
@@ -481,18 +481,18 @@ fn a_registered_slot_factory_rebuilds_after_its_request_and_snapshot_owner_retur
 ) {
     use std::cell::RefCell;
     use std::sync::{
-        Arc,
         atomic::{AtomicUsize, Ordering},
+        Arc,
     };
 
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
 
     use crate::{
-        COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor, ComponentElementFactory,
-        ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
-        MaterializeRequest,
         snapshot::RenderSnapshot,
         spec::{Component, RegisteredComponentSpec, SpecArena, SpecOp},
+        ComponentDescriptor, ComponentElementFactory, ComponentMaterializer, ComponentPayload,
+        ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        COMPONENT_REGISTRY_API_VERSION,
     };
 
     thread_local! {
@@ -681,12 +681,10 @@ fn a_registered_slot_factory_rebuilds_after_its_request_and_snapshot_owner_retur
             }
             Ok(div().into_any_element())
         });
-        assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ = panic_factory.build(window, cx);
-            }))
-            .is_err()
-        );
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = panic_factory.build(window, cx);
+        }))
+        .is_err());
         drop(
             panic_factory
                 .build(window, cx)
@@ -720,12 +718,12 @@ fn a_registered_slot_factory_rebuilds_after_its_request_and_snapshot_owner_retur
 fn descriptor_drives_runtime_and_typescript(cx: &mut TestAppContext) {
     use std::sync::{Arc, Mutex};
 
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
 
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentArgument,
-        ComponentDescriptor, ComponentMaterializer, ComponentPayload, ComponentRegistry,
-        ConstructorDescriptor, MaterializeRequest, MethodDescriptor,
+        ArgumentDescriptor, ArgumentSchema, ComponentArgument, ComponentDescriptor,
+        ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
+        MaterializeRequest, MethodDescriptor, COMPONENT_REGISTRY_API_VERSION,
     };
 
     struct TestBoxMaterializer(Arc<Mutex<Vec<String>>>);
@@ -767,20 +765,16 @@ fn descriptor_drives_runtime_and_typescript(cx: &mut TestAppContext) {
                     _ => Err("TestBox.new(id) expects a string".into()),
                 },
             )])
-            .with_methods(vec![
-                MethodDescriptor::new(
-                    "tone",
-                    vec![ArgumentDescriptor::new("value", ArgumentSchema::String)],
-                    |arguments| match arguments {
-                        [ComponentArgument::String(value)] => {
-                            Ok(ComponentPayload::new(value.clone()))
-                        }
-                        _ => Err("tone(value) expects a string".into()),
-                    },
-                )
-                .with_documentation("A test-only method.")
-                .with_documentation("Sets the visual tone."),
-            ])
+            .with_methods(vec![MethodDescriptor::new(
+                "tone",
+                vec![ArgumentDescriptor::new("value", ArgumentSchema::String)],
+                |arguments| match arguments {
+                    [ComponentArgument::String(value)] => Ok(ComponentPayload::new(value.clone())),
+                    _ => Err("tone(value) expects a string".into()),
+                },
+            )
+            .with_documentation("A test-only method.")
+            .with_documentation("Sets the visual tone.")])
             .with_documentation("A test component."),
         )
         .unwrap();
@@ -793,10 +787,8 @@ fn descriptor_drives_runtime_and_typescript(cx: &mut TestAppContext) {
     assert!(declarations.contains(
         "export type TestBoxElement = Omit<NativeElement, \"tone\" | \"disabled\" | \"selected\" | \"on_click\" | \"role\" | \"transition\"> & {"
     ));
-    assert!(
-        declarations
-            .contains("import { ClickEvent, Context, Element, NativeElement } from \"gpui-kit\";")
-    );
+    assert!(declarations
+        .contains("import { ClickEvent, Context, Element, NativeElement } from \"gpui-kit\";"));
     assert!(declarations.contains("export const TestBox: { new(id: string): TestBoxElement }"));
     assert!(declarations.contains("tone(value: string): TestBoxElement;"));
     assert!(declarations.contains("A test component."));
@@ -840,11 +832,11 @@ export default class Registered extends View {
 #[gpui::test]
 fn registered_method_schema_overrides_legacy_dispatch(cx: &mut TestAppContext) {
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor,
-        ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
-        MaterializeRequest, MethodDescriptor,
+        ArgumentDescriptor, ArgumentSchema, ComponentDescriptor, ComponentMaterializer,
+        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        MethodDescriptor, COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
     use std::sync::Arc;
 
     struct EmptyMaterializer;
@@ -868,14 +860,12 @@ fn registered_method_schema_overrides_legacy_dispatch(cx: &mut TestAppContext) {
                     Vec::new(),
                     |_| Ok(ComponentPayload::new(())),
                 )])
-                .with_methods(vec![
-                    MethodDescriptor::new(
-                        "disabled",
-                        vec![ArgumentDescriptor::new("value", ArgumentSchema::Boolean)],
-                        |_| Ok(ComponentPayload::new(())),
-                    )
-                    .with_documentation("A test-only method."),
-                ]),
+                .with_methods(vec![MethodDescriptor::new(
+                    "disabled",
+                    vec![ArgumentDescriptor::new("value", ArgumentSchema::Boolean)],
+                    |_| Ok(ComponentPayload::new(())),
+                )
+                .with_documentation("A test-only method.")]),
         )
         .unwrap();
     let runtime = ShellRuntime::new_isolated_with_components(registry.freeze().unwrap()).unwrap();
@@ -910,11 +900,11 @@ fn registered_argument_conversion_has_recursive_depth_and_aggregate_budgets(
     cx: &mut TestAppContext,
 ) {
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor,
-        ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
-        MaterializeRequest,
+        ArgumentDescriptor, ArgumentSchema, ComponentDescriptor, ComponentMaterializer,
+        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
     use std::sync::Arc;
 
     struct EmptyMaterializer;
@@ -974,11 +964,11 @@ fn registered_argument_conversion_has_recursive_depth_and_aggregate_budgets(
 #[gpui::test]
 fn failed_registered_factory_does_not_claim_elements_or_persist_callbacks(cx: &mut TestAppContext) {
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor,
-        ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
-        MaterializeRequest, MethodDescriptor,
+        ArgumentDescriptor, ArgumentSchema, ComponentDescriptor, ComponentMaterializer,
+        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        MethodDescriptor, COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
     use std::sync::Arc;
 
     struct EmptyMaterializer;
@@ -1024,20 +1014,15 @@ fn failed_registered_factory_does_not_claim_elements_or_persist_callbacks(cx: &m
                         |_| Ok(ComponentPayload::new(())),
                     ),
                 ])
-                .with_methods(vec![
-                    MethodDescriptor::new(
-                        "reject",
-                        vec![
-                            ArgumentDescriptor::new("child", ArgumentSchema::Element),
-                            ArgumentDescriptor::new(
-                                "handler",
-                                ArgumentSchema::Callback("() => void"),
-                            ),
-                        ],
-                        |_| Err("reject deliberately rejects its payload".into()),
-                    )
-                    .with_documentation("A test-only method."),
-                ]),
+                .with_methods(vec![MethodDescriptor::new(
+                    "reject",
+                    vec![
+                        ArgumentDescriptor::new("child", ArgumentSchema::Element),
+                        ArgumentDescriptor::new("handler", ArgumentSchema::Callback("() => void")),
+                    ],
+                    |_| Err("reject deliberately rejects its payload".into()),
+                )
+                .with_documentation("A test-only method.")]),
         )
         .unwrap();
     let runtime = ShellRuntime::new_isolated_with_components(registry.freeze().unwrap()).unwrap();
@@ -1078,11 +1063,11 @@ export default class Transactional extends View {
 #[gpui::test]
 fn registered_entity_arguments_validate_the_actual_entity_kind(cx: &mut TestAppContext) {
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor,
-        ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
-        MaterializeRequest, MethodDescriptor,
+        ArgumentDescriptor, ArgumentSchema, ComponentDescriptor, ComponentMaterializer,
+        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        MethodDescriptor, COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
     use std::sync::Arc;
 
     struct EmptyMaterializer;
@@ -1169,11 +1154,11 @@ export default class WrongKind extends View {
 #[gpui::test]
 fn materialize_request_resolves_opaque_component_arguments(cx: &mut TestAppContext) {
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentArgument,
-        ComponentCallback, ComponentDescriptor, ComponentMaterializer, ComponentPayload,
-        ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        ArgumentDescriptor, ArgumentSchema, ComponentArgument, ComponentCallback,
+        ComponentDescriptor, ComponentMaterializer, ComponentPayload, ComponentRegistry,
+        ConstructorDescriptor, MaterializeRequest, COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, IntoElement as _, ParentElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _, ParentElement as _};
     use std::{cell::RefCell, sync::Arc};
 
     thread_local! {
@@ -1278,15 +1263,15 @@ fn registered_component_state_is_created_once_and_updated_during_materialization
     cx: &mut TestAppContext,
 ) {
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentArgument,
-        ComponentDescriptor, ComponentMaterializer, ComponentPayload, ComponentRegistry,
-        ConstructorDescriptor, MaterializeRequest, StateDescriptor,
+        ArgumentDescriptor, ArgumentSchema, ComponentArgument, ComponentDescriptor,
+        ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
+        MaterializeRequest, StateDescriptor, COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
     use std::cell::RefCell;
     use std::sync::{
-        Arc,
         atomic::{AtomicUsize, Ordering},
+        Arc,
     };
 
     thread_local! {
@@ -1454,8 +1439,8 @@ export default class WrongKind extends View {
 #[gpui::test]
 fn failed_registered_state_factory_rolls_back_without_retaining_a_slot(cx: &mut TestAppContext) {
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentRegistry,
-        StateDescriptor,
+        ArgumentDescriptor, ArgumentSchema, ComponentRegistry, StateDescriptor,
+        COMPONENT_REGISTRY_API_VERSION,
     };
 
     cx.update(crate::init);
@@ -1503,7 +1488,7 @@ export default class Broken extends View { init() { BrokenState(() => {}); } ren
 fn failed_application_load_releases_states_created_during_module_evaluation(
     cx: &mut TestAppContext,
 ) {
-    use crate::{COMPONENT_REGISTRY_API_VERSION, ComponentRegistry, StateDescriptor};
+    use crate::{ComponentRegistry, StateDescriptor, COMPONENT_REGISTRY_API_VERSION};
 
     cx.update(crate::init);
     let mut registry = ComponentRegistry::new(
@@ -1565,7 +1550,7 @@ export default class Never {}
 fn successful_application_reload_purges_old_state_and_keeps_new_generation(
     cx: &mut TestAppContext,
 ) {
-    use crate::{COMPONENT_REGISTRY_API_VERSION, ComponentRegistry, StateDescriptor};
+    use crate::{ComponentRegistry, StateDescriptor, COMPONENT_REGISTRY_API_VERSION};
 
     cx.update(crate::init);
     let mut registry = ComponentRegistry::new(
@@ -1650,10 +1635,10 @@ export default class Reloaded {{
 #[gpui::test]
 fn registered_parent_can_inspect_and_materialize_a_registered_typed_child(cx: &mut TestAppContext) {
     use crate::{
-        COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor, ComponentMaterializer,
-        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        ComponentDescriptor, ComponentMaterializer, ComponentPayload, ComponentRegistry,
+        ConstructorDescriptor, MaterializeRequest, COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, ParentElement as _, div};
+    use gpui::{div, AnyElement, ParentElement as _};
     use std::{cell::RefCell, sync::Arc};
 
     thread_local! {
@@ -1737,17 +1722,17 @@ export default class TypedChildView extends View {
 #[gpui::test]
 fn registered_button_receives_common_parts_and_dispatches_click(cx: &mut TestAppContext) {
     use std::sync::{
-        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
     };
 
     use gpui::AnyElement;
     use gpui_base::Button;
 
     use crate::{
-        ArgumentDescriptor, ArgumentSchema, COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor,
-        ComponentMaterializer, ComponentPayload, ComponentRegistry, ConstructorDescriptor,
-        MaterializeRequest, MethodDescriptor,
+        ArgumentDescriptor, ArgumentSchema, ComponentDescriptor, ComponentMaterializer,
+        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        MethodDescriptor, COMPONENT_REGISTRY_API_VERSION,
     };
 
     #[derive(Default)]
@@ -1840,17 +1825,15 @@ fn registered_button_receives_common_parts_and_dispatches_click(cx: &mut TestApp
                 Vec::new(),
                 |_| Ok(ComponentPayload::new(String::from("reject"))),
             )])
-            .with_methods(vec![
-                MethodDescriptor::new(
-                    "on_click",
-                    vec![ArgumentDescriptor::new(
-                        "handler",
-                        ArgumentSchema::Callback("(event, cx) => void"),
-                    )],
-                    |_| Err("click recorder refused the handler".into()),
-                )
-                .with_documentation("A test-only method."),
-            ]),
+            .with_methods(vec![MethodDescriptor::new(
+                "on_click",
+                vec![ArgumentDescriptor::new(
+                    "handler",
+                    ArgumentSchema::Callback("(event, cx) => void"),
+                )],
+                |_| Err("click recorder refused the handler".into()),
+            )
+            .with_documentation("A test-only method.")]),
         )
         .unwrap();
     let runtime = ShellRuntime::new_isolated_with_components(registry.freeze().unwrap()).unwrap();
@@ -1928,11 +1911,9 @@ export default class UndeclaredCommon extends View {
     let error = context
         .update(|window, cx| runtime.render_to_spec(&object, None, window, cx))
         .unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("unknown element method `checked`")
-    );
+    assert!(error
+        .to_string()
+        .contains("unknown element method `checked`"));
 
     let view = window.root(&mut context).unwrap();
     context.update(|_, cx| view.update(cx, |_, cx| cx.notify()));
@@ -1981,10 +1962,10 @@ export default class UndeclaredCommon extends View {
 #[gpui::test]
 fn deprecated_alias_constructs_the_same_component_and_warns_once(cx: &mut TestAppContext) {
     use crate::{
-        COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor, ComponentMaterializer,
-        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        ComponentDescriptor, ComponentMaterializer, ComponentPayload, ComponentRegistry,
+        ConstructorDescriptor, MaterializeRequest, COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
     use std::sync::Arc;
 
     struct EmptyMaterializer;
@@ -2047,10 +2028,10 @@ export default class Alias extends View { render() { return new OldTestBox(); } 
 #[test]
 fn isolated_runtimes_write_their_own_component_declarations() {
     use crate::{
-        COMPONENT_REGISTRY_API_VERSION, ComponentDescriptor, ComponentMaterializer,
-        ComponentPayload, ComponentRegistry, ConstructorDescriptor, MaterializeRequest,
+        ComponentDescriptor, ComponentMaterializer, ComponentPayload, ComponentRegistry,
+        ConstructorDescriptor, MaterializeRequest, COMPONENT_REGISTRY_API_VERSION,
     };
-    use gpui::{AnyElement, IntoElement as _, div};
+    use gpui::{div, AnyElement, IntoElement as _};
     use std::sync::Arc;
 
     struct EmptyMaterializer;
@@ -3690,11 +3671,9 @@ export default class Parent extends View {
             child.snapshot().map(crate::RenderSnapshot::debug_tree),
             Some(previous)
         );
-        assert!(
-            child
-                .build_error()
-                .is_some_and(|error| error.contains("child render rejected"))
-        );
+        assert!(child
+            .build_error()
+            .is_some_and(|error| error.contains("child render rejected")));
         let parent = parent.read(cx);
         let tree = parent
             .snapshot()
@@ -10901,8 +10880,8 @@ export default class SparseSizes extends View {
 #[gpui::test]
 fn retiring_an_application_generation_runs_its_app_effect_cleanups(cx: &mut TestAppContext) {
     use std::sync::{
-        Arc,
         atomic::{AtomicUsize, Ordering},
+        Arc,
     };
 
     cx.update(crate::init);

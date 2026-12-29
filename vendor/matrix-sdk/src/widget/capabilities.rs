@@ -18,12 +18,12 @@
 use std::{fmt, future::Future};
 
 use matrix_sdk_common::{SendOutsideWasm, SyncOutsideWasm};
-use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeSeq};
+use serde::{ser::SerializeSeq, Deserialize, Deserializer, Serialize, Serializer};
 use tracing::{debug, warn};
 
 use super::{
-    MessageLikeEventFilter, StateEventFilter,
     filter::{Filter, FilterInput, ToDeviceEventFilter},
+    MessageLikeEventFilter, StateEventFilter,
 };
 
 /// Must be implemented by a component that provides functionality of deciding
@@ -134,7 +134,9 @@ impl Capabilities {
     /// optimization. Avoids unnecessary read event requests when no matching
     /// filter is present.
     pub(super) fn has_read_filter_for_type(&self, event_type: &str) -> bool {
-        self.read.iter().any(|f| f.filter_event_type() == event_type)
+        self.read
+            .iter()
+            .any(|f| f.filter_event_type() == event_type)
     }
 }
 
@@ -330,12 +332,12 @@ impl<'de> Deserialize<'de> for Capabilities {
                     Some((SEND_EVENT, filter_s)) => Ok(Permission::Send(Filter::MessageLike(
                         parse_message_event_filter(filter_s),
                     ))),
-                    Some((READ_STATE, filter_s)) => {
-                        Ok(Permission::Read(Filter::State(parse_state_event_filter(filter_s))))
-                    }
-                    Some((SEND_STATE, filter_s)) => {
-                        Ok(Permission::Send(Filter::State(parse_state_event_filter(filter_s))))
-                    }
+                    Some((READ_STATE, filter_s)) => Ok(Permission::Read(Filter::State(
+                        parse_state_event_filter(filter_s),
+                    ))),
+                    Some((SEND_STATE, filter_s)) => Ok(Permission::Send(Filter::State(
+                        parse_state_event_filter(filter_s),
+                    ))),
                     Some((READ_TODEVICE, filter_s)) => Ok(Permission::Read(Filter::ToDevice(
                         parse_to_device_event_filter(filter_s),
                     ))),
@@ -446,7 +448,9 @@ mod tests {
                     "org.matrix.rageshake_request".into(),
                 )),
                 Filter::State(StateEventFilter::WithType(StateEventType::RoomMember)),
-                Filter::State(StateEventFilter::WithType("org.matrix.msc3401.call.member".into())),
+                Filter::State(StateEventFilter::WithType(
+                    "org.matrix.msc3401.call.member".into(),
+                )),
                 Filter::ToDevice(ToDeviceEventFilter::new(
                     "io.element.call.encryption_keys".into(),
                 )),
@@ -499,7 +503,9 @@ mod tests {
                     "org.matrix.msc3401.call.member".into(),
                     "@user:matrix.server".into(),
                 )),
-                Filter::ToDevice(ToDeviceEventFilter::new("my.org.other.to_device_event".into())),
+                Filter::ToDevice(ToDeviceEventFilter::new(
+                    "my.org.other.to_device_event".into(),
+                )),
             ],
             requires_client: true,
             update_delayed_event: false,

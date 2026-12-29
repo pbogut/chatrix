@@ -46,11 +46,11 @@ use std::sync::OnceLock;
 use crate::error::{Result as ShellResult, ShellError};
 use gpui::inspector_reflection::FunctionReflection;
 use gpui::{
-    AbsoluteLength, DefiniteLength, FontWeight, Length, StyleRefinement, Styled, relative, rems,
+    relative, rems, AbsoluteLength, DefiniteLength, FontWeight, Length, StyleRefinement, Styled,
 };
 use gpui_base::StyledExt as _;
 
-use crate::value::{Bridged, arg};
+use crate::value::{arg, Bridged};
 
 /// Style methods that take arguments, in the order they are documented.
 ///
@@ -697,7 +697,7 @@ fn edit_distance(left: &str, right: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Fill, Hsla, px};
+    use gpui::{px, Fill, Hsla};
 
     #[test]
     fn the_reflection_table_is_populated() {
