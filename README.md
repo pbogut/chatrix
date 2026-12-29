@@ -132,6 +132,8 @@ Space badges include nested rooms, counting a shared child once. DM notification
 
 A red **!** means a send failed on this device, including in a muted room. Click it to open the room. Hover over the failed message in the room or thread and choose **Retry** to send it again or **Delete** to discard it.
 
+If unsent messages block **Confirm leave**, you can choose **Delete failed send** and confirm the item shown. If it changed or retried while you were deciding, Chatrix keeps it and asks you to check the queue again. Deleting a failure keeps you in the room until you confirm leaving separately.
+
 Home shows DMs, invitations and rooms outside spaces. Right-click Home or press Shift+F10 or Menu while it has focus. Choose **All rooms** to browse every room without changing your preferences. Select Home again to return to its usual list. To include rooms from spaces by default, turn on **Show all rooms in Home**. If you hide Home in Sidebar settings, the rail shows **All** instead.
 
 Right-click a space avatar, or focus it and press Shift+F10, to open **Preferences** for that space without switching your room group. The People choice controls whether its members' DMs appear in that space's room list.

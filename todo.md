@@ -148,6 +148,8 @@ In `--send-queue`, General refused to leave Arboretum while Dogwood was in fligh
 
 Cancelling Hazel while sending required a server redaction. General blocked leave while the proxy held it. In `--leave-review`, going offline paused Clover. Confirm leave kept the room joined and reconnecting delivered one copy.
 
+`--send-queue` retries Linden from a personal rail while General shows **Confirm delete failed send**. It checks that the old decision leaves Bob joined and that Synapse keeps one intact copy. The test reads back Hazel's redaction by ID and checks that it takes priority over Rowan. Rust tests cover repeated failures, reverted edits, reactions, redactions and failed thumbnail and file uploads.
+
 `--send-queue` held the thread message after `Chestnut.png` uploaded. Bob started a new draft while the image was pending. Synapse rejected the message after Alice revoked posting permission. Once she restored it, Retry delivered one image under Mulberry with the original Willow caption. Birch stayed in the thread composer and RoomQueueDraft stayed in the room.
 
 `--attachments` cancelled both downloads in the message menu, then used the toolbar to save Ochre and Nettle. The decrypted image and text file matched the originals byte for byte. In `--stickers`, Download on the thread reply saved the original Hibiscus PNG and preserved both drafts.

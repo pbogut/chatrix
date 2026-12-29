@@ -11,7 +11,7 @@ import subprocess
 def run(alice, bob, api, until, server, cleanup):
     pending, release = Event(), Event()
     redacting, release_redaction = Event(), Event()
-    typing = []
+    typing, redactions = [], []
     def intercept(path, body):
         if "/typing/" in path:
             typing.append(json.loads(body)["typing"])
@@ -19,6 +19,7 @@ def run(alice, bob, api, until, server, cleanup):
             pending.set()
             assert release.wait(30)
         if "/redact/" in path:
+            redactions.append(path)
             redacting.set()
             assert release_redaction.wait(30)
     url = matrix_proxy(server, cleanup, intercept)
@@ -85,9 +86,22 @@ def run(alice, bob, api, until, server, cleanup):
             print(word, row, bob.accessible_controls(), flush=True)
             raise
 
+    def message_events(word):
+        return [e for e in api(alice, path + "messages?dir=b&limit=60")["chunk"]
+                if e["type"] == "m.room.message" and e["content"].get("body") == word]
+
     def messages(word):
-        return [e["content"] for e in api(alice, path + "messages?dir=b&limit=30")["chunk"]
-                if e["content"].get("body") == word]
+        return [e["content"] for e in message_events(word)]
+
+    def event(event_id):
+        return api(alice, path + "event/" + quote(event_id, safe=""))
+
+    def delivered(word):
+        matches = message_events(word)
+        if not matches:
+            return None
+        message, = matches
+        return message["event_id"]
 
     def status(label, left, right):
         bounds = until(label, lambda: bob.accessible_controls(
@@ -341,6 +355,69 @@ def run(alice, bob, api, until, server, cleanup):
     bob.press_button("Cancel")
     bob.press_button("Back to chat")
     api(alice, path + "state/m.room.power_levels", "PUT", original)
+    failed(False)
+    dogwood = delivered("Dogwood")
+    assert dogwood and not reacted(dogwood)
+
+    # The personal rail can retry from the same device while General is
+    # open. Permission restoration triggers the retry only after review.
+    pending.clear()
+    release.clear()
+    bob.type_message("", left=440, right=800)
+    bob.xdo("key", "ctrl+a", "type", "Linden")
+    bob.xdo("key", "Return")
+    assert pending.wait(15)
+    send_permission(False)
+    release.set()
+    read_only()
+    failed(True)
+    status("Failed to send", 440, 800)
+    assert not delivered("Linden")
+    rail = bob.config / "mods/queue-spaces/main.js"
+    rail.write_text("""
+        import { timelineLength, timelineItem, selectedRoomCanSendMessages, retryMessage } from "chatrix";
+    """ + rail.read_text().replace("render(cx) {", """
+        render(cx) {
+          if (!this.retrying && !selectedRoomCanSendMessages()) {
+            for (let i = 0; i < timelineLength(); i++) {
+              const row = timelineItem(i);
+              if (row?.body !== "Linden" || !row.status.startsWith("Failed:")) continue;
+              this.retrying = true;
+              const room = selectedRoom();
+              cx.spawn(async cx => {
+                for (let attempt = 0; attempt < 300; attempt++) {
+                  if (selectedRoomCanSendMessages()) return retryMessage(room, row.id);
+                  await cx.sleep(100);
+                }
+              });
+              break;
+            }
+          }
+    """).replace('"Queue account menu"', 'this.retrying ? "Linden retry ready" : "Queue account menu"'))
+    bob.button_bounds("Linden retry ready")
+    bob.press_button("Open room settings")
+    bob.button_bounds("Room addresses")
+    bob.xdo("mousemove", "--window", bob.window, 560, 580, "click", "--repeat", 14, 5)
+    bob.press_button("Leave room")
+    bob.press_button("Confirm leave")
+    bob.press_button("Delete failed send")
+    bob.button_bounds("Confirm delete failed send")
+    pending.clear()
+    release.clear()
+    send_permission(True)
+    assert pending.wait(15)
+    bob.press_button("Confirm delete failed send")
+    until("stale deletion rejected while retry is in flight", lambda: any(
+        "failed send changed" in text for text in json.loads(bob.accessible_controls("--status"))), 5)
+    assert "Confirm delete failed send" not in json.loads(bob.accessible_controls())
+    assert set(api(bob, "joined_rooms")["joined_rooms"]) == before
+    release.set()
+    linden = until("Linden delivered once", lambda: delivered("Linden"))
+    bob.press_button("Cancel")
+    bob.press_button("Back to chat")
+    failed(False)
+    assert not redacting.is_set() and event(linden)["content"]["body"] == "Linden"
+    print(f"PASS: stale deletion refused during retry. Synapse delivered Linden {linden} once and Bob stayed joined.", flush=True)
 
     # Cancellation can race a successful send. Leaving must wait for the
     # resulting server redaction even after the local echo has disappeared.
@@ -350,16 +427,36 @@ def run(alice, bob, api, until, server, cleanup):
     bob.xdo("key", "ctrl+a", "type", "Hazel")
     bob.xdo("key", "Return")
     assert pending.wait(15)
-    menu("Hazel", 800, None, "Cancel send")
-    bob.press_button("Confirm cancel send")
-    until("cancelled Hazel", lambda: not any(
-        w["text"] == "Hazel" for w in bob.words() if int(w["left"]) >= 800))
+    def cancel_thread_send(word):
+        menu(word, 800, None, "Cancel send")
+        bob.press_button("Confirm cancel send")
+        until("cancelled " + word, lambda: not any(
+            w["text"] == word for w in bob.words() if int(w["left"]) >= 800))
+
+    cancel_thread_send("Hazel")
+    bob.type_message("Rowan", left=800)
+    bob.xdo("key", "Return")
+    bob.see("Rowan", left=800)
+    status("Sending your message…", 800, 1120)
     release.set()
-    assert redacting.wait(15) and messages("Hazel")
+    assert redacting.wait(15)
+    hazel = delivered("Hazel")
+    assert hazel and not delivered("Rowan")
+    # The redaction took priority over Rowan. Remove Rowan locally so only
+    # the redaction can block the next leave attempt.
+    cancel_thread_send("Rowan")
     blocked_leave()
     release_redaction.set()
-    until("Hazel redacted", lambda: not messages("Hazel"))
-    print("PASS: cancelling Hazel raced delivery. General blocked leave until the server redacted it.", flush=True)
+    until("Hazel redacted", lambda: event(hazel).get("unsigned", {}).get("redacted_because"))
+    original_event = event(hazel)
+    assert original_event["content"] == {}
+    cause = event(original_event["unsigned"]["redacted_because"]["event_id"])
+    assert cause["type"] == "m.room.redaction"
+    assert cause.get("redacts", cause["content"].get("redacts")) == hazel
+    assert delivered("Linden") == linden and event(linden)["content"]["body"] == "Linden"
+    assert "redacted_because" not in event(linden).get("unsigned", {})
+    assert not reacted(dogwood) and not delivered("Rowan") and len(redactions) == 1
+    print(f"PASS: Synapse redaction {cause['event_id']} targeted Hazel {hazel} ahead of Rowan. Linden remained intact.", flush=True)
 
     bob.press_button("Open room settings")
     bob.button_bounds("Room addresses")

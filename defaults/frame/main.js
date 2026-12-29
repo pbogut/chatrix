@@ -1579,6 +1579,8 @@ export default class Account extends View {
         }
       } catch (err) {
         if (notificationRead && this.readingNotifications !== notificationRead) return;
+        if (action === "discardFailed" && this.leave?.pending?.failed === args[1])
+          this.leave.pending = null;
         // A mute override can sync before removal of the previous rule fails.
         if (action === "roomNotifications") this.editor.retryMute = args[1] === "mute";
         if ((action !== "listSessions" || this.sessionPage) && (!this.readingNotifications || this.notificationsPage === notificationPage)
