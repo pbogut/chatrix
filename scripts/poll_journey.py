@@ -34,6 +34,14 @@ def open_history(app, name="DM"):
     app.press_button("Polls")
 
 
+def focused(app, until, name):
+    try:
+        until("focus on " + name, lambda: name in json.loads(app.accessible_controls("--focused")), 6)
+    except AssertionError:
+        capture_failure(app, "poll-focus-failure.png", "--focused")
+        raise
+
+
 def check_private(app, selected, other):
     app.button_bounds("Selected: ✓ " + selected)
     labels = json.loads(app.accessible_controls("--text"))
@@ -316,6 +324,7 @@ def polls(alice, bob, api, until):
     assert "1 vote cast. Vote to see the results" in json.loads(alice.accessible_controls("--status"))
     print("PASS: pointer Apple then Enter on Pear sent exactly two Harvest responses despite repeats. Bob read both references. Removing Pear restored Apple, and removing Apple concealed the counts.", flush=True)
     alice.press_button("Back to polls")
+    focused(alice, until, "Harvest")
     trellis = start("Trellis", "undisclosed")
     alice.press_button("Trellis")
     alice.press_button("Apple")
@@ -344,6 +353,7 @@ def polls(alice, bob, api, until):
     assert "Apple" not in buttons() and "Poll ended" in json.loads(alice.accessible_controls("--status"))
     alice.press_button("Back to polls")
     alice.button_bounds("Harvest")
+    focused(alice, until, "✓ Active polls")
     assert "Trellis" not in buttons() and results() == []
     alice.press_button("Past polls")
     alice.button_bounds("Trellis")
@@ -390,6 +400,7 @@ def polls(alice, bob, api, until):
           lambda: "Poll ended: Trellis" not in json.loads(bob.accessible_controls("--status")))
     alice.button_bounds("Supper")
     assert view not in buttons() and "Trellis" not in buttons()
+    focused(alice, until, "✓ Past polls")
     expect_results(apple, one, morning, two)
     print("PASS: Trellis hid Alice's vote until a live end. Reopening kept Apple, redacting the response left zero votes without a winner, and removing the question returned to Past polls. Solstice loaded automatically behind 72 messages.", flush=True)
     assert json.loads(alice.accessible_controls("--text")).count("Solstice") == 1
@@ -440,13 +451,16 @@ def polls(alice, bob, api, until):
     bob.press_button("Polls")
     bob.button_bounds("Past polls")
     bob.button_bounds("Harvest")
-    assert "Back to General" not in json.loads(bob.accessible_controls())
+    focused(bob, until, "Back to General")
+    bob.xdo("key", "shift+Tab")
+    focused(bob, until, "Polls")
     bob.press_button("Past polls")
     bob.press_button("Supper")
     bob.button_bounds(view)
     assert "Submit vote" not in json.loads(bob.accessible_controls())
-    bob.press_button("Back to polls")
-    bob.button_bounds("Supper")
+    focused(bob, until, "Back to polls")
+    bob.xdo("key", "Return")
+    focused(bob, until, "Supper")
     bob.press_button("Back to chat")
     bob.button_bounds("Polls", 800, 1120)
     bob.see("VoteDraft", left=440, right=800)
@@ -704,6 +718,7 @@ def check_paging(app, server, cleanup, until):
     attempts = []
     refused_multiple = set()
     changing, send_change, rejected = Event(), Event(), Event()
+    abandoned, finish_vote = Event(), Event()
     pending, release, refused = Event(), Event(), Event()
     hold = False
     def intercept(url, body):
@@ -727,6 +742,10 @@ def check_paging(app, server, cleanup, until):
                     rejected.set()
                     return error.code, json.load(error)
                 raise AssertionError("Synapse accepted a vote without permission")
+            if len(attempts) == 4:
+                abandoned.set()
+                assert finish_vote.wait(45)
+                return 403, {"errcode":"M_FORBIDDEN", "error":"Refused abandoned vote"}
             return
         if not unquote(url).endswith(f"/rooms/{room}/messages"):
             return
@@ -741,6 +760,7 @@ def check_paging(app, server, cleanup, until):
     app.login(server=matrix_proxy(server, cleanup, intercept))
     cleanup.callback(release.set)
     cleanup.callback(send_change.set)
+    cleanup.callback(finish_vote.set)
     original = app.selected()
     token = app.session()["session"]["access_token"]
     api("POST", path + "join", {}, token)
@@ -835,12 +855,52 @@ def check_paging(app, server, cleanup, until):
     app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/empty-past-polls.png")
     print("PASS: Thaw ended and reopened during a held request. Both rows survived the failure. Retry loaded one page without matches and kept Load more polls.", flush=True)
 
-    pending.clear()
-    release.clear()
-    refused.clear()
-    hold = True
-    app.press_button(more)
-    assert pending.wait(10)
+    app.press_button("Active polls")
+    app.press_button("Rain")
+    app.press_button("Apple")
+    assert abandoned.wait(10)
+    app.press_button("Notifications")
+    app.button_bounds("Notification sound")
+    app.press_button("Polls")
+    app.press_button("Rain")
+    status("Sending vote…")
+    assert app.accessible_controls("--can-press", "Selected: ✓ Apple").strip() == "false"
+    finish_vote.set()
+    until("old vote settled", lambda: "Sending vote…" not in buttons())
+    check_private(app, "Pear", "Apple")
+    assert len(attempts) == 4 and ballots() == [["p"]]
+    app.press_button("Back to polls")
+    focused(app, until, "Rain")
+    print("PASS: switching to Notifications during a vote and reopening Rain neither repeated Apple nor offered a stale retry.", flush=True)
+
+    def hold_page():
+        nonlocal hold
+        pending.clear()
+        release.clear()
+        refused.clear()
+        hold = True
+        # A reopened SDK timeline may serve older pages from local storage.
+        for _ in range(8):
+            until("cached page or held request", lambda: pending.is_set() or
+                  app.accessible_controls("--press-if-present", more).strip() == "pressed", 10)
+            if pending.wait(0.25):
+                status("Loading polls…")
+                return
+        raise AssertionError("No history request reached the proxy")
+
+    hold_page()
+    app.press_button("Back to General")
+    focused(app, until, "Back to settings")
+    hold = False
+    app.press_button("Polls")
+    app.button_bounds("Thaw")
+    release.set()
+    assert refused.wait(10)
+    app.button_bounds(more)
+    assert "Retry" not in buttons()
+    print("PASS: the abandoned page's error stayed out of a second Polls visit in Orchard.", flush=True)
+
+    hold_page()
     app.press_button("Back to chat")
     app.press_button("Back to room info")
     app.press_button("Polls")

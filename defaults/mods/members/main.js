@@ -1352,7 +1352,7 @@ export default class Members extends View {
             .child(entry("copy-link", t("Copy link"), cx =>
               this.run(cx, async task => task.write_to_clipboard(await roomLink(room.id)))).mr(0).flex_1())
             .child(track(panelButton("share", t("Share room"), colors, cx => this.run(cx, () => openRoomShare(room.id))), "share")))
-            .child(entry("polls", t("Polls"), () => openRoomSettings(room.id, "polls")))
+            .when(!room.space, el => el.child(entry("polls", t("Polls"), () => openRoomSettings(room.id, "polls"))))
             .child(entry("export-chat", t("Export chat"), () => openRoomExport(room.id)))
             .child(entry("room-settings", t("Room settings"), () => openRoomSettings(room.id))))
           .child(section().child(entry("report-room", t("Report room"), cx => {

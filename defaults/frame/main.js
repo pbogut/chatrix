@@ -378,6 +378,8 @@ export default class Account extends View {
     this.exportSize = InputState.new();
     this.exportSize.set_value(String(this.exportLocks.sizeMb ?? 8));
     this.settingsBack = cx.focus_handle();
+    this.pollRow = cx.focus_handle();
+    this.pollFilter = cx.focus_handle();
     this.accountNotificationLink = cx.focus_handle();
     this.soundLink = cx.focus_handle();
     this.labControls = new Map(["new-notification-settings", "reset-notification-lab", "bridge-lab",
@@ -516,21 +518,13 @@ export default class Account extends View {
       });
     }
     if (room?.tab === "leave") this.run(cx, "leaveOptions", room.id);
-    else if (room?.tab === "polls") this.openPolls(cx, room.id);
     else if (room?.tab === "developer") this.toolbox = {room:room.id};
     else if (room && room.tab !== "avatar") this.edit(cx, "room", room.id, room.space ? "Space settings" : "Room settings", room.tab);
   }
   login(cx) {
     this.run(cx, "login", this.server.value(), this.user.value(), this.password.value());
   }
-  openPolls(cx, room) {
-    if (this.busy) return;
-    this.pollsPage = room;
-    this.pollDetail = null;
-    this.pastPolls = false;
-    this.run(cx, "openPollHistory", room);
-  }
-  pollAnswers(content, room, row, vote, button, statusLabel, t, colors) {
+  pollAnswers(add, room, row, vote, button, statusLabel, t, colors) {
     const poll = row.poll;
     const detail = this.pollDetail;
     const current = poll.answers.filter(a => a.selected).map(a => a.id);
@@ -547,12 +541,12 @@ export default class Account extends View {
         finally { detail.sending = null; cx.notify(); }
       });
     };
-    content.child(div().font_semibold().child(row.body));
+    add(div().font_semibold().child(row.body));
     for (const [i, answer] of poll.answers.entries()) {
       const selected = pending ? pending.includes(answer.id) : choices ? choices.has(answer.id) : answer.selected;
       const votes = answer.votes == null ? "" : " · " + t(answer.votes === 1 ? "1 vote" : "{count} votes", {count:answer.votes});
       const text = (selected ? "Selected: ✓ " : "") + answer.text + votes;
-      content.child(button("vote-" + i, text, cx => {
+      add(button("vote-" + i, text, cx => {
         if (this.pollDetail !== detail || pending || detail.sending) return;
         if (!choices) {
           if (!answer.selected) submit(cx, [answer.id]);
@@ -562,25 +556,25 @@ export default class Account extends View {
         cx.notify();
       }).disabled(!!pending || (!choices && selected)));
     }
-    content.child(statusLabel(pollStatus(poll, t)));
+    add(statusLabel(pollStatus(poll, t)));
     if (pending) {
-      content.child(statusLabel("Sending vote…"));
+      add(statusLabel("Sending vote…"));
       return;
     }
     const failed = detail.error || (vote?.failed && vote.choices);
     if (!choices && failed) {
-      content.child(statusLabel("Could not send vote").text_color(colors.criticalText))
-        .child(button("retry-vote", "Retry vote", cx => submit(cx, failed)));
+      add(statusLabel("Could not send vote").text_color(colors.criticalText));
+      add(button("retry-vote", "Retry vote", cx => submit(cx, failed)));
     }
     if (poll.maxSelections > 1) {
-      content.child(button("multiple-answers", choices ? "Cancel" : "Choose multiple answers", cx => {
+      add(button("multiple-answers", choices ? "Cancel" : "Choose multiple answers", cx => {
         detail.choices = choices ? null : new Set(current);
         cx.notify();
       }));
       if (choices) {
         const changed = choices.size !== current.length || current.some(id => !choices.has(id));
-        content.child(statusLabel(`Choose up to ${poll.maxSelections} answers`))
-          .child(button("submit-vote", "Submit vote", cx => submit(cx, [...choices])).disabled(!choices.size || !changed));
+        add(statusLabel(`Choose up to ${poll.maxSelections} answers`));
+        add(button("submit-vote", "Submit vote", cx => submit(cx, [...choices])).disabled(!choices.size || !changed));
       }
     }
   }
@@ -596,6 +590,7 @@ export default class Account extends View {
       // The editor can open even if the subsequent encryption check fails.
       if (this.editor?.target === "room") {
         if (tab === "notifications" && !this.fields.space) return this.openRoomTab(cx, "Notifications", true);
+        if (tab === "polls" && !this.fields.space) return this.openRoomTab(cx, "Polls", true);
         if (tab === "topic" && this.fields.canTopic) {
           this.editor.topicFirst = true;
           this.topic.focus();
@@ -624,6 +619,18 @@ export default class Account extends View {
   }
   openRoomTab(cx, name, back = false) {
     if (this.busy || this.editor?.target !== "room" || this.editor.savingMedia) return;
+    if (this.pollsPage) {
+      // Stop paging before a new visit can start, even in the same room.
+      this.busy = true;
+      cx.spawn(async cx => {
+        try { await perform("closePollHistory"); }
+        catch (e) { this.error = String(e); return; }
+        finally { this.busy = false; cx.notify(); }
+        this.pollsPage = this.pollDetail = null;
+        this.openRoomTab(cx, name, back);
+      });
+      return;
+    }
     const id = this.editor.id;
     if (name === "People" && !offersPeople(this.fields, roomAccess(id))) name = "General";
     // Keep the profile draft and the editor's target across page changes.
@@ -637,7 +644,7 @@ export default class Account extends View {
     this.advancedAccess = false;
     this.error = this.info = "";
     this.roomTabs.body.scroll_to_y(0);
-    if (back || (!["General", "People", "Roles & Permissions", "Notifications"].includes(name) && !this.accessPage)) this.settingsBack.focus();
+    if (back || (!["General", "People", "Roles & Permissions", "Notifications", "Polls"].includes(name) && !this.accessPage)) this.settingsBack.focus();
     else if (name === "General" && this.fields.space && this.fields.canName) this.roomName.focus();
     else this.roomTabs.focusPage(name, cx);
     switch (name) {
@@ -659,7 +666,9 @@ export default class Account extends View {
       case "Bridges":
         this.bridgePage = {revision:null, cards:null, loading:false};
         break;
-      case "Polls": return this.openPolls(cx, id);
+      case "Polls":
+        this.pollsPage = {past:false};
+        return this.run(cx, "openPollHistory", id);
       case "Advanced":
         this.version = null; this.versionPage = true; this.confirmUpgrade = false;
         return this.run(cx, "roomVersion", id, "read", "");
@@ -1446,7 +1455,6 @@ export default class Account extends View {
           else this.returnToRoles(cx);
         }
         if (["visitRoom", "visitPredecessor", "createRoom", "showPollInRoom", "showBridgeUser"].includes(action)) closeSettings();
-        if (action === "closePollHistory") this.pollsPage = false;
         if (action === "leaveOptions") { this.leave = result; this.leaveChildren = new Set(); this.pickChildren = false; }
         if (action === "leaveSelection") closeSettings();
         if (action === "confirmOwnRole") closeSettings();
@@ -2109,8 +2117,8 @@ export default class Account extends View {
       return page;
     };
     let content = v_flex().w(this.sessionPage ? 678 : 460).max_w_full().p(20).gap(8).text_color(c.text).text_size(16 + p.fontDelta)
-       .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.pollsPage ? t("Poll history")
-         : this.editor?.target === "room" ? this.editor.title : t(this.sessionPage ? "Sessions" : s.user ? "Account settings" : "Sign in to Chatrix")));
+       .child(div().text_size(23 + p.fontDelta).font_semibold().child(this.editor?.target === "room"
+         ? this.editor.title : t(this.sessionPage ? "Sessions" : s.user ? "Account settings" : "Sign in to Chatrix")));
     if (!s.ready) content.child(label(t("Restoring session…")));
     else if (s.analyticsAvailable && (s.analyticsPrompt || this.analyticsDetails) && s.user) {
       if (!s.analyticsPrompt) content = securitySubpage("security-analytics");
@@ -3860,59 +3868,101 @@ export default class Account extends View {
           .child(label(access.canChangeElementCall ? "Allow room members to participate in calls." : "Your role cannot change call permissions."));
       }
     } else if (this.pollsPage) {
-      const room = this.pollsPage, history = roomPollHistory(room);
+      roomTab = "Polls";
+      const page = this.pollsPage, room = this.editor.id, history = roomPollHistory(room);
+      const scroll = this.roomTabs.body;
+      content = this.roomTabs.listPanel(this.busy);
+      let count = 0;
+      const add = row => {
+        const index = count++;
+        content.child(row.flex_none().on_key_up(({key}, cx) => {
+          if (key === "tab") { scroll.scroll_to_item(index); cx.notify(); }
+        }));
+      };
       const poll = this.pollDetail && history?.items.find(r => r.eventId === this.pollDetail.eventId);
-      if (!poll) this.pollDetail = null;
-      const back = cx => { this.pollDetail = null; cx.notify(); };
-      if (poll) content.child(button("back-polls", "Back to polls", back));
-      else if (this.editor) content.child(button("back-general", "Back to General", cx => this.run(cx, "closePollHistory")));
-      content.child(button("back-chat", t("Back to chat"), () => closeSettings()));
+      const back = () => {
+        if (this.pollsPage !== page || !this.pollDetail) return;
+        this.pollDetail = null;
+        page.restore = true;
+      };
+      if (!poll && this.pollDetail) back();
+      add(h_flex().flex_wrap().gap(8)
+        .child(poll ? accountButton("back-polls", "Back to polls", cx => { back(); cx.notify(); }).track_focus(this.settingsBack)
+          : accountButton("back-general", "Back to General", cx => this.openRoomTab(cx, "General", true)))
+        .child(accountButton("back-chat", t("Back to chat"), () => closeSettings())));
       if (!history) {
-        if (this.busy) content.child(statusLabel("Loading polls…"));
-        else content.child(statusLabel("Could not load polls").text_color(c.criticalText))
-          .child(button("retry-polls", "Retry", cx => this.run(cx, "openPollHistory", room)));
+        if (this.busy) add(statusLabel("Loading polls…"));
+        else {
+          add(statusLabel("Could not load polls").text_color(c.criticalText));
+          add(button("retry-polls", "Retry", cx => this.run(cx, "openPollHistory", room)));
+        }
       } else if (poll) {
         const results = poll.poll;
-        content.child(label(poll.name || poll.sender))
-          .child(statusLabel(results.ended ? "Poll ended" : "Active poll"));
+        add(label(poll.name || poll.sender));
+        add(statusLabel(results.ended ? "Poll ended" : "Active poll"));
         const key = !results.ended && history.canVote ? poll.voteKey : null;
         if (this.pollDetail.key !== key) this.pollDetail = {eventId:poll.eventId, key};
         if (!key) {
-          content.child(pollCard(poll, false, p, t));
+          add(pollCard(poll, false, p, t));
         } else {
-          this.pollAnswers(content, room, poll, history.votes[poll.eventId], button, statusLabel, t, c);
+          this.pollAnswers(add, room, poll, history.votes[poll.eventId], button, statusLabel, t, c);
         }
         const view = "View poll in timeline";
-        content.child(Button.new("show-poll").accessibility_label(view).justify_start().p(7)
+        add(Button.new("show-poll").accessibility_label(view).justify_start().p(7)
           .text_color(c.link).cursor_pointer().hover(el => el.underline()).focus(el => el.bg(c.selected))
           .on_click(({modifiers}, cx) => this.run(cx,
             modifiers.control || modifiers.platform ? "pollPermalink" : "showPollInRoom", room, poll.eventId)).child(view));
       } else {
-        const polls = history.items.filter(r => r.poll.ended === this.pastPolls);
-        const category = this.pastPolls ? "past" : "active";
+        const polls = history.items.filter(r => r.poll.ended === page.past);
+        const category = page.past ? "past" : "active";
         const oldest = history.oldestStart;
         const days = oldest && Math.ceil((Date.now() - oldest) / 86400000);
         const period = history.atStart ? "in this room" : days > 0
           ? (days === 1 ? "for the past day" : `for the past ${days} days`) : "in loaded history";
         const open = (cx, row) => {
+          page.row = row.eventId;
+          page.offset = scroll.offset().y;
           this.pollDetail = {eventId:row.eventId};
+          scroll.scroll_to_y(0);
+          this.settingsBack.focus();
           cx.notify();
         };
-        content.child(h_flex().gap(6).children(["Active polls", "Past polls"].map((name, index) =>
-          button("poll-tab-" + index, (this.pastPolls === !!index ? "✓ " : "") + name, cx => {
-            this.pastPolls = !!index; this.pollDetail = null; cx.notify();
-          }))))
-          .when(!polls.length && !history.loading && !history.failed,
-            el => el.child(statusLabel(`There are no ${category} polls ${period}`)))
-          .children(polls.map(r => r.poll.ended
+        const filter = count;
+        add(h_flex().flex_wrap().gap(6).children(["Active polls", "Past polls"].map((name, index) =>
+          button("poll-tab-" + index, (page.past === !!index ? "✓ " : "") + name, cx => {
+            page.past = !!index;
+            scroll.scroll_to_y(0);
+            this.pollFilter.focus();
+            cx.notify();
+          }).when(page.past === !!index, el => el.track_focus(this.pollFilter)))));
+        if (page.restore) {
+          page.restore = false;
+          // A live end or redaction can remove the opener from this category.
+          const index = polls.findIndex(r => r.eventId === page.row);
+          const target = index < 0 ? filter : count + index;
+          // Wait for the list's scroll range to replace the detail's.
+          cx.timer.after(0, cx => {
+            if (this.pollsPage !== page || this.pollDetail) return;
+            scroll.scroll_to_y(index < 0 ? 0 : page.offset);
+            scroll.scroll_to_item(target);
+            (index < 0 ? this.pollFilter : this.pollRow).focus();
+            cx.notify();
+          });
+        }
+        if (!polls.length && !history.loading && !history.failed)
+          add(statusLabel(`There are no ${category} polls ${period}`));
+        for (const r of polls) {
+          const row = r.poll.ended
             ? Button.new(r.eventId).accessibility_label(r.body).w_full().p(8).rounded(8).cursor_pointer()
-              .bg(c.panel).hover(el => el.bg(c.field)).focus(el => el.border(2).border_color(c.accent))
+              .bg(c.panel).border(2).border_color(c.panel).hover(el => el.bg(c.field)).focus(el => el.border_color(c.accent))
               .on_click((_, cx) => open(cx, r)).child(pollCard(r, false, p, t, {winnersOnly:true}).w_full())
-            : button(r.eventId, r.body, cx => open(cx, r))))
-          .when(history.loading, el => el.child(statusLabel("Loading polls…")))
-          .when(history.failed, el => el.child(statusLabel("Could not load polls").text_color(c.criticalText)))
-          .when((history.failed || !history.atStart) && !history.loading, el =>
-            el.child(button("earlier-polls", history.failed ? "Retry" : "Load more polls", cx => this.run(cx, "earlierPolls", room))));
+            : button(r.eventId, r.body, cx => open(cx, r));
+          add(row.when(page.row === r.eventId, el => el.track_focus(this.pollRow)));
+        }
+        if (history.loading) add(statusLabel("Loading polls…"));
+        if (history.failed) add(statusLabel("Could not load polls").text_color(c.criticalText));
+        if ((history.failed || !history.atStart) && !history.loading)
+          add(button("earlier-polls", history.failed ? "Retry" : "Load more polls", cx => this.run(cx, "earlierPolls", room)));
       }
     } else if (this.versionPage) {
       const v = this.version;
