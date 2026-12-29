@@ -303,6 +303,28 @@ impl Caches {
         )
     }
 
+    /// A restored room can display a stored thread preview without having
+    /// opened its thread cache. Load the affected thread while the reply or
+    /// edit still carries its relation, before the room redacts it in storage.
+    async fn load_redacted_threads(&self, events: &[Event]) -> Result<()> {
+        use matrix_sdk_base::serde_helpers::{extract_redaction_target, extract_relation, extract_thread_root};
+        use ruma::events::relation::RelationType;
+
+        for event in events {
+            let Some(target) = extract_redaction_target(event.raw(), &self.internals.room_version_rules.redaction)
+            else { continue };
+            let Some(mut reply) = self.room.find_event(&target).await? else { continue };
+            if let Some((RelationType::Replacement, parent)) = extract_relation(reply.raw()) {
+                let Some(original) = self.room.find_event(&parent).await? else { continue };
+                reply = original;
+            }
+            if let Some(root) = extract_thread_root(reply.raw()) {
+                drop(self.thread(root).await?);
+            }
+        }
+        Ok(())
+    }
+
     /// Update all the event caches with a [`JoinedRoomUpdate`].
     pub(super) async fn handle_joined_room_update(&self, updates: JoinedRoomUpdate) -> Result<()> {
         let Self { room, threads: _, pinned_events, event_focused, internals } = &self;
@@ -340,6 +362,7 @@ impl Caches {
 
         // Room.
         {
+            self.load_redacted_threads(&original_timeline.events).await?;
             room.handle_joined_room_update(
                 original_timeline.clone(),
                 own_room_read_receipts.clone(),

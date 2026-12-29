@@ -387,3 +387,22 @@ def run(app, bob, until, server):
     app.xdo("key", "Escape")
     app.see("RoomDraft", left=440)
     print(f"PASS: Keyboard kept Forward's preview at y={before}, both dialogs' queries and the original room draft.", flush=True)
+
+    # After restart the room can show the stored preview before either
+    # user has opened the thread in this session.
+    oak = message(bob, "Oak", message(app, "Grove"))
+    latest = edit(bob, oak, "Acorn")
+    preview = "Open thread: 1 reply, bob: Acorn"
+    app.button_bounds(preview)
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    app.start()
+    app.button_bounds(preview)
+    api(bob, "redact/" + quote(latest, safe="") + "/acorn", {})
+    restored = "Open thread: 1 reply, bob: Oak"
+    app.button_bounds(restored)
+    assert preview not in json.loads(app.accessible_controls())
+    app.press_button(restored)
+    app.see("Oak", left=800)
+    app.see("RoomDraft", left=440, right=800)
+    print("PASS: after restart, removing Acorn remotely restored Oak in the room preview before opening the thread.", flush=True)
