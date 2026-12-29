@@ -642,7 +642,7 @@ impl State {
             .unwrap_or(false)
     }
     pub fn bridge_state_enabled(&self) -> bool {
-        self.bridge_state_config
+        !self.guest && self.bridge_state_config
             .or(self.appearance.bridge_state)
             .unwrap_or(false)
     }
@@ -4952,9 +4952,13 @@ fn labs_visibility_and_feature_precedence() {
     s.bridge_state_config = Some(true);
     s.appearance.bridge_state = Some(false);
     assert!(s.labs_visible() && !s.mjolnir_enabled() && s.bridge_state_enabled());
+    s.bridge_state_config = Some(false);
+    s.appearance.bridge_state = Some(true);
+    assert!(!s.bridge_state_enabled());
+    s.bridge_state_config = Some(true);
     s.guest = true;
     s.mjolnir_config = Some(true);
-    assert!(!s.labs_visible() && !s.mjolnir_enabled());
+    assert!(!s.labs_visible() && !s.mjolnir_enabled() && !s.bridge_state_enabled());
 }
 
 type RoomPeople = (Vec<RoomMember>, Vec<Member>, Vec<third_party_invites::Invitation>);

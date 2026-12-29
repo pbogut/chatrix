@@ -1667,6 +1667,7 @@ pub fn chat(
                     "avatar" => "avatar",
                     "topic" => "topic",
                     "notifications" => "notifications",
+                    "bridges" => "bridges",
                     "polls" => "polls",
                     "leave" => "leave",
                     "developer" => "developer",
@@ -1677,6 +1678,9 @@ pub fn chat(
             let state = settings_rooms.read().unwrap();
             let room = state.rooms.iter().find(|r| r.id == id)
                 .ok_or_else(|| HostError::new("choose a joined room or space"))?;
+            if tab == "bridges" && (room.space || !state.bridge_state_enabled()) {
+                return Err(HostError::new("bridge information is unavailable for this room"));
+            }
             if tab == "polls" && room.space {
                 return Err(HostError::new("choose a joined chat room to view polls"));
             }

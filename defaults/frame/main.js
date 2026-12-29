@@ -11,6 +11,7 @@ import { SettingsExplorer } from "./settings-explorer.js";
 import { KeyboardPage } from "./keyboard.js";
 import { SettingsTabs } from "./settings-tabs.js";
 import { RoomTabs, askToJoin, offersPeople } from "./room-tabs.js";
+import { BridgePage } from "./bridge-page.js";
 import { sidebarSettings } from "./sidebar.js";
 import { securitySettings } from "./security.js";
 import { sessionHeader, sessionTile } from "./session-tile.js";
@@ -380,6 +381,7 @@ export default class Account extends View {
     this.settingsBack = cx.focus_handle();
     this.pollRow = cx.focus_handle();
     this.pollFilter = cx.focus_handle();
+    this.bridgeRetry = cx.focus_handle();
     this.accountNotificationLink = cx.focus_handle();
     this.soundLink = cx.focus_handle();
     this.labControls = new Map(["new-notification-settings", "reset-notification-lab", "bridge-lab",
@@ -590,6 +592,7 @@ export default class Account extends View {
       // The editor can open even if the subsequent encryption check fails.
       if (this.editor?.target === "room") {
         if (tab === "notifications" && !this.fields.space) return this.openRoomTab(cx, "Notifications", true);
+        if (tab === "bridges" && !this.fields.space) return this.openRoomTab(cx, "Bridges", true);
         if (tab === "polls" && !this.fields.space) return this.openRoomTab(cx, "Polls", true);
         if (tab === "advanced" && details(id).advancedSettings) this.readVersion(cx);
         if (tab === "topic" && this.fields.canTopic) {
@@ -641,12 +644,14 @@ export default class Account extends View {
     this.rolesPage = this.roles = this.permissions = this.roleUser = this.confirmRole = this.roleGroup = null;
     this.pendingRoles = null;
     this.roomNotifications = this.soundPage = this.chosenSound = null;
+    this.bridgePage?.release();
+    this.bridgePage = null;
     this.accessPage = name === "Security & Privacy";
     this.addressCheck = null;
     this.advancedAccess = false;
     this.error = this.info = "";
     this.roomTabs.body.scroll_to_y(0);
-    if (back || (!["General", "People", "Roles & Permissions", "Notifications", "Polls", "Advanced"].includes(name) && !this.accessPage)) this.settingsBack.focus();
+    if (back || (!["General", "People", "Roles & Permissions", "Notifications", "Bridges", "Polls", "Advanced"].includes(name) && !this.accessPage)) this.settingsBack.focus();
     else if (name === "General" && this.fields.space && this.fields.canName) this.roomName.focus();
     else this.roomTabs.focusPage(name, cx);
     switch (name) {
@@ -666,7 +671,7 @@ export default class Account extends View {
         this.roomNotifications = {revision:details(id).pushRulesRevision};
         return this.readRoomNotifications(cx);
       case "Bridges":
-        this.bridgePage = {revision:null, cards:null, loading:false};
+        this.bridgePage = new BridgePage(id);
         break;
       case "Polls":
         this.pollsPage = {past:false};
@@ -1691,8 +1696,11 @@ export default class Account extends View {
         this.rolesPage.revision !== s.roomStateRevision) {
       this.readRoles(cx, this.permissions ? "permissions" : "memberRoles", "sync", s);
     }
-    if (this.membership && !this.membership.banned && !offersPeople(this.fields, roomSettings)) {
+    if ((this.membership && !this.membership.banned && !offersPeople(this.fields, roomSettings)) ||
+        (this.bridgePage && (!s.bridgeState || !roomSettings))) {
       this.membership = null;
+      this.bridgePage?.release();
+      this.bridgePage = null;
       this.error = "";
       cx.timer.after(0, cx => {
         this.roomTabs.body.scroll_to_y(0);
@@ -3792,13 +3800,7 @@ export default class Account extends View {
       const scroll = this.roomTabs.body, loading = (sound || rules).loading;
       const disabled = !!(this.busy || loading);
       content = this.roomTabs.panel(this.busy);
-      let count = 0;
-      const add = row => {
-        const index = count++;
-        content.child(row.flex_none().on_key_up(({key}, cx) => {
-          if (key === "tab") { scroll.scroll_to_item(index); cx.notify(); }
-        }));
-      };
+      const rows = this.roomTabs.rows(content), {add} = rows;
       const back = sound ? accountButton("back-settings", "Back to notifications", cx => {
         this.soundPage = this.chosenSound = null; this.error = "";
         this.soundLink.focus(); scroll.scroll_to_item(rules.soundIndex); cx.notify();
@@ -3842,10 +3844,10 @@ export default class Account extends View {
             })
             .when(selected, el => el.child(svg("shipped/icons/check.svg").w(16).h(16))).child(title));
         }
-        rules.accountIndex = count;
+        rules.accountIndex = rows.count;
         add(accountButton("account-notification-settings", "Account notification settings", cx => this.openNotifications(cx))
           .disabled(disabled).track_focus(this.accountNotificationLink));
-        rules.soundIndex = count;
+        rules.soundIndex = rows.count;
         add(accountButton("room-sound", "Notification sound", cx => {
           if (disabled) return;
           this.soundPage = {}; scroll.scroll_to_y(0); this.settingsBack.focus();
@@ -3901,33 +3903,55 @@ export default class Account extends View {
                 .disabled(!!this.busy || page.loading || current === value || effect && s.reducedMotion).accessibility_label(`${title}: ${name}`))));
         }
       }
-    } else if (this.bridgePage && this.editor) {
-      const page = this.bridgePage;
-      if (page.revision !== s.roomStateRevision && !page.loading) {
-        page.revision = s.roomStateRevision; page.loading = true;
+    } else if (this.bridgePage) {
+      roomTab = "Bridges";
+      const page = this.bridgePage, scroll = this.roomTabs.body;
+      if (page.revision !== s.roomStateRevision) {
+        const revision = s.roomStateRevision;
         cx.spawn(async cx => {
-          try { page.cards = await perform("bridgeCards", id); }
-          catch (e) { if (this.bridgePage === page) this.error = String(e); }
-          finally { page.loading = false; cx.notify(); }
+          await page.read(revision, perform);
+          if (this.bridgePage !== page || page.revision !== revision) return;
+          if (page.updateFocus(cx) || (!page.error && this.bridgeRetry.is_focused())) {
+            this.settingsBack.focus();
+            scroll.scroll_to_y(0);
+          }
+          cx.notify();
         });
       }
-      const external = (key, title, url) => url ? button(key, title, cx => cx.open_url(url)) : label(title);
-      content.child(button("back-general", "Back to General", cx => { this.bridgePage = null; this.error = ""; cx.notify(); }))
-        .child(button("back-chat", "Back to chat", () => closeSettings()))
-        .child(div().font_semibold().child("Bridges"))
-        .child(external("learn-bridges", "About Matrix bridges", "https://matrix.org/bridges/"))
-        .when(!page.cards, el => el.child(page.loading ? label("Reading bridge information…") :
-          button("retry-bridges", "Retry", cx => { page.revision = null; cx.notify(); })))
-        .when(page.cards?.length === 0, el => el.child(label("No bridges advertise a connection in this room.")));
-      for (const [i, card] of (page.cards || []).entries()) {
+      content = this.roomTabs.listPanel(this.busy);
+      const rows = this.roomTabs.rows(content), {add} = rows;
+      const action = (key, title, run) => makeButton(key, title, run, div().min_w(0).child(title)).disabled(!!this.busy);
+      add(h_flex().flex_wrap().gap(8)
+        .child(accountButton("back-general", "Back to General", cx => this.openRoomTab(cx, "General", true)))
+        .child(accountButton("back-chat", t("Back to chat"), () => closeSettings())));
+      add(div().font_semibold().child("Bridges"));
+      add(action("learn-bridges", "About Matrix bridges", cx => cx.open_url("https://matrix.org/bridges/")));
+      if (page.error) {
+        add(statusLabel(page.error).text_color(c.criticalText));
+        add(accountButton("retry-bridges", "Retry", cx => {
+          if (page.loading) return;
+          page.revision = null;
+          page.error = null;
+          this.settingsBack.focus(); scroll.scroll_to_y(0); cx.notify();
+        }).track_focus(this.bridgeRetry));
+      } else if (!page.cards) add(statusLabel("Reading bridge information…"));
+      else if (!page.cards.length) add(statusLabel("No bridges advertise a connection in this room."));
+      for (const card of page.cards || []) {
         const photo = card.avatar && thumbnail(card.avatar);
-        content.child(v_flex().id("bridge-" + i).gap(4)
-          .when(!!photo, el => el.child(image(photo).w(48).h(48)))
-          .child(div().font_semibold().child(card.protocol))
-          .child(external("channel-" + i, "Channel: " + card.channel.name, card.channel.url))
-          .when(!!card.network, el => el.child(external("network-" + i, "Network: " + card.network.name, card.network.url)))
-          .when(!!card.manager, el => el.child(button("manager-" + i, "Manager: " + card.manager, cx => this.run(cx, "showBridgeUser", card.manager))))
-          .when(!!card.creator, el => el.child(button("creator-" + i, "Creator: " + card.creator, cx => this.run(cx, "showBridgeUser", card.creator)))));
+        add(h_flex().gap(12).items_center().mt(8)
+          .when(!!photo, el => el.child(image(photo).w(48).h(48).flex_none()))
+          .child(div().min_w(0).font_semibold().child(card.protocol)));
+        for (const [role, name] of [["channel", "Channel"], ["network", "Network"], ["manager", "Manager"], ["creator", "Creator"]]) {
+          const value = card[role];
+          if (!value) continue;
+          const title = name + ": " + (value.name ?? value);
+          const target = card.focus[role];
+          if (!target) { add(label(title)); continue; }
+          if (target.index !== rows.count && target.handle.is_focused()) scroll.scroll_to_item(rows.count);
+          target.index = rows.count;
+          add(action(role + "-" + card.key, title, cx => value.url ? cx.open_url(value.url) :
+            this.run(cx, "showBridgeUser", value)).track_focus(target.handle));
+        }
       }
     } else if (this.callPage && this.editor) {
       const id = this.editor.id, access = roomAccess(id);
@@ -3945,13 +3969,7 @@ export default class Account extends View {
       const page = this.pollsPage, room = this.editor.id, history = roomPollHistory(room);
       const scroll = this.roomTabs.body;
       content = this.roomTabs.listPanel(this.busy);
-      let count = 0;
-      const add = row => {
-        const index = count++;
-        content.child(row.flex_none().on_key_up(({key}, cx) => {
-          if (key === "tab") { scroll.scroll_to_item(index); cx.notify(); }
-        }));
-      };
+      const rows = this.roomTabs.rows(content), {add} = rows;
       const poll = this.pollDetail && history?.items.find(r => r.eventId === this.pollDetail.eventId);
       const back = () => {
         if (this.pollsPage !== page || !this.pollDetail) return;
@@ -4000,7 +4018,7 @@ export default class Account extends View {
           this.settingsBack.focus();
           cx.notify();
         };
-        const filter = count;
+        const filter = rows.count;
         add(h_flex().flex_wrap().gap(6).children(["Active polls", "Past polls"].map((name, index) =>
           button("poll-tab-" + index, (page.past === !!index ? "✓ " : "") + name, cx => {
             page.past = !!index;
@@ -4012,7 +4030,7 @@ export default class Account extends View {
           page.restore = false;
           // A live end or redaction can remove the opener from this category.
           const index = polls.findIndex(r => r.eventId === page.row);
-          const target = index < 0 ? filter : count + index;
+          const target = index < 0 ? filter : rows.count + index;
           // Wait for the list's scroll range to replace the detail's.
           cx.timer.after(0, cx => {
             if (this.pollsPage !== page || this.pollDetail) return;

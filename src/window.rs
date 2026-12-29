@@ -310,6 +310,10 @@ impl ChatWindow {
             include_bytes!("../defaults/frame/room-tabs.js"),
         )?;
         config::write_file(
+            &frame_dir.path().join("bridge-page.js"),
+            include_bytes!("../defaults/frame/bridge-page.js"),
+        )?;
+        config::write_file(
             &frame_dir.path().join("sidebar.js"),
             include_bytes!("../defaults/frame/sidebar.js"),
         )?;

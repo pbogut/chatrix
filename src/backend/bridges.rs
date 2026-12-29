@@ -57,12 +57,14 @@ pub(super) async fn cards(room: &Room, media: &crate::media::Media) -> Result<Va
             let Some(key) = raw.get_field::<String>("state_key")? else {
                 continue;
             };
-            cards.insert(key, json!({
+            let card = json!({
+                "key":key,
                 "protocol":info.protocol.display()["name"],
                 "avatar":media.avatar(info.protocol.avatar_url.filter(|u| u.validate().is_ok())),
                 "channel":info.channel.display(), "network":info.network.as_ref().map(Endpoint::display),
                 "manager":info.bridgebot.or(raw.get_field::<OwnedUserId>("sender")?), "creator":info.creator
-            }));
+            });
+            cards.insert(key, card);
         }
     }
     Ok(json!(cards.into_values().collect::<Vec<_>>()))

@@ -23,7 +23,7 @@ export class RoomTabs extends SettingsTabs {
       {name:"Security & Privacy", icon:"visible", visible:({space}) => space},
       {name:"Roles & Permissions", icon:"verified"},
       {name:"Notifications", icon:"notifications", visible:({space}) => !space},
-      {name:"Bridges", icon:"extensions", visible:({space}, _, s) => !space && s.bridgeState},
+      {name:"Bridges", icon:"extensions", visible:({space}, access, s) => !space && access && s.bridgeState},
       {name:"Polls", icon:"poll", visible:({space}) => !space},
       {name:"Advanced", icon:"preferences", visible:(_, access, s) => s.advancedSettings},
     ].map(tab => ({...tab, open:cx => open(cx, tab.name)})));
@@ -46,6 +46,19 @@ export class RoomTabs extends SettingsTabs {
       scroll.scroll_to_y(scroll.offset().y + delta);
       cx.stop_propagation(); cx.notify();
     });
+  }
+  rows(panel) {
+    const scroll = this.body;
+    let count = 0;
+    return {
+      get count() { return count; },
+      add(row) {
+        const index = count++;
+        panel.child(row.flex_none().on_key_up(({key}, cx) => {
+          if (key === "tab") { scroll.scroll_to_item(index); cx.notify(); }
+        }));
+      },
+    };
   }
   profilePanel(editor, locked, form, actions, feedback) {
     const panel = this.panel(locked);
@@ -81,8 +94,12 @@ export class RoomTabs extends SettingsTabs {
     const name = (s.settingsRoomName || fields.name || editor.id).replace(/[\t\r\n ]+/g, " ");
     // Element keeps room and space labels at 640. Below that, leave room
     // for the form by using the same icons and hints as user settings.
-    return super.render(active, panel, s, t, busy, busy, cx, {
+    const view = super.render(active, panel, s, t, busy, busy, cx, {
       heading:title + " - " + name, compactAt:639, visibleArgs:[fields, access, s],
     }).id("room-settings").on_size_change((_, cx) => cx.notify());
+    // Direct entry focuses the panel before the filtered tab list is mounted.
+    if (this.active !== active) this.scroll.scroll_to_item(this.visible.findIndex(tab => tab.name === active));
+    this.active = active;
+    return view;
   }
 }

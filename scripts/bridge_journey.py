@@ -18,6 +18,8 @@ def bridges(alice, bob, api, room, until):
     def open_bridges():
         bob.press_button("Open room settings")
         bob.press_button("Bridges")
+        until("Bridges selected", lambda: [name for name, active, *_ in
+              json.loads(bob.accessible_controls("--tabs")) if active] == ["Bridges"])
 
     opened = Path(bob.env["CHATRIX_OPENED_URL"])
 
@@ -68,7 +70,10 @@ def bridges(alice, bob, api, room, until):
     card["channel"]["displayname"] = "Maple"
     card["channel"]["external_url"] = "file:///tmp/maple"
     card["network"]["external_url"] = "javascript:void(0)"
+    bob.focus_button("Channel: Atrium")
     api(alice, state+"m.bridge/irc", "PUT", card)
+    until("removed link returned focus to Back", lambda: "Back to General" in
+          json.loads(bob.accessible_controls("--focused")))
     bob.click("Maple")
     bob.click("Grove")
     assert not any(w["text"] == "Atrium" for w in bob.words())

@@ -544,6 +544,8 @@ Choose **… > Create poll** in a room or **… > Create thread poll** in a thre
 
 Open polls show the tally after you vote. Hidden polls show your choice but keep the tally private until the author or a moderator chooses **End poll** in the message menu. A trophy marks each winning answer.
 
+When **Bridge information** is enabled in Labs or by your deployment, open **Room settings > Bridges** to see the channels connected to a room. Select the manager or creator to open their profile. Any signed-in member can view this information.
+
 Right-click a room in the list and choose **Room settings > Polls** to see its active and past polls. You can vote there without switching chats. **View poll in timeline** highlights the question while voting is open and the final results where the poll ended. Ctrl-click or Cmd-click opens the Matrix link and leaves settings open.
 
 Click a Matrix ID such as `@bob:example.org` in a message to open the profile. A room alias such as `#garden:example.org` opens the room or previews it before you join. Drag across a link to select its text.
