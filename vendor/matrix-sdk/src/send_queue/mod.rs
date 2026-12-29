@@ -743,6 +743,91 @@ impl RoomSendQueue {
         Ok((local_echoes, self.inner.update_sender.subscribe()))
     }
 
+    /// Review the failure blocking this room. The opaque token is valid only
+    /// for the reviewed attempt, including the particular upload that failed.
+    pub async fn failed_send(&self) -> Result<Option<(String, LocalEcho)>, RoomSendQueueStorageError> {
+        let mut guard = self.inner.queue.store.lock().await;
+        self.failed_send_locked(&mut guard).await
+    }
+
+    async fn failed_send_locked(
+        &self,
+        guard: &mut StoreLockGuard,
+    ) -> Result<Option<(String, LocalEcho)>, RoomSendQueueStorageError> {
+        use sha2::{Digest as _, Sha256};
+
+        if guard.state.being_sent.is_some() {
+            return Ok(None);
+        }
+        let queue = &self.inner.queue;
+        let client = guard.client()?;
+        let store = client.state_store();
+        let requests = store.load_send_queue_requests(&queue.room_id).await?;
+        let Some(head) = requests.first().filter(|r| r.is_wedged()) else {
+            return Ok(None);
+        };
+        let mut dependents = Vec::new();
+        if let QueuedRequestKind::MediaUpload { related_to, .. } = &head.kind {
+            // Only the failed step may be queued. Never follow a stale upload
+            // into a promoted file or message.
+            if requests.iter().skip(1).any(|r| {
+                r.transaction_id == *related_to
+                    || matches!(&r.kind, QueuedRequestKind::MediaUpload { related_to: id, .. } if id == related_to)
+            }) {
+                return Ok(None);
+            }
+            dependents = store.load_dependent_queued_requests(&queue.room_id).await?;
+            dependents.retain(|d| {
+                *d.own_transaction_id == **related_to || d.parent_transaction_id == head.transaction_id
+            });
+        }
+        let nonce = guard.state.failure_nonce.get_or_insert_with(TransactionId::new);
+        let snapshot = serde_json::to_vec(&(
+            nonce, &head.transaction_id, head.created_at, &head.kind, &head.error, &dependents,
+        ))?;
+        let echoes = queue.make_local_echoes(self, vec![head.clone()], dependents);
+        let token: ruma::serde::Base64 = ruma::serde::Base64::new(Sha256::digest(snapshot).to_vec());
+        Ok(echoes.into_iter().find(|echo| {
+            matches!(
+                echo.content,
+                LocalEchoContent::Event { send_error: Some(_), .. }
+                    | LocalEchoContent::Redaction { send_error: Some(_), .. }
+            )
+        }).map(|echo| (token.encode(), echo)))
+    }
+
+    /// Remove only the reviewed failure. Unlike [`SendHandle::abort`], this
+    /// never cancels a live send or requests a redaction after delivery.
+    pub async fn discard_failed(&self, token: &str) -> Result<bool, RoomSendQueueStorageError> {
+        let queue = &self.inner.queue;
+        let mut guard = queue.store.lock().await;
+        let Some((current, echo)) = self.failed_send_locked(&mut guard).await? else {
+            return Ok(false);
+        };
+        if current != token {
+            return Ok(false);
+        }
+        let handle = match echo.content {
+            LocalEchoContent::Event { send_handle, .. }
+            | LocalEchoContent::Redaction { send_handle, .. } => send_handle,
+            LocalEchoContent::React { .. } => return Ok(false),
+        };
+        let transaction_id = echo.transaction_id;
+        let removed = match handle.media_handles.as_slice() {
+            [] => guard.client()?.state_store()
+                .remove_send_queue_request(&queue.room_id, &transaction_id).await?,
+            [media] => queue.abort_upload_locked(&mut guard, &transaction_id, media).await?,
+            _ => return Ok(false),
+        };
+        if removed {
+            guard.state.failure_nonce = None;
+            queue.thumbnail_file_sizes.lock().remove(&transaction_id);
+            self.inner.notifier.notify_one();
+            self.send_update(RoomSendQueueUpdate::CancelledLocalEvent { transaction_id });
+        }
+        Ok(removed)
+    }
+
     /// A task that must be spawned in the async runtime, running in the
     /// background for each room that has a send queue.
     ///
@@ -1534,38 +1619,38 @@ impl BeingSentInfo {
     }
 }
 
-/// A specialized lock that guards both against the state store and the
-/// [`Self::being_sent`] data.
+#[derive(Default)]
+struct QueueState {
+    being_sent: Option<BeingSentInfo>,
+    // A retry can fail identically, and edits can restore the original content.
+    failure_nonce: Option<OwnedTransactionId>,
+}
+
+/// Serializes changes to the store and the in-memory state of the room queue.
 #[derive(Clone)]
 struct StoreLock {
     /// Reference to the client, to get access to the underlying store.
     client: WeakClient,
 
-    /// The one queued request that is being sent at the moment, along with
-    /// associated data that can be useful to act upon it.
-    ///
-    /// Also used as the lock to access the state store.
-    being_sent: Arc<Mutex<Option<BeingSentInfo>>>,
+    state: Arc<Mutex<QueueState>>,
 }
 
 impl StoreLock {
-    /// Gets a hold of the locked store and [`Self::being_sent`] pair.
+    /// Gets a hold of the locked store and queue state.
     async fn lock(&self) -> StoreLockGuard {
         StoreLockGuard {
             client: self.client.clone(),
-            being_sent: self.being_sent.clone().lock_owned().await,
+            state: self.state.clone().lock_owned().await,
         }
     }
 }
 
-/// A lock guard obtained through locking with [`StoreLock`]. `being_sent` data.
+/// A lock guard obtained through locking with [`StoreLock`].
 struct StoreLockGuard {
     /// Reference to the client, to get access to the underlying store.
     client: WeakClient,
 
-    /// The one queued request that is being sent at the moment, along with
-    /// associated data that can be useful to act upon it.
-    being_sent: OwnedMutexGuard<Option<BeingSentInfo>>,
+    state: OwnedMutexGuard<QueueState>,
 }
 
 impl StoreLockGuard {
@@ -1610,7 +1695,7 @@ impl QueueStorage {
     fn new(client: WeakClient, room: OwnedRoomId) -> Self {
         Self {
             room_id: room,
-            store: StoreLock { client, being_sent: Default::default() },
+            store: StoreLock { client, state: Default::default() },
             thumbnail_file_sizes: Default::default(),
         }
     }
@@ -1687,7 +1772,7 @@ impl QueueStorage {
                     Default::default()
                 };
 
-            let prev = guard.being_sent.replace(BeingSentInfo {
+            let prev = guard.state.being_sent.replace(BeingSentInfo {
                 transaction_id: request.transaction_id.clone(),
                 cancel_upload: cancel_upload_tx,
             });
@@ -1709,7 +1794,7 @@ impl QueueStorage {
     /// with the given transaction id as not being sent anymore, so it can be
     /// removed from the queue later.
     async fn mark_as_not_being_sent(&self, transaction_id: &TransactionId) {
-        let was_being_sent = self.store.lock().await.being_sent.take();
+        let was_being_sent = self.store.lock().await.state.being_sent.take();
 
         let prev_txn = was_being_sent.as_ref().map(|info| info.transaction_id.as_ref());
         if prev_txn != Some(transaction_id) {
@@ -1727,7 +1812,8 @@ impl QueueStorage {
     ) -> Result<(), RoomSendQueueStorageError> {
         // Keep the lock until we're done touching the storage.
         let mut guard = self.store.lock().await;
-        let was_being_sent = guard.being_sent.take();
+        guard.state.failure_nonce = None;
+        let was_being_sent = guard.state.being_sent.take();
 
         let prev_txn = was_being_sent.as_ref().map(|info| info.transaction_id.as_ref());
         if prev_txn != Some(transaction_id) {
@@ -1750,10 +1836,9 @@ impl QueueStorage {
         &self,
         transaction_id: &TransactionId,
     ) -> Result<(), RoomSendQueueStorageError> {
-        Ok(self
-            .store
-            .lock()
-            .await
+        let mut guard = self.store.lock().await;
+        guard.state.failure_nonce = None;
+        Ok(guard
             .client()?
             .state_store()
             .update_send_queue_request_status(&self.room_id, transaction_id, None)
@@ -1788,7 +1873,7 @@ impl QueueStorage {
     ) -> Result<(), RoomSendQueueStorageError> {
         // Keep the lock until we're done touching the storage.
         let mut guard = self.store.lock().await;
-        let was_being_sent = guard.being_sent.take();
+        let was_being_sent = guard.state.being_sent.take();
 
         let prev_txn = was_being_sent.as_ref().map(|info| info.transaction_id.as_ref());
         if prev_txn != Some(transaction_id) {
@@ -1830,7 +1915,7 @@ impl QueueStorage {
     ) -> Result<bool, RoomSendQueueStorageError> {
         let guard = self.store.lock().await;
 
-        if guard.being_sent.as_ref().map(|info| info.transaction_id.as_ref())
+        if guard.state.being_sent.as_ref().map(|info| info.transaction_id.as_ref())
             == Some(transaction_id)
         {
             // Save the intent to redact the event.
@@ -1871,7 +1956,7 @@ impl QueueStorage {
         transaction_id: &TransactionId,
         serializable: SerializableEventContent,
     ) -> Result<bool, RoomSendQueueStorageError> {
-        let guard = self.store.lock().await;
+        let mut guard = self.store.lock().await;
         let client = guard.client()?;
         let store = client.state_store();
 
@@ -1883,7 +1968,7 @@ impl QueueStorage {
             return Ok(false);
         }
 
-        if guard.being_sent.as_ref().map(|info| info.transaction_id.as_ref())
+        if guard.state.being_sent.as_ref().map(|info| info.transaction_id.as_ref())
             == Some(transaction_id)
         {
             // Save the intent to edit the associated event.
@@ -1906,6 +1991,7 @@ impl QueueStorage {
             sticky_duration: self.sticky_duration_of(store, transaction_id).await?,
         };
 
+        guard.state.failure_nonce = None;
         let edited =
             store.update_send_queue_request(&self.room_id, transaction_id, request).await?;
 
@@ -2276,6 +2362,16 @@ impl QueueStorage {
 
         let queued_requests = store.load_send_queue_requests(&self.room_id).await?;
 
+        let dependent_requests = store.load_dependent_queued_requests(&self.room_id).await?;
+        Ok(self.make_local_echoes(room, queued_requests, dependent_requests))
+    }
+
+    fn make_local_echoes(
+        &self,
+        room: &RoomSendQueue,
+        queued_requests: Vec<QueuedRequest>,
+        dependent_requests: Vec<DependentQueuedRequest>,
+    ) -> Vec<LocalEcho> {
         // Media upload requests aren't returned as echoes themselves (the media
         // event, represented as a dependent request, is), so carry their send
         // errors over to the dependent request's echo: a wedged upload wedges
@@ -2328,8 +2424,6 @@ impl QueueStorage {
                 },
             })
         });
-
-        let dependent_requests = store.load_dependent_queued_requests(&self.room_id).await?;
 
         let reactions_and_medias =
             dependent_requests.into_iter().filter_map(|dep| match dep.kind {
@@ -2417,7 +2511,7 @@ impl QueueStorage {
                 }
             });
 
-        Ok(local_requests.chain(reactions_and_medias).collect())
+        local_requests.chain(reactions_and_medias).collect()
     }
 
     /// Create a local echo for a gallery event.

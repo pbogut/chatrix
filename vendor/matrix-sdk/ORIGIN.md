@@ -44,6 +44,12 @@ to a high-priority queued redaction. The request keeps its transaction ID.
 Leave checks can detect it and offer recovery if the redaction fails.
 The worker skips and removes a file upload with no remaining media event
 under the queue lock. A cancelled attachment cannot block later sends.
+`RoomSendQueue::failed_send` returns the blocking failure and an opaque
+review token. The token covers the failed request, its upload dependencies
+and a room-local nonce that changes on retry, edit or a new failure.
+`RoomSendQueue::discard_failed` checks the token and removes the failed
+request under the same lock used for retry and delivery. It never schedules
+a redaction. Explicit cancellation still uses `SendHandle::abort`.
 
 Client discovery keeps the homeserver's `io.element.e2ee` policy, falling
 back to `im.vector.riot.e2ee`. The cache survives a restart by homeserver URL.

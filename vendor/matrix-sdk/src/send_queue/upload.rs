@@ -1002,6 +1002,15 @@ impl QueueStorage {
         handles: &MediaHandles,
     ) -> Result<bool, RoomSendQueueStorageError> {
         let mut guard = self.store.lock().await;
+        self.abort_upload_locked(&mut guard, event_txn, handles).await
+    }
+
+    pub(super) async fn abort_upload_locked(
+        &self,
+        guard: &mut super::StoreLockGuard,
+        event_txn: &TransactionId,
+        handles: &MediaHandles,
+    ) -> Result<bool, RoomSendQueueStorageError> {
         let client = guard.client()?;
 
         // Keep the lock until we're done touching the storage.
@@ -1024,11 +1033,11 @@ impl QueueStorage {
 
             // 1. Try to abort sending using the being_sent info, in case it was
             //    active.
-            if let Some(info) = guard.being_sent.as_ref()
+            if let Some(info) = guard.state.being_sent.as_ref()
                 && info.transaction_id == *thumbnail_txn
             {
                 // SAFETY: we knew it was Some(), two lines above.
-                let info = guard.being_sent.take().unwrap();
+                let info = guard.state.being_sent.take().unwrap();
                 if info.cancel_upload() {
                     trace!("aborted ongoing thumbnail upload");
                 }
@@ -1067,11 +1076,11 @@ impl QueueStorage {
 
                 // 1. Try to abort sending using the being_sent info, in case it
                 //    was active.
-                if let Some(info) = guard.being_sent.as_ref()
+                if let Some(info) = guard.state.being_sent.as_ref()
                     && info.transaction_id == handles.upload_file_txn
                 {
                     // SAFETY: we knew it was Some(), two lines above.
-                    let info = guard.being_sent.take().unwrap();
+                    let info = guard.state.being_sent.take().unwrap();
                     if info.cancel_upload() {
                         trace!("aborted ongoing file upload");
                     }
@@ -1131,7 +1140,7 @@ impl QueueStorage {
         // This error will be popular here.
         use RoomSendQueueStorageError::InvalidMediaCaptionEdit;
 
-        let guard = self.store.lock().await;
+        let mut guard = self.store.lock().await;
         let client = guard.client()?;
         let store = client.state_store();
 
@@ -1174,6 +1183,7 @@ impl QueueStorage {
                     thumbnail_info,
                     extra_content: extra_content.clone(),
                 };
+                guard.state.failure_nonce = None;
                 store
                     .update_dependent_queued_request(
                         &self.room_id,
@@ -1211,7 +1221,7 @@ impl QueueStorage {
         )?;
 
         // If the request is active (being sent), send a dependent request.
-        if let Some(being_sent) = guard.being_sent.as_ref()
+        if let Some(being_sent) = guard.state.being_sent.as_ref()
             && being_sent.transaction_id == *txn
         {
             // Record a dependent request to edit, and exit.
@@ -1230,6 +1240,7 @@ impl QueueStorage {
         }
 
         // The request is not active: edit the local echo.
+        guard.state.failure_nonce = None;
         store.update_send_queue_request(&self.room_id, txn, new_serialized.clone().into()).await?;
 
         trace!("media event was not being sent, updated local echo");

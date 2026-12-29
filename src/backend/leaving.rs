@@ -165,17 +165,6 @@ fn review_tracks_joined_peers_and_effective_power() {
     assert!(summary(0, 100, &[alice]).alone);
 }
 
-// Bound lock acquisition on the actor that processes sync and retry commands.
-async fn echoes(room: &Room) -> Result<Vec<matrix_sdk::send_queue::LocalEcho>> {
-    let queue = room.send_queue();
-    Ok(
-        tokio::time::timeout(std::time::Duration::from_secs(1), queue.subscribe())
-            .await
-            .context("send queue busy; try again")??
-            .0,
-    )
-}
-
 pub(super) async fn pending_send(room: &Room) -> Result<Option<Value>> {
     let client = room.client();
     let store = client.state_store();
@@ -203,56 +192,215 @@ pub(super) async fn pending_send(room: &Room) -> Result<Option<Value>> {
         return Ok(Some(pending));
     }
     // A failed vote or reaction need not have its own visible timeline row.
-    for echo in echoes(room).await? {
+    // Bound lock acquisition on the actor that processes sync and retries.
+    let queue = room.send_queue();
+    if let Some((token, echo)) = tokio::time::timeout(Duration::from_secs(1), queue.failed_send())
+        .await
+        .context("send queue busy; try again")??
+    {
         let description = match echo.content {
             LocalEchoContent::Event {
-                send_error: Some(_),
-                serialized_event,
-                ..
+                serialized_event, ..
             } => {
                 let (raw, kind) = serialized_event.raw();
                 raw.get_field::<String>("body")?
                     .map(|body| body.chars().take(80).collect::<String>())
                     .unwrap_or_else(|| kind.to_owned())
             }
-            LocalEchoContent::Redaction {
-                send_error: Some(_),
-                ..
-            } => "redaction. Deleting this request may leave the message visible.".into(),
-            _ => continue,
+            LocalEchoContent::Redaction { .. } => {
+                "redaction. Deleting this request may leave the message visible.".into()
+            }
+            LocalEchoContent::React { .. } => return Ok(Some(pending)),
         };
-        pending["failed"] = json!(echo.transaction_id);
+        pending["failed"] = json!(token);
         pending["description"] = json!(description);
-        break;
     }
     Ok(Some(pending))
 }
 
-pub(super) async fn discard_failed(room: &Room, transaction: &str) -> Result<()> {
-    for echo in echoes(room).await? {
-        if echo.transaction_id.as_str() != transaction {
-            continue;
-        }
-        if let LocalEchoContent::Event {
-            send_error: Some(_),
-            send_handle,
-            ..
-        }
-        | LocalEchoContent::Redaction {
-            send_error: Some(_),
-            send_handle,
-            ..
-        } = echo.content
-        {
-            let aborted =
-                tokio::time::timeout(std::time::Duration::from_secs(2), send_handle.abort())
-                    .await
-                    .context("send queue busy; check the send before trying again")??;
-            ensure!(aborted, "send already resolved");
-            return Ok(());
-        }
+pub(super) async fn discard_failed(room: &Room, token: &str) -> Result<()> {
+    let queue = room.send_queue();
+    let removed = tokio::time::timeout(Duration::from_secs(2), queue.discard_failed(token))
+        .await
+        .context("send queue busy; check the send before trying again")??;
+    ensure!(removed, "failed send changed; check the queue again");
+    Ok(())
+}
+
+#[cfg(test)]
+mod failed_sends {
+    use super::*;
+    use matrix_sdk::{
+        QueueWedgeError, RoomInfo, SessionMeta, SessionTokens, StateChanges,
+        attachment::{AttachmentConfig, Thumbnail},
+        authentication::matrix::MatrixSession,
+        ruma::{
+            api::MatrixVersion,
+            events::{
+                reaction::ReactionEventContent, relation::Annotation,
+                room::message::RoomMessageEventContent,
+            },
+            owned_event_id, owned_user_id, room_id,
+        },
+        send_queue::RoomSendQueueUpdate,
+    };
+
+    // Keep the worker paused so each retry, edit and failure can be placed
+    // exactly between the leave review and its confirmation.
+    async fn paused_room() -> Result<Room> {
+        let client = Client::builder()
+            .homeserver_url("http://127.0.0.1:1")
+            .server_versions([MatrixVersion::V1_11])
+            .build()
+            .await?;
+        let id = room_id!("!garden:test");
+        let mut changes = StateChanges::default();
+        changes.add_room(RoomInfo::new(id, RoomState::Joined));
+        client.state_store().save_changes(&changes).await?;
+        client
+            .restore_session(MatrixSession {
+                meta: SessionMeta {
+                    user_id: owned_user_id!("@bob:test"),
+                    device_id: "DEVICE".into(),
+                },
+                tokens: SessionTokens {
+                    access_token: "unused".into(),
+                    refresh_token: None,
+                },
+            })
+            .await?;
+        client.send_queue().set_enabled(false).await;
+        Ok(client.get_room(id).unwrap())
     }
-    anyhow::bail!("failed send changed; check the queue again")
+
+    async fn fail_head(room: &Room) -> Result<String> {
+        let client = room.client();
+        let store = client.state_store();
+        let id = room.room_id();
+        let head = &store.load_send_queue_requests(id).await?[0];
+        store
+            .update_send_queue_request_status(
+                id,
+                &head.transaction_id,
+                Some(QueueWedgeError::ExpiredAccessToken),
+            )
+            .await?;
+        let pending = pending_send(room).await?.unwrap();
+        Ok(pending["failed"].as_str().unwrap().to_owned())
+    }
+
+    #[tokio::test]
+    async fn retry_and_repeat_failure_invalidate_delete() -> Result<()> {
+        let room = paused_room().await?;
+        let queue = room.send_queue();
+        let target = owned_event_id!("$target");
+        let reaction = ReactionEventContent::new(Annotation::new(target.clone(), "👍".into()));
+        for handle in [
+            queue
+                .send(RoomMessageEventContent::text_plain("Fern").into())
+                .await?,
+            queue.send(reaction.into()).await?,
+            queue.redact(target, None).await?,
+        ] {
+            let token = fail_head(&room).await?;
+            handle.unwedge().await?;
+            let (_, mut updates) = queue.subscribe().await?;
+            assert!(discard_failed(&room, &token).await.is_err());
+            let next = fail_head(&room).await?;
+            assert_ne!(token, next);
+            assert!(discard_failed(&room, &token).await.is_err());
+            assert!(updates.is_empty());
+            discard_failed(&room, &next).await?;
+            assert!(matches!(
+                updates.try_recv()?,
+                RoomSendQueueUpdate::CancelledLocalEvent { transaction_id }
+                    if transaction_id == handle.transaction_id()
+            ));
+            assert!(discard_failed(&room, &next).await.is_err());
+        }
+        assert!(pending_send(&room).await?.is_none());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn edited_message_requires_a_fresh_review() -> Result<()> {
+        let room = paused_room().await?;
+        let handle = room
+            .send_queue()
+            .send(RoomMessageEventContent::text_plain("Fern").into())
+            .await?;
+        let token = fail_head(&room).await?;
+        assert!(
+            handle
+                .edit(RoomMessageEventContent::text_plain("Ivy").into())
+                .await?
+        );
+        let current = fail_head(&room).await?;
+        assert!(discard_failed(&room, &token).await.is_err());
+        assert_eq!(pending_send(&room).await?.unwrap()["description"], "Ivy");
+        assert!(
+            handle
+                .edit(RoomMessageEventContent::text_plain("Fern").into())
+                .await?
+        );
+        let reverted = fail_head(&room).await?;
+        assert!(discard_failed(&room, &token).await.is_err());
+        assert!(discard_failed(&room, &current).await.is_err());
+        discard_failed(&room, &reverted).await?;
+        assert!(pending_send(&room).await?.is_none());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn failed_file_and_thumbnail_keep_their_chain_until_confirmed() -> Result<()> {
+        let room = paused_room().await?;
+        let queue = room.send_queue();
+        let client = room.client();
+        for thumbnail in [false, true] {
+            let config = AttachmentConfig::new().thumbnail(thumbnail.then(|| Thumbnail {
+                data: vec![1],
+                content_type: mime::IMAGE_PNG,
+                width: 1u32.into(),
+                height: 1u32.into(),
+                size: 1u32.into(),
+            }));
+            let handle = queue
+                .send_attachment("Ivy.png", mime::IMAGE_PNG, vec![2], config)
+                .await?;
+            let token = fail_head(&room).await?;
+            handle.unwedge().await?;
+            assert!(discard_failed(&room, &token).await.is_err());
+            let retry = fail_head(&room).await?;
+            assert!(discard_failed(&room, &token).await.is_err());
+            assert!(
+                handle
+                    .edit_media_caption(Some("Leaf".into()), None, None)
+                    .await?
+            );
+            assert!(discard_failed(&room, &retry).await.is_err());
+            assert_eq!(pending_send(&room).await?.unwrap()["description"], "Leaf");
+            assert!(handle.edit_media_caption(None, None, None).await?);
+            let pending = pending_send(&room).await?.unwrap();
+            assert_eq!(pending["description"], "Ivy.png");
+            assert!(discard_failed(&room, &retry).await.is_err());
+            let store = client.state_store();
+            let id = room.room_id();
+            assert_eq!(
+                store.load_dependent_queued_requests(id).await?.len(),
+                if thumbnail { 2 } else { 1 }
+            );
+            let (_, mut updates) = queue.subscribe().await?;
+            discard_failed(&room, pending["failed"].as_str().unwrap()).await?;
+            assert!(matches!(
+                updates.try_recv()?,
+                RoomSendQueueUpdate::CancelledLocalEvent { transaction_id }
+                    if transaction_id == handle.transaction_id()
+            ));
+            assert!(store.load_dependent_queued_requests(id).await?.is_empty());
+            assert!(store.load_send_queue_requests(id).await?.is_empty());
+        }
+        Ok(())
+    }
 }
 
 // Element matches lookalikes and ignores whitespace, accents and invisible marks.
