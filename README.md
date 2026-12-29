@@ -304,7 +304,9 @@ The settings explorer takes `fontSizeDelta` in pixels relative to 16 px. For exa
 
 Set `theme` for the account or this device in the explorer. While **Match system theme** is on, Chatrix remembers that choice and follows the desktop. Turn matching off to see the saved palette. Reset `use_system_theme` to follow the desktop again.
 
-Drag the room list divider to resize it. Double-click to collapse the list and click the divider to reopen it. With the divider focused, use Left and Right to resize, Enter to collapse or restore the list, Home to collapse it and End to make it as wide as the layout allows. Resizing in a narrow window is temporary.
+Drag the room list divider to resize it. Double-click to collapse the list and click the divider to reopen it. With the divider focused, use Left and Right to resize, Enter to collapse or restore the list, Home to collapse it and End to make it as wide as the layout allows.
+
+At 768 px or narrower the list collapses automatically. Click the grip or choose a space to reopen it. A width you chose in a wide window scales to the space beside the rail, within your layout's limits. Resizing or collapsing the list here is temporary. Widening the window restores your previous width and collapse choice.
 
 The settings explorer lets you reset `RoomList.panelSize` and `RoomList.isPanelCollapsed` separately on this device. Enter `null` for the width to follow `layout.json` again. The shipped layout uses 372 pixels and allows 200 to 372.
 

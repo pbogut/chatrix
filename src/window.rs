@@ -72,6 +72,68 @@ struct CycleLandmark {
 // A 12 px grip between two one-pixel rules.
 const COLLAPSED_WIDTH: f32 = 14.;
 
+#[derive(Default)]
+struct RoomDivider {
+    available: Cell<f32>,
+    wide_available: Cell<Option<f32>>,
+    expanded_percent: Cell<Option<f32>>,
+}
+
+#[derive(Clone, Copy)]
+struct NarrowRoomWidth {
+    width: f32,
+    available: f32,
+    saved: config::SavedPanelWidth,
+}
+
+impl RoomDivider {
+    fn measure(&self, available: f32, size: PanelWidth, narrow: bool) {
+        self.available.set(available);
+        if !narrow {
+            self.wide_available.set(Some(available));
+        }
+        if !size.collapsed {
+            self.expanded_percent.set(Some(self.percent(size.width)));
+        }
+    }
+
+    fn percent(&self, width: f32) -> f32 {
+        (100. * width / self.available.get().max(1.)).round()
+    }
+
+    fn grip_percent(&self, width: f32, range: Resize) -> Option<u8> {
+        // A fractional limit can reject the rounded resize. Element then
+        // leaves the previous whole percentage in the device setting.
+        let percent = self.percent(width);
+        let pixels = self.available.get() * percent / 100.;
+        (range.min..=range.max).contains(&pixels).then_some(percent as u8)
+    }
+
+    fn reopen(&self, saved: config::SavedPanelWidth, temporary: Option<NarrowRoomWidth>, default: f32, range: Resize) -> f32 {
+        if let Some(temp) = temporary {
+            if self.available.get() == temp.available {
+                return temp.width.clamp(range.min, range.max);
+            }
+            return self.narrow_width(100. * temp.width / temp.available.max(1.), range);
+        }
+        let Some(width) = saved.width else { return default };
+        // Pixel-only settings include old profiles and direct explorer edits.
+        let percent = saved.reopen_percent.map(f32::from).or_else(|| {
+            self.wide_available.get().map(|basis| 100. * width / basis.max(1.))
+        });
+        percent.map_or(width.clamp(range.min, range.max), |p| self.narrow_width(p, range))
+    }
+
+    fn narrow_width(&self, percent: f32, range: Resize) -> f32 {
+        // Element applies the minimum with the grip present, rounds the
+        // share, then replaces the grip with the expanded panel's border.
+        let available = self.available.get();
+        let minimum = 100. * range.min / (available - COLLAPSED_WIDTH).max(1.);
+        let share = percent.max(minimum).round().max(minimum);
+        (available * share / 100.).round().clamp(range.min, range.max)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct RoomLayout<'a> {
     room: bool,
@@ -116,7 +178,8 @@ pub struct ChatWindow {
     focus_before_viewer: Option<FocusHandle>,
     drag: Option<PanelDrag>,
     narrow: bool,
-    narrow_room_width: Option<f32>,
+    room_divider: Rc<RoomDivider>,
+    narrow_room_width: Option<NarrowRoomWidth>,
     last_notification_sound: Option<std::time::Instant>,
     frame_tx: async_channel::Sender<bridge::FramePage>,
     picker: async_channel::Sender<bridge::FilePicker>,
@@ -459,6 +522,7 @@ impl ChatWindow {
             focus_before_viewer: None,
             drag: None,
             narrow: false,
+            room_divider: Rc::default(),
             narrow_room_width: None,
             last_notification_sound: None,
             frame_tx,
@@ -721,6 +785,8 @@ impl ChatWindow {
         drop(state);
         if self.device != device {
             self.drag = None;
+            self.room_divider = Rc::default();
+            self.narrow_room_width = None;
             self.focus_before_details = None;
             self.focus_before_press = None;
             self.focus_before_search = None;
@@ -1378,29 +1444,30 @@ impl ChatWindow {
                 let from_right = chat_on_right || matches!(node.when, Some(VisibleWhen::RoomDetails));
                 let id = node.id.clone();
                 let state = self.backend.state.read().unwrap();
-                let mut size = state
+                let saved = state
                     .selection
                     .widths
                     .get(&id)
                     .copied()
-                    .unwrap_or_default()
-                    .resolve(width, range);
+                    .unwrap_or_default();
+                let mut size = saved.resolve(width, range);
+                let rooms = id == "rooms" && !from_right;
                 if from_right {
                     size.collapsed = false;
                 } else if self.narrow {
                     size.collapsed = !state.narrow_navigation;
-                    if id == "rooms" && let Some(width) = self.narrow_room_width {
-                        size.width = width.clamp(range.min, range.max);
+                    if rooms && !size.collapsed {
+                        size.width = self.room_divider.reopen(saved, self.narrow_room_width, width, range);
                     }
                 } else if id == "rooms"
                     && !matches!(state.room_list_page, crate::backend::RoomListPage::Rooms)
                 {
                     size.collapsed = false;
                 }
+                let narrow = self.narrow;
                 if let Some(drag) = self.drag.as_ref().filter(|d| d.id == id) {
                     size = drag.current;
                 }
-                let room_step = (id == "rooms" && !from_right).then(|| Rc::new(Cell::new(0.)));
                 let colors = gpui_base::Theme::global(cx).tokens.colors;
                 let handle = div()
                     .id(SharedString::from(format!("resize-{id}")))
@@ -1429,7 +1496,7 @@ impl ChatWindow {
                                 .gap(px(2.)).child(stroke()).child(stroke())
                                 .hover(|el| el.bg(colors.accent))
                                 .focus_visible(|el| el.bg(colors.accent).border_color(colors.primary))
-                        } else if room_step.is_some() {
+                        } else if rooms {
                             el.border_r_1().border_color(colors.secondary)
                                 .hover(|el| el.border_r_2().border_color(colors.border))
                                 .focus_visible(|el| el.border_r_2().border_color(colors.primary))
@@ -1437,7 +1504,7 @@ impl ChatWindow {
                             el.hover(|el| el.bg(hsla(0.45, 0.45, 0.50, 0.25)))
                         }
                     })
-                    .when_some(room_step.clone(), |el, step| {
+                    .when(rooms, |el| {
                         el.tab_index(0)
                             .aria_orientation(Orientation::Vertical)
                             .aria_min_numeric_value(0.)
@@ -1448,14 +1515,24 @@ impl ChatWindow {
                                     return;
                                 }
                                 let mut next = size;
-                                let step = step.get();
+                                let divider = &this.room_divider;
+                                let step = (divider.available.get() * 0.05).round().max(1.);
+                                let min = if this.narrow { divider.narrow_width(0., range) } else { range.min };
                                 match event.keystroke.key.as_str() {
+                                    "enter" if this.narrow && size.collapsed => {
+                                        next.collapsed = false;
+                                        next.width = if this.narrow_room_width.is_some() {
+                                            divider.reopen(saved, this.narrow_room_width, width, range)
+                                        } else {
+                                            divider.narrow_width(divider.expanded_percent.get().unwrap_or(0.), range)
+                                        };
+                                    }
                                     "enter" => next.collapsed = !size.collapsed,
                                     "home" => next.collapsed = true,
                                     "end" => next = PanelWidth { width: range.max, collapsed: false },
-                                    "left" if size.width <= range.min => next.collapsed = true,
-                                    "left" if !size.collapsed => next.width = (size.width - step).max(range.min),
-                                    "right" if size.collapsed => next = PanelWidth { width: range.min, collapsed: false },
+                                    "left" if size.width <= min => next.collapsed = true,
+                                    "left" if !size.collapsed => next.width = (size.width - step).max(min),
+                                    "right" if size.collapsed => next = PanelWidth { width: min, collapsed: false },
                                     "right" => next.width = (size.width + step).min(range.max),
                                     _ => return,
                                 }
@@ -1481,6 +1558,9 @@ impl ChatWindow {
                             } else {
                                 let mut range = range;
                                 let mut initial = size;
+                                if rooms && this.narrow && size.collapsed {
+                                    initial.width = this.room_divider.reopen(saved, this.narrow_room_width, width, range);
+                                }
                                 if from_right && let Some(width) = &row_width {
                                     range.max = (width.get() / 2.).clamp(range.min, range.max);
                                     initial.width = initial.width.min(range.max);
@@ -1505,11 +1585,12 @@ impl ChatWindow {
                 };
                 panel
                     .relative()
-                    .when_some(room_step, |el, step| {
+                    .when(rooms, |el| {
+                        let divider = self.room_divider.clone();
                         // The space rail sits outside the resizable group.
                         el.on_paint(move |bounds, window, _| {
                             let available = window.viewport_size().width - bounds.origin.x;
-                            step.set((f32::from(available) * 0.05).round().max(1.));
+                            divider.measure(available.into(), size, narrow);
                         })
                     })
                     .w(px(if size.collapsed { COLLAPSED_WIDTH } else { size.width }))
@@ -1526,13 +1607,28 @@ impl ChatWindow {
     }
     fn finish_resize(&mut self, id: String, initial: PanelWidth, width: PanelWidth) {
         if self.narrow {
-            if id == "rooms" && initial.width != width.width {
-                self.narrow_room_width = Some(width.width);
+            if id == "rooms" {
+                // A space can open the list without going through this handler.
+                let expanded = if width.collapsed { initial.width } else { width.width };
+                self.narrow_room_width = Some(NarrowRoomWidth {
+                    width: expanded,
+                    available: self.room_divider.available.get(),
+                    saved: self.backend.state.read().unwrap().selection.widths.get("rooms").copied().unwrap_or_default(),
+                });
             }
             self.backend.narrow_navigation(!width.collapsed);
         } else {
+            let changed = initial.width != width.width;
+            let reopen_percent = if id == "rooms" && changed {
+                self.layout.room_list_size().and_then(|(_, range)| {
+                    self.room_divider.grip_percent(width.width, range)
+                })
+            } else {
+                None
+            };
             let changes = config::SavedPanelWidth {
-                width: (initial.width != width.width).then_some(width.width),
+                width: changed.then_some(width.width),
+                reopen_percent,
                 collapsed: (initial.collapsed != width.collapsed).then_some(width.collapsed),
             };
             self.backend.dispatch(crate::backend::Command::PanelWidth(id, changes));
@@ -1572,6 +1668,11 @@ impl ChatWindow {
         if let Some(mut drag) = self.drag.take() {
             if drag.initial.collapsed && (event.position.x - drag.start).abs() < px(2.) {
                 drag.current.collapsed = false;
+            } else if self.narrow && drag.id == "rooms" && !drag.current.collapsed
+                && drag.current != drag.initial
+            {
+                let percent = self.room_divider.percent(drag.current.width);
+                drag.current.width = self.room_divider.narrow_width(percent, drag.range);
             }
             if drag.current != drag.initial {
                 self.finish_resize(drag.id, drag.initial, drag.current);
@@ -1590,6 +1691,11 @@ impl Render for ChatWindow {
             self.backend.narrow_navigation(false);
         }
         let state = self.backend.state.read().unwrap();
+        if self.narrow_room_width.is_some_and(|temp| {
+            temp.saved != state.selection.widths.get("rooms").copied().unwrap_or_default()
+        }) {
+            self.narrow_room_width = None;
+        }
         let notice = state.notice.clone();
         let user_notice = state.user_notice.clone();
         let update = state.update.clone();
@@ -1819,5 +1925,63 @@ impl Render for ChatWindow {
             content
         };
         self.with_menus(content, dark, cx)
+    }
+}
+
+#[cfg(test)]
+mod room_divider_tests {
+    use super::{NarrowRoomWidth, PanelWidth, Resize, RoomDivider, config::SavedPanelWidth};
+
+    #[test]
+    fn a_pixel_edit_while_collapsed_replaces_the_grip_share() {
+        let divider = RoomDivider::default();
+        let range = Resize { min: 200., max: 372. };
+        let mut saved = SavedPanelWidth { width: Some(333.), ..Default::default() };
+        divider.measure(832., saved.resolve(372., range), false);
+        saved.collapsed = Some(true);
+        saved.width = Some(250.);
+        divider.measure(832., saved.resolve(372., range), false);
+        divider.measure(572., saved.resolve(372., range), true);
+        assert_eq!(divider.reopen(saved, None, 372., range), 206.);
+        assert_eq!(divider.expanded_percent.get(), Some(40.));
+        divider.measure(700., saved.resolve(372., range), true);
+        let temp = NarrowRoomWidth { width: 229., available: 572., saved };
+        assert_eq!(divider.reopen(saved, Some(temp), 372., range), 280.);
+    }
+
+    #[test]
+    fn a_grip_click_and_enter_remember_different_shares() {
+        let divider = RoomDivider::default();
+        let size = PanelWidth { width: 372., collapsed: false };
+        let range = Resize { min: 200., max: 372. };
+        divider.measure(1052., size, false);
+        assert_eq!(divider.expanded_percent.get(), Some(35.));
+        let saved = divider.grip_percent(size.width, range);
+        assert_eq!(saved, Some(35));
+        assert_eq!(divider.grip_percent(range.min, range), None);
+        divider.measure(701., size, false);
+        divider.measure(700., PanelWidth { collapsed: true, ..size }, true);
+        assert_eq!(divider.narrow_width(saved.unwrap().into(), range), 245.);
+        assert_eq!(divider.narrow_width(divider.expanded_percent.get().unwrap(), range), 371.);
+        divider.measure(572., size, true);
+        divider.measure(572., PanelWidth { collapsed: true, ..size }, true);
+        assert_eq!(divider.expanded_percent.get(), Some(65.));
+    }
+
+    #[test]
+    fn narrow_percentages_use_the_measured_group_and_layout_limits() {
+        let divider = RoomDivider::default();
+        let range = Resize { min: 200., max: 372. };
+        divider.available.set(572.);
+        for percent in [19., 25., 35.] {
+            assert_eq!(divider.narrow_width(percent, range), 206.);
+        }
+        assert_eq!(divider.narrow_width(47.7, range), 275.);
+        divider.available.set(700.);
+        assert_eq!(divider.narrow_width(35., range), 245.);
+        let personal = Resize { min: 240., max: 340. };
+        assert_eq!(divider.narrow_width(50., personal), 340.);
+        divider.available.set(458.);
+        assert_eq!(divider.narrow_width(25., personal), 248.);
     }
 }

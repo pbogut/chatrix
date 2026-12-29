@@ -6831,15 +6831,62 @@ with ExitStack() as cleanup:
         alice.xdo("mousemove", "--window", alice.window, 437, 360, "mousedown", 1,
                   "mousemove", "--window", alice.window, 332, 360, "mouseup", 1)
         until("restored the original width", lambda: sidebar_end() == 335)
-        alice.xdo("windowsize", alice.window, 640, 740)
+        selection = alice.data / alice.session()["store"] / "selection.json"
+        def room_choice():
+            return json.loads(selection.read_text())["widths"]["rooms"]
+        wide = room_choice()
+        assert wide["width"] == 267
+        alice.type_message("")
+        alice.xdo("windowsize", "--sync", alice.window, 640, 740)
         until("narrow window automatically collapsed sidebar", lambda: sidebar_end() == 82)
+        alice.check_focused_text("AshTree")
         focus_divider()
-        resize_key("Return", 335)
-        resize_key("Left", 306)
+        resize_key("Return", 274)
+        resize_key("Right", 303)
         resize_key("Return", 82)
         alice.click("Lab", right=70)
+        until("Lab reopened at the temporary width", lambda: sidebar_end() == 303)
+        assert alice.selected() == ROOM and room_choice() == wide
+        focus_divider()
+        resize_key("Home", 82)
+        alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+        until("temporary collapse ended", lambda: sidebar_end() == 335)
+        assert room_choice() == wide and sidebar_end(laptop) == 440
+        alice.type_message("")
+        alice.check_focused_text("AshTree")
+        # Set 40% in a smaller wide window. Recomputing from 333 px on
+        # restart at 1120 would give 32% and hit the narrow minimum.
+        alice.xdo("windowsize", "--sync", alice.window, 900, 740)
+        until("900 px room", lambda: 800 < alice.button_bounds("More message options")[0] < 900)
+        alice.xdo("mousemove", "--window", alice.window, 332, 360, "mousedown", 1,
+                  "mousemove", "--window", alice.window, 398, 360)
+        until("333 px while dragging", lambda: sidebar_end() == 401)
+        alice.xdo("mouseup", 1)
+        print("Room divider at 900 px:", sidebar_end(), room_choice(), flush=True)
+        until("40% grip", lambda: sidebar_end() == 401 and room_choice().get("reopen_percent") == 40)
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        until("wide pixels after restart", lambda: sidebar_end() == 401)
+        alice.xdo("windowsize", "--sync", alice.window, 640, 740)
+        until("collapsed after restart", lambda: sidebar_end() == 82)
+        alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
+        until("40% after restart", lambda: sidebar_end() == 297)
+        focus_divider()
+        resize_key("Home", 82)
+        alice.xdo("windowsize", "--sync", alice.window, 768, 740)
+        alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
+        until("40% after resizing while narrow", lambda: sidebar_end() == 348)
+        alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+        until("wide pixels after grip", lambda: sidebar_end() == 401)
+        alice.xdo("mousemove", "--window", alice.window, 398, 360, "mousedown", 1,
+                  "mousemove", "--window", alice.window, 332, 360, "mouseup", 1)
+        until("original width and grip", lambda: sidebar_end() == 335 and room_choice() == wide)
+        alice.xdo("windowsize", "--sync", alice.window, 640, 740)
+        until("collapsed for a second visit", lambda: sidebar_end() == 82)
         alice.all_rooms()
-        x, y, w, h = alice.button_bounds("Outside space", 68, 306)
+        until("space selection used the wide share", lambda: sidebar_end() == 274)
+        x, y, w, h = alice.button_bounds("Outside space", 68, 274)
         alice.xdo("mousemove", "--window", alice.window, x + w // 2, y + h // 2, "click", 1)
         until("room selected and narrow list collapsed", lambda: alice.selected() != ROOM and sidebar_end() == 82)
         alice.run("import", "-window", alice.window, str(Path(os.environ["CHATRIX_TEST_ARTIFACTS"]) / "chatrix-narrow.png"))
@@ -6883,7 +6930,6 @@ with ExitStack() as cleanup:
         alice.see("BookmarkHere", left=382)
         alice.edit_device_only(width_key, None, 372)
         until("default room list width", lambda: sidebar_end() == 440)
-        selection = alice.data / alice.session()["store"] / "selection.json"
         widths = json.loads(selection.read_text())["widths"]
         assert "rooms" not in widths and "members" in widths
         print("PASS: the explorer rejected 199 px and saved 314 px while collapsed. Restart kept the list closed. Resetting collapse revealed 314 px and resetting width restored 372 px. The other device and draft stayed intact.", flush=True)
@@ -6892,6 +6938,16 @@ with ExitStack() as cleanup:
         alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
         until("reopened at inherited width", lambda: sidebar_end() == 440)
         assert json.loads(selection.read_text())["widths"]["rooms"] == {"collapsed":False}
+        alice.xdo("windowsize", "--sync", alice.window, 640, 740)
+        until("collapsed at narrow inherited width", lambda: sidebar_end() == 82)
+        alice.click("Lab", right=70)
+        until("Lab opened at inherited width", lambda: sidebar_end() == 440)
+        focus_divider()
+        resize_key("Return", 82)
+        resize_key("Return", 440)
+        alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+        alice.all_rooms()
+        assert alice.selected() == outside and room_choice() == {"collapsed":False}
         custom = json.loads(original_layout)
         rooms = next(n for n in custom["children"] if n["id"] == "rooms")
         rooms["size"]["px"] = 310
@@ -6922,6 +6978,21 @@ with ExitStack() as cleanup:
         print("PASS: when the device store rejected the save, the editor stayed open and cancelling kept the inherited 310 px width.", flush=True)
         alice.edit_device_only(width_key, 285, 285, invalid=350, error_word="integer")
         until("device width within custom limits", lambda: sidebar_end() == 353)
+        focus_divider()
+        resize_key("Home", 82)
+        wide = room_choice()
+        assert wide == {"width":285, "collapsed":True}
+        alice.xdo("windowsize", "--sync", alice.window, 640, 740)
+        alice.xdo("mousemove", "--window", alice.window, 76, 360, "click", 1)
+        until("personal narrow minimum", lambda: sidebar_end() == 314)
+        focus_divider()
+        resize_key("End", 408)
+        alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
+        until("saved wide collapse restored", lambda: sidebar_end() == 82)
+        assert room_choice() == wide and sidebar_end(laptop) == 440
+        focus_divider()
+        resize_key("Return", 353)
+        print("PASS: narrow resize respected the personal limits and preserved the wide collapse, 285 px width and second device.", flush=True)
         alice.edit_device_only(width_key, None, 310)
         until("personal default restored", lambda: sidebar_end() == 378)
         del rooms["resize"]

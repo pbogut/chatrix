@@ -122,6 +122,9 @@ def element_sizes(page, appearance):
         element_window(page, 1120)
         separator.press("End")
         element_panel(separator, "wide End", 35, 35)
+        if appearance.startswith("light"):
+            element_drag(page, separator, -180)
+            element_panel(separator, "wide minimum", None, 35)
         element_window(page, 769)
         expect(separator).to_have_attribute("data-separator-type", "border")
         element_window(page, 768)
@@ -138,19 +141,28 @@ def element_sizes(page, appearance):
 
 
 def chatrix_sizes(app, until, appearance):
+    def sidebar_end():
+        bounds = app.accessible_controls("--splitter-bounds", "Resize rooms").strip()
+        if bounds:
+            x, _, width, height = json.loads(bounds)
+            assert height == 740
+            return x + width
+
+    def resize(width, end):
+        app.xdo("windowsize", "--sync", app.window, width, 740)
+        until(f"divider at {end} in {width} px window", lambda: sidebar_end() == end)
+
+    def click(end):
+        app.xdo("mousemove", "--window", app.window, 76, 360, "click", 1)
+        until(f"grip reopened at {end}", lambda: sidebar_end() == end)
+
     def divider(*steps):
         until("divider", lambda: app.accessible_controls("--focus-splitter", "Resize rooms").strip() == "focused")
         until("divider focused", lambda: "Resize rooms" in json.loads(app.accessible_controls("--focused")))
-
-        def sidebar_end():
-            bounds = app.accessible_controls("--splitter-bounds", "Resize rooms").strip()
-            if bounds:
-                x, _, width, _ = json.loads(bounds)
-                return x + width
-
         for key, end in steps:
             app.xdo("key", key)
             until(f"{key} moved the divider to {end}", lambda: sidebar_end() == end)
+            assert "Resize rooms" in json.loads(app.accessible_controls("--focused"))
 
     if appearance != APPEARANCES[0]:
         app.xdo("windowsize", "--sync", app.window, 1120, 740)
@@ -164,14 +176,41 @@ def chatrix_sizes(app, until, appearance):
             app.press_button("Compact layout: " + ("off" if appearance.endswith("compact") else "on"))
         app.press_button("Back to chat")
     yield "default"
+    if appearance == APPEARANCES[0]:
+        resize(640, 82)
+        click(440)
+        resize(1120, 440)
+        resize(640, 82)
+        divider(("Return", 274))
+        resize(1120, 440)
+    divider(("Left", 387), ("End", 440))
     divider(("Home", 82), ("Right", 268))
     yield "minimum"
     if appearance.startswith("dark"):
         divider(("End", 440))
-    app.xdo("windowsize", "--sync", app.window, 640, 740)
-    until("collapsed list", lambda: "Room Options" not in json.loads(app.accessible_controls()))
-    app.xdo("mousemove", "--window", app.window, 76, 360, "click", 1)
+    resize(640, 82)
+    click(274)
     yield "reopened"
+    resize(1120, 440 if appearance.startswith("dark") else 268)
+    if appearance.endswith("comfortable"):
+        divider(("End", 440), ("Left", 387), ("Left", 334))
+        resize(640, 82)
+        divider(("Return", 274), ("Right", 303), ("Left", 274))
+        app.xdo("mousemove", "--window", app.window, 271, 360, "mousedown", 1,
+                "mousemove", "--window", app.window, 338, 360, "mouseup", 1)
+        until("narrow drag to 48%", lambda: sidebar_end() == 343)
+        divider(("Return", 82))
+        click(343)
+        resize(1120, 334)
+        divider(("End", 440))
+        if appearance.startswith("light"):
+            divider(("Home", 82), ("Right", 268))
+        wide = 268 if appearance.startswith("light") else 440
+        resize(769, wide)
+        resize(768, 82)
+        click(313)
+        resize(1120, wide)
+        print("PASS:", appearance, "Enter, arrows, drag and grip at 640, 769/768 breakpoint and wide restore.", flush=True)
 
 
 def seed(api, tokens, bob, outside, dm):
@@ -235,9 +274,11 @@ def measure(path, dm, state, dark):
         ink = [(x, y) for y in range(start, stop) for x in range(61, edge - 2)
                if abs(pixel(x, y)[0] - pixel(60, y)[0]) > 50]
         right = max(x for x, y in ink)
-        # Find three separate dots on one baseline. The preceding letter
-        # can come within a pixel of the first dot.
-        dots = [(x, y) for x, y in ink if x > right - span]
+        # The top of the r in Christopher can share the first dot's column.
+        # Count three separate dots on the baseline of the rightmost one.
+        baseline = max(y for x, y in ink if x == right)
+        dots = [(x, y) for x, y in ink if x > right - span and
+                (x > right - span + 1 or y >= baseline - 2)]
         columns = {x for x, _ in dots}
         assert sum(x - 1 not in columns for x in columns) == 3, (path, dots)
         assert max(y for _, y in dots) - min(y for _, y in dots) <= 2, (path, dots)
@@ -386,7 +427,7 @@ def chatrix(app, output, until):
             for name, label in labels.items():
                 more, bell = "More Options: " + name, "Notification options: " + name
                 x, y, w, h = app.button_bounds(label)
-                expected = 199 if size == "minimum" or size == "reopened" and appearance.startswith("light") else 371
+                expected = {"minimum": 199, "default": 371, "reopened": 205}[size]
                 print("Chatrix", appearance, size, name, x, y, w, h, flush=True)
                 assert (x, y, w, h) == (68, 174 if name == DM else 222, expected, 48 if name == DM else 52)
                 for state in ("idle", "hover", "focus"):

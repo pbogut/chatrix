@@ -85,14 +85,16 @@ Run `scripts/test-synapse --room-rows` with Element Desktop 1.12.25, 1× scale a
 
 | Measurement | Element | Chatrix |
 |---|---|---|
-| Row x and width at 1120 × 740, default | 69, 370 px on launch, 368.3 to 370 px after End | 68, 371 px |
-| Minimum expanded row width | 200 px | 199 px |
-| Reopened at 640 × 740 after maximum in dark | 204.3 px | 371 px |
-| Reopened at 640 × 740 after minimum in light | 204.3 or 376.2 px across runs | 199 px |
+| Row x and width at 1120 × 740, default | 69, 370 px on launch, 367.5 px after manual End | 68, 371 px |
+| Minimum expanded row width at 1120 × 740 | 199.8 to 200 px | 199 px |
+| Grip at 640 × 740 without a saved width | 376.2 px | 371 px |
+| Grip at 640 × 740 after manual maximum in dark or minimum in light | 205.2 px | 205 px |
+| Enter at 640 × 740 after an intermediate wide width | 205.2 px | 205 px |
+| Grip at 768 × 740 with 35% saved at 1120, resizing through 769 | 244.3 px | 244 px |
 | First DM and next room height, both densities | 48 and 52 px | 48 and 52 px |
 | First painted pixel of the name and preview, relative to row left | 65 px | 65 px |
 | DM name and preview top, relative to row top | 7 and 27 px | 7 and 28 px |
-| Space after the final painted dot across both runs | 9 to 18 px | 9 to 16 px |
+| Space after the final painted dot | 9 to 18 px | 9 to 17 px |
 
 Both buttons measure 24 × 24 px, with their left edges 72 and 44 px from the right edge of the row. The journey clicks inside More Options at 640 px and opens Notification options with Tab and Enter at minimum width. Escape closes each menu. Chatrix keeps the workshop draft. Its focus ring uses the accent color. Element uses a contrasting outline. Font rendering and the final visible letter can differ.
 
@@ -105,6 +107,10 @@ Element Desktop 1.12.25 uses [200 to 370 px limits](https://github.com/element-h
 At 1120 px, End after a manual resize saved 35%. The minimum was 200 of 1050 px. Rounding down to 19% hit the minimum again and left the previous setting intact. A drag to 262.5 px saved 25%. At 640 px, both saved percentages fell below the minimum. The grip left 558 px for the two panels. Element rounded 200 of 558 to 36%, giving 200.875 px. After the 50 ms debounce the grip became a border, leaving 570 px. The row settled at 205.203 px. With no saved size, the same steps gave 66%, first 368.28 px and then 376.20 px.
 
 The earlier 204.3 px capture came from clicking while [UIStore](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/stores/UIStore.ts) still marked the window as resizing. Element skipped rounding and kept 35.842% even after that one-second interval ended. `--room-rows` waits for the interval to **end before clicking**, then checks the separator, percentage, device value and painted row.
+
+Chatrix stores the wide width in pixels and the grip percentage separately in the device's `selection.json`. Editing the width in the explorer clears the percentage. Chatrix respects layout limits even when Element's border change takes the row past its nominal maximum. A narrow drag or arrow key changes the temporary width. Collapse and reopen to keep it. Widen the window to restore the wide width and collapse choice. Element saved 48% after the narrow drag and carried the resized panel back into the wide window.
+
+Selecting Lab with the list closed left it closed in Element. [SpaceStore](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/stores/spaces/SpaceStore.ts) opens the space or its last room. Chatrix opens the filtered list beside the same chat and keeps the draft.
 
 ### Conditional slash commands
 

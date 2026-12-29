@@ -2783,6 +2783,11 @@ impl Actor {
             }
             Command::PanelWidth(id, changes) => self.save_panel_width(&id, |saved, _| {
                 saved.width = changes.width.or(saved.width);
+                if id == "rooms" && changes.width.is_some() {
+                    // A first resize at a fractional limit leaves Element's
+                    // grip using its default request for all available space.
+                    saved.reopen_percent = changes.reopen_percent.or(saved.reopen_percent).or(Some(100));
+                }
                 saved.collapsed = changes.collapsed.or(saved.collapsed);
                 Ok(())
             })?,
@@ -2792,6 +2797,7 @@ impl Actor {
                 ensure!(width.is_none_or(|w| (range.min..=range.max).contains(&w)),
                     "room list width is outside the layout's resize range");
                 saved.width = width;
+                saved.reopen_percent = None;
                 Ok(())
             })?,
             Command::RoomListCollapsed(choice) => self.save_panel_width("rooms", |saved, state| {

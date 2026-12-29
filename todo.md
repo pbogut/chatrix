@@ -519,7 +519,9 @@ Hovering or focusing a joined room shows More Options and Notification options i
 
 `--room-rows` compares 72 pairs of rows in Element Desktop 1.12.25 and Chatrix at 1× with Noto Sans. Both kept the first DM at 48 px and the next room at 52 px in compact and comfortable layouts. The focus border used to add 4 px and move the buttons. The ring now leaves the 24 px targets in place. Both text lines started 65 px into the row and ended in three dots, with at least 9 px clear before the badge or actions in both themes.
 
-The preview still starts 1 px lower in Chatrix. At 640 px Element reopened a 204.3 or 376.2 px row across runs. Chatrix restored its previous width, giving a 371 or 199 px row. See the [row measurements](docs/element-actions.md#long-room-rows) for the remaining differences.
+At 640 px, clicking the grip after a manual wide resize reopened a 205.2 px row in Element and a 205 px row in Chatrix. The earlier 204.3 px result came from clicking during window resize. With no saved width Element opened to 376.2 px and Chatrix kept its 371 px layout limit. The preview still starts 1 px lower in Chatrix. See the [row measurements](docs/element-actions.md#long-room-rows) for the breakpoint, Enter and the remaining differences.
+
+`--layout` saved a 333 px list at 900 px. After restart at 1120 px, the list still measured 333 px and the grip kept its 40% share. It opened a 229 px panel at 640 and a 280 px panel at 768. Selecting Lab kept the chat and `AshTree` draft. A temporary resize in a personal layout left the wide 285 px setting, saved collapse and second device unchanged.
 
 The bell opens four choices 8 px below the button without shifting the list. `--visual` compares them with Element and dismisses the menu with an outside click. `--keyboard` wraps through the choices and returns focus to the row with Escape. `--element-notifications` reads Element's mute and verifies that Element receives All messages from Chatrix.
 

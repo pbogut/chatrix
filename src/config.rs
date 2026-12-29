@@ -788,10 +788,14 @@ pub struct PanelWidth {
     pub collapsed: bool,
 }
 
-#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct SavedPanelWidth {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<f32>,
+    // The room grip restores a share in narrow windows. The wide layout
+    // and settings explorer continue to use the exact pixel width.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reopen_percent: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub collapsed: Option<bool>,
 }
