@@ -574,17 +574,18 @@ export default class Members extends View {
       const scope = this.panelScope;
       const event = openWidgetEvent();
       if (scope.card !== event || scope.canEdit !== widgets?.canEdit) {
+        if (scope.card !== event || widgets?.canEdit) this.error = "";
         scope.card = event;
         scope.canEdit = widgets?.canEdit;
         scope.options = scope.removal = null;
-        this.error = "";
       }
       const review = widgets?.canEdit && widgets.items.find(w => w.eventId === scope.removal);
       if (!review) scope.removal = null;
       const cancel = cx => { scope.removal = null; this.widgetTrigger.focus(); cx.notify(); };
       const confirm = el => el.child(widgetRemoval(review, prefs, t, this.widgetCancel, !!this.busy, cancel,
-        cx => this.run(cx, async () => {
-          await removeRoomWidget(room.id, review.id, review.eventId); scope.removal = null;
+        cx => this.run(cx, () => {
+          scope.removal = null;
+          return removeRoomWidget(room.id, review.id, review.eventId);
         })));
       const opened = event && widgets?.items.find(widget => widget.eventId === event);
       if (opened) {

@@ -140,6 +140,15 @@ pub struct WidgetReview {
 }
 
 impl super::State {
+    fn deny_widget_changes(&mut self, room: &matrix_sdk::ruma::RoomId) {
+        if self.selection.room == room.as_str() && let Some(widgets) = &mut self.room_widgets {
+            widgets.can_edit = false;
+            for widget in &mut widgets.items {
+                widget.can_edit_in_manager = false;
+            }
+        }
+    }
+
     pub(super) fn update_managed_widgets(&mut self, config: &crate::config::IntegrationManagerConfig) {
         if let Some(widgets) = &mut self.room_widgets {
             for widget in &mut widgets.items {
@@ -710,7 +719,7 @@ pub(super) async fn publish_layout(room: &Room) -> Result<()> {
     Ok(())
 }
 
-async fn current_definition(room: &Room, id: &str, event: &str) -> Result<Value> {
+pub(super) async fn current_definition(room: &Room, id: &str, event: &str) -> Result<Value> {
     use matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::{
         Request, StateEventFormat,
     };
@@ -736,10 +745,21 @@ pub(super) async fn revoke_load(backend: &super::Backend, room: &Room, id: &str,
     Ok(())
 }
 
-pub(super) async fn editable_type(room: &Room, id: &str, event: &str, manager: &super::IntegrationManager,
-    config: &crate::config::IntegrationManagerConfig) -> Result<String> {
+// The open panel and an already connected manager can both outlive a grant.
+pub(super) async fn can_modify(backend: &super::Backend, room: &Room) -> Result<bool> {
+    use matrix_sdk::ruma::events::room::member::MembershipState;
+    super::membership::check_current(room, room.own_user_id(), &MembershipState::Join).await?;
     let (_, levels) = super::roles::read_levels(room).await?;
-    ensure!(levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into()), "your role cannot edit this widget");
+    let allowed = levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into());
+    if !allowed {
+        backend.edit(|s| s.deny_widget_changes(room.room_id()));
+    }
+    Ok(allowed)
+}
+
+pub(super) async fn editable_type(backend: &super::Backend, room: &Room, id: &str, event: &str, manager: &super::IntegrationManager,
+    config: &crate::config::IntegrationManagerConfig) -> Result<String> {
+    ensure!(can_modify(backend, room).await?, "your role cannot edit this widget");
     let definition = current_definition(room, id, event).await?;
     let content = &definition["content"];
     let url = reqwest::Url::parse(content["url"].as_str().context("missing widget URL")?)?;
@@ -778,12 +798,8 @@ pub(super) async fn load_url(backend: &super::Backend, room: &Room, id: &str, ev
     Ok((expanded, settings))
 }
 
-pub(super) async fn remove(room: &Room, id: String, event: &str) -> Result<()> {
-    let (_, levels) = super::roles::read_levels(room).await?;
-    ensure!(
-        levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into()),
-        "your role cannot remove widgets from this room"
-    );
+pub(super) async fn remove(backend: &super::Backend, room: &Room, id: String, event: &str) -> Result<()> {
+    ensure!(can_modify(backend, room).await?, "your role cannot remove widgets from this room");
     current_definition(room, &id, event).await?;
     room.send_state_event_raw(STATE_TYPE, &id, json!({}))
         .await?;
@@ -822,13 +838,9 @@ fn widget_url(input: &str) -> Result<String> {
     Ok(url)
 }
 
-pub(super) async fn add(room: &Room, input: &str) -> Result<()> {
+pub(super) async fn add(backend: &super::Backend, room: &Room, input: &str) -> Result<()> {
     let url = widget_url(input)?;
-    let (_, levels) = super::roles::read_levels(room).await?;
-    ensure!(
-        levels.user_can_send_state(room.own_user_id(), STATE_TYPE.into()),
-        "your role cannot add widgets to this room"
-    );
+    ensure!(can_modify(backend, room).await?, "your role cannot add widgets to this room");
     room.send_state_event_raw(
         STATE_TYPE,
         TransactionId::new().as_str(),
@@ -836,4 +848,38 @@ pub(super) async fn add(room: &Room, input: &str) -> Result<()> {
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use matrix_sdk::ruma::room_id;
+
+    #[test]
+    fn denied_widget_edit_keeps_layout_and_load_actions_in_the_selected_room() {
+        let mut state = super::super::State::default();
+        let room = room_id!("!garden:example.org");
+        state.selection.room = room.to_string();
+        state.room_widgets = Some(RoomWidgets {
+            can_edit: true,
+            can_publish_layout: true,
+            pinned: vec!["fern".into()],
+            items: vec![Widget {
+                id: "fern".into(), event_id: "$fern".into(), kind: "m.custom".into(),
+                name: "Fern".into(), origin: "https://widgets.example".into(),
+                sender: "@alice:example.org".into(), avatar: None, url: None, default_pinned: false,
+                can_load: true, can_revoke_load: true, can_edit_in_manager: true,
+            }],
+            ..Default::default()
+        });
+        state.deny_widget_changes(room_id!("!other:example.org"));
+        assert!(state.room_widgets.as_ref().unwrap().edit_screen("$fern").is_some());
+        state.deny_widget_changes(room);
+        let widgets = state.room_widgets.unwrap();
+        assert!(!widgets.can_edit);
+        assert!(widgets.edit_screen("$fern").is_none());
+        assert!(widgets.load_review("$fern").unwrap().allowed);
+        assert!(widgets.can_publish_layout);
+        assert_eq!(widgets.pinned, ["fern"]);
+    }
 }

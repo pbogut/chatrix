@@ -17,7 +17,9 @@ pub enum ManagerScreen {
     Edit { id: String, event: String, name: String },
 }
 
-pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value, approved: bool) -> Result<Value> {
+pub(super) async fn manager_action(
+    backend: &super::Backend, room: &matrix_sdk::Room, screen: &mut ManagerScreen, request: &Value, approved: bool,
+) -> Result<Value> {
     let has_room = !request["room_id"].is_null();
     ensure!(
         !has_room || request["room_id"] == room.room_id().as_str(),
@@ -30,7 +32,7 @@ pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value, app
     match request["action"].as_str() {
         Some("get_widgets") => return manager_widgets(room, has_room).await,
         Some("set_widget") => {
-            set_widget(room, request, has_room).await?;
+            set_widget(backend, room, screen, request, has_room).await?;
             return Ok(json!({"success":true}));
         }
         _ => ensure!(has_room, "missing room ID"),
@@ -61,17 +63,17 @@ pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value, app
             ensure!(matches!(kind, "m.widgets" | super::widgets::STATE_TYPE | "io.element.integrations.installations"),
                 "this event type cannot be changed by the integration manager");
             let key = request["state_key"].as_str().context("a state key is required")?;
-            let event = send_state(room, kind, key, &request["content"]).await?;
+            let event = send_state(backend, room, screen, kind, key, &request["content"]).await?;
             Ok(json!({"room_id":room.room_id(), "event_id":event}))
         }
         Some("set_plumbing_state") => {
             let status = request["status"].as_str().context("missing plumbing status")?;
-            send_state(room, "m.room.plumbing", "", &json!({"status":status})).await?;
+            send_state(backend, room, screen, "m.room.plumbing", "", &json!({"status":status})).await?;
             Ok(json!({"success":true}))
         }
         Some("set_bot_options") => {
             let user = matrix_sdk::ruma::UserId::parse(request["user_id"].as_str().context("missing user ID")?)?;
-            send_state(room, "m.room.bot.options", &format!("_{user}"), &request["content"]).await?;
+            send_state(backend, room, screen, "m.room.bot.options", &format!("_{user}"), &request["content"]).await?;
             Ok(json!({"success":true}))
         }
         Some("get_membership_count") => Ok(room.joined_members_count().into()),
@@ -82,11 +84,13 @@ pub(super) async fn manager_action(room: &matrix_sdk::Room, request: &Value, app
             let kind = request["event_type"]
                 .as_str()
                 .context("missing event type")?;
-            let levels = room.power_levels_or_default().await;
-            let allowed = if request["is_state"].as_bool() == Some(true) {
-                levels.user_can_send_state(room.own_user_id(), kind.into())
+            let state = request["is_state"] == true;
+            let allowed = if state && kind == super::widgets::STATE_TYPE {
+                super::widgets::can_modify(backend, room).await?
+            } else if state {
+                room.power_levels_or_default().await.user_can_send_state(room.own_user_id(), kind.into())
             } else {
-                levels.user_can_send_message(room.own_user_id(), kind.into())
+                room.power_levels_or_default().await.user_can_send_message(room.own_user_id(), kind.into())
             };
             ensure!(allowed, "you do not have permission to send that event");
             Ok(Value::Bool(true))
@@ -192,7 +196,9 @@ async fn manager_widgets(room: &matrix_sdk::Room, with_room: bool) -> Result<Val
     Ok(list.into())
 }
 
-async fn set_widget(room: &matrix_sdk::Room, request: &Value, with_room: bool) -> Result<()> {
+async fn set_widget(
+    backend: &super::Backend, room: &matrix_sdk::Room, screen: &mut ManagerScreen, request: &Value, with_room: bool,
+) -> Result<()> {
     use matrix_sdk::ruma::serde::Raw;
     let personal = request["userWidget"].as_bool() == Some(true);
     ensure!(personal || with_room, "a room widget needs a room ID");
@@ -249,20 +255,36 @@ async fn set_widget(room: &matrix_sdk::Room, request: &Value, with_room: bool) -
             .await?;
         return Ok(());
     }
-    send_state(room, super::widgets::STATE_TYPE, id, &content).await?;
+    send_state(backend, room, screen, super::widgets::STATE_TYPE, id, &content).await?;
     Ok(())
 }
 
-async fn send_state(room: &matrix_sdk::Room, kind: &str, key: &str, content: &Value) -> Result<matrix_sdk::ruma::OwnedEventId> {
+async fn send_state(
+    backend: &super::Backend, room: &matrix_sdk::Room, screen: &mut ManagerScreen,
+    kind: &str, key: &str, content: &Value,
+) -> Result<matrix_sdk::ruma::OwnedEventId> {
     use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState::Sync;
     ensure!(content.is_object(), "state event content must be an object");
-    let (_, levels) = super::roles::read_levels(room).await?;
-    ensure!(
-        levels.user_can_send_state(room.own_user_id(), kind.into()),
-        "your role cannot change {kind} state"
-    );
+    let allowed = if kind == super::widgets::STATE_TYPE {
+        super::widgets::can_modify(backend, room).await?
+    } else {
+        let (_, levels) = super::roles::read_levels(room).await?;
+        levels.user_can_send_state(room.own_user_id(), kind.into())
+    };
+    ensure!(allowed, "your role cannot change {kind} state");
+    // Both set_widget and send_event can replace the definition opened via Edit.
+    let reviewed = match screen {
+        ManagerScreen::Edit { id, event, .. } if kind == super::widgets::STATE_TYPE && id == key => {
+            super::widgets::current_definition(room, key, event).await?;
+            Some(event)
+        }
+        _ => None,
+    };
     let mut updates = room.subscribe_to_updates();
     let sent = room.send_state_event_raw(kind, key, content).await?.event_id;
+    if let Some(event) = reviewed {
+        *event = sent.to_string();
+    }
     // The manager can ask for its list immediately after receiving success.
     tokio::time::timeout(std::time::Duration::from_secs(10), async {
         loop {

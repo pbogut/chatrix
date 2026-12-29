@@ -539,6 +539,7 @@ def run(app, server, until, open_element, other_device):
           options in json.loads(app.accessible_controls("--focused")))
     assert "Delete widget" not in json.loads(app.accessible_controls()) and widgets() == saved
     app.press_button("Minimise")
+    until("Birch left the centre after cancellation", lambda: not centred(app))
     app.press_button("Room info: Encrypted workshop")
     app.press_button("Extensions")
     app.press_button("Open Birch Birch")

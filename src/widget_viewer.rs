@@ -47,18 +47,18 @@ impl Drop for Viewer {
 
 pub enum Content {
     Widget(crate::backend::widget_permissions::Provider),
-    Manager(crate::backend::IntegrationManager),
+    Manager(crate::backend::IntegrationManager, crate::backend::ManagerScreen),
 }
 
 enum Source {
     Widget(Instance),
-    Manager(crate::backend::IntegrationManager),
+    Manager(crate::backend::IntegrationManager, crate::backend::ManagerScreen),
 }
 
 impl Viewer {
-    pub fn manager(&self, id: &str) -> Option<(&str, &crate::backend::IntegrationManager)> {
-        match &self.content {
-            Source::Manager(manager) if self.id == id => Some((&self.room, manager)),
+    pub fn manager(&mut self, id: &str) -> Option<(&str, &crate::backend::IntegrationManager, &mut crate::backend::ManagerScreen)> {
+        match &mut self.content {
+            Source::Manager(manager, screen) if self.id == id => Some((&self.room, manager, screen)),
             _ => None,
         }
     }
@@ -82,7 +82,7 @@ impl Viewer {
         let mut message = serde_json::to_vec(&Page {
             name: name.into(),
             url: url.to_string(),
-            manager: matches!(content, Content::Manager(_)),
+            manager: matches!(content, Content::Manager(..)),
             picker: matches!(&content, Content::Widget(p) if matches!(p.instance, Instance::Picker(..))),
         })?;
         message.push(b'\n');
@@ -106,7 +106,7 @@ impl Viewer {
         let id = matrix_sdk::ruma::TransactionId::new().to_string();
         let mut input = child.stdin.take().context("missing webview pipe")?;
         let (content, relay) = match content {
-            Content::Manager(manager) => {
+            Content::Manager(manager, screen) => {
                 let backend = backend.clone();
                 let viewer_id = id.clone();
                 let host = manager.ui_host().to_owned();
@@ -142,7 +142,7 @@ impl Viewer {
                         }
                     }
                 });
-                (Source::Manager(manager), relay)
+                (Source::Manager(manager, screen), relay)
             }
             Content::Widget(provider) => {
                 let instance = provider.instance.clone();
@@ -247,7 +247,7 @@ impl Viewer {
             && state.selection.room == self.room
             && match &self.content {
                 Source::Widget(instance) => instance.active(&state),
-                Source::Manager(manager) => {
+                Source::Manager(manager, _) => {
                     state.integration_provisioning != Some(false)
                         && state.integration_manager.as_ref() == Some(manager)
                 }

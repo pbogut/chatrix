@@ -2944,7 +2944,7 @@ impl Actor {
                     }
                     messages::ComposerAction::AddWidget(input) => {
                         ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
-                        widgets::add(timeline.room(), &input).await?;
+                        widgets::add(&self.handle, timeline.room(), &input).await?;
                     }
                     messages::ComposerAction::Send(mut content) => {
                         messages::apply_mentions(timeline.room(), &mut content, &body, mentions.as_deref()).await?;
@@ -3115,7 +3115,7 @@ impl Actor {
                 let target = self.timeline(&room)?.room();
                 let edit_type = || async {
                     if let ManagerScreen::Edit { id, event, .. } = &screen {
-                        return Ok(Some(widgets::editable_type(target, id, event, &reviewed, &self.deployment.integration_manager).await?));
+                        return Ok(Some(widgets::editable_type(&self.handle, target, id, event, &reviewed, &self.deployment.integration_manager).await?));
                     }
                     Ok::<Option<String>, anyhow::Error>(None)
                 };
@@ -3131,7 +3131,7 @@ impl Actor {
                             url.query_pairs_mut().append_pair("screen", "type_m.stickerpicker");
                         }
                         self.widget_viewer = Some(crate::widget_viewer::Viewer::open(room,
-                            crate::widget_viewer::Content::Manager(reviewed), session, url, "Integration manager", &self.handle).await?);
+                            crate::widget_viewer::Content::Manager(reviewed, screen), session, url, "Integration manager", &self.handle).await?);
                     }
                 }
             }
@@ -3153,8 +3153,7 @@ impl Actor {
             Command::ManagerRequest { viewer, request, approved } => {
                 let window = self.widget_viewer.as_mut().context("integration manager closed")?;
                 ensure!(window.active(&self.handle)?, "integration manager no longer active");
-                let (room, manager) = window.manager(&viewer).context("integration manager changed")?;
-                let room = room.to_owned();
+                let (room, manager, screen) = window.manager(&viewer).context("integration manager changed")?;
                 if request["action"] == "close_scalar" {
                     self.widget_viewer = None;
                 } else if request["action"] == "get_open_id_token" {
@@ -3165,7 +3164,9 @@ impl Actor {
                     if matches!(request["action"].as_str(), Some("set_widget" | "send_event" | "set_bot_options" | "set_plumbing_state" | "invite" | "kick" | "set_bot_power")) {
                         manager.check_current(client, &self.deployment.integration_manager).await?;
                     }
-                    return integrations::manager_action(self.timeline(&room)?.room(), &request, approved).await;
+                    let target = self.active.as_ref().map(|a| a.timeline.room())
+                        .filter(|target| target.room_id().as_str() == room).context("room is no longer open")?;
+                    return integrations::manager_action(&self.handle, target, screen, &request, approved).await;
                 }
             }
             Command::AccountPreference(key, value) if key == "urlPreviewsEnabled" => {
@@ -3336,7 +3337,7 @@ impl Actor {
             Command::SetSpaceBranchExpanded(path, expanded) => self.set_space_branch_expanded(path, expanded)?,
             Command::RemoveWidget { room, id, event } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
-                widgets::remove(self.timeline(&room)?.room(), id, &event).await?;
+                widgets::remove(&self.handle, self.timeline(&room)?.room(), id, &event).await?;
             }
             Command::RevokeWidgetLoad { room, id, event } => {
                 ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");

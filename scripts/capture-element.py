@@ -485,7 +485,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
             **({"UIFeature.allowCreatingPublicSpaces":False} if mode == "--public-spaces" else {}),
             **({"UIFeature.allowCreatingPublicRooms":False} if mode == "--public-rooms" else {})},
         **({"posthog":{"project_api_key":"fixture", "api_host":server}} if mode in ("--session-records", "--analytics", "--security-tabs") else {}),
-        **({"integrations_rest_url":"https://manager.example", "integrations_ui_url":"https://manager.example/ui"} if mode == "--integration-provisioning" else {}),
+        **({"integrations_rest_url":"https://manager.example", "integrations_ui_url":"https://manager.example/ui"} if mode in ("--integration-provisioning", "--widget-level") else {}),
         **(labs if labs is not None else {"show_labs_settings": True,
             "features": {"feature_video_rooms": mode == "--sidebar", "feature_mjolnir": mode == "--mjolnir",
                          **({"feature_ask_to_join": True} if mode == "--join-requests" else {})}}),

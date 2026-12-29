@@ -1978,6 +1978,10 @@ pub fn account(
     };
     let manager_dest = manager_launch.as_ref().map(|(_, _, m, screen)| json!({"api":m.api_host(),"ui":m.ui_host(),
         "widget":match screen { crate::backend::ManagerScreen::Edit { name,.. } => Some(name), _ => None }}));
+    let manager_edit = manager_launch.as_ref().and_then(|(room, _, _, screen)| match screen {
+        crate::backend::ManagerScreen::Edit { event, .. } => Some((room.clone(), event.clone())),
+        _ => None,
+    });
     let composer_info = match &initial_page {
         FramePage::ComposerInfo { info, .. } | FramePage::EmailInvite { info, .. } => host(info.clone()),
         _ => HostValue::Null,
@@ -2332,6 +2336,8 @@ pub fn account(
                 "widgetsAvailable":s.setting_defaults.widgets != Some(false),
                 "integrationProvisioning":s.integration_provisioning.unwrap_or(true),
                 "managerPage":manager_page,"managerDestination":manager_dest,
+                "widgetEditExpired":manager_edit.as_ref().is_some_and(|(room, event)|
+                    room != &s.selection.room || s.room_widgets.as_ref().and_then(|w| w.edit_screen(event)).is_none()),
                 "stickersPage":stickers_page,"stickerPicker":picker_info,
                 "managerHost":s.integration_manager.as_ref().map(|m| m.ui_host()),
                 "managerApiHost":s.integration_manager.as_ref().map(|m| m.api_host()),

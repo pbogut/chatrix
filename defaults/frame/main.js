@@ -2140,7 +2140,10 @@ export default class Account extends View {
     }
     else if (this.managerPage && s.user) {
       const dest = s.managerDestination;
-      if (!dest) {
+      if (s.widgetEditExpired) this.widgetEditExpired = true;
+      if (this.widgetEditExpired) {
+        content.child(label("The widget or your permissions changed. Open Extensions to review it again."));
+      } else if (!dest) {
         content.child(div().font_semibold().child("Integrations not allowed"))
           .child(label("No integration manager is configured for this account."));
       } else if (!s.integrationProvisioning) {
