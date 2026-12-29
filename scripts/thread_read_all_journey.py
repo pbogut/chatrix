@@ -37,11 +37,14 @@ def element_threads(page, *unread):
     if unread:
         expect(centre).to_have_attribute("data-indicator", "critical")
     else:
-        expect(centre).not_to_have_attribute("data-indicator", "critical")
+        expect(page.locator(".mx_ThreadsActivityCentreButton:not([data-indicator])")).to_be_visible()
     for name in ("Alder", "Birch"):
         tile = page.locator('.mx_EventTile[data-shape="ThreadsList"]').filter(has_text=name)
         expect(tile).to_be_visible()
-        expect(tile.locator('[data-notification-level="highlight"]')).to_have_count(int(name in unread))
+        if unread:
+            expect(tile.locator('[data-notification-level="highlight"]')).to_have_count(int(name in unread))
+        else:
+            expect(tile.get_by_test_id("notification-badge")).to_be_hidden()
 
 
 def run(bob, server, alice, root, until):
@@ -155,7 +158,7 @@ def run(bob, server, alice, root, until):
                 {"kind": "event_match", "key": "room_id", "pattern": room}], "actions": []})
             bob.button_bounds("Workshop DM, muted", 68, 440)
             chatrix_threads(bob, until)
-            expect(centre).not_to_have_attribute("data-indicator", "critical")
+            expect(page.locator(".mx_ThreadsActivityCentreButton:not([data-indicator])")).to_be_visible()
             check("Mute")
             bob.press_button("Mark all as read")
             check("Chatrix private bulk", all="Acorn", Alder="Acorn", Birch="Blossom")
@@ -247,7 +250,9 @@ def run(bob, server, alice, root, until):
             both()
             send("Plain", alder, mention=False)
             bob.button_bounds("Threads: unread notification", 440, 800)
-            element_threads(page)
+            expect(panel).to_contain_text("Plain")
+            expect(centre).not_to_have_attribute("data-indicator", "critical")
+            expect(panel.locator('[data-notification-level="highlight"]')).to_have_count(0)
             sync = matrix(server, alice, "sync?timeout=0")
             events = sync["rooms"]["join"][room]["ephemeral"]["events"]
             visible = {names.get(event, event) for item in events if item["type"] == "m.receipt"
