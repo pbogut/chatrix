@@ -599,24 +599,40 @@ async fn check_guest_moderation(
             .await.expect_err("guest role change accepted");
         ensure!(error.to_string() == "sign in to change power levels", "{error}");
     }
-    let error = backend.request(Command::Room(RoomAction::Permissions {
-        room:id.clone(), refresh:false, change:Some(from_value(json!({
-            "id":"kick", "previous":permissions["fields"]["kick"], "level":25, "defaultLevel":0, "maximum":100,
-        }))?),
-    })).await.expect_err("guest permission change accepted");
-    ensure!(error.to_string() == "sign in to change room permissions", "{error}");
+    for rule in ["kick", "event/m.room.tombstone"] {
+        let error = backend.request(Command::Room(RoomAction::Permissions {
+            room:id.clone(), refresh:false, change:Some(from_value(json!({
+                "id":rule, "previous":permissions["fields"][rule], "level":25, "defaultLevel":0, "maximum":100,
+            }))?),
+        })).await.expect_err("guest permission change accepted");
+        ensure!(error.to_string() == "sign in to change room permissions", "{error}");
+    }
+    let version = backend.request(Command::Room(RoomAction::Version {
+        room:id.clone(), action:"read".into(), target:String::new(), invite:false, creators:vec![],
+    })).await?;
+    ensure!(version["canUpgrade"] == true, "guest lacks tombstone power: {version}");
+    for (action, target) in [
+        ("upgrade", "12"), ("upgradeCommand", "12"), ("upgradeAccess", "restricted"),
+        ("visit", "!replacement:chatrix.test"), ("relink", "!replacement:chatrix.test"),
+    ] {
+        let error = backend.request(Command::Room(RoomAction::Version {
+            room:id.clone(), action:action.into(), target:target.into(), invite:false, creators:vec![],
+        })).await.expect_err("guest version action accepted");
+        ensure!(error.to_string() == "sign in to manage room upgrades", "{action}: {error}");
+    }
     let error = backend.request(Command::Room(RoomAction::ConfirmOwnRole {
         room:id, user:guest, level:None, effective:0,
     })).await.expect_err("guest self-demotion accepted");
     ensure!(error.to_string() == "sign in to change power levels", "{error}");
 
     let state = room.client().send(get_state_events::v3::Request::new(room.room_id().to_owned())).await?.room_state;
+    ensure!(!state.iter().any(|e| e.get_field::<String>("type").ok().flatten().as_deref() == Some("m.room.tombstone")));
     for event in [requests[0]["event"].as_str().unwrap(), bans[0]["event"].as_str().unwrap(), powers.as_str()] {
         ensure!(state.iter().any(|e| e.get_field::<String>("event_id").ok().flatten().as_deref() == Some(event)),
             "guest replaced state event {event}");
     }
     ensure!(backend.state.read().unwrap().guest && backend.media.session_id() == Some(session));
-    println!("PASS: a level 100 guest read requests, bans, roles and permissions. Rust rejected all seven writes and Synapse kept the same events.");
+    println!("PASS: a level 100 guest read requests, bans, roles and permissions. Rust blocked moderation, permission edits and upgrade actions. Synapse kept the same events and no tombstone.");
     Ok(())
 }
 

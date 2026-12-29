@@ -769,6 +769,11 @@ impl Actor {
                 invite,
                 creators,
             } => {
+                ensure!(
+                    !account.guest || matches!(action.as_str(),
+                        "read" | "refresh" | "permission" | "reviewAccess" | "reviewCommand"),
+                    "sign in to manage room upgrades"
+                );
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
