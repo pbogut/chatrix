@@ -591,16 +591,18 @@ export default class Account extends View {
     cx.spawn(async cx => {
       try { await this.loadEditor(target, id, title, tab === "security"); }
       catch (e) { this.error = String(e); }
+      this.loadingEditor = null;
+      this.busy = false;
       // The editor can open even if the subsequent encryption check fails.
       if (this.editor?.target === "room") {
+        if (tab === "notifications" && !this.fields.space) return this.openRoomTab(cx, "Notifications", true);
         if (tab === "topic" && this.fields.canTopic) {
           this.editor.topicFirst = true;
           this.topic.focus();
         } else if (tab === "general" && this.fields.space && this.fields.canName) this.roomName.focus();
         else this.settingsBack.focus();
       }
-      this.loadingEditor = null;
-      this.busy = false; cx.notify();
+      cx.notify();
     });
   }
   async loadEditor(target, id, title, security) {

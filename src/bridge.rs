@@ -1652,6 +1652,7 @@ pub fn chat(
                     "general" => "general",
                     "avatar" => "avatar",
                     "topic" => "topic",
+                    "notifications" => "notifications",
                     "polls" => "polls",
                     "leave" => "leave",
                     "developer" => "developer",
@@ -1664,6 +1665,9 @@ pub fn chat(
                 .ok_or_else(|| HostError::new("choose a joined room or space"))?;
             if tab == "polls" && room.space {
                 return Err(HostError::new("choose a joined chat room to view polls"));
+            }
+            if tab == "notifications" && (state.guest || room.space) {
+                return Err(HostError::new("sign in and choose a joined chat room to manage notifications"));
             }
             if tab == "avatar" && (state.guest || !room.access.can_edit_avatar) {
                 return Err(HostError::new("you cannot change this room picture"));

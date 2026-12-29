@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 from threading import Event
 from urllib.parse import quote, unquote
@@ -559,3 +560,56 @@ def run(app, server, until, cleanup):
             nested()
             room_link()
             app.press_button("Back to chat")
+
+    # A personal header can target a different room while the workshop stays open.
+    app.button_bounds("Open room settings")
+    app.xdo("windowsize", "--sync", app.window, 1120, 740)
+    app.press_button("Close")
+    workshop = app.selected()
+    app.type_message("FernDraft")
+    app.see("FernDraft", left=440)
+    x, y, w, h = app.button_bounds("Lab")
+    app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 3)
+    app.press_button("Space settings")
+    app.button_bounds("Change space picture")
+    assert "Notifications" not in json.loads(app.accessible_controls())
+    app.press_button("Back to chat")
+    dm, = [rid for rid in matrix(server, session, "joined_rooms")["joined_rooms"]
+           if matrix(server, session, "rooms/" + quote(rid, safe="") + "/state/m.room.name")["name"] == "Workshop DM"]
+    header = app.config / "mods/notification-header"
+    shutil.copytree(app.config / "shipped/mods/header", header)
+    script = header / "main.js"
+    script.write_text(script.read_text().replace('t("Open room settings")', '"DM notifications"')
+                      .replace("openRoomSettings(room.id)", f'openRoomSettings("{dm}", "notifications")'))
+    layout = app.config / "layout.json"
+    layout.write_text(layout.read_text().replace('"mod":"header"', '"mod":"notification-header"'))
+    app.press_button("DM notifications")
+    selection("Default")
+    key("shift+Tab", "Notifications")
+    key("Tab", "Back to General")
+    app.press_button("Account notification settings")
+    app.button_bounds(on)
+    key("Return", "Account notification settings")
+    assert "Room Settings - Workshop DM" in json.loads(app.accessible_controls("--text"))
+    app.press_button("All messages")
+    selection("All messages")
+    app.press_button("Back to chat")
+    app.see("FernDraft", left=440)
+    assert app.selected() == workshop
+    app.xdo("key", "alt+F4")
+    assert app.app.wait(timeout=15) == 0
+    (app.config / "config.json").write_text(json.dumps({
+        "element_call": {"disable": True}, "setting_defaults": {"UIFeature.advancedSettings": False},
+    }))
+    app.start()
+    app.see("FernDraft", left=440)
+    app.press_button("DM notifications")
+    selection("All messages")
+    tabs = json.loads(app.accessible_controls("--tabs"))
+    assert [name for name, *_ in tabs] == [n for n in ROOM if n not in ("Voice & Video", "Advanced")], tabs
+    assert [name for name, selected, *_ in tabs if selected] == ["Notifications"], tabs
+    rules = {r["rule_id"]: r["actions"] for r in matrix(server, session, "pushrules/")["global"]["room"]}
+    assert rules[workshop] == [] and {"set_tweak": "sound", "value": "default"} in rules[dm], rules
+    assert app.selected() == workshop
+    print("PASS: space omitted Notifications. Direct DM link and account return kept the workshop draft. "
+          "Restart restored both rules with calls and Advanced disabled.", flush=True)
