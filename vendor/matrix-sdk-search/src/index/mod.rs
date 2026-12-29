@@ -586,7 +586,7 @@ mod tests {
     }
 
     #[test]
-    fn test_encrypted_index_is_recreated_with_another_key() {
+    fn test_another_key_leaves_the_encrypted_index_intact() {
         let tmpdir = tempfile::tempdir().unwrap();
         let room_id = room_id!("!r");
         let add = RoomIndexOperation::Add(IndexableEvent::new(
@@ -605,13 +605,10 @@ mod tests {
         assert_eq!(index.search("body", 10, None).unwrap().events.len(), 1);
         drop(index);
 
-        // The index can't be decrypted with another key, so it's
-        // recreated, empty.
-        let index = RoomIndexBuilder::new_on_disk(tmpdir.path().to_path_buf(), room_id)
-            .encrypted("another key")
-            .build()
-            .unwrap();
-        assert!(index.search("body", 10, None).unwrap().events.is_empty());
+        let builder = RoomIndexBuilder::new_on_disk(tmpdir.path().to_path_buf(), room_id);
+        assert!(builder.encrypted("another key").build().is_err());
+        let index = builder.encrypted("key").build().unwrap();
+        assert_eq!(index.search("body", 10, None).unwrap().events.len(), 1);
     }
 
     #[test]

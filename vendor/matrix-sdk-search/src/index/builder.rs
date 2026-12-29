@@ -10,7 +10,6 @@ use tantivy::{
     directory::{error::OpenDirectoryError, MmapDirectory},
     Index,
 };
-use tracing::warn;
 use zeroize::Zeroizing;
 
 use crate::{
@@ -24,6 +23,16 @@ use crate::{
 pub struct RoomIndexBuilder {}
 
 impl RoomIndexBuilder {
+    /// Open an existing encrypted room and its segments without creating an
+    /// empty replacement if the metadata is missing or unreadable.
+    pub fn check_encrypted_room(path: &Path, key: &str) -> Result<(), IndexError> {
+        open_encrypted_room(path, key)?
+            .reader_builder()
+            .reload_policy(tantivy::ReloadPolicy::Manual)
+            .try_into()?;
+        Ok(())
+    }
+
     /// The name of the index directory for a room. Matrix IDs are opaque and
     /// cannot be used as portable filesystem components.
     pub fn directory_name(room_id: &RoomId) -> String {
@@ -125,29 +134,36 @@ pub struct EncryptedPhysicalRoomIndexBuilder {
     key: Zeroizing<String>,
 }
 
+fn open_encrypted_room(path: &Path, key: &str) -> Result<Index, IndexError> {
+    let directory = EncryptedMmapDirectory::open_or_create(path, key)?;
+    let index = Index::open(directory)?;
+    if index.schema() != RoomMessageSchema::new().as_tantivy_schema() {
+        return Err(std::io::Error::other("incompatible search index").into());
+    }
+    Ok(index)
+}
+
 impl EncryptedPhysicalRoomIndexBuilder {
     /// Build the [`RoomIndex`].
     ///
-    /// An existing index that can't be opened, e.g. because it was encrypted
-    /// with another key or in an older format, is deleted and recreated.
+    /// Leave failed indexes in place for the caller to recover explicitly.
     pub fn build(&self) -> Result<RoomIndex, IndexError> {
         let path = self
             .path
             .join(RoomIndexBuilder::directory_name(&self.room_id));
 
-        // Any failure to open recreates the index, as it can't tell a wrong
-        // key from other errors.
-        self.open(&path).or_else(|err| {
-            warn!(room_id = %self.room_id, "Recreating the search index: {err}");
-            fs::remove_dir_all(&path)?;
-            self.open(&path)
-        })
-    }
-
-    fn open(&self, path: &Path) -> Result<RoomIndex, IndexError> {
-        let mmap_dir = EncryptedMmapDirectory::open_or_create(path, &self.key)?;
         let schema = RoomMessageSchema::new();
-        let index = Index::open_or_create(mmap_dir, schema.as_tantivy_schema())?;
+        fs::create_dir_all(&self.path)?;
+        let index = match fs::create_dir(&path) {
+            Ok(()) => {
+                let directory = EncryptedMmapDirectory::open_or_create(path, &self.key)?;
+                Index::open_or_create(directory, schema.as_tantivy_schema())?
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                open_encrypted_room(&path, &self.key)?
+            }
+            Err(error) => return Err(error.into()),
+        };
         Ok(RoomIndex::new_with(index, schema, &self.room_id))
     }
 }

@@ -89,6 +89,23 @@ pub struct SearchIndex {
 }
 
 impl SearchIndex {
+    /// Check saved indexes before starting any writers. Room indexes are
+    /// otherwise opened lazily, after the client has committed to disk storage.
+    pub fn check_encrypted_directory(path: &Path, key: &str) -> Result<(), IndexError> {
+        for entry in std::fs::read_dir(path)? {
+            let entry = entry?;
+            if entry.file_name().to_str().is_some_and(RoomIndexBuilder::is_directory_name) {
+                if !entry.file_type()?.is_dir() {
+                    return Err(std::io::Error::other("invalid room index directory").into());
+                }
+                RoomIndexBuilder::check_encrypted_room(&entry.path(), key)?;
+            } else if entry.file_name() == REINDEX_MARKER && !entry.file_type()?.is_file() {
+                return Err(std::io::Error::other("invalid search reindex marker").into());
+            }
+        }
+        Ok(())
+    }
+
     /// Create a new [`SearchIndex`]
     pub fn new(
         room_indexes: Arc<Mutex<HashMap<OwnedRoomId, RoomIndex>>>,

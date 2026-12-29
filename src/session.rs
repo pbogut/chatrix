@@ -570,20 +570,26 @@ impl Account {
                 matrix_sdk_crypto::CollectStrategy::OnlyTrustedDevices,
             );
         }
-        let event_indexing = search::choice(&directory)?;
-        let (persistent_search, search_error) = if event_indexing == Some(false) {
-            builder = builder.search_index_store(matrix_sdk::search_index::SearchIndexStoreKind::Disabled);
-            (false, search::disable(&directory).err().map(|error| format!("{error:#}")))
-        } else {
-            match search::restore(&directory) {
-                Ok(Some(store)) => {
-                    builder = builder
-                        .search_index_store(store)
-                        .with_enable_automatic_back_pagination(true);
-                    (true, None)
+        let (event_indexing, persistent_search, search_error) = match search::choice(&directory) {
+            Err(_) => {
+                builder = builder.search_index_store(matrix_sdk::search_index::SearchIndexStoreKind::Disabled);
+                (Some(false), false, Some("Could not read the local search preference.".into()))
+            }
+            Ok(Some(false)) => {
+                builder = builder.search_index_store(matrix_sdk::search_index::SearchIndexStoreKind::Disabled);
+                let error = search::disable(&directory).err().map(|_| "Could not remove the saved index.".into());
+                (Some(false), false, error)
+            }
+            Ok(choice) => {
+                let store = directory.clone();
+                match tokio::task::spawn_blocking(move || search::restore(&store)).await {
+                    Ok(Ok(Some(store))) => {
+                        builder = builder.search_index_store(store).with_enable_automatic_back_pagination(true);
+                        (choice, true, None)
+                    }
+                    Ok(Ok(None)) => (choice, false, None),
+                    _ => (choice, false, Some("Could not open the saved index. New messages are indexed in memory.".into())),
                 }
-                Ok(None) => (false, None),
-                Err(error) => (false, Some(format!("{error:#}"))),
             }
         };
         let client = build(builder, &directory, &saved.passphrase, advanced_encryption).await?;
