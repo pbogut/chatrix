@@ -234,9 +234,9 @@ pub(super) async fn version_page(
             room.tombstone_content(),
         )
     };
-    let can_upgrade = tombstone.is_none()
-        && !room.is_tombstoned()
-        && power.user_can_send_state(room.own_user_id(), StateEventType::RoomTombstone);
+    let tombstoned = tombstone.is_some() || room.is_tombstoned();
+    let can_upgrade =
+        !tombstoned && power.user_can_send_state(room.own_user_id(), StateEventType::RoomTombstone);
     let mut successor = tombstone
         .and_then(|t| t.replacement_room)
         .filter(|id| id != room.room_id());
@@ -320,7 +320,7 @@ pub(super) async fn version_page(
     });
     Ok(json!({
         "id":room.room_id(), "version":create.room_version, "federated":create.federate,
-        "target":next_version, "recommended":recommended, "canUpgrade":can_upgrade,
+        "target":next_version, "recommended":recommended, "canUpgrade":can_upgrade, "tombstoned":tombstoned,
         "offerInvites":offer_invites, "inviteError":invite_error,
         "cannotRelink":cannot_relink,
         "predecessor":predecessor.map(|link| link.to_string()), "successor":successor, "linkError":link_error

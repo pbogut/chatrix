@@ -699,7 +699,7 @@ export default class Account extends View {
   }
   syncUpgradePower(cx, access, revision) {
     const page = this.versionPage, v = this.version;
-    if (page.checking || page.revision === revision || v.successor || !v.recommended) return;
+    if (page.checking || page.revision === revision || v.tombstoned || v.successor || !v.recommended) return;
     page.revision = revision;
     if (!page.ahead || v.canUpgrade === access.canUpgrade) {
       page.ahead = false;
@@ -1491,7 +1491,7 @@ export default class Account extends View {
             this.confirmUpgrade = true; this.inviteAfterUpgrade = result.offerInvites;
           }
           if (args[1] === "upgradeAccess" && !result.inviteError && !result.linkError) {
-            await perform("visitRoom", result.successor);
+            await perform("roomVersion", result.id, "visit", result.successor);
             await this.loadEditor("room", result.successor, "Room settings", true);
             this.versionPage = false; this.accessUpgrade = null; this.addressCheck = null;
           }
