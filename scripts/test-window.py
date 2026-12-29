@@ -252,7 +252,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
             cleanup.callback(stop, portal)
             assert portal.stdout.readline().strip() == "ready"
         if (name == "alice" and sys.argv[1:] == ["--room-mentions"]) or (
-                name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"], ["--effects"])) or (
+                name == "bob" and sys.argv[1:] in (["--room-notifications"], ["--grouped-notifications"], ["--effects"], ["--notify-replies"])) or (
                 sys.argv[1:] == ["--notification-prompt"] and name in ("bob", "laptop")):
             dunst_config = root / "dunstrc"
             dunst_config.write_text("[global]\norigin = top-left\n[urgency_normal]\ntimeout = 120\n")
@@ -786,6 +786,13 @@ with ExitStack() as cleanup:
     BINARY = Path(binary_dir) / "chatrix"
     BINARY.hardlink_to(BUILD_BINARY)
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
+    if sys.argv[1:] == ["--notify-replies"]:
+        from notify_replies_journey import run
+        bob = Desktop("bob", root, cleanup)
+        daemon = subprocess.Popen(["dunst", "-config", str(root / "dunstrc")])
+        cleanup.callback(stop, daemon)
+        run(bob, SERVER, ROOM, root, until)
+        sys.exit(0)
     if sys.argv[1:] in (["--mjolnir"], ["--element-mjolnir"], ["--bridges"]):
         config = root / ("bob" if sys.argv[1:] == ["--bridges"] else "alice") / "config"
         config.mkdir(parents=True)

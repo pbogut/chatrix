@@ -676,6 +676,19 @@ def thread_activity(alice, bob, other, api, until):
     def summary_badge():
         return bob.color_area((255, 91, 101), f"24x24+{sx+13}+{sy+8}")
     until("mention on Candle's summary", lambda: summary_badge() >= 25)
+    mute = "pushrules/global/override/" + quote(noisy, safe="")
+    api(bob, mute, "PUT", {"conditions": [{"kind": "event_match", "key": "room_id", "pattern": noisy}],
+                           "actions": []})
+    badge(None)
+    bob.button_bounds("Threads", 440, 1120)
+    bob.button_bounds(summary, 440, 800)
+    until("mute hid both thread dots", lambda: not list_badge() and summary_badge() == 0)
+    api(bob, mute, "DELETE")
+    badge("unread mention")
+    bob.button_bounds(label, 440, 1120)
+    until("reset restored both thread dots", lambda: list_badge() and summary_badge() >= 25)
+    print("PASS: muting Lantern hid the thread mention in the rail, header, list and summary. "
+          "Reset restored all four without a new reply.", flush=True)
     bob.focus_button(summary)
     bob.xdo("key", "Return")
     bob.see("Nightlight", left=800)

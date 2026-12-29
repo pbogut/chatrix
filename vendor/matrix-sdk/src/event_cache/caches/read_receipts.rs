@@ -493,9 +493,10 @@ where
 
     let mut receipt = None;
 
-    for (event, event_id) in linked_chunk.revents().filter_map(|(_pos, event)| {
-        event_filter.filter(event).then_some((event, event.event_id()?))
-    }) {
+    // An explicit unthreaded receipt can land on a thread reply. Keep that
+    // position in the room even though the reply itself belongs to the thread.
+    for (_, event) in linked_chunk.revents() {
+        let Some(event_id) = event.event_id() else { continue };
         if receipt.is_none() {
             // Try to see if the latest active receipt is still the most recent
             // receipt.
@@ -507,7 +508,7 @@ where
             }
             // Try to find an implicit read receipt (i.e. an event sent by the
             // current user).
-            else if event.sender().as_deref() == Some(user_id) {
+            else if event_filter.filter(event) && event.sender().as_deref() == Some(user_id) {
                 trace!(implicit = %event_id, "found an implicit receipt; stopping search");
                 receipt = Some(event_id.to_owned());
             }
@@ -632,7 +633,8 @@ pub(crate) async fn compute_unread_counts<T>(
             user_id,
             linked_chunk
                 .revents()
-                .filter_map(|(_pos, event)| event_filter.filter(event).then_some(event)),
+                .map(|(_, event)| event)
+                .filter(|event| event.event_id() == Some(&event_id) || event_filter.filter(event)),
         );
 
         debug!(?read_receipts, "after finding a better receipt");

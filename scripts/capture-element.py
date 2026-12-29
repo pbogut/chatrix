@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -463,11 +464,12 @@ def compare_policies(page):
     print("PASS: Element hid the message revealed only in Chatrix, read its personal rule, published a server rule and saw Chatrix remove it.", flush=True)
 
 
-def capture(root, output, mode, resume_device=None, *, federate=None, advanced=True, labs=None, on_room=None):
+def capture(root, output, mode, resume_device=None, *, federate=None, advanced=True, labs=None, on_room=None,
+            driver=None):
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--redaction-levels", "--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker", "--join-requests", "--requests-off", "--permission-defaults", "--acl-level", "--notify-level", "--widget-level") else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--redaction-levels", "--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker", "--join-requests", "--requests-off", "--permission-defaults", "--acl-level", "--notify-level", "--widget-level", "--notify-replies") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     if not resume_device:
@@ -497,7 +499,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
     with (output / "element.log").open("w") as log:
         # The disposable X session has no keyring. Element would otherwise wait
         # for its native first-launch storage consent dialog before loading a page.
-        microphone = ["--mute-audio"] if mode == "--room-sound" else []
+        microphone = ["--mute-audio"] if mode in ("--room-sound", "--notify-replies", "--reply-sender") else []
         if mode == "--media":
             wav = root / "microphone.wav"
             subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
@@ -512,7 +514,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                                  "--remote-debugging-port=0", "--ozone-platform=x11", "--force-device-scale-factor=1"],
                                 env=env, stdout=log, stderr=log)
         try:
-            with sync_playwright() as playwright:
+            with (nullcontext(driver) if driver else sync_playwright()) as playwright:
                 for _ in range(200):
                     if portfile.exists(): break
                     assert proc.poll() is None, "Element exited; see element.log"

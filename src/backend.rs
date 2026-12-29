@@ -2144,6 +2144,8 @@ impl Actor {
             let mut filter =
                 matrix_sdk::ruma::api::client::filter::FilterDefinition::with_lazy_loading();
             filter.room.timeline.limit = Some(20u32.into());
+            // Thread alerts belong to the activity centre, not the room badge.
+            filter.room.timeline.unread_thread_notifications = true;
             let mut settings = SyncSettings::default()
                 .filter(filter.into())
                 .timeout(Duration::from_secs(25));

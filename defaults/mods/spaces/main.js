@@ -154,7 +154,10 @@ export default class Spaces extends View {
         .when(this.spaceMenuError?.key === key, el => el.child(this.spaceMenuError.message)));
   }
   threadMenu({colors, fontDelta, threadNotificationsOnly}, roomMap, expanded) {
-    const unread = threadActivity().filter(a => (!threadNotificationsOnly || a.level !== "activity") && roomMap.has(a.room));
+    const unread = threadActivity().filter(a => {
+      const room = roomMap.get(a.room);
+      return room && !room.muted && (!threadNotificationsOnly || a.level !== "activity");
+    });
     const descriptions = {highlight:"unread mention", notification:"unread messages", activity:"unread activity"};
     const level = ["highlight", "notification", "activity"].find(level => unread.some(a => a.level === level));
     const indicator = {highlight:colors.critical, notification:colors.brand, activity:colors.muted};

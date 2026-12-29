@@ -23,7 +23,7 @@ export default class Header extends View {
       if (panel === page) closeRoomPanel();
       else if (roomPanel() !== page) showRoomPanel(page);
     };
-    const activity = threadActivity().find(a => a.room === room?.id);
+    const activity = room && !room.muted && threadActivity().find(a => a.room === room.id);
     const threadLabel = activity ? t("Threads") + ": " + ({highlight:"unread mention", notification:"unread notification", activity:"unread replies"}[activity.level]) : t("Threads");
     const button = (id, label) => Button.new(id).cursor_pointer().rounded(6)
       .accessibility_label(label).focus(el => el.bg(colors.selected));

@@ -15,6 +15,10 @@ from stored timeline chunks. It does not fetch events across a gap.
 `Room::cached_push_context` lets search evaluate highlights using local push
 rules without looking up thread subscriptions on the homeserver.
 
+The event cache accepts an unthreaded receipt on a thread reply as the
+room's read position. With thread support enabled, replies still count only
+in the thread. Sending a reply does not implicitly mark the room as read.
+
 The room API also stores a device-local recipient override for each room.
 Outgoing Megolm sessions and history shared on invitation both use the room's
 choice, falling back to the client's configured recipient strategy.

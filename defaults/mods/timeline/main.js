@@ -1098,7 +1098,7 @@ export default class Timeline extends View {
             .when(!!r.poll, el => el.child(pollCard(r, isGuest() || permissions()?.canVote, prefs, t)))
            .when(!!footer, el => el.child(footer))
           .when(!!r.eventId && !!r.threadSummary && hasRoomPanel(), el => {
-            unreadThreads ??= threadActivity().find(a => a.room === room)?.roots ?? {};
+            unreadThreads ??= permissions()?.muted ? {} : threadActivity().find(a => a.room === room)?.roots ?? {};
             return el.child(threadSummary(r, member, unreadThreads[r.eventId], this.listWidth < 520, prefs, t));
           })
           .when(!cardGroup && !gutter && !!receipt, el => el.child(h_flex().child(receipt)));

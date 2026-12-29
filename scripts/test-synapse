@@ -263,6 +263,11 @@ if [[ ${1:-} == --redaction-levels || ${1:-} == --room-rows || ${1:-} == --poll-
     fi
     cargo build --locked -p chatrix
     CHATRIX_TEST_CONTAINER="$container" python3 scripts/test-window.py "$1"
+elif [[ ${1:-} == --notify-replies ]]; then
+    export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
+    cargo build --locked -p chatrix
+    CHATRIX_TEST_CONTAINER="$container" xvfb-run -a -s "-screen 0 1280x900x24 -nolisten tcp" \
+        dbus-run-session -- "${PLAYWRIGHT_PYTHON:-python3}" scripts/test-window.py "$1"
 elif [[ ${1:-} == --permission-defaults || ${1:-} == --acl-level || ${1:-} == --notify-level || ${1:-} == --widget-level ]]; then
     export CHATRIX_TEST_ARTIFACTS=${CHATRIX_TEST_ARTIFACTS:-$(mktemp -d)}
     cargo build --locked -p chatrix

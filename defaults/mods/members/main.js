@@ -1124,7 +1124,7 @@ export default class Members extends View {
       const threads = roomThreads();
       const empty = !threads.loading && !threads.items.length && !threads.more && !threads.error;
       const byId = new Map(people.map(person => [person.id, person]));
-      const levels = threadActivity().find(a => a.room === room?.id)?.roots ?? {};
+      const levels = room?.muted ? {} : threadActivity().find(a => a.room === room?.id)?.roots ?? {};
       // Start at the latest activity. Keep a reader's place when they scroll up.
       const items = threads.items.reverse();
       const newest = items.at(-1)?.root;

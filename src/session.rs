@@ -725,6 +725,9 @@ fn recipient_choice(directory: &Path) -> Result<Option<bool>> {
 async fn build(builder: ClientBuilder, store: &Path, passphrase: &str, advanced_encryption: bool) -> Result<Client> {
     Ok(builder
         .handle_refresh_tokens()
+        // Keep locally computed counts (including decrypted mentions) on
+        // the same timeline as the server's room notification counts.
+        .with_threading_support(matrix_sdk::ThreadingSupport::Enabled { with_subscriptions: false })
         .with_encryption_settings(matrix_sdk::encryption::EncryptionSettings {
             ignore_room_recipient_overrides: !advanced_encryption,
             backup_download_strategy: matrix_sdk::encryption::BackupDownloadStrategy::OneShot,
