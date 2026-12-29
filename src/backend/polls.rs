@@ -1695,6 +1695,7 @@ mod tests {
         let mut state = State::default();
         let start = Arc::new(Row {
             event_id: Some("$start".into()),
+            timestamp: Some(1),
             sender: "@author:example.org".into(),
             body: "Which day?".into(),
             poll: Some(Poll {
@@ -1725,10 +1726,10 @@ mod tests {
             }),
         });
         let rows = state.timeline_rows();
-        assert_eq!(rows[2].event_id.as_deref(), Some("$before"));
-        assert_eq!(rows[3].divider, Some("date"));
-        let end = rows[4].clone();
-        assert_eq!(rows[5].event_id.as_deref(), Some("$after"));
+        assert_eq!(rows[1].event_id.as_deref(), Some("$before"));
+        assert_eq!(rows[2].divider, Some("date"));
+        let end = rows[3].clone();
+        assert_eq!(rows[4].event_id.as_deref(), Some("$after"));
         assert_eq!(end.event_id.as_deref(), Some("$end"));
         assert_eq!(end.related_event.as_deref(), Some("$start"));
         assert_eq!(end.body, "Which day?");
@@ -1742,8 +1743,9 @@ mod tests {
         state.set_ignored_users(vec![]);
         let root = Arc::make_mut(&mut state.timeline_rows_mut()[0]);
         root.poll.as_mut().unwrap().ended = false;
-        assert_eq!(state.timeline_rows().len(), 3);
+        // The two visible days still have a separator after removing the end.
+        assert_eq!(state.timeline_rows().len(), 4);
         Arc::make_mut(&mut state.timeline_rows_mut()[0]).poll = None;
-        assert_eq!(state.timeline_rows().len(), 3);
+        assert_eq!(state.timeline_rows().len(), 4);
     }
 }

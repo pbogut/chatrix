@@ -234,22 +234,33 @@ impl State {
             if let Some(poll) = &self.navigation.poll {
                 poll.place_end(&mut source, self);
             }
-            let added_end = source.len() != self.rows.len();
             if let Some(marker) = &self.read_marker {
                 marker.place_fallback(&mut source, |r| self.shows_event(filter, r, false));
             }
             let visible = super::sender_profiles::room_rows(&source, current, &self.context_profiles)
                 .filter(|r| self.shows_event(filter, r, false));
-            if timezone.is_none() && !added_end {
-                return visible.collect();
-            }
-            // The SDK's midnight dividers don't account for a poll ending
-            // on a new day or a device using another time zone.
+            // Only visible events establish day boundaries. At the top of a
+            // partial page the preceding event may still be on the same day.
             let mut rows = Rows::new();
             let mut last_day = None;
+            let mut unread = None;
             for row in visible.filter(|r| r.divider != Some("date")) {
-                if let Some(day) = row.timestamp.and_then(|ts| crate::timezone::date(ts, timezone))
+                // The SDK can insert its marker after a midnight divider.
+                // Hold it until the first visible incoming event so it comes
+                // before that event's date, or disappears at the live edge.
+                if row.divider == Some("read") {
+                    unread = Some(row);
+                    continue;
+                }
+                let first = rows.is_empty();
+                if !row.own && row.event_id.is_some() && let Some(marker) = unread.take() {
+                    rows.push_back(marker);
+                }
+                let day = row.timestamp.and_then(|ts| crate::timezone::date(ts, timezone));
+                if let Some(day) = day
                     && Some(day) != last_day
+                    && (self.navigation.at_start || !first
+                        || row.state_event_type.as_deref() == Some("m.room.create"))
                 {
                     rows.push_back(std::sync::Arc::new(super::Row {
                         id: format!("date:{}", row.id),
@@ -258,8 +269,8 @@ impl State {
                         body: day.to_string(),
                         ..Default::default()
                     }));
-                    last_day = Some(day);
                 }
+                last_day = day.or(last_day);
                 rows.push_back(row);
             }
             rows
@@ -396,6 +407,63 @@ impl Actor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::Row;
+    use std::sync::Arc;
+
+    fn event(id: &str, day: u64) -> Arc<Row> {
+        Arc::new(Row {
+            id: id.into(),
+            event_id: Some(format!("${id}")),
+            timestamp: Some(day * 86_400_000),
+            ..Default::default()
+        })
+    }
+
+    fn divider(kind: &'static str) -> Arc<Row> {
+        Arc::new(Row { id: kind.into(), divider: Some(kind), ..Default::default() })
+    }
+
+    #[test]
+    fn unread_precedes_the_next_visible_date_and_never_ends_a_page() {
+        let mut state = State::default();
+        let mut hidden = event("hidden", 2);
+        Arc::make_mut(&mut hidden).notice = Notice::HiddenEvent;
+        state.rows = [divider("date"), event("birch", 1), divider("date"), divider("read"), hidden]
+            .into_iter().collect();
+        let rows = state.timeline_rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].id, "birch");
+
+        state.timeline_rows_mut().extend([divider("date"), event("cedar", 3)]);
+        let rows = state.timeline_rows();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[1].divider, Some("read"));
+        assert_eq!(rows[2].divider, Some("date"));
+        assert_eq!(rows[2].timestamp, rows[3].timestamp);
+        assert_eq!(state.rows.len(), 7);
+    }
+
+    #[test]
+    fn earlier_messages_decide_whether_the_first_loaded_day_needs_a_label() {
+        let mut state = State::default();
+        state.rows = [divider("date"), event("cedar", 3)].into_iter().collect();
+        assert_eq!(state.timeline_rows()[0].id, "cedar");
+        state.timeline_rows_mut().push_front(event("birch", 3));
+        assert_eq!(state.timeline_rows().len(), 2);
+        state.timeline_rows_mut().push_front(event("alder", 2));
+        let rows = state.timeline_rows();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[1].divider, Some("date"));
+        assert_eq!(rows[2].id, "birch");
+        assert_eq!(rows[3].id, "cedar");
+        let day_id = rows[1].id.clone();
+        let mut creation = event("create", 2);
+        Arc::make_mut(&mut creation).state_event_type = Some("m.room.create".into());
+        state.timeline_rows_mut().push_front(creation);
+        let rows = state.timeline_rows();
+        assert_eq!(rows[0].divider, Some("date"));
+        assert_eq!(rows[3].id, day_id);
+    }
 
     #[test]
     fn delayed_echoes_do_not_undo_later_saves_or_mask_remote_resets() {

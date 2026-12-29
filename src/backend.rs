@@ -3578,7 +3578,12 @@ impl Actor {
             }
             Command::Earlier(id) => {
                 let at_start = self.timeline(&id)?.paginate_backwards(40).await?;
-                self.handle.edit(|s| s.navigation.at_start = at_start);
+                self.handle.edit(|s| {
+                    if s.navigation.at_start != at_start {
+                        s.navigation.at_start = at_start;
+                        s.filtered_rows.take();
+                    }
+                });
             }
             Command::EarlierFiles(id) => Box::pin(self.earlier_files(&id)).await?,
             Command::SendAttachment {
@@ -4737,9 +4742,14 @@ impl Actor {
                         if debug {
                             tracing::debug!(target:"chatrix::debug", "timeline: {changes} changes, {} rows", rows.len());
                         }
-                        // Reloading /context after a gap replaces previously paged history.
-                        if replaced && matches!(source, RowSource::Main(_)) && s.navigation.historical {
-                            s.rebind_context();
+                        // A sync gap can replace paged history with a partial
+                        // window. Its first day may still have older messages.
+                        if replaced && matches!(source, RowSource::Main(_)) {
+                            if s.navigation.historical {
+                                s.rebind_context();
+                            } else {
+                                s.navigation.at_start = false;
+                            }
                         }
                         handle.media.stop_replaced_audio(s);
                     }
