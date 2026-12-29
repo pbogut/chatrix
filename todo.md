@@ -431,6 +431,8 @@ The explorer edits `mjolnirRooms` and `mjolnirPersonalRoom` independently at acc
 
 Element set an account `notificationSound` and a room override of `false`. Chatrix reversed the choices and Element read both back. `--room-sound` recorded the standard 740 Hz tone after restart, then the account's 520 Hz WAV after resetting the room. Clearing the account kept a separate room sound, the draft and unrelated settings.
 
+`--room-sound` also [compares both desktops after failed saves](docs/element-controls.md#custom-sound-failures-and-retry). Both uploaded audio-only Reed.ogv as `audio/ogg`. Cancelling Browse kept the selection. Chatrix kept the saved name and retryable file separate after both 403s. Element 1.12.25 showed Reed after a rejected settings write and Lute after a successful retry until restart. Both played Reed at 960 Hz after restart and inherited Lute at 520 Hz after Reset.
+
 `--room-sound` changed Lute to Lyre on the server while the explorer was editing the room override. The saved account name updated in place. Saving the typed `null` inherited Lyre and kept the other room fields. `--devtools` followed a remote badge override and reset for the inspected DM without switching chats.
 
 The explorer also supports the account and room-account levels of `Notifications.alwaysShowBadgeCounts`. The same journey checks stored and inherited values after reopening and reset. Like the pinned Element renderer, Chatrix does not use this flag to change badge rendering.
