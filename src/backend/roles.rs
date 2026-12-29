@@ -790,6 +790,44 @@ mod tests {
     }
 
     #[test]
+    fn pins_and_reactions_use_independent_defaults_even_in_encrypted_rooms() {
+        let owner = user_id!("@owner:example.org");
+        let bob = user_id!("@bob:example.org");
+        let mut raw = json!({"users":{owner:100, bob:37}, "state_default":38, "events_default":37,
+            "events":{"m.room.encrypted":50}});
+        for (kind, default, level) in [
+            ("m.room.pinned_events", "state_default", 38),
+            ("m.reaction", "events_default", 37),
+        ] {
+            let key = format!("event/{kind}");
+            let levels = powers(&raw);
+            let mut rows = thresholds(false, true, &raw, &levels).unwrap();
+            assert!(rows[&key].inherited);
+            assert_eq!(rows[&key].level, Int::from(level));
+            assert!(rows[default].affected.iter().any(|e| e == kind));
+            let edit = PermissionEdit {
+                id: key.clone(),
+                previous: rows.remove(&key).unwrap(),
+                level: Int::from(level),
+                default_level: Int::from(0),
+                maximum: Some(Int::from(100)),
+            };
+            edit.apply(&mut raw, &levels, owner, false, true).unwrap();
+            raw[default] = json!(100);
+            let explicit = powers(&raw);
+            let rows = thresholds(false, true, &raw, &explicit).unwrap();
+            assert_eq!(rows[&key], Threshold::saved(Int::from(level)));
+            assert!(!rows[default].affected.iter().any(|e| e == kind));
+            let space = thresholds(true, false, &raw, &explicit).unwrap();
+            assert!(!space.contains_key(&key));
+        }
+        let levels = powers(&raw);
+        assert!(!levels.user_can_send_state(bob, StateEventType::RoomPinnedEvents));
+        assert!(levels.user_can_send_message(bob, "m.reaction".into()));
+        assert!(!levels.user_can_send_message(bob, "m.room.encrypted".into()));
+    }
+
+    #[test]
     fn modify_widgets_tracks_state_default_until_an_explicit_override() {
         let kind = super::super::widgets::STATE_TYPE;
         let key = format!("event/{kind}");
