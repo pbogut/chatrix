@@ -456,7 +456,7 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 |---|---|---|---|
 | Default role | `users_default`, 0 | Both. Sets the level for users without an explicit assignment and the cutoff for both lists. An explicit assignment equal to the default stays in `users` and appears in neither list. | `--role-order` changes 0 to 5. Bob inherits 5 and can set the topic. Charlie keeps 0 and moves into Muted. Amber keeps 5 and leaves Privileged. Bob's desktop reads the new default and Synapse returns the original event content with only `users_default` changed. |
 | Send messages | `events_default`, 0 | Room. Minimum for message events without explicit levels. | [`--permission-defaults`](#inherited-and-explicit-permissions) raises 0 to 50 in Chatrix and restores 0 in Element. At 50, Bob can react at explicit 0 but needs a message exception to send Iris. Both clients omit this selector in Lab. |
-| Invite users | `invite`, 0 | Both. Who can invite or approve a request. | Gap. `--requests` checks approval at the existing level. |
+| Invite users | `invite`, 0 | Rooms and spaces. Who can invite. In a knock room this also controls Approve in People. | [`--invite-level`](#invite-users) changed **Invite people** in Chatrix and **Invite users** in Element. Both restored 41 after restart and invited at 29 with `kick` at 75. |
 | Change settings | `state_default`, 50 | Both. Minimum for state events without explicit levels. | [`--permission-defaults`](#inherited-and-explicit-permissions) raises 0 to 50. Synapse rejects the inherited topic write and accepts avatar state at explicit 0. Element's edit back to 0 leaves topic at 50. |
 | Remove users | `kick`, 50 | Both. Who can remove lower-powered members and deny knocks. Also required to unban. | `--unban-permissions` edits 50 to 0 and back in both clients. Alice sets 75 in Chatrix and Bob sees read-only 75. `--moderation` checks removal. |
 | Ban users | `ban`, 50 | Both. Who can ban lower-powered users and see Unban in Element. Synapse also checks `kick` and target power for unban. | `--unban-permissions` repeats both edits for `ban` independently and restores 50 after 75. `--moderation` checks banning and lifting a ban. |
@@ -479,6 +479,20 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Join Element Call calls | `events[org.matrix.msc3401.call.member]`, state | Room only. Send call membership. Same branding and generic label rule. | Gap. `--room-calls` checks membership writes through Voice & Video. |
 | Modify widgets | `events[im.vector.modular.widgets]`, state | Room only. Add, update or remove shared widgets. | [`--widget-level`](#modify-widgets) checks inheritance, restart and live changes between 39 and 51 for a level 50 member. |
 | Send *type* events | Other existing `events[type]` entries, no synthetic default row | Both. Sets a threshold for that literal event type, for both state and messages. | [`--permission-defaults`](#inherited-and-explicit-permissions) sets `org.example.flower` to 37 in Chatrix and 0 in Element. Bob's custom state writes in both targets and message writes in Garden fail at 37 and succeed at 0. |
+
+### Invite users
+
+[`scripts/test-synapse --invite-level`](../scripts/invite_level_journey.py) opened Garden, a v11 room, and Lab, a private space, on Bob's Chatrix and Element Desktop 1.12.25 devices on Synapse 1.166.0. The `pair-invite-{Garden,Lab}-{default,restart}.png` captures in `CHATRIX_TEST_ARTIFACTS` show Element on the left. Both windows used 1120 × 740, dark mode and Noto Sans at 1×.
+
+With `invite` absent, Element showed Default and Chatrix showed Member 0. Cancelling kept the power event ID. Chatrix changed only `invite` to 39. Both editors reopened at 39. Element's edit to 37 reached the open Chatrix list. Element also wrote eight missing event defaults in each target: topic, pinned events, space child, widgets and both call types at 50, plus reactions and redactions at 0. Both clients kept `kick` at 75, `org.example.flower` at 42 and the nested extension.
+
+Bob needed 50 to edit permissions. Demotion to 49 closed his Chatrix confirmation. With sync paused, confirming the stale choice sent no PUT. When Alice demoted him after each client's PUT had left the editor, Synapse returned `403 M_FORBIDDEN` and kept Alice's event. Element restored 39 and Chatrix showed read-only 37 after Refresh. Once Bob regained 50, Element's retry saved 37 and a fresh Chatrix review saved 41 once, including a tag Alice added during review.
+
+Both devices restarted at 41 without rewriting the event. Element saved explicit `invite: 0`. Chatrix then saved 29. After the [invitation checks](../scripts/invite_level_actions.py), Alice removed `invite` through the state API. Both editors returned to 0.
+
+At power 29 Bob invited Charlie in Chatrix and Fern in Element in both Garden and Lab. In **Garden > Room settings > People** with Ask to join enabled, he approved Mint in Element and Ivy in Chatrix. Deny stayed disabled. Synapse recorded Bob as sender of each `invite`. Raising the threshold to 30 with Chatrix sync paused blocked approval without a POST and kept Ivy's original knock ID.
+
+The same change blocked an open invitation form. When Alice raised the threshold during Charlie's profile lookup, Chatrix originally sent an invitation that Synapse refused. [Rust](../src/backend/people.rs) now checks power again after a profile lookup or invitation preference write. The proxy saw no invitation POST during either revocation in Garden or Lab. Restoring 29 let Bob retry once. `RoomDraft` and `Willow` stayed in the room and Mulberry thread composers.
 
 ### Notify everyone
 
