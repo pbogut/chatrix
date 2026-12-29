@@ -1179,6 +1179,7 @@ export default class Timeline extends View {
       this.editMentions.refreshEdit(edit);
     }
     if (this.target && (this.mode === "React" && !permissions()?.canReact
+        || (this.mode === "Pin" || this.mode === "Unpin") && !permissions()?.canPin
         || this.mode === "Vote" && !permissions()?.canVote)) {
       this.target = null;
     }

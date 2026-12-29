@@ -635,32 +635,54 @@ fn effect_commands_only_notify_for_selected_argument_tokens() {
     }
 }
 
-#[derive(Default, serde::Deserialize, serde::Serialize)]
+#[derive(Default, PartialEq, serde::Deserialize, serde::Serialize)]
 struct Pins {
     pinned: Vec<matrix_sdk::ruma::OwnedEventId>,
     #[serde(flatten)]
     extra: serde_json::Map<String, Value>,
 }
 
-impl Actor {
-    async fn writable_pins(&self, room_id: &str) -> Result<(&matrix_sdk::Room, Pins)> {
+async fn check_reaction_permission(room: &matrix_sdk::Room) -> Result<()> {
+    let (_, levels) = super::roles::read_levels(room).await?;
+    ensure!(
+        levels.user_can_send_message(
+            room.own_user_id(),
+            matrix_sdk::ruma::events::MessageLikeEventType::Reaction,
+        ),
+        "your role cannot send reactions"
+    );
+    Ok(())
+}
+
+impl Pins {
+    async fn read(room: &matrix_sdk::Room) -> Result<Self> {
         use matrix_sdk::ruma::{
             api::{client::state::get_state_event_for_key, error::ErrorKind},
             events::StateEventType,
         };
-        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to pin messages");
-        let room = self.timeline(room_id)?.room();
-        let (_, levels) = super::roles::read_levels(room).await?;
-        ensure!(levels.user_can_send_state(room.own_user_id(), StateEventType::RoomPinnedEvents),
-            "your role cannot change pinned messages");
         let request = get_state_event_for_key::v3::Request::new(
             room.room_id().to_owned(), StateEventType::RoomPinnedEvents, String::new(),
         );
-        let pins = match room.client().send(request).await {
-            Ok(r) => r.into_content().deserialize_as_unchecked()?,
-            Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => Pins::default(),
-            Err(e) => return Err(e.into()),
-        };
+        match room.client().send(request).await {
+            Ok(r) => Ok(r.into_content().deserialize_as_unchecked()?),
+            Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => Ok(Self::default()),
+            Err(e) => Err(e.into()),
+        }
+    }
+}
+
+impl Actor {
+    async fn writable_pins(&self, room_id: &str) -> Result<(&matrix_sdk::Room, Pins)> {
+        use matrix_sdk::ruma::events::StateEventType;
+        ensure!(!self.account.as_ref().context("sign in first")?.guest, "sign in to pin messages");
+        let room = self.timeline(room_id)?.room();
+        let pins = Pins::read(room).await?;
+        let (_, levels) = super::roles::read_levels(room).await?;
+        ensure!(levels.user_can_send_state(room.own_user_id(), StateEventType::RoomPinnedEvents),
+            "your role cannot change pinned messages");
+        // Another editor may have changed the list or its extensions during the power lookup.
+        ensure!(pins == Pins::read(room).await?,
+            "Pinned messages changed. Check the list and try again.");
         Ok((room, pins))
     }
 
@@ -914,13 +936,17 @@ impl Actor {
                             "reaction is no longer available");
                     }
                 } else {
-                    ensure!(
-                        room.power_levels().await?.user_can_send_message(
-                            room.own_user_id(),
-                            matrix_sdk::ruma::events::MessageLikeEventType::Reaction,
-                        ),
-                        "your role cannot send reactions"
-                    );
+                    check_reaction_permission(room).await?;
+                    // Another device may have added this reaction during the lookup.
+                    if let Some(target) = event.event_id() {
+                        ensure!(
+                            timeline.item_by_event_id(target).await.is_some_and(|item| {
+                                !item.reactions().get(&key)
+                                    .is_some_and(|users| users.contains_key(room.own_user_id()))
+                            }),
+                            "message or reaction changed; check the message again"
+                        );
+                    }
                 }
                 let added = timeline.toggle_reaction(&id, &key).await?;
                 if added && emojis::get(&key).is_some() {
@@ -1032,6 +1058,7 @@ impl Actor {
                 );
             }
             MessageAction::RetryReactions => {
+                check_reaction_permission(timeline.room()).await?;
                 for key in failed_reactions(event, timeline.room().own_user_id()) {
                     timeline.retry_send(&id, SendTarget::Reaction { key: key.clone() }).await?;
                 }

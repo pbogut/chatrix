@@ -10,9 +10,12 @@ import subprocess
 
 def run(alice, bob, api, until, server, cleanup):
     pending, release = Event(), Event()
+    refuse_levels = Event()
     redacting, release_redaction = Event(), Event()
     typing, redactions = [], []
     def intercept(path, body):
+        if refuse_levels.is_set() and not body and path.rstrip("/").endswith("/state/m.room.power_levels"):
+            return 403, {"errcode": "M_FORBIDDEN", "error": "Lookup refused"}
         if "/typing/" in path:
             typing.append(json.loads(body)["typing"])
         if "/send/m.reaction/" in path or "/send/m.room.message/" in path:
@@ -279,11 +282,24 @@ def run(alice, bob, api, until, server, cleanup):
         events = api(alice, path + "messages?dir=b&limit=60")["chunk"]
         return [e for e in events if e["type"] == "m.reaction"
                 and e["content"]["m.relates_to"] == {"rel_type":"m.annotation", "event_id":target, "key":"👍"}]
+
+    def failed_lookup(action, target):
+        pending.clear()
+        refuse_levels.set()
+        try:
+            bob.press_button(action)
+            bob.see("Lookup", left=800)
+            assert not pending.is_set() and not reacted(target)
+        finally:
+            refuse_levels.clear()
+
     for word, target, left, right in [("Orchard", reply, 800, None), ("Mulberry", thread, 440, 800)]:
         # Revoke permission after Bob's local permission check, before Synapse receives the send.
         pending.clear()
         release.clear()
         menu(word, left, right, "React")
+        if target == reply:
+            failed_lookup("React with thumbs up", target)
         bob.press_button("React with thumbs up")
         assert pending.wait(15)
         api(alice, path + "state/m.room.power_levels", "PUT", reaction_limit)
@@ -293,14 +309,22 @@ def run(alice, bob, api, until, server, cleanup):
         failed(True)
         menu(word, left, right, "Resend 1 reaction(s)", press=False)
         assert not reacted(target)
+        pending.clear()
+        bob.press_button("Resend 1 reaction(s)")
+        bob.see("cannot", left=left, right=right)
+        assert not pending.is_set() and not reacted(target)
         api(alice, path + "state/m.room.power_levels", "PUT", original)
+        if target == reply:
+            bob.button_bounds("React", 800, 1120)
+            failed_lookup("Resend 1 reaction(s)", target)
+            print("PASS: A failed permission lookup blocked both Add and Resend despite cached permission.", flush=True)
         bob.press_button("Resend 1 reaction(s)")
         until("peer received the reaction on " + word, lambda: len(reacted(target)) == 1)
         failed(False)
     assert len(reacted(reply)) == len(reacted(thread)) == 1
     bob.see("RoomQueueDraft", left=440, right=800)
     bob.see("Willow", left=800)
-    print("PASS: the peer received one thumbs up on Orchard and one on Mulberry after retrying each rejected reaction in its own menu. Both drafts survived.", flush=True)
+    print("PASS: Resend sent no PUT while revoked. After restoration the peer received one thumbs up on Orchard and one on Mulberry. Both drafts survived.", flush=True)
     print("PASS: failed room and thread sends lit the rail even in a muted room. A personal rail and restart retained the error. The badge reopened the failed room; cancel and successful retry cleared it, including rejected reactions.", flush=True)
 
     # Hold the message after upload. The thread should already have a local

@@ -1,12 +1,14 @@
 """Compare pin and reaction permissions on two devices in the same room."""
 import json
 import runpy
+from contextlib import contextmanager
 from threading import Event
 from urllib.parse import quote
 
 from playwright.sync_api import expect
 
 from devtools_journey import matrix
+from message_level_actions import chatrix_actions, element_actions
 from permission_defaults_journey import (
     BOB, OUTPUT, buttons, open_element_roles, open_roles, pair, review, row,
 )
@@ -49,6 +51,18 @@ def check(page, app, levels):
         expect(field(page, key, value)).to_be_enabled()
 
 
+def capture_levels(page, app, levels, stage):
+    app.click("Find", 26)
+    for key, name, default in ((PIN, "pins", "state_default"), (REACT, "reactions", "events_default")):
+        value = levels["events"].get(key, levels[default])
+        app.xdo("type", key)
+        app.button_bounds(row(LABEL[key], value, key not in levels["events"]))
+        field(page, key, value).evaluate("el => el.scrollIntoView({block:'center'})")
+        pair(page, app, f"{name}-{stage}")
+        app.xdo("key", "ctrl+a", "BackSpace")
+    check(page, app, levels)
+
+
 def element_save(page, bob, saved, levels, key, value, *, demote=None):
     control = field(page, key, levels["events"][key])
     if demote:
@@ -78,24 +92,49 @@ def element_save(page, bob, saved, levels, key, value, *, demote=None):
     return expected
 
 
-def run(alice, bob, server, root, until):
-    sync, release = Event(), Event()
-    sync.set()
-    release.set()
-    writes = []
+class MemberProxy:
+    def __init__(self, server, cleanup):
+        self.sync, self.release = Event(), Event()
+        self.reading = Event()
+        self.hold_read = None
+        self.sync.set()
+        self.release.set()
+        self.writes = []
+        self.actions = []
+        self.url = matrix_proxy(server, cleanup, self.intercept, edit_sync=self.delay_sync)
+        cleanup.callback(self.sync.set)
+        cleanup.callback(self.release.set)
 
-    def intercept(path, body):
+    def intercept(self, path, body):
+        if not body and self.hold_read and path.rstrip("/").endswith("/state/" + self.hold_read):
+            self.reading.set()
+            assert self.release.wait(45)
         if body and path.rstrip("/").endswith("/state/" + POWER):
-            writes.append(json.loads(body))
-            assert release.wait(45)
+            self.writes.append(json.loads(body))
+            assert self.release.wait(45)
+        if body and (path.rstrip("/").endswith("/state/" + PIN) or "/send/m.reaction/" in path):
+            self.actions.append(json.loads(body))
 
-    def delay_sync(_):
-        assert sync.wait(45)
+    def delay_sync(self, _):
+        assert self.sync.wait(45)
 
+    @contextmanager
+    def hold_get(self, key):
+        self.reading.clear()
+        self.release.clear()
+        self.hold_read = key
+        try:
+            yield
+        finally:
+            self.hold_read = None
+            self.release.set()
+
+
+def run(alice, bob, server, root, until):
     alice.login()
-    bob.login(server=matrix_proxy(server, bob.cleanup, intercept, edit_sync=delay_sync))
-    bob.cleanup.callback(sync.set)
-    bob.cleanup.callback(release.set)
+    proxy = MemberProxy(server, bob.cleanup)
+    bob.login(server=proxy.url)
+    sync, release, writes = proxy.sync, proxy.release, proxy.writes
     owner, member = (app.session()["session"] for app in (alice, bob))
     room = post(server, "createRoom", {"name": "Garden", "room_version": "11", "invite": [BOB]}, owner)["room_id"]
     post(server, "join/" + quote(room, safe=""), {}, member)
@@ -166,8 +205,7 @@ def run(alice, bob, server, root, until):
         current["events_default"] = 13
         first = put(current)
         check(page, bob, current)
-        field(page, PIN, 17).scroll_into_view_if_needed()
-        pair(page, bob, "message-levels-inherited")
+        capture_levels(page, bob, current, "inherited")
         for key, old in ((PIN, 17), (REACT, 13)):
             review(bob, LABEL[key], old, 0, inherited=True)
             bob.press_button("Cancel")
@@ -236,8 +274,7 @@ def run(alice, bob, server, root, until):
         permissions(bob)
         current = final["content"]
         check(page, bob, current)
-        field(page, PIN, 39).scroll_into_view_if_needed()
-        pair(page, bob, "message-levels-restart")
+        capture_levels(page, bob, current, "restart")
         assert not writes and saved()["event_id"] == final["event_id"]
         print("PASS: Both devices restored explicit 39/38 without rewriting the event.", flush=True)
         for key, value in ((PIN, 50), (REACT, 0)):
@@ -253,5 +290,10 @@ def run(alice, bob, server, root, until):
         assert saved()["content"] == current
         print("PASS: Element saved explicit 50/0. Owner removal restored independent inheritance "
               "at 17/13 in both editors.", flush=True)
+        page.get_by_role("button", name="Close dialog", exact=True).click()
+        bob.press_button("Back to chat")
+        return element_actions(page, server, owner, room, current)
 
-    capture(profile, OUTPUT, "--message-levels", resume_device=device, on_room=restored)
+    other = capture(profile, OUTPUT, "--message-levels", resume_device=device, on_room=restored)
+    permissions(alice)
+    chatrix_actions(alice, bob, server, room, other, proxy, until)

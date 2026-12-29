@@ -753,6 +753,7 @@ export default class Members extends View {
           this.editMentions.refreshEdit(edit);
         }
         if (this.threadMenu?.reacting && !room.canReact) this.threadMenu = null;
+        if (!room.canPin && (this.threadMenu?.prompt === "Pin" || this.threadMenu?.prompt === "Unpin")) this.threadMenu = null;
         if (this.threadMenu?.prompt === "Vote" && !room.canVote) this.threadMenu = null;
         const picker = this.reactionPicker.target && this.reactionPicker.render(
           rows.find(row => row.id === this.reactionPicker.target), room, colors);
