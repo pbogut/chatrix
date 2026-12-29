@@ -3596,7 +3596,7 @@ export default class Account extends View {
       }
     } else if (this.soundPage && this.editor) {
       content.child(button("back-notifications", "Back to notifications", cx => {
-        if (!this.busy) { this.soundPage = false; this.chosenSound = null; cx.notify(); }
+        if (!this.busy) { this.soundPage = false; this.chosenSound = null; this.error = ""; cx.notify(); }
       })).child(button("back-chat", "Back to chat", () => closeSettings()))
         .child(div().font_semibold().child("Room notification sound"));
       if (this.roomSound) content.child(statusLabel("Current sound: " + (this.roomSound.name || "Default")))
@@ -4445,7 +4445,7 @@ export default class Account extends View {
     }
     const message = this.busy || this.discoveryPage?.loading ? t("Working…") : (this.error || this.info || s.notice || "");
     if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.membership || this.rolesPage || this.sessionPage
-      || this.sidebar || this.notificationsPage || this.soundPage || this.preferences || this.security || this.about || this.labs || this.policyPage
+      || this.sidebar || this.notificationsPage || this.roomNotifications || this.preferences || this.security || this.about || this.labs || this.policyPage
       || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked(), cx);

@@ -153,6 +153,11 @@ def chatrix(alice, bob, dm, sample, writes, until, open_sound, hear):
     writes.reject = target
     bob.press_button("Reset")
     check(sample.name, saved, error="Settings refused")
+    bob.press_button("Back to notifications")
+    bob.button_bounds("Notification sound")
+    assert "Settings refused" not in bob.accessible_controls("--status")
+    bob.press_button("Notification sound")
+    check(sample.name, saved)
     writes.reject = None
     bob.press_button("Reset")
     check("Lute", KEEP)
