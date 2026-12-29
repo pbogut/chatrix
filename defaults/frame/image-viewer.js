@@ -4,6 +4,7 @@ import { imageViewer, saveViewerImage, viewImageInRoom, viewImageSender, imageMe
 
 export class ImageViewer {
   constructor(cx) {
+    this.background = cx.focus_handle();
     this.focus = cx.focus_handle();
     this.close = cx.focus_handle();
     this.focus.focus();
@@ -136,7 +137,7 @@ export class ImageViewer {
       .child(tool("close-image", "Close image", () => closeSettings(), "close").rounded(16).bg(field)
         .track_focus(canViewSender ? this.close : this.focus));
     return v_flex().size_full().bg(prefs.dark ? "#020203" : "#0d0d0d").text_color("#ffffff")
-      .key_context("ChatrixImageViewer")
+      .key_context("ChatrixImageViewer").track_focus(this.background).tab_stop(false)
       .on_action("image-next", () => canViewSender && this.close.is_focused() ? this.focus.focus() : window.focus_next())
       .on_action("image-prev", () => canViewSender && this.focus.is_focused() ? this.close.focus() : window.focus_prev())
       .on_action("save-image", (_, cx) => this.save(cx)).on_action("close-image", () => closeSettings())

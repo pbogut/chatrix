@@ -85,7 +85,8 @@ def run(app, server, until, open_element):
     app.press_button("Threads")
     app.click("Iris", left=800)
     app.xdo("mousemove", "--window", app.window, 25, 30)
-    regions = [(room_colors, "350x570+440+65"), (thread_colors, "300x500+810+100")]
+    # Short threads sit just above the composer. Include the whole reply image.
+    regions = [(room_colors, "350x570+440+65"), (thread_colors, "300x570+810+100")]
     def playback(playing, checks=regions):
         for colors, crop in checks:
             check_playback(app, until, playing, colors, crop)
@@ -174,8 +175,12 @@ def run(app, server, until, open_element):
     app.press_button("Open image: Clover")
     app.see("alice")
     app.press_button("View image in room")
-    caption = app.see("Clover", left=440, right=800)
-    crop = f"275x{caption['height']}+480+{caption['top']}"
-    assert any(app.color_area(color, crop) > 400 for color in [(225,230,236), (38,40,45)])
+    # The centered viewer title also reads "Clover". Wait for the room first.
+    app.button_bounds("Room info")
+    def highlighted():
+        caption = app.see("Clover", left=440, right=800)
+        crop = f"275x{caption['height']}+480+{caption['top']}"
+        return any(app.color_area(color, crop) > 400 for color in [(225,230,236), (38,40,45)])
+    until("timestamp highlighted Clover in the room", highlighted)
     app.see("IrisDraft", left=440)
     print("PASS: the thread image named its sender. Its timestamp opened and highlighted Clover in the main timeline beside the saved draft.", flush=True)

@@ -160,6 +160,11 @@ def chatrix(app, server, until, open_element):
                     lambda width: app.xdo("windowsize", app.window, width, 740),
                     lambda path: app.run("import", "-window", app.window, str(path)),
                     lambda *args: app.xdo("mousemove", "--window", app.window, *args), app.press_button, toolbar)
+            if theme == "light":
+                # The caption is not a button. It must not strand Escape outside the viewer.
+                until("wide viewer", lambda: app.button_bounds("Close image")[0] == 1072)
+                app.xdo("mousemove", "--window", app.window, 568, 31, "click", 1)
+                app.button_bounds("Close image")
             app.xdo("key", "Escape")
             until("Escape restored " + source, lambda: source in json.loads(app.accessible_controls("--focused")))
             app.press_button("Quick settings")

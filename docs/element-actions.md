@@ -106,7 +106,11 @@ Focus starts on the sender picture. Tab visits the timestamp, then all seven too
 
 Both clients held Elm's marker at 540,389 during wheel zoom. Drag moved it to 625,354. Clicking again restored fit. As in [ImageView.tsx](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/components/views/elements/ImageView.tsx), small pictures can enlarge to 2×. Rotating enlarged Elm right returned it to 120 × 200 with the marker at 572,381. Rotate left restored the original marker. Narrowing the window with Ash enlarged restored 120 × 200. Rotating fitted Fir gave Oak's landscape bounds.
 
-Chatrix uses an opaque frame. Its top-left pixel matches Element's dimmed room at `#020203` in dark and `#0d0d0d` in light. It keeps an accent focus ring, a numeric date and a caption without the byte count. Options returns to the originating message menu. `--gif-autoplay` exercises that menu and the timestamp in a thread. `--attachments`, `--guest` and `--avatar-commands` compare the saved original with the uploaded bytes after rotation. Public previews and profile pictures keep Download without the message actions.
+Chatrix uses an opaque frame. Its top-left pixel matches Element's dimmed room at `#020203` in dark and `#0d0d0d` in light. It keeps an accent focus ring, a numeric date and a caption without the byte count.
+
+Two differences on rotation or resize come from reading `setZoomAndRotation`, outside the measured cases. Chatrix centers a small picture when it fits again. Element keeps the previous pan offset. For an enlarged large picture, Chatrix keeps zoom at least as high as the new fit so Zoom out cannot make it bigger. Element can retain a zoom below that minimum.
+
+Options returns to the originating message menu. `--gif-autoplay` exercises that menu and the timestamp in a thread. `--attachments`, `--guest` and `--avatar-commands` compare the saved original with the uploaded bytes after rotation. Public previews and profile pictures keep Download without the message actions. Chatrix sets initial focus to Close for these viewers. The tests do not check their Tab order.
 
 ### Long room rows
 
