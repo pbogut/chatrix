@@ -5035,9 +5035,13 @@ with ExitStack() as cleanup:
         archive()
         bob.xdo("key", "ctrl+comma")
         bob.click("Notifications", buttons=True)
-        def test_notification():
+        def test_notification(expected_error=None):
             bob.xdo("mousemove", "--window", bob.window, 550, 540, "click", "--repeat", 15, 5)
             bob.click("Test", buttons=True)
+            if expected_error:
+                # Errors appear under the heading, above the scrolled Test button.
+                until(expected_error, lambda: expected_error in bob.accessible_controls("--status"))
+                top()
         position = bob.selected()
         previous = notices()
         bob.audio_capture.unlink(missing_ok=True)
@@ -5057,7 +5061,7 @@ with ExitStack() as cleanup:
         assert count() == 0
         toggle("Audible")
         bob.audio_capture.unlink(missing_ok=True)
-        test_notification()
+        test_notification("desktop banners and sound are both off")
         bob.see("both")
         assert count() == 0 and not bob.audio_capture.exists()
         toggle("Desktop")
@@ -5067,7 +5071,7 @@ with ExitStack() as cleanup:
         toggle("Audible")
         laptop.press_button("Session notifications: on")
         until("receiver silenced for the test", lambda: device_settings(device)["is_silenced"])
-        test_notification()
+        test_notification("notifications are off for this session")
         bob.see("session")
         assert count() == 0 and not bob.audio_capture.exists()
         laptop.press_button("Session notifications: off")
@@ -5077,7 +5081,7 @@ with ExitStack() as cleanup:
         bob.click("on", buttons=True)
         until("account muted before testing", lambda: api(bob, push + "override/.m.rule.master")["enabled"])
         bob.audio_capture.unlink(missing_ok=True)
-        test_notification()
+        test_notification("account notifications are off")
         bob.see("off")
         assert count() == 0 and not bob.audio_capture.exists()
         print("PASS: Test notification produced an OS banner and recorded tone without sending a Matrix event. Muting the account stopped both.", flush=True)
