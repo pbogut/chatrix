@@ -98,6 +98,14 @@ Both buttons measure 24 × 24 px, with their left edges 72 and 44 px from the ri
 
 Element announces "12 unread mentions" for Rosalind. Chatrix announces "12 unread notifications, including 1 mention". Both keep the full name available when only a few letters fit. Chatrix includes the chat name in both action labels. `--previews` checks concealed spoilers in the row and its tooltip.
 
+#### How Element reopens the list
+
+Element Desktop 1.12.25 uses [200 to 370 px limits](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/components/structures/LoggedInView.tsx#L700-L716). [ResizerViewModel](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/viewmodels/structures/ResizerViewModel.ts) saves whole percentages on the device. A grip click requests the saved percentage or 100% on a fresh device. Enter uses the last expanded share remembered by [react-resizable-panels 4.12.2](https://github.com/bvaughn/react-resizable-panels/blob/4.12.2/lib/global/event-handlers/onDocumentKeyDown.ts). [Window resizing](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/viewmodels/structures/auto-collapse/behaviours/CollapseOnWindowResizeBehaviour.ts) collapses the list at 768 px or below.
+
+At 1120 px, End after a manual resize saved 35%. The minimum was 200 of 1050 px. Rounding down to 19% hit the minimum again and left the previous setting intact. A drag to 262.5 px saved 25%. At 640 px, both saved percentages fell below the minimum. The grip left 558 px for the two panels. Element rounded 200 of 558 to 36%, giving 200.875 px. After the 50 ms debounce the grip became a border, leaving 570 px. The row settled at 205.203 px. With no saved size, the same steps gave 66%, first 368.28 px and then 376.20 px.
+
+The earlier 204.3 px capture came from clicking while [UIStore](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/stores/UIStore.ts) still marked the window as resizing. Element skipped rounding and kept 35.842% even after that one-second interval ended. `--room-rows` waits for the interval to **end before clicking**, then checks the separator, percentage, device value and painted row.
+
 ### Conditional slash commands
 
 The [command registry][commands] assigns commands to room or thread composers. `/help` should list commands that the current composer can use. The following entries have separate prerequisites or acceptance checks.

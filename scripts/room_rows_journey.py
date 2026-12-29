@@ -11,11 +11,49 @@ SENDER = "Christopher Evergreen from the exhibition committee"
 APPEARANCES = ("dark-comfortable", "dark-compact", "light-compact", "light-comfortable")
 
 
+def element_window(page, width):
+    page.set_viewport_size({"width": width, "height": 740})
+    # ResizerViewModel ignores percentage rounding and setting writes during
+    # UIStore's resize interval. The grip can already be visible then.
+    page.wait_for_function("""width => window.mxUIStore.windowWidth === width &&
+        !window.mxUIStore.isWindowBeingResized""", arg=width)
+
+
+def element_panel(separator, label, percent, saved):
+    from playwright.sync_api import expect
+    # The 50 ms debounce changes the separator's own width after flex layout.
+    expect(separator).to_have_attribute("data-separator-type", "bar" if percent == 0 else "border")
+    panel, available, flex, stored = separator.evaluate("""s => {
+        const panel = s.previousElementSibling.getBoundingClientRect();
+        return [panel.width, innerWidth - panel.x - s.offsetWidth,
+                Number(s.previousElementSibling.style.flexGrow),
+                JSON.parse(localStorage.mx_local_settings)["RoomList.panelSize"]];
+    }""")
+    print("Element divider", label, panel, "of", available, "percent", flex, "saved", stored, flush=True)
+    assert stored == saved, label
+    if percent is None:
+        # calculateAvailableGroupSize sums two rounded offsetWidths.
+        # Two half pixels can round up together at the last window resize.
+        assert min(abs(flex - 20000 / n) for n in (available, available + 1)) < .001
+    else:
+        assert abs(flex - percent) < .001, label
+    assert abs(panel - available * flex / 100) < .02, label
+
+
+def element_drag(page, separator, delta):
+    box = separator.bounding_box()
+    x = box["x"] + box["width"] / 2
+    page.mouse.move(x, 350)
+    page.mouse.down()
+    page.mouse.move(x + delta, 350, steps=6)
+    page.mouse.up()
+
+
 def element_sizes(page, appearance):
     from playwright.sync_api import expect
     separator = page.locator(".mx_Separator").first
+    element_window(page, 1120)
     if appearance != APPEARANCES[0]:
-        page.set_viewport_size({"width": 1120, "height": 740})
         separator.press("End")
         page.get_by_role("button", name="User menu").first.click()
         page.get_by_role("menuitem", name="All settings", exact=True).click()
@@ -30,19 +68,73 @@ def element_sizes(page, appearance):
             expect(control).to_be_checked(checked=appearance.endswith("compact"))
         page.keyboard.press("Escape")
     yield "default"
+    if appearance == APPEARANCES[0]:
+        # A fresh device has no panelSize. A click requests 100%, then
+        # Element clamps to the maximum and rounds to a whole percentage.
+        element_window(page, 640)
+        element_panel(separator, "fresh", 0, None)
+        separator.click()
+        element_panel(separator, "fresh click", 66, 66)
+        element_window(page, 1120)
+    separator.press("ArrowLeft")
+    separator.press("End")
+    element_panel(separator, "manual maximum", 35, 35)
     separator.press("Home")
-    expect(separator).to_have_attribute("data-separator-type", "bar")
+    element_panel(separator, "Home", 0, 35)
     separator.press("ArrowRight")
-    expect(separator).to_have_attribute("data-separator-type", "border")
+    # The rounded 19% would be below 200 px. Element keeps the previous
+    # integer setting when the layout remains at the fractional limit.
+    element_panel(separator, "manual minimum", None, 35)
     yield "minimum"
     if appearance.startswith("dark"):
         separator.press("End")
-        page.wait_for_function("document.querySelector('.mx_RoomListItemView')?.offsetWidth >= 367")
-    page.set_viewport_size({"width": 640, "height": 740})
-    expect(separator).to_have_attribute("data-separator-type", "bar")
+        element_panel(separator, "End", 35, 35)
+    element_window(page, 640)
+    element_panel(separator, "auto collapse", 0, 35)
     separator.click()
-    expect(separator).to_have_attribute("data-separator-type", "border")
+    element_panel(separator, appearance + " click", 36, 36)
     yield "reopened"
+    if appearance.endswith("comfortable"):
+        element_window(page, 1120)
+        separator.press("End")
+        element_drag(page, separator, -100)
+        element_panel(separator, "intermediate", 25, 25)
+        element_window(page, 640)
+        element_panel(separator, "intermediate collapsed", 0, 25)
+        separator.press("Enter")
+        element_panel(separator, "Enter", 36, 36)
+        separator.press("ArrowRight")
+        element_panel(separator, "Right", 41, 41)
+        separator.press("ArrowLeft")
+        element_drag(page, separator, 67)
+        element_panel(separator, "drag", 48, 48)
+        separator.press("Enter")
+        element_panel(separator, "temporary collapse", 0, 48)
+        separator.click()
+        element_panel(separator, "reopen drag", 48, 48)
+        element_window(page, 1120)
+        # Enter restores the expanded share at collapse, not the setting
+        # that a grip click reads. Widening preserved pixels, reducing it.
+        element_window(page, 640)
+        element_panel(separator, "remembered drag", 0, 48)
+        separator.press("Enter")
+        element_panel(separator, "Enter after widening", 36, 36)
+        element_window(page, 1120)
+        separator.press("End")
+        element_panel(separator, "wide End", 35, 35)
+        element_window(page, 769)
+        expect(separator).to_have_attribute("data-separator-type", "border")
+        element_window(page, 768)
+        element_panel(separator, "breakpoint", 0, 35)
+        separator.click()
+        element_panel(separator, "breakpoint click", 35, 35)
+        if appearance == APPEARANCES[-1]:
+            separator.press("Home")
+            element_panel(separator, "collapsed", 0, 35)
+            lab = page.locator('.mx_SpaceButton[aria-label="Lab"]')
+            lab.click()
+            expect(lab).to_have_class(re.compile("mx_SpaceButton_active"))
+            element_panel(separator, "Lab", 0, 35)
 
 
 def chatrix_sizes(app, until, appearance):
@@ -229,7 +321,9 @@ def element(page, output):
                     if size == "default":
                         assert 367 <= box["width"] <= 370, box
                     elif size == "minimum":
-                        assert box["width"] == 200, box
+                        assert abs(box["width"] - 200) < .25, box
+                    else:
+                        assert abs(box["width"] - (640 - box["x"] - 1) * .36) < .02, box
                     if state == "idle":
                         decoration = row.get_by_test_id("notification-decoration")
                         expect(decoration).to_have_text("12" if name == DM else "11")
