@@ -964,6 +964,13 @@ impl ChatWindow {
         // Ctrl+/ can start inside a dialog. Keep its input and focus handles
         // alive until the shortcut list closes or the dialog loses its target.
         let shortcuts = matches!(self.frame_page, bridge::FramePage::Keyboard);
+        // Focus may have moved while /event was in flight. Let history
+        // select the inspected version before saving the return handle.
+        if version_source && self.frame.is_none()
+            && let Some(dialog) = self.dialog.as_ref().filter(|d| d.name == "edits")
+        {
+            ShellRoot::dispatch_root_action(&dialog.panel.root, "focus-inspected-version", window, cx);
+        }
         self.runtime.set_focus_enabled(!shortcuts && !version_source);
         let keep_dialog = version_source || guest_picker || shortcuts;
         if self.device.is_empty() || !matches!(self.frame_page, bridge::FramePage::Chat) {

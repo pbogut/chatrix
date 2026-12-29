@@ -31,7 +31,7 @@ export default class EditHistory extends View {
         for (const version of versions) {
           if (seen.has(version.eventId)) continue;
           seen.add(version.eventId);
-          if (page.canRemove && !version.original) version.remove = cx.focus_handle();
+          if (!version.original) version.remove = cx.focus_handle();
           if (page.developerMode) version.source = cx.focus_handle();
           page.versions.push(version);
         }
@@ -80,8 +80,10 @@ export default class EditHistory extends View {
         } catch (error) {
           if (this.page !== page) return;
           page.removing = false;
-          page.removeError = String(error);
-          this.cancelFocus.focus();
+          if (page.confirm === version) {
+            page.removeError = String(error);
+            this.cancelFocus.focus();
+          }
         }
         cx.notify();
       });
@@ -105,6 +107,7 @@ export default class EditHistory extends View {
   inspect(page, version, cx) {
     if (page.inspecting) return;
     version.source.focus();
+    page.inspected = version;
     page.inspecting = true;
     page.sourceError = "";
     cx.spawn(async cx => {
@@ -121,20 +124,34 @@ export default class EditHistory extends View {
     const target = messageEditsTarget();
     if (!target) return div();
     const {colors, fontDelta, language, developerMode} = presentation(), t = translator(language);
-    const key = JSON.stringify([target, developerMode]);
+    // A change in removal rights leaves the versions and source request valid.
+    const {canRemove, ...identity} = target;
+    const key = JSON.stringify([identity, developerMode]);
     if (this.page?.key !== key) {
-      this.page = {...target, developerMode, key, versions:[], next:null};
+      this.page = {...identity, developerMode, key, versions:[], next:null};
     }
     const page = this.page, more = !page.loading && !!(page.error || page.next);
+    if (!canRemove && (page.confirm || page.versions.some(v => v.remove?.is_focused()))) {
+      page.confirm = null;
+      page.removeError = "";
+      this.closeFocus.focus();
+    }
     const jump = (index, cx) => { this.scroll.scroll_to_item(index); cx.notify(); };
     const overlay = v_flex().size_full().items_center().justify_center().px(8)
+      .on_action("focus-inspected-version", (_, cx) => {
+        const version = page.inspected;
+        if (!version || page.confirm || version.source.is_focused()) return;
+        version.source.focus();
+        jump(page.versions.indexOf(version), cx);
+      })
       .on_action("focus-overlay", () => (page.confirm ? this.cancelFocus : this.closeFocus).focus());
     if (page.confirm) return overlay.child(this.confirm(page, colors, t));
+    const showRemove = canRemove && !page.removing;
     const cycle = (direction, cx) => {
       const stops = [this.closeFocus];
       if (more) stops.push(this.moreFocus);
       for (const v of page.versions) {
-        if (v.remove) stops.push(v.remove);
+        if (showRemove && v.remove) stops.push(v.remove);
         if (v.source) stops.push(v.source);
       }
       const i = stops.findIndex(f => f.is_focused());
@@ -195,7 +212,7 @@ export default class EditHistory extends View {
                     .text_size(15 + fontDelta).text_color(colors.text)
                   : div().line_height(`${22 + fontDelta}px`).child(version.body)))
               .when(version.original, el => el.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(t("Original"))))
-              .when(!!version.remove, el => el.child(action("remove-", t("Remove edit at {time}", {time:time?.clock || ""}),
+              .when(showRemove && !!version.remove, el => el.child(action("remove-", t("Remove edit at {time}", {time:time?.clock || ""}),
                 "Remove", version.remove, cx => {
                   page.confirm = version;
                   this.cancelFocus.focus();

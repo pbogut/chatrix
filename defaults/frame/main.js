@@ -2016,6 +2016,11 @@ export default class Account extends View {
     if (this.source) {
       const source = this.source;
       if (this.editContent) {
+        const backToSource = () => {
+          this.editContent = null;
+          this.error = "";
+          this.settingsBack.focus();
+        };
         return v_flex().id("edit-source").size_full().overflow_y_scrollbar().p(16).gap(8).bg(c.panel).text_color(c.text)
           .child(div().font_semibold().child("Edit event source"))
           .child(label("Room: " + source.room))
@@ -2029,12 +2034,12 @@ export default class Account extends View {
             cx.spawn(async cx => {
               try {
                 this.sentSource = await sendSourceEdit(this.editType.value(), this.editStateKey?.value() ?? null, this.editContent.value());
-                this.editContent = null;
+                backToSource();
               } catch (e) { this.error = String(e); }
               this.busy = false; cx.notify();
             });
           }).disabled(!!this.busy))
-          .child(button("cancel-source-edit", "Back to source", cx => { this.editContent = null; this.error = ""; cx.notify(); }).disabled(!!this.busy))
+          .child(button("cancel-source-edit", "Back to source", cx => { backToSource(); cx.notify(); }).disabled(!!this.busy))
           .when(!!this.error, el => el.child(label(this.error)));
       }
       const copy = (name, value) => button("copy-" + name, "Copy " + name, cx => cx.write_to_clipboard(value));

@@ -84,6 +84,12 @@ def run(alice, bob, until, server):
     def content_field(app):
         app.click("content", dy=38)
         app.xdo("key", "ctrl+a")
+
+    def escape_after_edit():
+        until("Close focused after editing", lambda: "Close" in json.loads(bob.accessible_controls("--focused")))
+        bob.xdo("key", "Escape")
+        until("left source viewer", lambda: "Copy event ID" not in json.loads(bob.accessible_controls()))
+
     menu(bob, "Clementine", "View source")
     bob.press_button("Edit source")
     content_field(bob)
@@ -95,14 +101,16 @@ def run(alice, bob, until, server):
     bob.press_button("Send event")
     bob.see("Invalid")
     bob.press_button("Back to source")
+    escape_after_edit()
     alice.see("Clementine", left=440)
+    menu(bob, "Clementine", "View source")
     bob.press_button("Edit source")
     content_field(bob)
     replacement["body"] = " * Mandarin"
     replacement["m.new_content"].update(body="Mandarin", format="org.matrix.custom.html", formatted_body="<b>Mandarin</b>")
     bob.xdo("type", json.dumps(replacement))
     bob.press_button("Send event")
-    bob.press_button("Close")
+    escape_after_edit()
     second, edit = read_encrypted("Mandarin")
     assert edit["m.new_content"]["formatted_body"] == "<b>Mandarin</b>" and edit["m.relates_to"]["event_id"] == first
     print("PASS: the sender's source editor rejected invalid JSON. Its replacement targeted the original event, and the peer decrypted the new formatted content. The peer had no Edit source action.", flush=True)
@@ -129,6 +137,20 @@ def run(alice, bob, until, server):
             until("history reloaded without source actions", history_without_source)
     developer(True)
     held = middle
+    alice.focus_button("View source of edit 2")
+    alice.xdo("key", "Return")
+    assert pending.wait(10)
+    alice.xdo("key", "Tab")
+    until("tabbed to original while waiting", lambda:
+          "View source of original message" in json.loads(alice.accessible_controls("--focused")))
+    release.set()
+    assert copy("event ID") == middle
+    alice.press_button("Close")
+    until("returned to requested edit after Tab", lambda:
+          "View source of edit 2" in json.loads(alice.accessible_controls("--focused")))
+    print("PASS: Close returned to Clementine after Tab moved focus during its source request.", flush=True)
+    pending.clear()
+    release.clear()
     alice.press_button("View source of edit 2")
     assert pending.wait(10)
     developer(False)
