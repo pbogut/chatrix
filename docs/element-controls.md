@@ -432,7 +432,7 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Change topic / Change description | `events[m.room.topic]`, state | Both. Edit the room topic or space description. | [`--roles`](../scripts/test-window.py#L2771) checks that the key is absent, finds inherited 50, writes 0, verifies Bob can set Lilac and sets an explicit 50. [`--addresses`](../scripts/space_addresses_journey.py) changes Lab's inherited 50 to 0. Bob can open settings while the address threshold stays at 50. |
 | Upgrade the room | `events[m.room.tombstone]`, state | Room only. Publish the replacement pointer. | Gap. `--upgrade` checks owner and member access. |
 | Enable room encryption | `events[m.room.encryption]`, state | Unencrypted room only. Who can enable encryption permanently. | Gap. `--room-settings` tests enabling as owner. |
-| Change server ACLs | `events[m.room.server_acl]`, state | Room only. Who can change the server allow and deny lists. | Gap: verify an authorised and a rejected ACL change. |
+| Change server ACLs | `events[m.room.server_acl]`, state | Room only. Who can change the server allow and deny lists. | [`--acl-level`](#change-server-acls) edits the threshold in both clients. Synapse accepted five ACL changes at the required level and rejected each attempt one level below. |
 | Manage pinned events | `events[m.room.pinned_events]`, state | Room only. Who can pin or unpin. | Gap. `--polls` grants pin power through the server and checks the menu. |
 | Send reactions | `events[m.reaction]`, message | Room only. Who may add a reaction. | Gap. `--roles` changes this via server state and checks React disappears. |
 | Remove messages sent by me | `events[m.room.redaction]`, message | Room only. Minimum for sending any redaction. This level alone governs your own messages. | [Redaction checks](#removing-your-own-and-other-peoples-messages) raise 0 to 50 with `redact` at 50, then restore 0 with `redact` at 0. |
@@ -452,6 +452,28 @@ At level 50, Bob entered 37 in Element. Enter saved immediately and Alice's list
 Demoting Bob to 36 while Element's next PUT was in flight produced `403 M_FORBIDDEN`. After dismissing the error he saw 37 disabled and his Chatrix picker lost `@room`. Restoring 50 brought it back. Retrying in Element saved 41.
 
 With Chatrix sync held, demotion before **Confirm change** stopped the proposed 43 before PUT. Demotion after submission produced a real Synapse 403. Both times the demotion event stayed current and **Refresh** showed read-only 41 before sync resumed. After promotion Bob reviewed 43 again. The single successful retry kept a newer sibling value of 28 and both `lime` and `mint` in the extension. Both clients restarted on the same devices, showed 43 and offered `@room` without rewriting the power event.
+
+### Change server ACLs
+
+[`scripts/test-synapse --acl-level`](../scripts/acl_level_journey.py) compared Chatrix and Element Desktop 1.12.25 on Synapse 1.166.0. Both showed **Change server ACLs** in Garden, a v11 room. In Lab, Bob could edit **Change settings** but neither client showed the ACL selector, even with an explicit level of 31 in the space.
+
+Alice cancelled a change to 0 in Chatrix. The power event ID stayed the same. Confirming 50 wrote an explicit override equal to `state_default`. Lowering the default to 0 left both selectors at 50. Alice then saved 39 in Chatrix and Bob entered 37 in Element. Each open list followed the other client's edit.
+
+Bob sent distinct `m.room.server_acl` state events with an empty state key through the local Matrix API. Each allowed `*` and IP literals and denied only a reserved `.invalid` hostname. Alice read back Bob's event ID, sender and content. After every `403 M_FORBIDDEN`, the accepted ID and content remained current.
+
+| Garden threshold | Bob's level accepted | Bob's level rejected |
+|---|---:|---:|
+| Inherited 50 | 50 | 49 |
+| Explicit 50 after lowering `state_default` | 50 | 49 |
+| Chatrix saved 39 | 39 | 38 |
+| Element saved 37 | 37 | 36 |
+| Chatrix saved 41, both clients restarted | 41 | 40 |
+
+With Chatrix sync held, Alice demoted Bob from 50 to 49 before he confirmed 41. Element disabled the selector and Chatrix sent no power PUT. Demotion while the next PUT was in flight produced a Synapse 403. Both times **Refresh** showed read-only 37. After promotion, Bob saved 41 once and kept a newer nested `org.example.keep` value.
+
+Chatrix changed only the ACL threshold. Element's first save also filled the [same eight missing event defaults](#notify-everyone), all at 0 here. Both preserved `org.example.flower` at 42. Both clients restarted on the same devices and showed 41 without rewriting the power event. See `pair-acl-inherited.png` and `pair-acl-restart.png` in `CHATRIX_TEST_ARTIFACTS`.
+
+Neither selector offers to remove the override. Entering 0 in Element matched the default but kept an explicit 0. When Alice removed the key through the API, Chatrix marked 0 inherited. Both selectors then followed `state_default` back to 50.
 
 ### Modify widgets
 
