@@ -631,7 +631,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Password", 30)
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
-        if sys.argv[1:] in (["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"], ["--notify-level"], ["--widget-level"]):
+        if sys.argv[1:] in (["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"], ["--acl-level"], ["--notify-level"], ["--widget-level"]):
             # The sections announcement can obscure the workshop title.
             self.button_bounds("Room info: Encrypted workshop")
         else:
@@ -1675,6 +1675,10 @@ with ExitStack() as cleanup:
         sys.exit(0)
     elif sys.argv[1:] == ["--permission-defaults"]:
         from permission_defaults_journey import run
+        run(alice, Desktop("bob", root, cleanup), SERVER, root, until)
+        sys.exit(0)
+    elif sys.argv[1:] == ["--acl-level"]:
+        from acl_level_journey import run
         run(alice, Desktop("bob", root, cleanup), SERVER, root, until)
         sys.exit(0)
     elif sys.argv[1:] == ["--widget-level"]:
