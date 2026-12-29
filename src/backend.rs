@@ -363,6 +363,7 @@ pub struct State {
     pub(crate) search_crawl: search::CrawlProgress,
     pub crawler_delay_ms: Option<u32>,
     pub search_storage_error: Option<String>,
+    pub search_reset_id: Option<String>,
     pub identity_server: Option<String>,
     dehydration_envelope: Option<Value>,
     dehydration_error: String,
@@ -1104,6 +1105,7 @@ pub enum Command {
     RecipientSettings(String),
     TrustedRecipientsOnly(Option<bool>),
     SearchStorage(bool),
+    ResetSearchIndex(String),
     EventIndexing(Option<bool>),
     SearchIndexStats,
     CrawlerDelay(Option<u32>),
@@ -2040,6 +2042,8 @@ impl Actor {
             s.persistent_search = account.persistent_search;
             s.event_indexing = account.event_indexing;
             s.search_storage_error.clone_from(&account.search_error);
+            s.search_reset_id = account.can_reset_search_index()
+                .then(|| matrix_sdk::ruma::TransactionId::new().to_string());
             s.push_rules = stored_rules.map(|content| content.global);
             s.show_labs_settings = self.deployment.show_labs_settings;
             s.video_rooms_config = self.deployment.feature_override("feature_video_rooms");
@@ -4147,13 +4151,23 @@ impl Actor {
                     self.handle.edit(|s| s.restart_requested = true);
                 }
             }
+            Command::ResetSearchIndex(id) => {
+                ensure!(self.handle.state.read().unwrap().search_reset_id.as_ref() == Some(&id),
+                    "The search index changed. Reopen Security & Privacy.");
+                account.reset_search_index().await?;
+                self.handle.edit(|s| {
+                    s.search_reset_id = None;
+                    s.restart_requested = true;
+                });
+            }
             Command::SearchIndexStats => {
                 ensure!(account.persistent_search, "enable the encrypted search index first");
                 let rooms = client.joined_rooms().into_iter()
                     .map(|r| r.room_id().to_owned()).collect::<Vec<_>>();
                 let index = client.search_index();
                 return Ok(json!({
-                    "messages":index.indexed_messages(&rooms).await?,
+                    "messages":index.indexed_messages(&rooms).await.map_err(|_|
+                        anyhow::anyhow!("Could not read the search index. Restart Chatrix to check it."))?,
                     "bytes":index.size(),
                 }));
             }

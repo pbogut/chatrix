@@ -1,7 +1,13 @@
-use std::{fs, io::ErrorKind, path::Path};
+use std::{
+    fs,
+    io::{ErrorKind, Write},
+    path::Path,
+    time::SystemTime,
+};
 
 use anyhow::{Context, Result, ensure};
 use matrix_sdk::search_index::{SearchIndex, SearchIndexStoreKind};
+use tempfile::NamedTempFile;
 
 use crate::config::write_file;
 
@@ -95,16 +101,89 @@ fn open_index(store: &Path) -> Result<Option<SearchIndexStoreKind>> {
 pub(super) fn configure(store: &Path, enabled: bool) -> Result<()> {
     let key_path = store.join(KEY);
     if enabled {
-        // Never reuse data left behind by an interrupted removal.
-        remove_index(store)?;
-        let mut key = zeroize::Zeroizing::new([0; 32]);
-        getrandom::fill(key.as_mut()).context("generating a device search key")?;
-        write_file(&key_path, key.as_ref())
+        ensure!(open_index(store)?.is_none(), "search storage changed");
+        new_key(store)?.persist_noclobber(key_path)?;
+        Ok(())
     } else {
         // Writers may still be active. Record explicit removal for next startup.
-        write_file(&store.join(REMOVE), b"")?;
-        remove_file(&key_path)
+        let marker = store.join(REMOVE);
+        write_file(&marker, b"")?;
+        if let Err(error) = remove_file(&key_path) {
+            remove_file(&marker)?;
+            return Err(error);
+        }
+        Ok(())
     }
+}
+
+#[derive(Clone, PartialEq)]
+struct Entry {
+    kind: fs::FileType,
+    modified: SystemTime,
+    len: u64,
+    #[cfg(unix)]
+    identity: (u64, u64),
+}
+
+fn entry(path: &Path) -> Result<Option<Entry>> {
+    let meta = match path.symlink_metadata() {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        result => result?,
+    };
+    Ok(Some(Entry {
+        kind: meta.file_type(),
+        modified: meta.modified()?,
+        len: meta.len(),
+        #[cfg(unix)]
+        identity: {
+            use std::os::unix::fs::MetadataExt;
+            (meta.dev(), meta.ino())
+        },
+    }))
+}
+
+// Keep filesystem details in Rust. Replacing either entry while confirmation
+// is open requires a fresh startup check, even if the new pair also fails.
+#[derive(Clone, PartialEq)]
+pub(super) struct FailedIndex {
+    key: Option<Entry>,
+    index: Option<Entry>,
+}
+
+impl FailedIndex {
+    pub(super) fn capture(store: &Path) -> Result<Self> {
+        ensure!(store.symlink_metadata()?.is_dir() && !store.join(REMOVE).try_exists()?);
+        Ok(Self {
+            key: entry(&store.join(KEY))?,
+            index: entry(&store.join(DIRECTORY))?,
+        })
+    }
+
+    pub(super) fn reset(&self, store: &Path, expected: Option<bool>) -> Result<()> {
+        ensure!(
+            expected != Some(false)
+                && choice(store)? == expected
+                && Self::capture(store)? == *self
+                && self.key.as_ref().is_none_or(|key| key.kind.is_file())
+                && open_index(store).is_err(),
+            "search storage changed"
+        );
+        // Stage and sync the replacement first. Keep the old key if removing
+        // the failed index is denied, and never reuse a stale reindex marker.
+        let key = new_key(store)?;
+        remove_index(store)?;
+        key.persist(store.join(KEY))?;
+        Ok(())
+    }
+}
+
+fn new_key(store: &Path) -> Result<NamedTempFile> {
+    let mut key = zeroize::Zeroizing::new([0; 32]);
+    getrandom::fill(key.as_mut()).context("generating a device search key")?;
+    let mut file = NamedTempFile::new_in(store)?;
+    file.write_all(key.as_ref())?;
+    file.as_file().sync_all()?;
+    Ok(file)
 }
 
 #[cfg(test)]
@@ -148,8 +227,98 @@ mod tests {
         assert!(restore(store).is_err());
         assert_eq!(fs::read(&index)?, b"obstructed directory");
         configure(store, false)?;
+        assert!(FailedIndex::capture(store).is_err());
         assert!(restore(store)?.is_none());
         assert!(!index.exists() && !store.join(KEY).exists() && !store.join(REMOVE).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn reset_rechecks_the_choice_and_only_changes_this_failed_store() -> Result<()> {
+        let profile = tempfile::tempdir()?;
+        let store = profile.path().join("device-alice");
+        let other = profile.path().join("device-bob");
+        fs::create_dir_all(store.join(DIRECTORY))?;
+        fs::create_dir_all(other.join(DIRECTORY))?;
+        let kept = [
+            other.join(DIRECTORY).join("meta.json"),
+            other.join(KEY),
+            store.join("crypto.sqlite3"),
+            store.join("draft"),
+        ];
+        for path in &kept {
+            fs::write(path, b"keep")?;
+        }
+        let bad = store.join(KEY);
+        fs::write(&bad, b"broken")?;
+        let marker = store.join(DIRECTORY).join("reindexed-v1");
+        fs::write(&marker, b"")?;
+        let failed = FailedIndex::capture(&store)?;
+        set_choice(&store, Some(false))?;
+        assert!(failed.reset(&store, Some(false)).is_err());
+        assert!(failed.reset(&store, None).is_err());
+        set_choice(&store, Some(true))?;
+        assert!(failed.reset(&store, None).is_err());
+        assert!(configure(&store, true).is_err());
+        assert!(marker.exists() && fs::read(&bad)? == b"broken");
+        failed.reset(&store, Some(true))?;
+        assert_eq!(choice(&store)?, Some(true));
+        assert!(!marker.exists() && restore(&store)?.is_some());
+        let key = fs::read(&bad)?;
+        assert!(failed.reset(&store, Some(true)).is_err());
+        assert!(fs::read(&bad)? == key);
+        for path in &kept {
+            assert_eq!(fs::read(path)?, b"keep");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn obstructed_key_keeps_the_failed_index_for_retry() -> Result<()> {
+        let profile = tempfile::tempdir()?;
+        let store = profile.path();
+        let path = store.join(DIRECTORY);
+        fs::write(&path, b"failed")?;
+        fs::create_dir(store.join(KEY))?;
+        assert!(configure(store, false).is_err());
+        assert!(!store.join(REMOVE).exists());
+        let failed = FailedIndex::capture(store)?;
+        for _ in 0..2 {
+            assert!(restore(store).is_err());
+            assert!(failed.reset(store, None).is_err());
+            assert_eq!(fs::read(&path)?, b"failed");
+        }
+        fs::remove_dir(store.join(KEY))?;
+        let missing = FailedIndex::capture(store)?;
+        fs::write(store.join(KEY), [42; 32])?;
+        assert!(missing.reset(store, None).is_err());
+        assert!(fs::read(store.join(KEY))? == [42; 32]);
+        FailedIndex::capture(store)?.reset(store, None)?;
+        assert!(restore(store)?.is_some() && !path.exists());
+        assert_eq!(choice(store)?, None);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn denied_directory_cleanup_preserves_the_original_key() -> Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let profile = tempfile::tempdir()?;
+        let store = profile.path();
+        let index = store.join(DIRECTORY);
+        fs::create_dir(&index)?;
+        fs::write(index.join("reindexed-v1"), b"")?;
+        fs::write(store.join(KEY), b"invalid key")?;
+        fs::set_permissions(&index, fs::Permissions::from_mode(0o500))?;
+        // Privileged test runners can still write to a read-only directory.
+        if fs::write(index.join("probe"), b"").is_err() {
+            let failed = FailedIndex::capture(store)?;
+            assert!(failed.reset(store, None).is_err());
+            assert_eq!(fs::read(store.join(KEY))?, b"invalid key");
+            assert!(index.join("reindexed-v1").exists());
+        }
+        fs::set_permissions(&index, fs::Permissions::from_mode(0o700))?;
         Ok(())
     }
 }

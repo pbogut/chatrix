@@ -2368,6 +2368,7 @@ pub fn account(
                     "software":gpu.is_software_emulated, "name":gpu.device_name
                 })),
                 "persistentSearch":s.persistent_search,"searchStorageError":s.search_storage_error,
+                "searchResetId":s.search_reset_id,
                 "widgetsAvailable":s.setting_defaults.widgets != Some(false),
                 "integrationProvisioning":s.integration_provisioning.unwrap_or(true),
                 "managerPage":manager_page,"managerDestination":manager_dest,
@@ -2702,6 +2703,7 @@ pub fn account(
                     Some(args.boolean(1)?)
                 } else { None }),
                 "searchStorage" => Command::SearchStorage(args.boolean(1)?),
+                "resetSearchIndex" => Command::ResetSearchIndex(arg(1)?),
                 "searchIndexStats" => Command::SearchIndexStats,
                 "crawlerDelay" => Command::CrawlerDelay(if args.len() > 1 {
                     Some(args.string(1)?.trim().parse::<u32>()

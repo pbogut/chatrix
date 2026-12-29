@@ -1,6 +1,8 @@
-import os
+import hashlib
 import json
+import os
 import re
+import select
 import subprocess
 from datetime import datetime, timezone
 from urllib.parse import quote, unquote
@@ -185,20 +187,134 @@ def check_index(alice, bob, until):
     alice.press_button("Done")
     alice.press_button("Back to chat")
     print("PASS: Manage message search showed nonzero disk usage and counted one more indexed document after Bob sent another encrypted message.", flush=True)
-    alice.xdo("key", "alt+F4")
-    until("indexed window closed", lambda: not alice.run("xdotool", "search", "--onlyvisible", "--class", "^chatrix$", check=False).stdout.strip())
+    def close_indexed_window():
+        pid = int(alice.xdo("getwindowpid", alice.window).stdout)
+        handle = os.pidfd_open(pid)
+        try:
+            alice.xdo("key", "alt+F4")
+            assert select.select([handle], [], [], 15)[0], "index writer still running"
+        finally:
+            os.close(handle)
+        if alice.app is not None:
+            assert alice.app.wait(timeout=5) == 0
+
+    def failed_index():
+        open_privacy()
+        alice.button_bounds("Advanced message search")
+        controls = json.loads(alice.accessible_controls())
+        assert "Reset search index" not in controls and "Manage message search" not in controls
+        alice.press_button("Advanced message search")
+        alice.button_bounds("Reset search index")
+        status = alice.accessible_controls("--status")
+        assert "in memory" in status and str(storage(alice)) not in status, status
+        alice.press_button("Reset search index")
+        alice.button_bounds("Reset event store")
+
+    def device_search(term):
+        alice.press_button("Search this room")
+        alice.press_button("Search all rooms")
+        alice.press_button("On this device")
+        alice.see("indexed", left=440)
+        alice.xdo("key", "ctrl+a", "type", term)
+        alice.xdo("key", "Return")
+
+    def device_hit(term):
+        device_search(term)
+        until("encrypted device hit for " + term, lambda: any(
+            name.startswith("Show message from ") and name.endswith(" in Encrypted workshop: " + term)
+            for name in json.loads(alice.accessible_controls())))
+        alice.press_button("Close")
+        alice.see("LavenderDraft", left=440)
+
+    device = alice.session()["session"]["device_id"]
+    selected = alice.selected()
+    workshop = bob.selected()
+    marker = storage(alice) / "event-indexing"
+    assert not marker.exists()
+    close_indexed_window()
+    meta = index / ("room-" + hashlib.sha256(workshop.encode()).hexdigest()) / "meta.json"
+    assert meta.is_file()
+    meta.write_bytes(b"damaged room metadata")
+    old_key = key.read_bytes()
+    def snapshot():
+        return {p.relative_to(index): hashlib.sha256(p.read_bytes()).digest()
+                for p in index.rglob("*") if p.is_file()}
+    damaged = snapshot()
+    alice.start()
+    alice.see("LavenderDraft", left=440)
+    open_room("Encrypted workshop")
+    alice.see("Foxglove", left=440)
+    bob.send("Wisteria")
+    alice.see("Wisteria", left=440)
+    open_room("Outside space")
+    alice.see("LavenderDraft", left=440)
+    device_hit("Wisteria")
+    failed_index()
+    alice.press_button("Cancel")
+    alice.press_button("Back to chat")
+    alice.see("LavenderDraft", left=440)
+    close_indexed_window()
+    assert snapshot() == damaged and key.read_bytes() == old_key
+    print("PASS: unreadable workshop metadata left chat and in-memory encrypted search working. Cancel preserved every index file and the key.", flush=True)
+
+    # A directory in place of the key prevents replacing it safely.
+    saved_key = key.with_suffix(".saved")
+    key.rename(saved_key)
+    key.mkdir()
+    alice.start()
+    alice.see("LavenderDraft", left=440)
+    failed_index()
+    alice.press_button("Reset event store")
+    until("reset failure", lambda: "Could not reset" in alice.accessible_controls("--status"))
+    alice.press_button("Cancel")
+    assert snapshot() == damaged and key.is_dir()
+    alice.press_button("Reset search index")
+    alice.button_bounds("Reset event store")
+    key.rmdir()
+    saved_key.rename(key)
+    alice.press_button("Reset event store")
+    until("stale reset rejected", lambda: "Could not reset" in alice.accessible_controls("--status"))
+    alice.press_button("Cancel")
+    alice.press_button("Back to chat")
+    alice.see("LavenderDraft", left=440)
+    close_indexed_window()
+    assert snapshot() == damaged and key.read_bytes() == old_key
+    print("PASS: reset rejected an obstructed key path and a stale confirmation after restoring the key. Cancel returned to the draft with the damaged index intact.", flush=True)
+
+    alice.start()
+    alice.see("LavenderDraft", left=440)
+    failed_index()
+    alice.apply_and_restart("Reset event store")
+    alice.see("LavenderDraft", left=440)
+    assert alice.session()["session"]["device_id"] == device and alice.selected() == selected
+    assert not marker.exists()
+    assert len(key.read_bytes()) == 32 and key.read_bytes() != old_key
+    until("reindexed stored history", lambda: (index / "reindexed-v1").is_file())
+    assert meta.read_bytes() != b"damaged room metadata"
+    assert not (storage(bob) / "search-index.key").exists()
+    open_privacy()
+    alice.press_button("Manage message search")
+    alice.see("650")
+    until("rebuilt searchable count", lambda: (stat("messages") or 0) >= messages + 2)
+    alice.see("idle")
+    completed = until("crawler completed rooms after reset", lambda: stat("completed"))
+    alice.press_button("Done")
+    alice.press_button("Back to chat")
+    device_hit("Wisteria")
+    log = subprocess.run(["docker", "logs", container], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, check=True).stdout
+    assert not re.search(r"POST /_matrix/client/[^/]+/search\b", log)
+    print(f"PASS: reset rotated only Alice's index key, completed {completed} rooms and kept 650 ms, the device, room and draft. Wisteria matched without a Matrix search request.", flush=True)
+    close_indexed_window()
     subprocess.run(["docker", "stop", "-t", "1", container], check=True)
     try:
         alice.start()
         alice.see("LavenderDraft", left=440)
         alice.see("Offline", left=68, right=438)
-        alice.press_button("Search this room")
-        alice.press_button("Search all rooms")
-        alice.press_button("On this device")
-        alice.see("indexed", left=440)
-        alice.xdo("type", "Ultramarine")
-        alice.xdo("key", "Return")
+        device_hit("Wisteria")
+        device_search("Ultramarine")
         alice.see("Foxglove", left=440)
+        print("PASS: a second cold start with Synapse stopped found both Wisteria and the earlier Ultramarine Foxglove in the encrypted workshop.", flush=True)
         welcome_mention("offline")
         room_changes("offline")
         alice.press_button("Close")
@@ -249,7 +365,6 @@ def check_index(alice, bob, until):
     alice.see("Foxglove", left=440)
     until("encrypted index recreated", lambda: key.exists() and index.is_dir())
     alice.type_message("PrimroseDraft", left=440)
-    marker = storage(alice) / "event-indexing"
     def indexing(value, expected, cancel=False):
         alice.press_button("Quick settings")
         alice.press_button("Developer tools")

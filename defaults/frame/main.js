@@ -2801,6 +2801,17 @@ export default class Account extends View {
           .when(!!url, el => el.child(button("disconnect", "Disconnect identity server",
             openSubpage(() => { this.disconnectServer = url; }))));
       }
+    } else if (this.security?.resetIndex && this.security.resetIndex.id === s.searchResetId) {
+      const review = this.security.resetIndex;
+      content.child(div().font_semibold().child("Reset the encrypted search index?"))
+        .child(label("Chatrix will delete only this session’s search index and its search key, then restart and save a new encrypted index on this device."))
+        .child(label("Your messages, Matrix room keys, drafts and search settings stay intact. Results may be incomplete while Chatrix indexes saved messages and downloads older history."))
+        .child(button("reset-event-store", "Reset event store", cx => {
+          if (this.security?.resetIndex === review) this.run(cx, "resetSearchIndex", review.id);
+        }).bg(c.criticalText).text_color(c.background))
+        .child(button("cancel-index-reset", "Cancel", openSubpage(() => {
+          if (this.security?.resetIndex === review) this.security.resetIndex = null;
+        })).track_focus(this.settingsBack));
     } else if (this.security && this.confirmSearchStorage && !s.scopedSettings.enableEventIndexing.effective) {
       content.child(div().font_semibold().child("Enable local message search?"))
         .child(label("Chatrix will restart and index incoming messages in memory, including decrypted messages."))
@@ -2849,6 +2860,7 @@ export default class Account extends View {
           this.manageSearch.input.set_value(String(s.crawlerDelay ?? 3000));
         }),
         storage:confirmIndex,
+        resetIndex:openSubpage(() => { this.security.resetIndex = {id:s.searchResetId}; }),
         discovery:openSubpage(() => { this.discoveryPage = {}; }),
         analytics:openSubpage(() => { this.analyticsDetails = true; }),
         safety:openSubpage(() => { this.mediaSafetyPage = true; }),

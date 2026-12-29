@@ -3,7 +3,7 @@ import { Button, Checkbox, h_flex, v_flex } from "gpui-base";
 
 export function securitySettings(s, t, {
   page, scroll, busy, locked, backFocus, encryptionFocus, back, close, save,
-  encryption, manage, storage, discovery, analytics, safety,
+  encryption, manage, storage, resetIndex, discovery, analytics, safety,
 }) {
   const {colors:c, fontDelta:d} = s.presentation;
   const heading = (title, level = 2) => div().role("heading").aria_level(level).accessibility_label(title)
@@ -83,12 +83,25 @@ export function securitySettings(s, t, {
   } else if (indexing && !s.persistentSearch && !s.searchStorageError) {
     summary += " This session currently searches messages in memory.";
   }
-  add(paragraph(summary), 24);
+  if (s.searchResetId) {
+    add(status(s.searchStorageError).text_color(c.criticalText), 24);
+    add(actions().child(link("index-advanced", page.indexAdvanced ? "Hide advanced" : "Advanced", cx => {
+      page.indexAdvanced = !page.indexAdvanced;
+      cx.notify();
+    }, page.indexAdvanced ? "Hide advanced message search" : "Advanced message search")), 8);
+    if (page.indexAdvanced) {
+      add(paragraph("Chatrix could not open this session’s encrypted search index. Check available storage and permissions. Restart to try again, or reset the index to rebuild it."), 8);
+      add(actions().child(outlined("index-reset", "Reset search index", resetIndex, true))
+        .child(link("search-storage", "Remove encrypted index", storage)), 12);
+    }
+  } else {
+    add(paragraph(summary), 24);
+  }
   if (page.index?.error) add(status(page.index.error).text_color(c.criticalText), 16);
-  if (s.searchStorageError) add(status("Search storage unavailable: " + s.searchStorageError).text_color(c.criticalText), 16);
+  if (s.searchStorageError && !s.searchResetId) add(status(s.searchStorageError).text_color(c.criticalText), 16);
   const storageTitle = !indexing ? "Enable local message search"
-    : s.persistentSearch || s.searchStorageError ? "Remove encrypted index" : "Enable encrypted index";
-  add(actions().child(Button.new(s.persistentSearch ? "manage-index" : "search-storage")
+    : s.persistentSearch ? "Remove encrypted index" : "Enable encrypted index";
+  if (!indexing || !s.searchStorageError) add(actions().child(Button.new(s.persistentSearch ? "manage-index" : "search-storage")
     .accessibility_label(s.persistentSearch ? "Manage message search" : storageTitle)
     .disabled(busy).min_h(39 + d).rounded(20).px(18).font_bold().bg(c.text).text_color(c.background)
     .when(!busy, el => el.cursor_pointer().hover(el => el.bg(c.muted)).focus(el => el.border(2).border_color(c.accent)))

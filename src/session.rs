@@ -47,6 +47,7 @@ pub struct Account {
     pub persistent_search: bool,
     pub event_indexing: Option<bool>,
     pub search_error: Option<String>,
+    failed_index: Option<search::FailedIndex>,
     session_file: Arc<tokens::SessionFile>,
 }
 
@@ -287,6 +288,7 @@ impl NewSession {
             persistent_search: false,
             event_indexing: None,
             search_error: None,
+            failed_index: None,
             session_file,
         }))
     }
@@ -297,8 +299,25 @@ impl Account {
         write_file(&self.directory.join("reload-timelines"), b"")
     }
     pub fn change_search_storage(&self, enabled: bool) -> Result<()> {
+        ensure!(!self.guest && (!enabled || self.search_error.is_none()), "search storage changed");
         ensure!(!enabled || self.event_indexing != Some(false), "enable local message search first");
-        search::configure(&self.directory, enabled)
+        search::configure(&self.directory, enabled).map_err(|_| anyhow::anyhow!("Could not change search storage. Check device storage and restart Chatrix."))
+    }
+
+    pub fn can_reset_search_index(&self) -> bool {
+        !self.guest && self.failed_index.is_some()
+    }
+
+    pub async fn reset_search_index(&self) -> Result<()> {
+        ensure!(self.can_reset_search_index(), "No failed search index to reset.");
+        let failed = self.failed_index.clone().context("Search index changed")?;
+        let store = self.directory.clone();
+        let choice = self.event_indexing;
+        ensure!(
+            matches!(tokio::task::spawn_blocking(move || failed.reset(&store, choice)).await, Ok(Ok(()))),
+            "Could not reset the search index. Check device storage and permissions, then restart Chatrix to check the index again."
+        );
+        Ok(())
     }
 
     pub fn change_event_indexing(&self, choice: Option<bool>) -> Result<()> {
@@ -570,6 +589,7 @@ impl Account {
                 matrix_sdk_crypto::CollectStrategy::OnlyTrustedDevices,
             );
         }
+        let mut failed_index = None;
         let (event_indexing, persistent_search, search_error) = match search::choice(&directory) {
             Err(_) => {
                 builder = builder.search_index_store(matrix_sdk::search_index::SearchIndexStoreKind::Disabled);
@@ -588,7 +608,15 @@ impl Account {
                         (choice, true, None)
                     }
                     Ok(Ok(None)) => (choice, false, None),
-                    _ => (choice, false, Some("Could not open the saved index. New messages are indexed in memory.".into())),
+                    _ => {
+                        failed_index = search::FailedIndex::capture(&directory).ok();
+                        let error = if failed_index.is_some() {
+                            "Saved message search is unavailable. New messages are indexed in memory."
+                        } else {
+                            "Could not access search storage. Check permissions and restart to retry."
+                        };
+                        (choice, false, Some(error.into()))
+                    }
                 }
             }
         };
@@ -637,6 +665,7 @@ impl Account {
             persistent_search,
             event_indexing,
             search_error,
+            failed_index,
             session_file,
         })))
     }
