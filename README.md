@@ -380,6 +380,8 @@ Open **Sessions > Link new device > Show QR code**. If the button is disabled, t
 
 On the signed-out device, choose **Scan a login QR image** and select an image of the displayed code. Review the homeserver. Switch back to the original device, type the two digits shown on the new device and press Enter. Choose **Open account provider** to review and approve the login. The new device imports the encryption keys before saving the session.
 
+If the digits don't match, that scan ends. On the new device, choose **Cancel QR sign-in** if it's still waiting. On the original device, press Tab from the error message to **Show new QR code**, then press Enter. Scan the new image and use the digits shown for that scan. To stop instead, choose **Cancel QR sign-in** on the original device too.
+
 **My profile > Deactivate account** permanently closes the account and signs out every device. Message erasure is a separate choice. If your homeserver delegates account management, **Manage account** opens the provider instead.
 
 Use **My profile > Email addresses** to add a verified address or remove one. On the sign-in screen, **Forgot password?** sends a reset email through your homeserver. Other sessions stay signed in unless you select and confirm their sign-out.
