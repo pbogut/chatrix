@@ -230,18 +230,22 @@ fn map_pointer(
     })
 }
 
-fn wheel_ticks(delta: ScrollDelta, bounds: Size<Pixels>) -> Option<(f64, f64)> {
-    // GPUI X11 reports three lines per notch. GTK uses the opposite sign.
-    // WebKitGTK converts mouse ticks to pixels with Scrollbar::pixelsPerLineStep.
+fn wheel_ticks(delta: ScrollDelta, bounds: Size<Pixels>, shift: bool) -> Option<(f64, f64)> {
+    // Undo GPUI X11's Shift swap. WebKitGTK swaps both the deltas and their
+    // per-axis pixel steps, so convert to native axes before counting ticks.
+    let axes = |x, y| if shift { (y, x) } else { (x, y) };
     let (dx, dy) = match delta {
-        ScrollDelta::Lines(d) => (-f64::from(d.x) / 3., -f64::from(d.y) / 3.),
+        // GPUI X11 reports three lines per notch. GTK uses the opposite sign.
+        ScrollDelta::Lines(d) => axes(-f64::from(d.x) / 3., -f64::from(d.y) / 3.),
         ScrollDelta::Pixels(d) => {
             let (w, h) = viewport(bounds);
-            let ticks = |distance: Pixels, length: Pixels, extent: u32| {
-                let pixels = f64::from(distance / length) * f64::from(extent);
-                -pixels / f64::from(extent).powf(2. / 3.).floor()
-            };
-            (ticks(d.x, bounds.width, w), ticks(d.y, bounds.height, h))
+            let (x, y) = axes(
+                f64::from(d.x / bounds.width) * f64::from(w),
+                f64::from(d.y / bounds.height) * f64::from(h),
+            );
+            // WebKitGTK's Scrollbar::pixelsPerLineStep for a mouse.
+            let step = |extent| f64::from(extent).powf(2. / 3.).floor();
+            (-x / step(w), -y / step(h))
         }
     };
     (dx.is_finite() && dy.is_finite() && (dx != 0. || dy != 0.)).then_some((dx, dy))
@@ -309,7 +313,8 @@ impl Render for Live {
                     if window.is_visible()
                         && !window.has_active_prompt()
                         && let Some(p) = this.pointer(event.position, generation)
-                        && let Some((dx, dy)) = wheel_ticks(event.delta, this.bounds.size)
+                        && let Some((dx, dy)) =
+                            wheel_ticks(event.delta, this.bounds.size, event.shift)
                     {
                         let _ = this
                             .input
@@ -345,14 +350,18 @@ mod tests {
     #[test]
     fn wheel_preserves_fractional_ticks_and_scales_pixel_motion_on_both_axes() {
         let bounds = size(px(4096.), px(2048.));
-        let lines = |x, y| wheel_ticks(ScrollDelta::Lines(point(x, y)), bounds);
+        let lines = |x, y| wheel_ticks(ScrollDelta::Lines(point(x, y)), bounds, false);
         assert_eq!(lines(1.5, -3.), Some((-0.5, 1.)));
         assert_eq!(lines(-3., 6.), Some((1., -2.)));
         assert_eq!(lines(0., 0.), None);
         assert_eq!(lines(f32::NAN, 1.), None);
         // 2048 and 1024 px viewports take 161 and 101 px per tick.
         let pixels = ScrollDelta::Pixels(point(px(-161.), px(202.)));
-        assert_eq!(wheel_ticks(pixels, bounds), Some((0.5, -1.)));
+        assert_eq!(wheel_ticks(pixels, bounds, false), Some((0.5, -1.)));
+        let shifted = ScrollDelta::Pixels(point(px(-202.), px(161.)));
+        assert_eq!(wheel_ticks(shifted, bounds, true), Some((-0.5, 1.)));
+        let shifted = ScrollDelta::Lines(point(-3., 0.));
+        assert_eq!(wheel_ticks(shifted, bounds, true), Some((0., 1.)));
     }
 
     #[test]

@@ -196,14 +196,11 @@ impl Surface {
                     if mods.platform {
                         scroll.state |= gdk::ffi::GDK_META_MASK;
                     }
-                    // Undo GPUI X11's axis swap. WebKitGTK applies its own
-                    // when it sees Shift on the native event.
-                    (scroll.delta_x, scroll.delta_y) = if mods.shift {
+                    if mods.shift {
                         scroll.state |= gdk::ffi::GDK_SHIFT_MASK;
-                        (dy, dx)
-                    } else {
-                        (dx, dy)
-                    };
+                    }
+                    scroll.delta_x = dx;
+                    scroll.delta_y = dy;
                     event.set_device(seat.pointer().as_ref());
                     web.event(&event);
                     return;
