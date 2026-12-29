@@ -104,6 +104,8 @@ The Threads panel has a 64 px title bar and a 60 px filter row. `--recent-emoji`
 
 Turning developer mode off invalidates pending inspections. In `--message-source`, a delayed response for Clementine could no longer open after the account setting went off and back on. Turning it off while viewing Mandarin returned to the edit history.
 
+`--message-source` copied Mountainberry's reply ID and Huckleberry's root ID. Escape kept both positions within 2 px and preserved BerryDraft in the thread and DraftFern in the room. Ctrl+End then reached Blackthorn without clicking back into the thread.
+
 `--element-messages` showed Birch's pin badge in the room and its thread. The badge started at x=865 in both thread panels and measured 26 px high in Chatrix and 26.5 px in Element. `--message-selection` checked that cancelling left the reply unmarked and unpinning removed its badge.
 
 `--pins` opened Juniper and Foxglove from a bulk pin notice. Clicking the unpin link highlighted Juniper while the panel kept Foxglove. Enter on the next notice highlighted Linden and kept PinDraft.
@@ -739,6 +741,8 @@ Clicking an existing group picture opens the image viewer. `--visual` zooms the 
 [`--edit-pages`](docs/element-controls.md#edits-across-historical-pages) reproduced Alder winning after Cypress was removed, although Birch and Cedar were one millisecond newer. After two backward pages and **Earlier edits**, the timeline and history agreed on the larger event ID at the tied timestamp. Pine from a different sender stayed out. Removing the last valid edit restored Redwood without its marker. Delayed encryption keys remain untested here.
 
 `--edit-pages` also reproduced Hemlock outranking Cypress in Message edits with valid `m.new_content` but no outer `msgtype`. History now rejects Hemlock and keeps Birch when its real event arrives on the next page with the same ID. When the proxy stripped `msgtype` from Spruce, the source viewer stayed closed and confirming Remove sent no redaction. `--message-source` matched the encrypted and decrypted edit IDs. `--edit-keys` kept both drafts and concealed spoilers, then restored Oak after restart when Acorn was removed.
+
+`--edit-pages` reproduced **View source** jumping from Cypress to Newest behind Message edits. Cypress now stays at y=116 through Escape, an Earlier edits retry and Close. Removing each replacement showed Birch, Cedar, Alder and Redwood at y=115 in one run. Adding and removing Elm kept the same event selected without a new `/context` request. ForestDraft and WorkshopDraft survived. After inspecting Spruce on a fresh permalink, Return to live reached Newest.
 
 `--room-mentions` compares [room-wide completion](docs/element-controls.md#room-mentions) with Element Desktop at 1120 and 640 px. **Notify everyone** changed only `notifications.room` and survived restart. With ordinary message alerts off, Alice received Bob's selected mentions at 50 and 51. A forced room flag at 49, demotion before sending, a literal `@room` and a disabled room mention rule all stayed quiet. An edit that added the mention alerted once. Matrix omits token positions, so editing a sent message with several possible matches requires selecting the intended one again.
 
