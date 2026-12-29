@@ -855,17 +855,23 @@ def room_sound(alice, bob, api, until, root, writes):
         bob.press_button("Open room settings")
         bob.press_button("Notifications")
         bob.press_button("Notification sound")
-        bob.see("Current")
+        bob.button_bounds("Browse audio files")
+        tabs = json.loads(bob.accessible_controls("--tabs"))
+        assert [name for name, active, *_ in tabs if active] == ["Notifications"], tabs
+    def current_sound(name):
+        label = "Current sound: " + name
+        until(label, lambda: label in json.loads(bob.accessible_controls("--status")))
     sample = root / "Mandolin.wav"
     with wave.open(str(sample), "wb") as wav:
         wav.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
         wav.writeframes(array.array("h", (int(4000 * math.sin(i * 2 * math.pi * 520 / 48000)) for i in range(19200))).tobytes())
     open_sound()
-    bob.click("Browse", buttons=True)
+    current_sound("Default")
+    bob.press_button("Browse audio files")
     bob.pick_file(sample)
-    bob.see("Selected")
+    until("selected WAV", lambda: "Selected: Mandolin.wav" in json.loads(bob.accessible_controls("--status")))
     assert api(bob, room_data) == {"keep":"untouched"}
-    bob.click("Save", buttons=True)
+    bob.press_button("Save sound")
     sound = until("room sound stored", lambda: api(bob, room_data).get("notificationSound"))
     assert sound["name"] == sample.name and sound["size"] == sample.stat().st_size and sound["url"].startswith("mxc://")
     ogg = reference(alice, bob, dm, sound)
@@ -874,7 +880,7 @@ def room_sound(alice, bob, api, until, root, writes):
     bob.start()
     bob.see("DM", left=440)
     open_sound()
-    bob.see("Mandolin.wav")
+    current_sound("Mandolin.wav")
     next_sound = 0
     def hear(txn, frequency):
         nonlocal next_sound
@@ -886,17 +892,17 @@ def room_sound(alice, bob, api, until, root, writes):
         until("recorded tone at " + str(frequency) + " Hz", lambda: recorded_tone(bob.audio_capture, frequency))
         next_sound = time.monotonic() + 1
     hear("CustomRoomSound", 520)
-    bob.click("Reset", buttons=True)
+    bob.press_button("Reset")
     until("reset removed only the customized sound", lambda: api(bob, room_data) == {"keep":"untouched"})
-    bob.see("Default")
+    current_sound("Default")
     hear("DefaultRoomSound", 740)
     print("PASS: chose a WAV in the native picker, saved it to this room, heard 520 Hz after restart and heard 740 Hz after reset", flush=True)
     account_data = "user/%40bob%3Achatrix.test/account_data/im.vector.web.settings"
     api(bob, account_data, "PUT", {"notificationSound":dict(sound, name="Lute"), "other":"retained"})
-    bob.click("notifications", buttons=True)
-    bob.see("General", buttons=True)
-    bob.click("sound", buttons=True)
-    bob.see("Lute")
+    bob.press_button("Back to notifications")
+    bob.button_bounds("Back to General")
+    bob.press_button("Notification sound")
+    current_sound("Lute")
     hear("InheritedSound", 520)
     assert api(bob, room_data) == {"keep":"untouched"} and api(bob, account_data)["other"] == "retained"
     print("PASS: after a room reset, the account's custom sound appeared by name and played at 520 Hz without creating a room override.", flush=True)
@@ -939,7 +945,7 @@ def room_sound(alice, bob, api, until, root, writes):
     # Notifications are suppressed while the recipient is reading the DM.
     def check_sound(label, txn, frequency):
         open_sound()
-        bob.see(label)
+        current_sound(label)
         hear(txn, frequency)
         bob.press_button("Back to chat")
 

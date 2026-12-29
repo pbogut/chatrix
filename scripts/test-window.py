@@ -4717,8 +4717,9 @@ with ExitStack() as cleanup:
         def open_notifications():
             bob.press_button("Room info")
             bob.click_room_action("Room settings")
-            bob.see("General")
-            bob.click("Notifications", buttons=True)
+            bob.button_bounds("Back to settings")
+            bob.press_button("Notifications")
+            bob.button_bounds("Back to General")
         def send(text, mention=False):
             content = {"msgtype":"m.text", "body":text,
                        "m.mentions":{"user_ids":["@bob:chatrix.test"]} if mention else {}}
@@ -4859,19 +4860,19 @@ with ExitStack() as cleanup:
         bob.start()
         bob.see("Silent", left=440)
         open_notifications()
-        bob.see("Mute")
-        bob.click("Mentions", buttons=True)
+        until("Mute selected after restart", lambda: bob.accessible_controls("--pressed", "Mute").strip() == "true")
+        bob.press_button("Mentions & keywords")
         until("mentions room rule", lambda: any(r["rule_id"] == dm and not r["actions"] for r in api(bob, "pushrules/")["global"]["room"]))
         ordinary = send("Ordinary")
         mention = send("Mentioned", True)
         until("mention reached notification list", lambda: mention in notices())
         assert not {muted, ordinary} & notices()
-        bob.click("All", buttons=True)
+        bob.press_button("All messages")
         until("all messages use sound", lambda: any(r["rule_id"] == dm and {"set_tweak":"sound","value":"default"} in r["actions"]
                                                     for r in api(bob, "pushrules/")["global"]["room"]))
         loud = send("Audible")
         until("ordinary message reached notification list", lambda: loud in notices())
-        bob.click("Default", buttons=True)
+        bob.press_button("Default")
         until("room rule removed", lambda: all(r["rule_id"] != dm for r in api(bob, "pushrules/")["global"]["room"]))
         assert api(bob, push + "override/special")["conditions"] == custom["conditions"]
         assert not any(r["rule_id"] == dm for r in api(alice, "pushrules/")["global"]["room"])
