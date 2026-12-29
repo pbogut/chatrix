@@ -425,6 +425,7 @@ async fn picker_storage_failure_keeps_the_latest_unsaved_draft_in_its_room() -> 
     assert_eq!(reopened.room_mentions, [14, 24]);
     state.draft_save_result(room, None, reopened.text, reopened.room_mentions, &Ok(()));
     assert!(state.pending_drafts.unsaved_rooms.is_empty());
+    assert!(state.draft.as_ref().unwrap().error.is_empty());
     state.draft_save_result(room, None, "A".into(), vec![], &failure);
     state.draft_save_result("!b:test", None, "B".into(), vec![], &failure);
     state.draft_save_result(room, None, "A".into(), vec![], &Ok(()));
@@ -823,6 +824,13 @@ impl State {
             self.pending_drafts.unsaved_rooms.insert(room.into(), UnsavedRoom { text: body, offsets });
         } else if self.pending_drafts.unsaved_rooms.remove(room).is_some() || body.is_empty() {
             self.clear_draft_notice(room);
+            // An edit and Undo during the failed write can leave a second
+            // save of the same draft queued before the error was visible.
+            if let Some(draft) = self.open_draft(room, None)
+                .filter(|d| d.text == body && d.room_mentions == offsets)
+            {
+                draft.error.clear();
+            }
         }
     }
 
