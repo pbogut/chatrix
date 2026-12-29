@@ -79,6 +79,7 @@ pub(super) struct PendingDrafts {
     // After restart a retry uses the ordinary room composer. Even a failed
     // clear must shadow the SDK copy, which now contains sent text.
     unsaved_rooms: HashMap<String, UnsavedRoom>,
+    notice: Option<(String, String)>,
     edits: HashMap<AttachmentTarget, Option<EditDraft>>,
     commands: Submissions,
     replacements: Submissions,
@@ -87,7 +88,6 @@ pub(super) struct PendingDrafts {
 struct UnsavedRoom {
     text: String,
     offsets: Vec<usize>,
-    notice: String,
 }
 
 // Navigation can reload the same draft. Only a write to this editor
@@ -398,7 +398,7 @@ async fn picker_storage_failure_keeps_the_latest_unsaved_draft_in_its_room() -> 
     let failure = Err(anyhow::anyhow!("disk full"));
     backend.edit(|state| {
         state.draft_save_result(room, None, text, offsets, &failure);
-        state.first_message_notice(room, "Chat created. Could not save the unsent draft.".into());
+        state.draft_notice(room, "Chat created. Could not save the unsent draft.".into());
         let mut reopened = TextDraft::default();
         state.pending_drafts.apply(&target, &mut reopened);
         assert_eq!(reopened.text, "Fern");
@@ -425,6 +425,12 @@ async fn picker_storage_failure_keeps_the_latest_unsaved_draft_in_its_room() -> 
     assert_eq!(reopened.room_mentions, [14, 24]);
     state.draft_save_result(room, None, reopened.text, reopened.room_mentions, &Ok(()));
     assert!(state.pending_drafts.unsaved_rooms.is_empty());
+    state.draft_save_result(room, None, "A".into(), vec![], &failure);
+    state.draft_save_result("!b:test", None, "B".into(), vec![], &failure);
+    state.draft_save_result(room, None, "A".into(), vec![], &Ok(()));
+    assert_eq!(state.notice, "disk full");
+    state.draft_save_result("!b:test", None, "B".into(), vec![], &Ok(()));
+    assert!(state.notice.is_empty());
     // Retry after a successful save, then fail to persist the new typing
     // or the clear. Neither may bring back the sent text on navigation.
     for (body, positions) in [("New @room", vec![4]), ("", vec![])] {
@@ -468,10 +474,18 @@ async fn picker_fallback_follows_selection_changes_and_command_cleanup() -> Resu
         room: room.into(), body: body.into(), root: None, markdown: false,
         commands: true, mentions: Some(offsets), confirmed_invite: None,
     }).unwrap();
+    backend.edit(|state| {
+        state.draft_save_result(room, None, "Fern @room".into(), vec![5], &Ok(()));
+        state.draft_notice(room, "First message not sent. Draft saved".into());
+    });
     let retry = send("Fern @room", vec![5]);
     backend.set_draft(room, "Next", None, vec![])?;
-    let (_, _, text, offsets) = backend.finish_taken_draft(retry, false).unwrap();
+    let follow_up = send("Next", vec![]);
+    assert!(backend.finish_taken_draft(retry, false).is_none());
+    assert!(backend.state.read().unwrap().notice.is_empty());
+    let (_, _, text, offsets) = backend.finish_taken_draft(follow_up, true).unwrap();
     backend.edit(|state| {
+        assert!(state.notice.is_empty());
         state.draft_save_result(room, None, text, offsets, &failure);
         let mut reopened = TextDraft::default();
         state.pending_drafts.apply(&target, &mut reopened);
@@ -776,11 +790,17 @@ impl TextDraft {
 }
 
 impl State {
-    pub(super) fn first_message_notice(&mut self, room: &str, notice: String) {
-        if let Some(copy) = self.pending_drafts.unsaved_rooms.get_mut(room) {
-            copy.notice.clone_from(&notice);
-        }
+    pub(super) fn draft_notice(&mut self, room: &str, notice: String) {
+        self.pending_drafts.notice = Some((room.into(), notice.clone()));
         self.notice = notice;
+    }
+
+    fn clear_draft_notice(&mut self, room: &str) {
+        if let Some((_, notice)) = self.pending_drafts.notice.take_if(|(owner, _)| owner == room)
+            && self.notice == notice
+        {
+            self.notice.clear();
+        }
     }
 
     fn draft_save_result(
@@ -797,13 +817,12 @@ impl State {
             };
         }
         if thread.is_some() { return; }
-        let unsaved = &mut self.pending_drafts.unsaved_rooms;
         if let Err(error) = result {
             // Dispatched saves also report this error through the actor.
-            self.notice = format!("{error:#}");
-            unsaved.insert(room.into(), UnsavedRoom { text: body, offsets, notice: self.notice.clone() });
-        } else if let Some(copy) = unsaved.remove(room) && self.notice == copy.notice {
-            self.notice.clear();
+            self.draft_notice(room, format!("{error:#}"));
+            self.pending_drafts.unsaved_rooms.insert(room.into(), UnsavedRoom { text: body, offsets });
+        } else if self.pending_drafts.unsaved_rooms.remove(room).is_some() || body.is_empty() {
+            self.clear_draft_notice(room);
         }
     }
 
@@ -959,7 +978,14 @@ impl Backend {
         if state.device != device { return None; }
         let mut pending = state.pending_drafts.composers.remove(&target)?;
         pending.sending -= 1;
-        if !rejected { pending.recovery[slot] = None; }
+        if !rejected {
+            pending.recovery[slot] = None;
+            // A retry can finish before the next submission. Conversely,
+            // accepting that next submission cannot clear a picker failure.
+            if slot == 0 && target.thread.is_none() {
+                state.clear_draft_notice(&target.room);
+            }
+        }
         if pending.sending > 0 {
             state.pending_drafts.composers.insert(target, pending);
             return None;
@@ -1204,7 +1230,16 @@ impl Actor {
             composers.remove(&target)
         };
         if let Some(pending) = pending {
-            self.save_draft(device, &target.room, target.thread, pending.text, pending.offsets).await?;
+            let room_draft = target.thread.is_none();
+            let saved = self.save_draft(device, &target.room, target.thread, pending.text, pending.offsets).await?;
+            // This write came from a later edit, not the recovery itself.
+            if room_draft && saved {
+                let mut state = self.handle.state.write().unwrap();
+                if state.pending_drafts.notice.is_some() {
+                    state.clear_draft_notice(&target.room);
+                    let _ = self.handle.wake.try_send(());
+                }
+            }
         }
         Ok(())
     }
@@ -1279,7 +1314,7 @@ impl Actor {
             })
         };
         let mut state = self.handle.state.write().unwrap();
-        if result.is_err() || (thread.is_none() && state.pending_drafts.unsaved_rooms.contains_key(room)) {
+        if result.is_err() || (thread.is_none() && (body.is_empty() || state.pending_drafts.unsaved_rooms.contains_key(room))) {
             state.draft_save_result(room, thread, body, room_mentions, &result);
             let _ = self.handle.wake.try_send(());
         }

@@ -534,7 +534,7 @@ impl Actor {
                         s.focus_draft = Some(target);
                     }
                     if let Err(error) = &result {
-                        s.first_message_notice(id, format!("Chat with {} created. {error:#}", recipients.join(", ")));
+                        s.draft_notice(id, format!("Chat with {} created. {error:#}", recipients.join(", ")));
                     }
                 });
                 result.context("Chat created, but the first message was not sent")?;
