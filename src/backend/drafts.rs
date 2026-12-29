@@ -45,13 +45,13 @@ pub(crate) struct Submission {
 #[derive(Clone)]
 enum Submitted {
     Taken(usize),
-    Command(u64),
+    Command(u64, std::sync::Arc<str>),
     Edit(Option<u64>, TimelineEventItemId),
 }
 
 impl Submission {
     pub(super) fn is_command(&self) -> bool {
-        matches!(self.kind, Submitted::Command(_))
+        matches!(self.kind, Submitted::Command(..))
     }
 
     pub(super) fn matches_edit(&self, id: &TimelineEventItemId, transaction: Option<&TransactionId>) -> bool {
@@ -127,6 +127,8 @@ impl PendingComposer {
 
     fn recover(&mut self, state: &mut State, target: &AttachmentTarget) {
         if self.recovery.iter().all(Option::is_none) { return; }
+        // Recovery only prepends text. A command already submitted from
+        // the unchanged suffix still owns that suffix until the next write.
         let next = (std::mem::take(&mut self.text), std::mem::take(&mut self.offsets));
         if !next.0.is_empty() { self.recovery.push(Some(next)); }
         let mut shift = 0;
@@ -145,7 +147,6 @@ impl PendingComposer {
             draft.reset_composer();
             self.apply(draft);
         }
-        state.pending_drafts.commands.active.remove(target);
     }
 }
 
@@ -390,6 +391,24 @@ async fn rejection_keeps_a_newer_command_eligible_for_cleanup() -> Result<()> {
     assert_eq!(restored, body);
     assert!(offsets.is_empty());
     assert!(backend.state.write().unwrap().clear_submitted(&command, None));
+
+    backend.set_draft(room, "🍃 Pear @room", None, vec![8])?;
+    let pear = backend.take_submission(&Command::Send {
+        room: room.into(), body: "🍃 Pear @room".into(), root: None, markdown: false,
+        commands: true, mentions: Some(vec![8]), confirmed_invite: None,
+    }).unwrap();
+    backend.set_draft(room, body, None, vec![7])?;
+    let command = backend.take_submission(&send(true, vec![7])).unwrap();
+    let (_, _, restored, offsets) = backend.finish_taken_draft(pear, true).unwrap();
+    assert_eq!(restored, format!("🍃 Pear @room\n{body}"));
+    assert_eq!(offsets, [8, 21]);
+    let end = restored.encode_utf16().count();
+    backend.remember_composer_selection(room, &restored, end, end);
+    assert!(backend.state.write().unwrap().clear_submitted(&command, None));
+    backend.insert_composer_text(room, "!")?;
+    let state = backend.state.read().unwrap();
+    assert_eq!(state.draft.as_ref().unwrap().text, "🍃 Pear @room!");
+    assert_eq!(state.draft_room_mentions(None), [8]);
     Ok(())
 }
 
@@ -629,9 +648,22 @@ impl State {
                     self.pending_drafts.replacements.active.remove(target);
                     self.pending_drafts.edits.remove(target);
                 }
-            (Submitted::Command(revision), None) if self.pending_drafts.commands.active.get(target) == Some(revision) => {
+            (Submitted::Command(revision, body), None) if self.pending_drafts.commands.active.get(target) == Some(revision) => {
                 let Some(draft) = self.open_draft(&target.room, target.thread.as_deref()) else { return false };
-                draft.reset_composer();
+                if draft.text == body.as_ref() {
+                    draft.reset_composer();
+                } else {
+                    // A previous send failed while this command was queued.
+                    // Keep the recovered prefix and its UTF-16 selections.
+                    let Some(prefix) = draft.text.strip_suffix(body.as_ref()).and_then(|s| s.strip_suffix('\n')) else {
+                        return false;
+                    };
+                    let end = prefix.encode_utf16().count();
+                    draft.text.truncate(prefix.len());
+                    draft.room_mentions.retain(|offset| *offset < end);
+                    draft.selection = None;
+                    draft.insertion_caret = None;
+                }
                 self.pending_drafts.commands.active.remove(target);
                 self.pending_drafts.composers.remove(target);
                 if target.thread.is_none() {
@@ -690,7 +722,7 @@ impl Backend {
             .filter(|d| !body.is_empty() && d.text == *body && same_selection(&d.room_mentions, mentions.unwrap_or_default()))?;
         // Slash commands may still need confirmation. Leave their draft visible.
         if deferred {
-            let kind = Submitted::Command(state.pending_drafts.commands.capture(&target));
+            let kind = Submitted::Command(state.pending_drafts.commands.capture(&target), body.as_str().into());
             return Some(Submission { device: state.device.clone(), target, kind });
         }
         let text = std::mem::take(&mut draft.text);
@@ -1096,9 +1128,14 @@ impl Actor {
     }
 
     pub(super) async fn clear_sent_draft(&self, submission: &Submission) {
-        if !self.handle.state.write().unwrap().clear_submitted(submission, None) { return; }
-        let _ = self.handle.wake.try_send(());
         let target = &submission.target;
-        let _ = self.save_draft(&submission.device, &target.room, target.thread.clone(), String::new(), vec![]).await;
+        let (text, offsets) = {
+            let mut state = self.handle.state.write().unwrap();
+            if !state.clear_submitted(submission, None) { return; }
+            let draft = state.open_draft(&target.room, target.thread.as_deref()).unwrap();
+            (draft.text.clone(), draft.room_mentions.clone())
+        };
+        let _ = self.handle.wake.try_send(());
+        let _ = self.save_draft(&submission.device, &target.room, target.thread.clone(), text, offsets).await;
     }
 }
