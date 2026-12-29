@@ -220,6 +220,8 @@ def check_writes(server, member, target, space, tag, *, topic, custom, message=T
 
 def run(alice, bob, server, root, until):
     sync, release = Event(), Event()
+    reading, resume_read = Event(), Event()
+    resume_read.set()
     sync.set()
     release.set()
     writes, reads = [], []
@@ -230,6 +232,10 @@ def run(alice, bob, server, root, until):
             bob_poll.intercept()
         if not body and path.rstrip("/").endswith(("/state/" + POWER, "/state/m.room.encryption")):
             reads.append(path.rstrip("/").split("/")[-1])
+            if reads[-1] == POWER and not resume_read.is_set():
+                reading.set()
+                assert resume_read.wait(45)
+                return 403, {"errcode": "M_FORBIDDEN", "error": "Old permission list"}
         if body and path.rstrip("/").endswith("/state/" + POWER):
             writes.append(json.loads(body))
             assert release.wait(45)
@@ -241,6 +247,7 @@ def run(alice, bob, server, root, until):
     bob.login(server=matrix_proxy(server, bob.cleanup, intercept, edit_sync=delay_sync))
     bob.cleanup.callback(sync.set)
     bob.cleanup.callback(release.set)
+    bob.cleanup.callback(resume_read.set)
     owner, member = (app.session()["session"] for app in (alice, bob))
     lab, = [r for r in matrix(server, owner, "joined_rooms")["joined_rooms"]
             if matrix(server, owner, state(r) + "m.room.create").get("type") == "m.space"]
@@ -290,6 +297,21 @@ def run(alice, bob, server, root, until):
                 expected.add(row(MESSAGES, 50))
             until("saved read-only rows", lambda: expected <= set(json.loads(bob.accessible_controls("--status"))))
             assert expected.isdisjoint(buttons(bob))
+            reading.clear()
+            resume_read.clear()
+            try:
+                bob.press_button("Refresh")
+                assert reading.wait(10)
+                bob.press_button("General")
+                bob.button_bounds("Back to settings")
+                bob.press_button("Roles & Permissions")
+                until("Roles reopened", lambda: any(t == "Roles & Permissions" and active
+                      for t, active, *_ in json.loads(bob.accessible_controls("--tabs"))))
+            finally:
+                resume_read.set()
+            bob.button_bounds("Permission levels")
+            assert "Member roles" not in buttons(bob)
+            assert "M_FORBIDDEN" not in bob.accessible_controls("--status")
             check_writes(server, member, target, space, "Aster", topic=True, custom=False, message=False)
             page.get_by_role("button", name="Close dialog", exact=True).click()
             bob.press_button("Back to chat")
@@ -526,6 +548,9 @@ def exercise(page, kind, target, alice, bob, server, until, sync, release, write
     try:
         bob.press_button("Confirm change")
         until("permission PUT", lambda: len(writes) > before)
+        assert not json.loads(bob.accessible_controls("--tabs"))
+        for label in ("Back to chat", "Back to General", "Cancel", "Confirm change"):
+            assert bob.accessible_controls("--can-press", label).strip() == "false", label
         put(revoked)
         release.set()
         status("403 / M_FORBIDDEN")
@@ -615,6 +640,13 @@ def exercise(page, kind, target, alice, bob, server, until, sync, release, write
     bob.press_button("Roles & Permissions")
     bob.press_button("Permission levels")
     readonly(row(TOPIC, 0), row(CUSTOM, 25 if space else 37), row(PERMISSIONS, 100))
+    alice.press_button("Member roles")
+    alice.button_bounds(f"Review {mxid('ivy')} → 0")
+    alice.press_button("Security & Privacy")
+    alice.button_bounds("Back to General")
+    alice.press_button("Roles & Permissions")
+    alice.button_bounds("Permission levels")
+    assert not any(label.startswith("Review @") for label in buttons(alice))
     print(f"PASS: {kind} 50 lost Change permissions at 100. Explicit topic 0 survived state_default 50.", flush=True)
     page.get_by_role("button", name="Close dialog", exact=True).click()
     for app in (alice, bob):

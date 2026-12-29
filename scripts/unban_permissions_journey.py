@@ -279,9 +279,26 @@ def chatrix(alice, bob, server, workshop, until):
         print(f"PASS: Synapse rejected a {kind} ban threshold change in flight. Bob saw the error and the saved value.", flush=True)
 
         bob.press_button("Member roles")
+        own = f"bob · {mxid('bob')} · Moderator 50"
+        pending = f"Review {mxid('bob')} → 0"
+        bob.press_button(own)
+        bob.press_button("Member")
+        if 100 not in initial["users"].values():
+            bob.press_button("Continue")
+        bob.press_button("Keep pending")
+        bob.button_bounds(pending)
         bob.press_button("Banned users")
         status("Banned by " + mxid("alice"))
         status("Borage")
+        bob.press_button("Back to roles")
+        bob.button_bounds(pending)
+        bob.press_button("Banned users")
+        revoke({**initial, "kick": 75, "events": {**initial["events"], POWER: 75}}, "Unban requires both")
+        bob.press_button("Back to roles")
+        bob.button_bounds(own)
+        assert pending not in json.loads(bob.accessible_controls())
+        bob.press_button("Banned users")
+        print(f"PASS: {kind} Back to roles kept the review until power was lost and restored inside Banned users.", flush=True)
         before = len(unbans)
         review()
         bob.press_button("Cancel")
@@ -383,6 +400,9 @@ def chatrix(alice, bob, server, workshop, until):
                 assert len(writes) == before and matrix(server, owner, path) == allowed
             finally:
                 sync.set()
+            status("You are no longer in this room.")
+            assert {"Confirm change", "Member roles", "Permission levels", "Refresh"}.isdisjoint(
+                json.loads(bob.accessible_controls()))
             print("PASS: Rust stopped a removed moderator's permission edit before PUT despite delayed sync.", flush=True)
         for app in (alice, bob):
             app.press_button("Back to chat")
