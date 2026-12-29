@@ -214,24 +214,43 @@ impl PendingLevels {
         if !live {
             return Ok(self.encrypted.contains_key(id));
         }
-        // The SDK's latest_encryption_state skips the request when its
-        // cached answer is NotEncrypted. Encryption can change independently
-        // of the power event, including while a default review is open.
-        let request = get_state_event_for_key::v3::Request::new(
-            id.to_owned(), StateEventType::RoomEncryption, String::new(),
-        );
-        match room.client().send(request).await {
-            Ok(response) => {
-                response.into_content().deserialize_as_unchecked::<PossiblyRedactedRoomEncryptionEventContent>()?;
-                self.encrypted.insert(id.to_owned(), Instant::now());
-                Ok(true)
-            }
-            Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => {
-                ensure!(!self.encrypted.contains_key(id), "room encryption unavailable; refresh permissions");
-                Ok(false)
-            }
-            Err(e) => Err(e.into()),
+        let encrypted = server_encrypted(room).await?;
+        if encrypted {
+            self.encrypted.insert(id.to_owned(), Instant::now());
+        } else {
+            ensure!(!self.encrypted.contains_key(id), "room encryption unavailable; refresh permissions");
         }
+        Ok(encrypted)
+    }
+}
+
+// The SDK's latest_encryption_state skips the request when its cached answer
+// is NotEncrypted. Another device may have enabled it since the last sync.
+pub(super) async fn server_encrypted(room: &Room) -> Result<bool> {
+    let request = get_state_event_for_key::v3::Request::new(
+        room.room_id().to_owned(), StateEventType::RoomEncryption, String::new(),
+    );
+    match room.client().send(request).await {
+        Ok(response) => {
+            let content = response.into_content().deserialize_as_unchecked::<PossiblyRedactedRoomEncryptionEventContent>()?;
+            // Sends use the SDK's room info even while sync is delayed. Never
+            // leave it at NotEncrypted after learning encryption is enabled.
+            let remember = |mut info: matrix_sdk::RoomInfo| {
+                if !info.encryption_state().is_encrypted() {
+                    info.set_encryption_event(Some(content.clone()));
+                    info.mark_encryption_state_synced();
+                }
+                (info, Default::default())
+            };
+            if let Err(error) = room.update_and_save_room_info(remember).await {
+                // The SDK updates memory only after saving to disk.
+                room.update_room_info(remember).await;
+                return Err(error.into());
+            }
+            Ok(true)
+        }
+        Err(e) if e.client_api_error_kind() == Some(&ErrorKind::NotFound) => Ok(false),
+        Err(e) => Err(e.into()),
     }
 }
 

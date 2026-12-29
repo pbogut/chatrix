@@ -1497,7 +1497,6 @@ export default class Account extends View {
           this.membership.revision = null;
         }
         if (action === "roomAccess" && args[1] === "restricted") this.allowed = null;
-        if (action === "roomAccess" && args[1] === "encryption") this.confirmEncryption = null;
         if (action === "roomAccess" && args[1] === "recipients" && this.editor?.id === args[0])
           this.fields.trustedRecipientOverride = args[2] === "inherit" ? null : args[2] === "verified";
         if (action === "roomVersion" && args[1] === "visit") closeSettings();
@@ -1659,6 +1658,7 @@ export default class Account extends View {
             : "Recovery did not finish. Check your connection and try again.";
         }
       }
+      if (action === "roomAccess" && args[1] === "encryption") this.confirmEncryption = null;
       // Rust checks QR support before requesting /devices. A failed list
       // must not prevent linking, and a failed grant must not clear the list.
       if (action === "listSessions" && this.linkDevice && this.sessionPage) {
@@ -4323,6 +4323,11 @@ export default class Account extends View {
           set(cx, key, value);
         });
       };
+      // A room that became public needs its own warning before final consent.
+      const canEncrypt = current => current?.encrypted === false && current.canEnableEncryption;
+      const review = this.confirmEncryption;
+      const stillValid = current => canEncrypt(current) && current.join === review.join;
+      if (review && !stillValid(access)) this.confirmEncryption = null;
       if (!this.newRoom && !this.confirmEncryption && !this.confirmPublic && !this.allowed) {
         roomTab = "Security & Privacy";
         content = this.roomTabs.panel(this.busy);
@@ -4406,16 +4411,17 @@ export default class Account extends View {
             .child(button("cancel-create", "Cancel", cancel).flex_1().disabled(!!this.busy)));
       }
       else if (this.confirmEncryption) {
-        const publicRoom = this.confirmEncryption === "public";
+        const publicRoom = review.warnPublic;
         content.child(label(publicRoom ? "Anyone can join this public room and receive keys for new messages."
           : "Encryption is permanent. Earlier messages will stay unencrypted."))
           .when(!publicRoom, el => el.child(button("encryption-help", "Learn about encryption",
             cx => cx.open_url(this.fields.encryptionHelp))))
           .when(publicRoom, el => el.child(button("create-private", "Create a private room instead", cx => this.startRoom(cx, false, true))))
           .child(button("confirm-encryption", publicRoom ? "Continue" : "Confirm encryption", cx => {
-            if (this.busy) return;
-            if (publicRoom) { this.confirmEncryption = "enable"; cx.notify(); }
-            else set(cx, "encryption", "enable");
+            if (this.busy || this.confirmEncryption !== review) return;
+            if (!stillValid(roomAccess(id))) { this.confirmEncryption = null; cx.notify(); return; }
+            if (publicRoom) { this.confirmEncryption = {...review, warnPublic:false}; cx.notify(); }
+            else set(cx, "encryption", review.join === "public" ? "enablePublic" : "enable");
           }))
           .child(button("cancel-encryption", "Cancel", cx => { if (!this.busy) { this.confirmEncryption = null; cx.notify(); } }));
       } else if (this.allowed) {
@@ -4452,10 +4458,12 @@ export default class Account extends View {
               .when(checked, box => box.bg(color).text_color(c.background).child(svg("shipped/icons/check.svg").w(18).h(18))))
             .child(v_flex().flex_1().min_w(0).gap(2).child(title).child(label(help)));
         };
-        content.when(!space, el => el.child(access.encrypted === false && access.canEnableEncryption
+        content.when(!space, el => el.child(canEncrypt(access)
           ? button("enable-encryption", "Enable encryption", cx => {
-            this.confirmEncryption = access.join === "public" ? "public" : "enable"; cx.notify();
-          }) : label(access.encrypted === null ? "Checking encryption status…" : access.encrypted ? "Encryption enabled" :
+            if (this.busy) return;
+            this.error = "";
+            this.confirmEncryption = {join:access.join, warnPublic:access.join === "public"}; cx.notify();
+          }).disabled(!!this.busy) : label(access.encrypted === null ? "Checking encryption status…" : access.encrypted ? "Encryption enabled" :
             access.encryptionForceDisabled ? "Your server requires encryption to stay disabled." : "Encryption disabled")))
           .when(!space && access.encrypted, el => {
             const choice = this.fields.trustedRecipientOverride;
@@ -4830,7 +4838,7 @@ export default class Account extends View {
     const message = this.busy || this.discoveryPage?.loading ? t("Working…") : (this.error || this.info || s.notice || "");
     if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((s.loginQr || this.membership || this.rolesPage || this.sessionPage
       || this.sidebar || this.notificationsPage || this.roomNotifications || this.preferences || this.security || this.about || this.labs || this.policyPage
-      || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
+      || s.avatarSettings || this.directoryPage || this.accessPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));
     if (settingsTab) return this.settingsTabs.render(settingsTab, content, s, t, this.busy, this.settingsNavigationLocked(), cx);
     if (roomTab) return this.roomTabs.render(cx, roomTab, content, s, t, this, roomSettings);

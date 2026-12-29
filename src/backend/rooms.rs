@@ -611,6 +611,24 @@ impl Actor {
         Ok(result)
     }
 
+    // Permission and access checks can discover encryption before sync,
+    // including when the proposed change itself is rejected.
+    async fn refresh_encryption(&self, room: &matrix_sdk::Room) {
+        if !room.encryption_state().is_encrypted() || !self.handle.state.read().unwrap().rooms.iter()
+            .any(|r| r.id == room.room_id().as_str() && r.access.encrypted != Some(true))
+        {
+            return;
+        }
+        let power = room.power_levels_or_default().await;
+        self.handle.edit(|s| {
+            if let Some(summary) = s.rooms.iter_mut().find(|r| r.id == room.room_id().as_str()) {
+                summary.access.encrypted = Some(true);
+                summary.can_send_messages = super::room_access::can_send_messages(room, &power);
+                summary.can_vote = super::room_access::can_vote(room, &power);
+            }
+        });
+    }
+
     pub(super) async fn manage_room(&mut self, action: RoomAction) -> Result<Value> {
         let account = self.account.clone().context("sign in first")?;
         let client = &account.client;
@@ -722,7 +740,9 @@ impl Actor {
                 let room = client
                     .get_room(&RoomId::parse(room)?)
                     .context("room not found")?;
-                return super::roles::permissions(&room, change, refresh, &mut self.pending_levels).await;
+                let result = super::roles::permissions(&room, change, refresh, &mut self.pending_levels).await;
+                self.refresh_encryption(&room).await;
+                return result;
             }
             RoomAction::MemberRoles { room, change, refresh } => {
                 ensure!(!account.guest || change.is_none(), "sign in to change power levels");
@@ -842,8 +862,10 @@ impl Actor {
                     room.state() == RoomState::Joined,
                     "join the room to change its settings"
                 );
-                super::room_access::RoomAccess::change(&room, &key, &value, &self.deployment)
-                    .await?;
+                if let Err(error) = super::room_access::RoomAccess::change(&room, &key, &value, &self.deployment).await {
+                    self.refresh_encryption(&room).await;
+                    return Err(error);
+                }
             }
             RoomAction::SetSpaceChild {
                 parent,

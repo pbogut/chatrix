@@ -632,7 +632,7 @@ pcm.!default {{ type plug slave {{ pcm "capture" format S16_LE channels 1 rate 4
         self.click("Password", 30)
         self.xdo("type", "chatrix-test-password")
         self.xdo("key", "Return")
-        if sys.argv[1:] in (["--profile-levels"], ["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"], ["--acl-level"], ["--notify-level"], ["--widget-level"], ["--message-levels"], ["--invite-level"]):
+        if sys.argv[1:] in (["--privacy-levels"], ["--profile-levels"], ["--redaction-levels"], ["--unban-permissions"], ["--privileged-picker"], ["--permission-defaults"], ["--acl-level"], ["--notify-level"], ["--widget-level"], ["--message-levels"], ["--invite-level"]):
             # The sections announcement can obscure the workshop title.
             self.button_bounds("Room info: Encrypted workshop")
         else:
@@ -1714,6 +1714,10 @@ with ExitStack() as cleanup:
     elif sys.argv[1:] == ["--role-order"]:
         from role_order_journey import chatrix
         chatrix(alice, Desktop("bob", root, cleanup), SERVER, ROOM, until)
+        sys.exit(0)
+    elif sys.argv[1:] == ["--privacy-levels"]:
+        from privacy_levels_journey import run
+        run(alice, Desktop("bob", root, cleanup), SERVER, root, until)
         sys.exit(0)
     elif sys.argv[1:] == ["--profile-levels"]:
         from profile_levels_journey import run

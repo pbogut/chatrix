@@ -139,7 +139,9 @@ def check_encryption(bob, server, owner, member, room, until, sync, writes, read
         start = len(reads)
         bob.press_button("Refresh")
         until("encrypted permissions", lambda: enable not in texts())
-        assert reads[start:] == ["m.room.encryption", POWER]
+        # The rejected edit already learned about encryption from Synapse
+        # and persisted it for the SDK's next send.
+        assert reads[start:] == [POWER]
         start = len(reads)
         bob.press_button("Member roles")
         bob.press_button("Permission levels")

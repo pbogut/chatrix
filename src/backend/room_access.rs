@@ -188,7 +188,7 @@ impl RoomAccess {
         deployment: &crate::config::Deployment,
     ) -> Result<()> {
         let policy = room.client().cached_room_encryption_policy().await?;
-        let power = if matches!(key, "join" | "restricted") {
+        let power = if matches!(key, "join" | "restricted" | "history" | "encryption") {
             super::roles::read_levels(room).await?.1
         } else {
             room.power_levels_or_default().await
@@ -227,8 +227,17 @@ impl RoomAccess {
                     "your server requires encryption to stay disabled"
                 );
                 ensure!(
-                    value == "enable" && access.can_enable_encryption,
+                    access.can_enable_encryption,
                     "your role cannot enable encryption in this room"
+                );
+                ensure!(
+                    access.encrypted == Some(false) && !super::roles::server_encrypted(room).await?,
+                    "encryption is already enabled or unavailable"
+                );
+                let public = super::rooms::current_join_rule(room).await? == JoinRule::Public;
+                ensure!(
+                    value == if public { "enablePublic" } else { "enable" },
+                    "who can join changed; review encryption again"
                 );
                 room.enable_encryption().await?;
             }
@@ -296,12 +305,26 @@ impl RoomAccess {
                     "your role cannot change history visibility"
                 );
                 let visibility = match value {
-                    "invited" if !room.is_space() => HistoryVisibility::Invited,
+                    "invited" if !room.is_space() => {
+                        ensure!(
+                            access.encrypted == Some(true)
+                                || super::rooms::current_join_rule(room).await? != JoinRule::Public,
+                            "members since invited is unavailable in this public room"
+                        );
+                        HistoryVisibility::Invited
+                    }
                     "shared" => HistoryVisibility::Shared,
                     "world_readable"
                         if room.is_space()
                             || (access.join == "public" && access.encrypted == Some(false)) =>
                     {
+                        if !room.is_space() {
+                            ensure!(
+                                !super::roles::server_encrypted(room).await?
+                                    && super::rooms::current_join_rule(room).await? == JoinRule::Public,
+                                "room access changed; review history visibility again"
+                            );
+                        }
                         HistoryVisibility::WorldReadable
                     }
                     _ => bail!("this history setting is not available here"),
