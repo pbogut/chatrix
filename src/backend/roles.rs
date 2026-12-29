@@ -788,6 +788,37 @@ mod tests {
     }
 
     #[test]
+    fn invite_edits_keep_kick_independent_and_reject_a_replaced_threshold() {
+        let owner = user_id!("@owner:example.org");
+        let bob = user_id!("@bob:example.org");
+        for space in [false, true] {
+            let mut raw = json!({"users":{owner:100, bob:37}, "kick":50,
+                "events_default":42, "state_default":75, "org.example.keep":{"tags":["lime"]}});
+            let levels = powers(&raw);
+            let mut rows = thresholds(space, false, &raw, &levels).unwrap();
+            assert_eq!(rows["invite"].level, Int::from(0));
+            let edit = PermissionEdit {
+                id: "invite".into(), previous: rows.remove("invite").unwrap(), level: Int::from(37),
+                default_level: Int::from(0), maximum: Some(Int::from(100)),
+            };
+            raw["kick"] = json!(60);
+            let mut expected = raw.clone();
+            expected["invite"] = json!(37);
+            let updated = powers(&raw);
+            edit.apply(&mut raw, &updated, owner, space, false).unwrap();
+            assert_eq!(raw, expected);
+            let explicit = powers(&raw);
+            assert!(explicit.user_can_invite(bob));
+            assert!(!explicit.user_can_kick_user(bob, user_id!("@fern:example.org")));
+            raw["invite"] = json!(38);
+            let newer = powers(&raw);
+            assert!(!newer.user_can_invite(bob));
+            assert!(edit.apply(&mut raw, &newer, owner, space, false).is_err());
+            assert_eq!(raw["invite"], 38);
+        }
+    }
+
+    #[test]
     fn server_acl_override_is_room_only_and_survives_a_new_state_default() {
         let owner = user_id!("@owner:example.org");
         let bob = user_id!("@bob:example.org");
