@@ -432,7 +432,7 @@ For Clover the proxy held the POST after Rust's checks. Alice raised `ban` to 75
 
 After the encryption check, every row below uses the [same selector][power-selector]. Start at the saved number or the fallback shown. [Presets][level-names] are Default (`users_default`, normally 0), Restricted (0 when distinct), Moderator (50) and Admin (100). Moderator and Admin take precedence at matching values. Custom level opens a number field, also shown initially for non-preset values. Enter or blur commits the integer parsed by `parseInt`. Invalid input resets.
 
-Element writes on change and restores the control on failure. The selector is disabled without permission to send power levels or when the current threshold exceeds your level. Chatrix calls Default and Admin "Member" and "Administrator". It offers Restricted at 0 when the default differs and rejects fractions and grants above your level. `--roles` rejects 7.5 and accepts 75 on a member profile.
+Element writes on change and tries to restore the control on failure. A [refused avatar level](#name-and-picture-permissions) can still appear after reopening. The selector is disabled without permission to send power levels or when the current threshold exceeds your level. Chatrix calls Default and Admin "Member" and "Administrator". It offers Restricted at 0 when the default differs and rejects fractions and grants above your level. `--roles` rejects 7.5 and accepts 75 on a member profile.
 
 In `--unban-permissions`, Bob could edit power levels at 50. Changing Remove users to 0 in Element omitted the workshop's `m.room.encryption` rule at 100. Synapse returned 403 and Element restored 50. At 100 Bob could change both selectors to 0 and back to 50. In Lab the same edits worked at 50. Chatrix made all four edits in each target at 50. Alice's open settings followed each change. The full state content matched the previous value except for the chosen field, including the encryption rule, `org.example.flower` at 42 and a nested extension.
 
@@ -454,8 +454,8 @@ At a default of 5, Element still labels Charlie's explicit 0 as Default in the m
 | Ban users | `ban`, 50 | Both. Who can ban lower-powered users and see Unban in Element. Synapse also checks `kick` and target power for unban. | `--unban-permissions` repeats both edits for `ban` independently and restores 50 after 75. `--moderation` checks banning and lifting a ban. |
 | Remove messages sent by others | `redact`, 50 | Room. Removing another sender's event requires both this level and permission to send a redaction. | [Redaction checks](#removing-your-own-and-other-peoples-messages) change `redact` from 50 to 0 while the send level stays at 50. A member still cannot remove either message. |
 | Notify everyone | `notifications.room`, fixed fallback 50 | Room. Power needed for a room-wide mention to notify members. | [`--notify-level`](#notify-everyone) checks both editors, cancellation, demotion, refused writes, retry and restart. [`--room-mentions`](#room-mentions) checks 50 to 0 and back in Chatrix and verifies delivery. |
-| Change room / space avatar | `events[m.room.avatar]`, state | Both. Upload or clear the shared picture. | Gap. `--spaces` saves an avatar at existing power. |
-| Change room / space name | `events[m.room.name]`, state | Both. Rename the room or space. | Gap. `--spaces` checks the rename. |
+| Change room / space avatar | `events[m.room.avatar]`, state | Both. Upload or clear the shared picture. | [`--profile-levels`](#name-and-picture-permissions) changed both picture rules in both editors. Synapse refused Bob's picture at 51 and accepted it at 50. Chatrix reused the upload. |
+| Change room / space name | `events[m.room.name]`, state | Both. Rename the room or space. | [`--profile-levels`](#name-and-picture-permissions) changed both name rules in both editors. Bob kept the pending names through revocation and saved Rowan and Orchid at 50. |
 | Change main address for the room / space | `events[m.room.canonical_alias]`, state | Both. Edit main and other published addresses. | Gap. `--addresses` checks different roles without editing the threshold. |
 | Manage rooms in this space | `events[m.space.child]`, state | Space only. Add, change or remove child links. | Gap. `--roles` changes Bob's role and verifies a child removal. |
 | Change history visibility | `events[m.room.history_visibility]`, state | Room only. Edit future history access. | Gap. `--room-alternatives` sets 50 then 0 via server state. |
@@ -483,6 +483,22 @@ At level 50, Bob entered 37 in Element. Enter saved immediately and Alice's list
 Demoting Bob to 36 while Element's next PUT was in flight produced `403 M_FORBIDDEN`. After dismissing the error he saw 37 disabled and his Chatrix picker lost `@room`. Restoring 50 brought it back. Retrying in Element saved 41.
 
 With Chatrix sync held, demotion before **Confirm change** stopped the proposed 43 before PUT. Demotion after submission produced a real Synapse 403. Both times the demotion event stayed current and **Refresh** showed read-only 41 before sync resumed. After promotion Bob reviewed 43 again. The single successful retry kept a newer sibling value of 28 and both `lime` and `mint` in the extension. Both clients restarted on the same devices, showed 43 and offered `@room` without rewriting the power event.
+
+### Name and picture permissions
+
+[`scripts/test-synapse --profile-levels`](../scripts/profile_levels_journey.py) compared Chatrix with Element Desktop 1.12.25 on Synapse 1.166.0. In the encrypted workshop and Lab, **Change picture** and **Change name** started at inherited 50. Bob proposed 0 in Chatrix, picture first in the room and name first in the space. Alice raised **Change permissions** to 100 while each request was in flight. Synapse returned `403 M_FORBIDDEN` and kept Alice's event ID. Both editors became read-only for Bob. After Alice restored 50, Bob reviewed each change again. Each save changed only the selected key. Element followed all four edits.
+
+Bob chose Moderator 50 for each field in Element. In the workshop, Element omitted the level-100 encryption rule. Synapse refused the avatar change at Bob's level of 50. Element showed 0 after dismissal in one run and 50 in another. Reopening could still show 50. Chatrix and Synapse kept 0 and the power event ID stayed the same. Promoting Bob to 100 brought the selector back to 0. Both edits then succeeded. The test restored the encryption rule and Bob's 50 afterward.
+
+In Lab both edits worked at 50. Chatrix followed all four edits. Element also filled the [missing event defaults](#notify-everyone) except for the topic, already set to 0. Both clients kept `org.example.flower` at 42 and the nested `org.example.keep` value.
+
+Alice set the workshop picture and Lab name back to 0. Both clients reopened the dialogs and restarted on the same devices with the other field explicitly at 50. The power event IDs stayed unchanged. Choosing the default number saves an override. Alice removed each 0 through the Matrix API and raised `state_default` to 100. Only the missing field followed. Removing the remaining override and restoring the default brought both fields back to inherited 50.
+
+With [General open](../scripts/profile_levels_general.py), Alice raised each threshold separately to 51. Bob at 50 could still press Save in Element. Synapse refused the rename and picture separately in both targets. The previous event IDs and content stayed intact. When Alice restored 50, Bob retried and saved Cedar and the green picture. In the room, editing Name and returning it to Cedar enabled Save again. Both changes appeared in Chatrix.
+
+Chatrix disabled Save changes during either revocation and kept the name and picture preview. The test then delayed each state request until Alice raised its threshold. Synapse refused the rename. After permission returned, the retry saved the name and uploaded the picture. Synapse refused the picture change. The final retry sent only the same media URL. Element received both event IDs. The downloaded pictures matched the orange preview for Rowan and the purple preview for Orchid. The other target, both membership events, Bob's account profile and `PetalDraft` stayed intact.
+
+`CHATRIX_TEST_ARTIFACTS` holds `pair-profile-restart-room.png`, `pair-profile-denied-room.png` and their `space` counterparts. Each shows Element on the left and Chatrix on the right at 1120 × 740, 1× with Noto Sans.
 
 ### Change server ACLs
 
