@@ -2771,7 +2771,164 @@ impl Actor {
             Box::pin(self.navigate_history(forward, &account.client)).await?;
             return Ok(Value::Null);
         }
+        // Joining a room or opening a leave review from a slash command
+        // needs the worker stack otherwise used by signed_in_command.
+        if matches!(c, Command::Send { .. }) {
+            return Box::pin(self.composer_command(c, account, submission)).await;
+        }
         Box::pin(self.signed_in_command(c, account, submission)).await
+    }
+
+    async fn composer_command(&mut self, c: Command, account: Arc<Account>, submission: Option<&drafts::Submission>) -> Result<Value> {
+        let client = &account.client;
+        match c {
+            Command::Send {
+                room,
+                root,
+                body,
+                markdown,
+                commands,
+                mentions,
+                confirmed_invite,
+            } => {
+                ensure!(!account.guest, "sign in to send messages");
+                let room_context = root.is_none().then_some(room.as_str());
+                let action = messages::composer_action(&body, markdown, commands, room_context)?;
+                let sending = matches!(action, messages::ComposerAction::Send(_));
+                let timeline = self.composer_timeline(&room, root.as_deref(), sending).await?;
+                let mut dialog = Value::Null;
+                let mut direct_chat = None;
+                let mut room_link = None;
+                match action {
+                    messages::ComposerAction::Help => {
+                        let context = timeline.room();
+                        let can_change_roles = room_context.is_some() && context.power_levels_or_default().await
+                            .user_can_send_state(context.own_user_id(), matrix_sdk::ruma::events::StateEventType::RoomPowerLevels);
+                        dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some(),
+                            "canChangeRoles":can_change_roles,
+                            "widgets":self.deployment.setting_defaults.widgets != Some(false),
+                            "emailInvites":self.deployment.setting_defaults.email_invites(),
+                            "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty())});
+                    }
+                    messages::ComposerAction::DeveloperTools => {
+                        dialog = json!({"developerTools":{"room":room,"thread":root}});
+                    }
+                    messages::ComposerAction::BugReport(text) => {
+                        let endpoint = self.deployment.bug_report_endpoint_url.as_deref().filter(|url| !url.is_empty())
+                            .context("diagnostic reports are not configured")?;
+                        dialog = json!({"reportEndpoint":endpoint,"text":text});
+                    }
+                    messages::ComposerAction::AddWidget(input) => {
+                        ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
+                        widgets::add(&self.handle, timeline.room(), &input).await?;
+                    }
+                    messages::ComposerAction::Send(mut content) => {
+                        messages::apply_mentions(timeline.room(), &mut content, &body, mentions.as_deref()).await?;
+                        timeline.send_with_extra_content(RoomMessageEventContent::from(content).into(),
+                            self.send_timing_metadata()).await?;
+                        self.reveal_after_send(&room, root.as_deref());
+                    }
+                    messages::ComposerAction::People(action) => {
+                        if let People::Ignore(id, ignore) = &action {
+                            dialog = if *ignore {
+                                json!({"title":"User ignored", "text":format!("New messages from {id} will be hidden.")})
+                            } else {
+                                json!({"title":"User unignored", "text":format!("New messages from {id} will be visible again.")})
+                            };
+                        }
+                        self.people(action).await?;
+                    }
+                    messages::ComposerAction::Invite(user, reason) => {
+                        let never_warn = if let Some((session, choice)) = confirmed_invite {
+                            ensure!(self.handle.media.session_id().as_ref() == Some(&session), "session changed");
+                            Some(choice)
+                        } else { None };
+                        let result = self.invite_person(client, user.as_str(), &room, reason.as_deref(), never_warn).await?;
+                        if let Value::String(message) = result {
+                            return Ok(json!({"inviteWarning":message}));
+                        }
+                    }
+                    messages::ComposerAction::InviteEmail(address) => {
+                        let mut info = identity_directory::EmailInvitation::review(address, timeline.room(), &self.deployment).await?;
+                        info["command"] = json!(body);
+                        return Ok(info);
+                    }
+                    messages::ComposerAction::Topic => {
+                        let room = timeline.room();
+                        dialog = json!({"title":room.display_name().await?.to_string(),
+                            "text":room.topic().filter(|s| !s.is_empty()).unwrap_or_else(|| "No topic set".into()),
+                            "html":profile_editor::formatted_topic(room).await?});
+                    }
+                    messages::ComposerAction::SetTopic(topic) => {
+                        self.edit_profile(EditTarget::Room(room.clone()), ProfileEdit::Topic(topic)).await?;
+                    }
+                    messages::ComposerAction::DiscardSession => {
+                        timeline.room().discard_room_key().await?;
+                    }
+                    messages::ComposerAction::ReviewDevice { device, fingerprint } => {
+                        dialog = json!({"title":"Verify this session?", "device":device, "fingerprint":fingerprint});
+                    }
+                    messages::ComposerAction::MarkDirect(direct) => {
+                        people::mark_direct_chat(timeline.room(), direct).await?;
+                    }
+                    messages::ComposerAction::ChangeRole(user, level) => {
+                        dialog = roles::command_role(timeline.room(), &user, level, None).await?;
+                    }
+                    messages::ComposerAction::OpenRoom { address, join } => {
+                        let link = navigation::LinkedRoom::from_command(client, &address).await?;
+                        let joined = if join { link.join_if_needed(client).await? } else { None };
+                        room_link = Some((link, joined));
+                    }
+                    messages::ComposerAction::ReviewLeave(alias) => {
+                        let target = match alias {
+                            Some(alias) => navigation::joined_room_by_alias(client, &alias)?.room_id().to_string(),
+                            None => room.clone(),
+                        };
+                        let options = Box::pin(self.leave_from_settings(target, None)).await?;
+                        dialog = json!({"leave":options});
+                    }
+                    messages::ComposerAction::Upgrade(version, creators) => {
+                        let context = timeline.room();
+                        let review = versions::version_page(context, "reviewCommand", "", false, Some(version), &creators).await?;
+                        dialog = json!({"upgrade":review, "creators":creators, "title":context.display_name().await?.to_string()});
+                    }
+                    messages::ComposerAction::DirectChat(user, text) => {
+                        let destination = people::direct_chat(client, &user).await?;
+                        if !text.is_empty() {
+                            destination.send_queue().send(RoomMessageEventContent::text_plain(text).into()).await?;
+                        }
+                        direct_chat = Some(destination);
+                    }
+                    messages::ComposerAction::Rename(target, name) => {
+                        self.edit_profile(target, ProfileEdit::Name(name)).await?;
+                    }
+                    messages::ComposerAction::Avatar(target, Some(uri)) => {
+                        self.edit_profile(target, ProfileEdit::AvatarUrl(uri)).await?;
+                    }
+                    messages::ComposerAction::Avatar(target, None) => {
+                        let (kind, id, title) = match &target {
+                            EditTarget::Account => ("account", "", "My profile"),
+                            EditTarget::Membership(id) => ("member", id.as_str(), "My room profile"),
+                            EditTarget::Room(id) => ("room", id.as_str(), "Room settings"),
+                        };
+                        dialog = json!({"chooseAvatar":kind, "id":id, "title":title});
+                    }
+                }
+                let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
+                if let Some(submission) = submission {
+                    self.clear_sent_draft(submission).await;
+                }
+                self.record_sent_text(&room, body, root, mentions.unwrap_or_default());
+                if let Some(destination) = direct_chat {
+                    Box::pin(self.select_direct_chat(&destination)).await?;
+                }
+                if let Some((link, joined)) = room_link {
+                    Box::pin(self.show_linked_room(link, joined)).await?;
+                }
+                Ok(dialog)
+            }
+            _ => unreachable!("only composer commands are dispatched here"),
+        }
     }
 
     async fn signed_in_command(&mut self, c: Command, account: Arc<Account>, submission: Option<&drafts::Submission>) -> Result<Value> {
@@ -2927,151 +3084,7 @@ impl Actor {
                 Box::pin(self.show_thread(&room, thread, None)).await?;
             }
             Command::EarlierReplies(room, root) => self.earlier_replies(&room, &root).await?,
-            Command::Send {
-                room,
-                root,
-                body,
-                markdown,
-                commands,
-                mentions,
-                confirmed_invite,
-            } => {
-                ensure!(!account.guest, "sign in to send messages");
-                let room_context = root.is_none().then_some(room.as_str());
-                let action = messages::composer_action(&body, markdown, commands, room_context)?;
-                let sending = matches!(action, messages::ComposerAction::Send(_));
-                let timeline = self.composer_timeline(&room, root.as_deref(), sending).await?;
-                let mut dialog = Value::Null;
-                let mut direct_chat = None;
-                let mut room_link = None;
-                match action {
-                    messages::ComposerAction::Help => {
-                        let context = timeline.room();
-                        let can_change_roles = room_context.is_some() && context.power_levels_or_default().await
-                            .user_can_send_state(context.own_user_id(), matrix_sdk::ruma::events::StateEventType::RoomPowerLevels);
-                        dialog = json!({"title":"Slash commands", "help":true, "thread":root.is_some(),
-                            "canChangeRoles":can_change_roles,
-                            "widgets":self.deployment.setting_defaults.widgets != Some(false),
-                            "emailInvites":self.deployment.setting_defaults.email_invites(),
-                            "reporting":self.deployment.bug_report_endpoint_url.as_ref().is_some_and(|url| !url.is_empty())});
-                    }
-                    messages::ComposerAction::DeveloperTools => {
-                        dialog = json!({"developerTools":{"room":room,"thread":root}});
-                    }
-                    messages::ComposerAction::BugReport(text) => {
-                        let endpoint = self.deployment.bug_report_endpoint_url.as_deref().filter(|url| !url.is_empty())
-                            .context("diagnostic reports are not configured")?;
-                        dialog = json!({"reportEndpoint":endpoint,"text":text});
-                    }
-                    messages::ComposerAction::AddWidget(input) => {
-                        ensure!(self.deployment.setting_defaults.widgets != Some(false), "widgets disabled by deployment");
-                        widgets::add(&self.handle, timeline.room(), &input).await?;
-                    }
-                    messages::ComposerAction::Send(mut content) => {
-                        messages::apply_mentions(timeline.room(), &mut content, &body, mentions.as_deref()).await?;
-                        timeline.send_with_extra_content(RoomMessageEventContent::from(content).into(),
-                            self.send_timing_metadata()).await?;
-                        self.reveal_after_send(&room, root.as_deref());
-                    }
-                    messages::ComposerAction::People(action) => {
-                        if let People::Ignore(id, ignore) = &action {
-                            dialog = if *ignore {
-                                json!({"title":"User ignored", "text":format!("New messages from {id} will be hidden.")})
-                            } else {
-                                json!({"title":"User unignored", "text":format!("New messages from {id} will be visible again.")})
-                            };
-                        }
-                        self.people(action).await?;
-                    }
-                    messages::ComposerAction::Invite(user, reason) => {
-                        let never_warn = if let Some((session, choice)) = confirmed_invite {
-                            ensure!(self.handle.media.session_id().as_ref() == Some(&session), "session changed");
-                            Some(choice)
-                        } else { None };
-                        let result = self.invite_person(client, user.as_str(), &room, reason.as_deref(), never_warn).await?;
-                        if let Value::String(message) = result {
-                            return Ok(json!({"inviteWarning":message}));
-                        }
-                    }
-                    messages::ComposerAction::InviteEmail(address) => {
-                        let mut info = identity_directory::EmailInvitation::review(address, timeline.room(), &self.deployment).await?;
-                        info["command"] = json!(body);
-                        return Ok(info);
-                    }
-                    messages::ComposerAction::Topic => {
-                        let room = timeline.room();
-                        dialog = json!({"title":room.display_name().await?.to_string(),
-                            "text":room.topic().filter(|s| !s.is_empty()).unwrap_or_else(|| "No topic set".into()),
-                            "html":profile_editor::formatted_topic(room).await?});
-                    }
-                    messages::ComposerAction::SetTopic(topic) => {
-                        self.edit_profile(EditTarget::Room(room.clone()), ProfileEdit::Topic(topic)).await?;
-                    }
-                    messages::ComposerAction::DiscardSession => {
-                        timeline.room().discard_room_key().await?;
-                    }
-                    messages::ComposerAction::ReviewDevice { device, fingerprint } => {
-                        dialog = json!({"title":"Verify this session?", "device":device, "fingerprint":fingerprint});
-                    }
-                    messages::ComposerAction::MarkDirect(direct) => {
-                        people::mark_direct_chat(timeline.room(), direct).await?;
-                    }
-                    messages::ComposerAction::ChangeRole(user, level) => {
-                        dialog = roles::command_role(timeline.room(), &user, level, None).await?;
-                    }
-                    messages::ComposerAction::OpenRoom { address, join } => {
-                        let link = navigation::LinkedRoom::from_command(client, &address).await?;
-                        let joined = if join { link.join_if_needed(client).await? } else { None };
-                        room_link = Some((link, joined));
-                    }
-                    messages::ComposerAction::ReviewLeave(alias) => {
-                        let target = match alias {
-                            Some(alias) => navigation::joined_room_by_alias(client, &alias)?.room_id().to_string(),
-                            None => room.clone(),
-                        };
-                        let options = Box::pin(self.leave_from_settings(target, None)).await?;
-                        dialog = json!({"leave":options});
-                    }
-                    messages::ComposerAction::Upgrade(version, creators) => {
-                        let context = timeline.room();
-                        let review = versions::version_page(context, "reviewCommand", "", false, Some(version), &creators).await?;
-                        dialog = json!({"upgrade":review, "creators":creators, "title":context.display_name().await?.to_string()});
-                    }
-                    messages::ComposerAction::DirectChat(user, text) => {
-                        let destination = people::direct_chat(client, &user).await?;
-                        if !text.is_empty() {
-                            destination.send_queue().send(RoomMessageEventContent::text_plain(text).into()).await?;
-                        }
-                        direct_chat = Some(destination);
-                    }
-                    messages::ComposerAction::Rename(target, name) => {
-                        self.edit_profile(target, ProfileEdit::Name(name)).await?;
-                    }
-                    messages::ComposerAction::Avatar(target, Some(uri)) => {
-                        self.edit_profile(target, ProfileEdit::AvatarUrl(uri)).await?;
-                    }
-                    messages::ComposerAction::Avatar(target, None) => {
-                        let (kind, id, title) = match &target {
-                            EditTarget::Account => ("account", "", "My profile"),
-                            EditTarget::Membership(id) => ("member", id.as_str(), "My room profile"),
-                            EditTarget::Room(id) => ("room", id.as_str(), "Room settings"),
-                        };
-                        dialog = json!({"chooseAvatar":kind, "id":id, "title":title});
-                    }
-                }
-                let root = root.map(matrix_sdk::ruma::EventId::parse).transpose()?;
-                if let Some(submission) = submission {
-                    self.clear_sent_draft(submission).await;
-                }
-                self.record_sent_text(&room, body, root, mentions.unwrap_or_default());
-                if let Some(destination) = direct_chat {
-                    Box::pin(self.select_direct_chat(&destination)).await?;
-                }
-                if let Some((link, joined)) = room_link {
-                    Box::pin(self.show_linked_room(link, joined)).await?;
-                }
-                return Ok(dialog);
-            }
+            Command::Send { .. } |
             Command::Room(_) | Command::Message { .. } | Command::People(_) | Command::NavigateHistory { .. } =>
                 unreachable!("dispatched separately"),
             Command::Appearance(key, value) => {
