@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use matrix_sdk::{
     Room, RoomState,
     ruma::{
+        SpaceChildOrder,
         api::{client::state::get_state_event_for_key::v3 as state, error::ErrorKind},
         events::{
             StateEventType, room::member::MembershipState, space::child::SpaceChildEventContent,
@@ -31,6 +32,14 @@ fn linked(kind: &StateEventType, content: &Value) -> bool {
         return SpaceChildEventContent::deserialize(content).is_ok_and(|link| !link.via.is_empty());
     }
     content["via"].as_array().is_some_and(|v| !v.is_empty())
+}
+
+// A blank input can only clear an order the form actually displayed.
+// Keep explicit empty keys and values ignored by Ruma on an unchanged retry.
+pub(super) fn has_visible_order(content: &Value) -> bool {
+    content["order"]
+        .as_str()
+        .is_some_and(|s| !s.is_empty() && SpaceChildOrder::parse(s).is_ok())
 }
 
 /// Read the full state event so an edit cannot replace another device's link,
@@ -157,6 +166,15 @@ pub(super) async fn update_parent(space: &Room, room: &Room, child: Option<&str>
         .await?;
     }
     Ok(())
+}
+
+#[test]
+fn blank_order_only_clears_a_displayed_key() {
+    for order in [json!(""), json!(42), json!("A".repeat(51)), json!("\n")] {
+        assert!(!has_visible_order(&json!({"order":order})));
+    }
+    assert!(!has_visible_order(&json!({})));
+    assert!(has_visible_order(&json!({"order":"A".repeat(50)})));
 }
 
 #[test]

@@ -903,7 +903,7 @@ impl Actor {
                     ensure!(parent != child, "a space cannot contain itself");
                     if let Some(order) = &link.order {
                         ensure!(
-                            order.len() <= 50 && order.bytes().all(|b| (32..=126).contains(&b)),
+                            matrix_sdk::ruma::SpaceChildOrder::parse(order).is_ok(),
                             "order must be at most 50 printable ASCII characters"
                         );
                     }
@@ -940,13 +940,12 @@ impl Actor {
                         );
                         json!({"via":via})
                     };
+                    let had_order = space_links::has_visible_order(&content);
                     let fields = content.as_object_mut().context("invalid space child")?;
                     fields.insert("suggested".into(), json!(link.suggested));
                     if let Some(order) = link.order {
                         fields.insert("order".into(), json!(order));
-                    } else if fields.get("order").and_then(Value::as_str) != Some("") {
-                        // The form shows both an absent order and an explicit
-                        // empty (first) order as blank. Keep the latter on retry.
+                    } else if had_order {
                         fields.remove("order");
                     }
                     content
