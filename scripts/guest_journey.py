@@ -421,6 +421,7 @@ def run(app, server, until, stop):
     controls = json.loads(app.accessible_controls())
     assert "Download image" in controls
     assert not any(name in controls for name in ("Image options", "View image in room")), controls
+    assert not any(name.startswith("View sender profile:") for name in controls), controls
     app.press_button("Zoom in")
     until("preview viewer zoom", lambda: app.color_area((54, 126, 196)) > 320000)
     app.press_button("Rotate right")

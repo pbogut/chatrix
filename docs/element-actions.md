@@ -41,6 +41,7 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Message menu → Pin / Unpin | Update the room's pinned events | Pin state permission | 4. Open Pins as Bob; the same event appears and disappears. |
 | Message menu → Report / View source / View related event | Report with reason; inspect and edit source; navigate to a relation | View source needs no developer setting. Editing requires ownership of an editable message or permission to send state. View related event requires a relation and developer mode. | 4, 5. `--message-source` sends a formatted replacement from the JSON editor, changes a room topic as the owner and checks the ordinary member's controls. It follows a reply 35 events back, distinguishes missing keys from a cached-only source offline and preserves both drafts. |
 | Message menu → preview / external link / map | Control link preview or open referenced URL/location externally | Link, preview or `geo:` location | 4, 5. Compare enabled/disabled previews and map coordinates. |
+| Message → image | View the sender, jump to the message, zoom, drag, rotate, download, open Options or close | The source must still be visible. Public previews and profile pictures omit the sender profile button, message jump and Options. | 2, 4. [Image viewer measurements](#image-viewer). |
 | Pending or failed item → retry / cancel | Retry a message or failed reactions; discard unsent item | Offline or rejected send | 4. Restore permission, retry once, cancel another send and check the recipient. |
 | Poll → vote / results / end | Vote, inspect results or end poll | Poll event; end requires author or moderation permission | 4. Vote as Bob and end as Alice; compare results. |
 | Composer → text / formatting / emoji | Send text, Markdown or rich text, emote and emoji; complete a mention | Writable room | 4. Check rendered formatting and notification of the mentioned user. |
@@ -78,6 +79,34 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Room / space settings → General / Advanced | Manage aliases, publishing, access, version/upgrade and predecessor | Administrator; published directory for visibility checks | 4, 5. Resolve the alias and follow the replacement room from another account. |
 | Desktop menus / tray | Open preferences, use edit/clipboard actions, zoom, manage windows, invoke help, quit | OS and configured tray/window options | 5. See the [per-command desktop checklist](element-controls.md#desktop-menus). |
 | Keyboard shortcuts | Composer editing/autocomplete, room/space movement, timeline navigation, panels, search, calls and help | Appropriate focused panel; OS-dependent modifiers | 2, 5. Drive every applicable [binding][keys] via the window system, including while typing. |
+
+### Image viewer
+
+`scripts/test-synapse --image-viewer` opens Bob's four PNGs from the same Workshop DM events in Element Desktop 1.12.25 and Chatrix. The `pair-*.png` files show Element on the left. At 1× with Noto Sans, the test measures the solid picture pixels and a green marker inside them. It allows two pixels for filtered edges. These fitted bounds, `x, y, width, height` in window pixels, held in light and dark themes.
+
+| Original | 1120 × 740 | 640 × 740 |
+|---|---|---|
+| Elm, 200 × 120 | 460, 341, 200, 120 | 220, 341, 200, 120 |
+| Ash, 120 × 200 | 500, 301, 120, 200 | 260, 301, 120, 200 |
+| Oak, 1600 × 900 | 28, 102, 1064, 598 in Element and 599 high in Chatrix | 16, 230, 608, 342 |
+| Fir, 900 × 1600 | 379, 79, 362, 644 | 139, 79, 362, 644 |
+
+Element's [68 px panel](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/res/css/views/elements/_ImageView.pcss) shrinks to 62.28 px above the picture. Chatrix used to wrap the toolbar at 640 px, putting Options and Close at y=88. The seven buttons now measure 32 × 32 px at y=15 in Chatrix and y=15.14 in Element. Zoom out starts at x=808 or 328. Zoom in, Rotate left, Rotate right, Download, Options and Close follow at 44 px intervals.
+
+Focus starts on the sender picture. Tab visits the timestamp, then all seven tools, then the sender again. Chatrix also checks Shift+Tab back to Close and opens Bob's profile with Enter. Escape returns to the image link in Element and the keyboard source in Chatrix, with `ViewerDraft` intact. Opening by pointer in Chatrix preserves the previous draft caret. Redacting Fir while open closes the viewer and removes its image button.
+
+| Action at 1120 × 740, dark | Element painted size | Chatrix painted size |
+|---|---|---|
+| Elm, one Zoom in | 220 × 132 | 218 × 130 |
+| Elm, one X11 wheel notch from fit | 260 × 155 | 258 × 154 |
+| Elm, click at the green marker from fit | 400 × 240 | 398 × 238 |
+| Fir, one Zoom in | 452 × 678 | 452 × 678 |
+| Fir, one wheel notch from fit | 631 × 678 | 632 × 678 |
+| Fir, click from fit, clipped vertically | 899 × 678 | 900 × 678 |
+
+Both clients held Elm's marker at 540,389 during wheel zoom. Drag moved it to 625,354. Clicking again restored fit. As in [ImageView.tsx](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/components/views/elements/ImageView.tsx), small pictures can enlarge to 2×. Rotating enlarged Elm right returned it to 120 × 200 with the marker at 572,381. Rotate left restored the original marker. Narrowing the window with Ash enlarged restored 120 × 200. Rotating fitted Fir gave Oak's landscape bounds.
+
+Chatrix uses an opaque frame. Its top-left pixel matches Element's dimmed room at `#020203` in dark and `#0d0d0d` in light. It keeps an accent focus ring, a numeric date and a caption without the byte count. Options returns to the originating message menu. `--gif-autoplay` exercises that menu and the timestamp in a thread. `--attachments`, `--guest` and `--avatar-commands` compare the saved original with the uploaded bytes after rotation. Public previews and profile pictures keep Download without the message actions.
 
 ### Long room rows
 

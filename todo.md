@@ -251,6 +251,8 @@ The explorer edits `RightPanel.phases` for a room on this device. `--layout` ope
 - [ ] Match the spaces rail and room list: account menu, Home, space switcher, search, room creation, filters, favourites, DMs, invites, unread counts, mentions, previews and ordering. Include empty, loading, offline and long-list states.
 - [ ] Match the open-room view: room avatar, name, topic and header actions; grouped senders with avatars, timestamps, date and unread dividers, receipts and typing indicators; composer toolbar and message actions. Open people, room info, files, pins and threads in the right panel as in Element.
 
+`--image-viewer` compared the [message image toolbar](docs/element-actions.md#image-viewer) in both themes. Seven 32 px buttons start at x=808 in a 1120 px window and x=328 at 640 px, spaced 44 px apart. Tab cycles through the sender, timestamp and tools. Escape restored the source image and kept `ViewerDraft`. Enter on the sender opened Bob's profile.
+
 People uses the same 64 px header as Threads and Pins. At 1120 × 740, Element's first member row starts at (801, 176.5) and measures 309 × 56 px. Chatrix starts at (801, 177), with the same width, height and 32 px picture. `--accessibility` opens Invite, filters to Bob by Matrix ID and checks that leaving People clears the filter. Search stays visible at 20 members. In smaller rooms Chatrix keeps directory search available through the magnifying glass.
 
 `--visual` checks the font before capturing Element. In both themes, six samples across the People header, Invite outline, member count, row dividers and panel edge matched pixel for pixel.
@@ -851,6 +853,8 @@ The room introduction uses a 24 px heading with 30 px line height and emphasizes
 
 The room and thread composers show a crossed-out lock beside unencrypted drafts. `--formatting` found both warnings with a personal composer and the thread open. `--room-settings` kept Bob's draft while Alice enabled encryption. Both warnings cleared, Bob read the next message and Synapse stored ciphertext.
 - [ ] **Media and search:** attach by picker, paste or drop; preview, caption, send, cancel, retry and download images, files, audio and video. Add gallery, voice messages, stickers, location sharing, room and global search, jump to result and local encrypted-history search. `scripts/test-synapse --element-media` verifies an encrypted image round trip with Element Desktop, including the native picker, caption and decoded pixels.
+
+`--image-viewer` paired 16 captures at 1× with Noto Sans. At 1120 × 740 the 1600 × 900 image painted at 1064 × 599 in Chatrix and 1064 × 598 in Element Desktop 1.12.25. At 640 × 740 both painted 608 × 342. The large portrait held at 362 × 644. Small pictures still enlarge to 2×. Wheel zoom kept Elm's marker at 540,389 and dragging moved it to 625,354. Redacting Fir closed the viewer and removed access. See the [measurements and remaining differences](docs/element-actions.md#image-viewer).
 
 `--attachments` also covers dropped and pasted files, image paste, downloads and older files in the gallery. In the viewer, rotating an encrypted image leaves the downloaded original unchanged. With autoplay off, `--gif-autoplay` plays a GIF reply on hover or keyboard focus and checks that the room image stays still. The viewer's timestamp jumps to that reply, and Image options copies its permalink.
 
