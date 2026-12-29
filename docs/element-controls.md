@@ -1,6 +1,6 @@
 # Element settings controls
 
-Baseline: Element Desktop 1.12.25. The [registry](element-settings.md) gives the storage levels for each key. The scope below is where the dialog writes. A test describes what to observe; a script name identifies an automated check.
+Baseline: Element Desktop 1.12.25. The [registry](element-settings.md) gives supported levels in lookup order. See [dialog checks](element-dialog-checks.md) for Element's write targets, conditional controls and differences from Chatrix. A test describes what to observe; a script name identifies an automated check.
 
 The [contextual settings audit](contextual-settings.md) maps all 17 room-scoped registry keys to controls, inheritance, reset and evidence. It also records controller exceptions and unsupported overrides.
 
@@ -1652,7 +1652,7 @@ The [desktop menu template](https://github.com/element-hq/element-web/blob/a2a99
 
 | Menu / command | Platform and target | What to check |
 |---|---|---|
-| File > Quit; app menu > Quit on macOS | Application | Cancel the quit warning, continue typing, then quit and reopen on the same device. |
+| File > Quit; app menu > Quit on macOS | Application | Quit by pointer and reopen on the same device. Compare the [keyboard warning](element-dialog-checks.md#desktop-menus). |
 | Edit > Undo | Focused editor with an edit | Undo typing in a reply and check the reply target survives. |
 | Edit > Redo | Focused editor with an undone edit | Restore the same text and selection. |
 | Edit > Cut | Editable selection | Cut part of a draft. Paste into another field and compare both fields. |
