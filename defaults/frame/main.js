@@ -1378,6 +1378,7 @@ export default class Account extends View {
   }
   run(cx, action, ...args) {
     if (this.busy) return;
+    this.checkingLoginQr = action === "grantLoginQr";
     if (action === "grantLoginQr" || action === "cancelLoginQr") this.resetLoginCheck();
     // Retire any in-flight sync read and recheck after the write.
     if (this.rolesPage && !this.membership) this.rolesPage = {revision:null};
@@ -1664,6 +1665,7 @@ export default class Account extends View {
       this.readingNotifications = false;
       this.readingEncryption = false;
       this.readingHelp = false;
+      this.checkingLoginQr = false;
       this.password.set_value(""); this.key.set_value(""); this.busy = false;
       if (action === "changePassword" || action === "register") this.clearNewPassword();
       cx.notify();
@@ -1740,6 +1742,11 @@ export default class Account extends View {
       .accessibility_label(title).cursor_pointer()
       .on_click((_e, cx) => action(cx)).child(contents);
     const accountButton = (id, title, action) => makeButton(id, title, action).disabled(!!(this.busy || this.discoveryPage?.loading));
+    const loginQrButton = (id, title, action, disabled = false) => {
+      const unavailable = !!this.busy || disabled;
+      return makeButton(id, title, action).disabled(unavailable)
+        .when(unavailable, el => el.cursor_default().opacity(0.5));
+    };
     const button = this.appearance || this.sidebar || this.notificationsPage || this.preferences || this.security
       || this.encryption || this.about || this.labs || this.policyPage || this.editor?.savingMedia
       ? accountButton : makeButton;
@@ -2269,7 +2276,7 @@ export default class Account extends View {
       content.child(div().font_semibold().child(t("Sign in with QR code")));
       if (step === "review") content.child(label("Homeserver: " + s.loginQr.server))
         .child(label("QR connection: " + s.loginQr.rendezvous))
-        .child(button("start-login-qr", "Sign in to this homeserver", cx => this.run(cx, "startLoginQr")));
+        .child(loginQrButton("start-login-qr", "Sign in to this homeserver", cx => this.run(cx, "startLoginQr")));
       if (step === "checkCode") content.child(label("Enter this check code on your signed-in device:"))
         .child(div().role("status").accessibility_label("Check code: " + s.loginQr.code)
           .text_size(26).font_semibold().child(s.loginQr.code))
@@ -2289,25 +2296,28 @@ export default class Account extends View {
           .child(div().id("login-check").on_size_change(focusOnce(this.loginCheck))
             .child(Input.new(this.loginCheck).accessibility_label(title).w_full().h(36).p(7)
               .rounded(5).bg(c.field).text_color(c.text).disabled(!!this.checkSubmitted)))
-          .child(button("check-login-code", t("Continue"), cx => this.submitLoginCheck(cx))
-            .disabled(!valid || !!this.checkSubmitted || !!this.busy));
+          .child(loginQrButton("check-login-code", t("Continue"), cx => this.submitLoginCheck(cx),
+            !valid || !!this.checkSubmitted));
       }
       if (step === "codeMismatch") {
-        const message = "The check code was incorrect. If the new device is still waiting, choose Cancel QR sign-in there. "
+        inlineError = this.checkingLoginQr;
+        const message = this.checkingLoginQr ? "Checking QR sign-in availability…"
+          : "The check code was incorrect. If the new device is still waiting, choose Cancel QR sign-in there. "
           + "Then show a new QR code here and scan it on the new device.";
         // A held Enter from the check field must not activate the retry.
-        content.child(label(message).id("login-mismatch").role("status").accessibility_label(message)
+        content.child(statusLabel(message).id("login-mismatch")
           .track_focus(this.loginMismatch).tab_stop(false).on_size_change(focusOnce(this.loginMismatch)))
-          .child(button("retry-login-qr", "Show new QR code", cx => {
+          .child(loginQrButton("retry-login-qr", "Show new QR code", cx => {
             if (details().loginQr?.phase === step) this.run(cx, "grantLoginQr");
-          }).disabled(!!this.busy));
+          }));
       }
       if (step === "authorize") content.child(label("Approve the new session with your account provider."))
-        .child(button("approve-login", "Open account provider", cx => this.run(cx, "authorizeLoginQr")));
+        .child(loginQrButton("approve-login", "Open account provider", cx => this.run(cx, "authorizeLoginQr")));
       if (step === "syncing") content.child(label("Verifying the new session and transferring encryption keys…"));
       if (step === "complete") content.child(label("New device signed in and verified."));
       if (step === "failed") content.child(label(s.loginQr.message));
-      content.child(button("cancel-login-qr", ["failed","complete"].includes(step) ? "Done" : "Cancel QR sign-in", cx => this.run(cx, "cancelLoginQr")));
+      content.child(loginQrButton("cancel-login-qr", ["failed","complete"].includes(step) ? "Done" : "Cancel QR sign-in",
+        cx => this.run(cx, "cancelLoginQr")));
     } else if (!s.user && s.browserLoginUrl) {
       content.child(label("Finish signing in with your homeserver in the browser."))
         .child(button("reopen-browser", "Reopen browser", cx => cx.open_url(s.browserLoginUrl)))
@@ -2353,7 +2363,7 @@ export default class Account extends View {
     } else if (!s.user) content.child(field(t("Homeserver"), this.server)).child(field(t("Matrix ID"), this.user))
       .child(field(t("Password"), this.password)).child(button("login", t("Sign in"), cx => this.login(cx)))
        .child(button("browser-login", t("Sign in with browser"), cx => this.run(cx, "browserLogin", this.server.value(), this.user.value())))
-        .child(button("qr-login", t("Scan a login QR image"), cx => this.run(cx, "scanQrImage")))
+        .child(loginQrButton("qr-login", t("Scan a login QR image"), cx => this.run(cx, "scanQrImage")))
         .when(s.guestsEnabled, el => el.child(button("guest-login", t("Continue as guest"), cx => this.run(cx, "guestLogin", this.server.value()))))
       .when(s.registrationEnabled, el => el.child(button("create-account", t("Create account"), cx => {
         if (this.busy) return;
@@ -4781,7 +4791,7 @@ export default class Account extends View {
       content.child(signOut());
     }
     const message = this.busy || this.discoveryPage?.loading ? t("Working…") : (this.error || this.info || s.notice || "");
-    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((this.membership || this.rolesPage || this.sessionPage
+    if (!inlineError && settingsTab !== "Keyboard") content.child(label(message).when((s.loginQr || this.membership || this.rolesPage || this.sessionPage
       || this.sidebar || this.notificationsPage || this.roomNotifications || this.preferences || this.security || this.about || this.labs || this.policyPage
       || s.avatarSettings || this.directoryPage || this.editor?.target === "account" || this.passwordForm()) && !!message,
       el => el.role("status").accessibility_label(message)));

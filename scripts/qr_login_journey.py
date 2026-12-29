@@ -26,7 +26,11 @@ def link(app, new_desktop, root, capture_qr_payload, code_image, issuer, pin, pr
         fresh.press_button("Sign in to this homeserver")
 
     fresh.press_button("Scan a login QR image")
+    until("scan unavailable while choosing an image",
+          lambda: fresh.accessible_controls("--can-press", "Scan a login QR image").strip() == "false")
     fresh.pick_file(None)
+    until("scan restored after picker cancellation",
+          lambda: fresh.accessible_controls("--can-press", "Scan a login QR image").strip() == "true")
     app.press_button("Back to settings")
     app.press_button("Back to chat")
     # Leave the direct entry while the initial /devices read is outstanding.
@@ -126,13 +130,71 @@ def link(app, new_desktop, root, capture_qr_payload, code_image, issuer, pin, pr
     assert retry not in json.loads(app.accessible_controls())
     print("PASS: cancelling a mismatch restored Sessions and sign-in, discarded the temporary device and left MAS closed.", flush=True)
 
-    app.press_button("Show QR code")
-    previous = until("login QR code before retry", capture_qr_payload)
-    enter_code(correct=False)
-    app.xdo("key", "--delay", "0", "Return", "Return")
-    cancel_rejected_scan()
-    app.xdo("key", "Tab")
-    until("Tab to retry", lambda: retry in json.loads(app.accessible_controls("--focused")))
+    def prepare_retry():
+        app.press_button("Show QR code")
+        previous = until("login QR code before retry", capture_qr_payload)
+        enter_code(correct=False)
+        app.xdo("key", "--delay", "0", "Return", "Return")
+        cancel_rejected_scan()
+        app.xdo("key", "Tab")
+        until("Tab to retry", lambda: retry in json.loads(app.accessible_controls("--focused")))
+        return previous
+
+    def click_button(name):
+        x, y, w, h = app.button_bounds(name)
+        app.xdo("mousemove", "--window", app.window, x + w // 2, y + h // 2, "click", 1)
+
+    # Discovery can be cached. Hold the serial backend queue before the retry
+    # check with an ordinary mod request. Pausing only the rendezvous would
+    # leave the frame idle and cancellation available.
+    previous = prepare_retry()
+    layout = app.config / "layout.json"
+    original = layout.read_text()
+    rail = app.config / "mods/delay-search"
+    rail.mkdir(parents=True)
+    (rail / "main.js").write_text("""
+        import { View, div } from "gpui-kit";
+        import { searchMessages } from "chatrix";
+        export default class Rail extends View {
+          init(_, cx) {
+            cx.spawn(async cx => {
+              const search = searchMessages("Daffodil", "");
+              cx.write_to_clipboard("Search queued");
+              await search;
+            });
+          }
+          render() { return div(); }
+        }
+    """)
+    cancel = "Cancel QR sign-in"
+    checking = "Checking QR sign-in availability…"
+    subprocess.run(["docker", "pause", container], check=True)
+    try:
+        layout.write_text(original.replace('"mod":"spaces"', '"mod":"delay-search"'))
+        until("search queued on the original device",
+              lambda: app.run("xclip", "-selection", "clipboard", "-o", check=False).stdout == "Search queued")
+        app.xdo("key", "Return")
+        until("pending retry check", lambda: checking in json.loads(app.accessible_controls("--status")))
+        for name in (retry, cancel):
+            assert app.accessible_controls("--can-press", name).strip() == "false", name
+            click_button(name)
+            app.xdo("key", "Tab")
+            assert not {retry, cancel}.intersection(json.loads(app.accessible_controls("--focused")))
+            app.xdo("key", "Return")
+        assert checking in json.loads(app.accessible_controls("--status"))
+        assert_signed_out()
+    finally:
+        subprocess.run(["docker", "unpause", container], check=True)
+        layout.write_text(original)
+    until("Cancel restored after retry", lambda: app.accessible_controls("--can-press", cancel).strip() == "true")
+    assert checking not in json.loads(app.accessible_controls("--status"))
+    assert until("replacement QR for cancellation", capture_qr_payload) != previous
+    click_button(cancel)
+    app.button_bounds("Show QR code")
+    assert_signed_out()
+    print("PASS: delayed retry disabled retry and Cancel for accessibility, keyboard and pointer. Clicking Cancel on the replacement returned to Sessions without opening MAS.", flush=True)
+
+    previous = prepare_retry()
     app.xdo("key", "Return")
     # Two independent scans can show the same digits. Compare the QR payloads instead.
     assert until("fresh login QR code", capture_qr_payload) != previous
