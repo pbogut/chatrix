@@ -25,6 +25,8 @@ pub(super) struct Target {
     #[serde(skip)]
     can_inspect: bool,
     edited_at: Option<u64>,
+    #[serde(skip)]
+    edit_id: Option<String>,
     revision: u64,
 }
 
@@ -60,11 +62,15 @@ impl State {
             && message.event_id.as_ref() == Some(&target.event_id)
         {
             target.edited_at = message.edited_at;
+            // Pagination or a late key can change the winner without a
+            // sync notification, even at the same origin_server_ts.
+            let changed = target.edit_id != message.edit_id;
+            target.edit_id.clone_from(&message.edit_id);
             target.can_remove = !self.guest && self.rooms.iter().find(|room| room.id == target.room)
                 .is_some_and(|room| if message.own { room.can_redact_own } else { room.can_redact_others });
             let can_inspect = self.appearance.developer_mode(&self.preferences, &self.setting_defaults);
             // Re-enabling developer mode must not revive an earlier request.
-            if target.can_inspect && !can_inspect {
+            if changed || (target.can_inspect && !can_inspect) {
                 self.edit_revision = self.edit_revision.wrapping_add(1);
                 target.revision = self.edit_revision;
             }
@@ -110,6 +116,7 @@ impl Backend {
                 Some(Target {
                     room: room.to_owned(), row: row.to_owned(),
                     event_id: message.event_id.clone()?, edited_at: message.edited_at,
+                    edit_id: message.edit_id.clone(),
                     can_remove: false, can_inspect: false, revision: s.edit_revision,
                 })
             });
@@ -143,7 +150,7 @@ fn version(event: &TimelineEvent, original: bool, reply: bool) -> Option<Value> 
     };
     Some(json!({
         "eventId": event.event_id()?,
-        "timestamp": event.timestamp()?,
+        "timestamp": event.raw().get_field::<matrix_sdk::ruma::MilliSecondsSinceUnixEpoch>("origin_server_ts").ok()??,
         "original": original,
         "body": text,
         "formattedBody": html,

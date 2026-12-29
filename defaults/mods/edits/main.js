@@ -31,11 +31,20 @@ export default class EditHistory extends View {
         for (const version of versions) {
           if (seen.has(version.eventId)) continue;
           seen.add(version.eventId);
-          const newer = page.versions[page.versions.length - 1];
-          if (newer) newer.diff = changedText(version, newer);
           if (page.canRemove && !version.original) version.remove = cx.focus_handle();
           if (page.developerMode) version.source = cx.focus_handle();
           page.versions.push(version);
+        }
+        // Relations arrive in stream order. An earlier page can contain
+        // a more recent edit, so merge before comparing adjacent versions.
+        page.versions.sort((a, b) => Number(a.original) - Number(b.original)
+          || b.timestamp - a.timestamp || (a.eventId < b.eventId ? 1 : a.eventId > b.eventId ? -1 : 0));
+        for (let i = 1; i < page.versions.length; i++) {
+          const newer = page.versions[i - 1], older = page.versions[i];
+          if (newer.previous !== older.eventId) {
+            newer.diff = changedText(older, newer);
+            newer.previous = older.eventId;
+          }
         }
         page.next = next;
         if (this.page === page && page.versions.length > start) {

@@ -44,23 +44,40 @@ fn strip_edit(event: &mut Event) {
     }
 }
 
+fn edit_order(event: &Event) -> Option<(ruma::MilliSecondsSinceUnixEpoch, &EventId)> {
+    // TimelineEvent::timestamp clamps clock skew to the local receive time.
+    Some((event.raw().get_field("origin_server_ts").ok()??, event.event_id()?))
+}
+
 impl EventFocusedCacheState {
-    // The UI ranks by position even if a server page contains several edits
-    // in stream order. Reorder only the slots for edits of the same original.
-    pub(super) fn order_page_edits(events: &mut [Event]) {
-        let mut slots = BTreeMap::<_, Vec<usize>>::new();
-        for (index, event) in events.iter().enumerate() {
+    // UI aggregations rank by position before validating the winner. Wait
+    // for the original, then insert only eligible edits across *all* pages.
+    pub(super) fn page_without_edits(events: &[Event]) -> Vec<Event> {
+        events.iter().filter(|event| event.kind.is_utd()
+            || !matches!(extract_relation(event.raw()), Some((RelationType::Replacement, _))))
+            .cloned().collect()
+    }
+
+    pub(super) fn add_page_edits(&mut self, events: &[Event]) {
+        for event in events {
+            if event.kind.is_utd() {
+                continue;
+            }
             if let Some((RelationType::Replacement, parent)) = extract_relation(event.raw()) {
-                slots.entry(parent).or_default().push(index);
+                if self.chunk.find_event(&parent).is_none() {
+                    self.pending_edits.entry(parent).or_default().push(event.clone());
+                } else {
+                    self.add_edit(event);
+                }
+            } else if let Some(id) = event.event_id()
+                && let Some(edits) = self.pending_edits.remove(id)
+            {
+                for edit in edits {
+                    self.add_edit(&edit);
+                }
             }
         }
-        for indices in slots.values().filter(|indices| indices.len() > 1) {
-            let mut edits: Vec<_> = indices.iter().map(|&i| events[i].clone()).collect();
-            edits.sort_by(|a, b| (a.timestamp(), a.event_id()).cmp(&(b.timestamp(), b.event_id())));
-            for (&index, edit) in indices.iter().zip(edits) {
-                events[index] = edit;
-            }
-        }
+        self.add_bundled_edits(events);
     }
 
     // The UI ranks edits by timeline position. Give a replacement beyond
@@ -120,6 +137,17 @@ impl EventFocusedCacheState {
             return false;
         };
         let Some(id) = event.event_id() else { return false };
+        let Some(order) = edit_order(event) else { return false };
+        if original.kind.is_utd() && !event.kind.is_utd() {
+            self.pending_edits.entry(parent).or_default().push(event.clone());
+            return false;
+        }
+        if original.raw().deserialize().is_ok_and(|e| e.is_redacted())
+            || !event.raw().get_field::<ruma::OwnedRoomId>("room_id")
+                .is_ok_and(|room| room.is_none_or(|room| room == self.room.room_id()))
+        {
+            return false;
+        }
         if check_validity_of_replacement_events(
             original.raw(),
             original.encryption_info().map(AsRef::as_ref),
@@ -140,11 +168,10 @@ impl EventFocusedCacheState {
         // A parent lookup can see a later replacement before sync or a late
         // key reveals this one. Match Matrix's m.replace aggregation order:
         // greatest origin_server_ts, then greatest event ID, wins.
-        let order = (event.timestamp(), event.event_id());
         let later = self.chunk.events().find_map(|(pos, other)| {
-            ((other.timestamp(), other.event_id()) > order
-                && matches!(extract_relation(other.raw()),
-                    Some((RelationType::Replacement, id)) if id == parent))
+            (!other.kind.is_utd() && matches!(extract_relation(other.raw()),
+                    Some((RelationType::Replacement, id)) if id == parent)
+                && edit_order(other).is_some_and(|key| key > order))
             .then_some(pos)
         });
         if let Some(pos) = later {
@@ -317,6 +344,10 @@ impl EventFocusedCache {
         // just that original again, without holding the cache state lock.
         let bundle = {
             let mut state = self.inner.write().await?;
+            state.pending_edits.remove(target);
+            for edits in state.pending_edits.values_mut() {
+                edits.retain(|e| e.event_id() != Some(target));
+            }
             let bundle = state.chunk.events().find_map(|(_, e)| {
                 if bundled_edit(e).as_deref() != Some(target) {
                     return None;

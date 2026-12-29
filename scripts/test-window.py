@@ -1759,6 +1759,15 @@ with ExitStack() as cleanup:
                 app.run("import", "-window", app.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/unban-{app.name}-failure.png")
             raise
         sys.exit(0)
+    elif sys.argv[1:] == ["--edit-pages"]:
+        from edit_pages_journey import run
+        try:
+            run(alice, SERVER, BINARY, until, cleanup)
+        except AssertionError:
+            print(alice.accessible_controls("--text"), flush=True)
+            alice.run("import", "-window", alice.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/failure.png")
+            raise
+        sys.exit(0)
     elif sys.argv[1:] == ["--element-previews"]:
         import room_media_journey
         media_proxy = room_media_journey.login(alice, SERVER, cleanup)

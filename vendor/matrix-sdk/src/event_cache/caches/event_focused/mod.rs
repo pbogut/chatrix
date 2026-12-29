@@ -29,7 +29,7 @@
 //! case where we'd want to persist these caches on disk (e.g., for permalinks
 //! to work across sessions).
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use eyeball_im::VectorDiff;
 use matrix_sdk_base::{
@@ -112,6 +112,9 @@ pub struct EventFocusedCacheState {
 
     /// The linked chunk for this event-focused cache.
     chunk: EventLinkedChunk,
+
+    /// Replacements paged in before their original can be validated.
+    pending_edits: BTreeMap<OwnedEventId, Vec<Event>>,
 
     /// What to reload after a sync gap or a failed bundle lookup.
     refresh: Option<sync::Refresh>,
@@ -310,25 +313,26 @@ impl EventFocusedCacheState {
     /// Add initial events to the chunk, with gaps for pagination tokens.
     fn add_initial_events_with_gaps(
         &mut self,
-        mut events: Vec<TimelineEvent>,
+        events: Vec<TimelineEvent>,
         prev_gap_token: Option<String>,
         next_gap_token: Option<String>,
     ) {
         // Clear all existing events as we are about to insert initial events.
         self.chunk.reset();
-        Self::order_page_edits(&mut events);
+        self.pending_edits.clear();
+        let page = Self::page_without_edits(&events);
 
         // Insert backward gap at the back if we have a token, and the events
         // themselves.
         self.chunk
-            .push_live_events(prev_gap_token.map(|prev_token| Gap { token: prev_token }), &events);
+            .push_live_events(prev_gap_token.map(|prev_token| Gap { token: prev_token }), &page);
 
         // Insert forward gap at back if we have a token.
         if let Some(next_token) = next_gap_token {
             trace!("inserting forward pagination gap at back");
             self.chunk.push_gap(Gap { token: next_token });
         }
-        self.add_bundled_edits(&events);
+        self.add_page_edits(&events);
     }
 
     /// Propagate changes to the linked chunk update sender.
@@ -397,7 +401,6 @@ impl EventFocusedCacheState {
         // Events are in the reverse order, per the API contracts defined in the
         // two fetch methods.
         events.reverse();
-        Self::order_page_edits(&mut events);
 
         let hit_end = new_token.is_none();
         let new_gap = new_token.map(|t| Gap { token: t });
@@ -407,15 +410,17 @@ impl EventFocusedCacheState {
             EventFocusedPaginationMode::Thread { .. } => false,
         };
 
-        let events = if hide_thread_events {
+        let mut events: Vec<_> = if hide_thread_events {
             events.into_iter().filter(|event| extract_thread_root(event.raw()).is_none()).collect()
         } else {
             events
         };
 
         // Replace the gap and insert the new events.
-        self.chunk.push_backwards_pagination_events(Some(gap_id), new_gap, &events);
-        self.add_bundled_edits(&events);
+        events.retain(|e| !e.event_id().is_some_and(|id| self.chunk.find_event(id).is_some()));
+        let page = Self::page_without_edits(&events);
+        self.chunk.push_backwards_pagination_events(Some(gap_id), new_gap, &page);
+        self.add_page_edits(&events);
 
         self.propagate_changes();
         self.notify_subscribers(EventsOrigin::Pagination);
@@ -525,10 +530,9 @@ impl EventFocusedCacheState {
         // new edits of loaded originals relative to those live edits, even
         // if pagination has overtaken sync. Keep the response in page order.
         events.retain(|e| !e.event_id().is_some_and(|id| self.chunk.find_event(id).is_some()));
-        let mut page: Vec<_> = events.iter().filter(|e| !self.add_edit(e)).cloned().collect();
-        Self::order_page_edits(&mut page);
+        let page = Self::page_without_edits(&events);
         self.chunk.push_forwards_pagination_events(Some(gap_id), new_gap, &page);
-        self.add_bundled_edits(&events);
+        self.add_page_edits(&events);
 
         self.propagate_changes();
         self.notify_subscribers(EventsOrigin::Pagination);
@@ -623,6 +627,7 @@ impl EventFocusedCache {
                             hide_thread_events: false,
                         },
                         chunk: EventLinkedChunk::new(),
+                        pending_edits: Default::default(),
                         refresh: None,
                         initial_num_context_events: 0, // dummy value
                         thread_mode: EventFocusThreadMode::Automatic, // dummy value
@@ -669,7 +674,11 @@ impl EventFocusedCache {
             Box::pin(self.refresh_context()).await?;
         }
         let state = self.inner.read().await?;
-        let events = state.chunk.events().map(|(_position, item)| item.clone()).collect();
+        let events = state.chunk.events().map(|(_, item)| {
+            let mut item = item.clone();
+            state.prepare_replay(&mut item);
+            item
+        }).collect();
         let recv = state.update_sender.subscribe();
         Ok((events, recv))
     }
@@ -743,13 +752,22 @@ impl EventFocusedCache {
                 Some((ruma::events::relation::RelationType::Replacement, _)))
             {
                 edits.push((resolved, event));
-            } else {
-                changed |= state.chunk.replace_utds(std::slice::from_ref(resolved));
+            } else if state.chunk.replace_utds(std::slice::from_ref(resolved)) {
+                state.add_page_edits(std::slice::from_ref(event));
+                changed = true;
             }
         }
         for (resolved, event) in edits {
-            changed |= state.add_edit(event)
-                || state.chunk.replace_utds(std::slice::from_ref(resolved));
+            if let Some((pos, cached)) = event.event_id().and_then(|id| state.chunk.find_event(id))
+                && cached.kind.is_utd()
+            {
+                state.chunk.remove_events_by_position(vec![pos]).expect("just found in this chunk");
+                state.add_page_edits(std::slice::from_ref(event));
+                changed = true;
+            } else {
+                changed |= state.add_edit(event)
+                    || state.chunk.replace_utds(std::slice::from_ref(resolved));
+            }
         }
         if changed {
             state.propagate_changes();

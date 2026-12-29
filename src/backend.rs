@@ -304,6 +304,8 @@ pub struct Row {
     pub own: bool,
     pub edited: bool,
     pub edited_at: Option<u64>,
+    #[serde(skip)]
+    edit_id: Option<String>,
     pub message: bool,
     pub reply_to: Option<String>,
     pub related_event: Option<String>,
@@ -5253,6 +5255,7 @@ pub(crate) fn row(
             row.attachment = crate::media::Download::from_message(msg.msgtype());
             row.edited = msg.is_edited();
             row.edited_at = e.latest_edit_json().and_then(|raw| raw.get_field("origin_server_ts").ok().flatten());
+            row.edit_id = e.latest_edit_json().and_then(|raw| raw.get_field("event_id").ok().flatten());
             row.editable = e.is_editable() && matches!(msg.msgtype(), MessageType::Text(_));
             // The SDK sanitizes the HTML and removes reply fallbacks when it
             // constructs timeline messages, including edits and local echoes.

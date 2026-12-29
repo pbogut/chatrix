@@ -208,6 +208,12 @@ api("PUT", "rooms/" + quote(outside, safe="") + "/send/m.room.message/swatch",
 if sys.argv[5:] == ["--pin-media"]:
     from pin_media_journey import seed
     seed(server, tokens[0], outside, api)
+if sys.argv[5:] == ["--edit-pages"]:
+    bridge = "directory-fixture-token"
+    path = "rooms/" + quote(outside, safe="") + "/"
+    api("POST", path + "invite", {"user_id": "@gardenbridge:chatrix.test"}, tokens[0])
+    api("POST", path + "join", {}, bridge)
+    parent = api("PUT", path + "send/m.room.message/wood", {"msgtype":"m.text", "body":"Redwood"}, bridge)
 for i in range(65):
     body = "Beginning" if i == 0 else "Newest" if i == 64 else f"Archive entry {i}"
     if sys.argv[5:] == ["--search"] and i == 6:
@@ -216,6 +222,23 @@ for i in range(65):
         body = f"Archive{i:02}"
     sent = api("PUT", "rooms/" + quote(outside, safe="") + f"/send/m.room.message/seed-{i}",
         {"msgtype": "m.text", "body": body}, tokens[0])
+    if sys.argv[5:] == ["--edit-pages"] and i in (5, 35):
+        # Backwards from Newest, the first 40-event page has Alder. The
+        # second has the two tied edits and the original. Cypress is newest.
+        versions = [("Birch", 2), ("Cedar", 2)] if i == 5 else [("Alder", 1), ("Cypress", 3)]
+        for word, rank in versions:
+            api("PUT", path + f"send/m.room.message/{word}?ts={1700000000000 + rank}", {
+                "msgtype":"m.text", "body":"* " + word,
+                "m.new_content":{"msgtype":"m.text", "body":word},
+                "m.relates_to":{"rel_type":"m.replace", "event_id":parent["event_id"]},
+            }, bridge)
+        if i == 35:
+            # A higher timestamp from a different sender cannot edit Redwood.
+            api("PUT", path + "send/m.room.message/other", {
+                "msgtype":"m.text", "body":"* Pine",
+                "m.new_content":{"msgtype":"m.text", "body":"Pine"},
+                "m.relates_to":{"rel_type":"m.replace", "event_id":parent["event_id"]},
+            }, tokens[0])
     if sys.argv[5:] == ["--search"]:
         if i == 6:
             redwood = sent["event_id"]
