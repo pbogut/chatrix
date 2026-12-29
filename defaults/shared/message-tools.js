@@ -7,7 +7,7 @@ import { reactionButtons } from "./emoji.js";
 import { mapUrl } from "./share.js";
 
 const icons = {
-  React:"reaction-add", Reply:"reply", "Reply in thread":"threads", Edit:"edit",
+  React:"reaction-add", Reply:"reply", "Reply in thread":"threads-outline", Edit:"edit",
   Pin:"pin", Unpin:"unpin", Options:"more", Retry:"retry", Delete:"delete",
   Hide:"hide", Download:"download",
 };
@@ -71,6 +71,14 @@ export function messageActions(row, room, inThread) {
   return actions;
 }
 
+const buttonSize = 28;
+
+// GPUI measures inside the focus border. Anchor popups to the full button in either state.
+function toolbarBounds({x, y, width, height}) {
+  return {x:x + (width - buttonSize) / 2, y:y + (height - buttonSize) / 2,
+    width:buttonSize, height:buttonSize};
+}
+
 export class MessageToolFocus {
   constructor(cx, context) {
     this.context = context;
@@ -84,7 +92,7 @@ export class MessageToolFocus {
     this.items[0].focus();
     this.scroll.scroll_to_item(0);
     cx.notify();
-    return bounds;
+    return toolbarBounds(bounds);
   }
   options(anchor, row, room, thread, prefs, t, {close, run, prompt}) {
     const {colors, fontDelta} = prefs;
@@ -141,6 +149,11 @@ export class MessageToolFocus {
   current() {
     for (const [name, handle] of this.handles) if (handle.is_focused()) return name;
   }
+  continuation(el, row, hasClock, t) {
+    // No sender button on this line. A visible server timestamp already gives Tab an entry.
+    if (row.eventId ? hasClock : !row.status) return el;
+    return el.role("group").accessibility_label(t("Message Actions")).tab_index(0);
+  }
   target(hovered, focused) {
     // Keep an active keyboard action on its original event when the pointer moves.
     if (focused && this.current()) return focused;
@@ -155,21 +168,25 @@ export class MessageToolFocus {
   openReaction(key, bounds, cx, picker, send, restoreRow) {
     const toolbar = key.startsWith("tool-react:");
     const id = key.slice(key.indexOf(":") + 1);
-    picker.open(id, bounds, cx, send, toolbar ? target => {
+    picker.open(id, toolbar ? toolbarBounds(bounds) : bounds, cx, send, toolbar ? target => {
       restoreRow(target);
       this.handles.get("React").focus();
     } : null);
   }
 }
 
-export function messageTools(row, room, inThread, colors, t, focus) {
+export function messageTools(row, room, inThread, {colors, theme, dark}, t, focus) {
   const actions = messageActions(row, room, inThread);
+  if (!actions.length) return null;
   const active = focus.current();
   const stop = actions.includes(active) ? active : actions[0];
+  const standard = ["system", "dark", "light"].includes(theme);
+  const ring = standard ? dark ? "#ffffff" : "#e59700" : colors.accent;
+  const border = standard ? dark ? "#323539" : "#cdd3da" : colors.border;
   const bar = h_flex().id("message-tools")
     .role("toolbar").accessibility_label(t("Message Actions"))
     .flex_none().h(36).p(3).gap(8).rounded(8).border(1)
-    .border_color(colors.border).bg(colors.panel).shadow_lg().text_color(colors.muted)
+    .border_color(border).bg(colors.background).text_color(colors.muted)
     .children(actions.map((name, i) => {
       const label = t(name);
       const key = name === "React" ? "tool-react:" + row.id :
@@ -182,12 +199,12 @@ export function messageTools(row, room, inThread, colors, t, focus) {
         .item_key_action("end", "tool-focus:" + actions.at(-1))
         .when(name === "React", el => el.item_secondary_action(key, true))
         .accessibility_label(label).tooltip(label).cursor_pointer().flex_none()
-        .w(28).h(28).rounded(4).items_center().justify_center()
-        .hover(el => el.bg(colors.selected).text_color(colors.text))
-        .focus(el => el.bg(colors.selected).border(1).border_color(colors.accent))
+        .w(buttonSize).h(buttonSize).rounded(6).items_center().justify_center()
+        .hover(el => el.bg(colors.eventCard))
+        .focus(el => el.border(2).border_color(ring))
         .child(svg(`shipped/icons/${icons[name]}.svg`).w(20).h(20));
     }));
   // Keep the original message active on the diagonal path to the first icon.
   return h_flex().id("message-tools-area").item_hover_action("tools:" + row.id, true)
-    .absolute().right(0).top(-48).pl(58).pr(8).pt(12).pb(8).child(bar);
+    .absolute().right(0).top(-48).pl(58).pr(inThread ? 0 : 8).pt(12).pb(8).child(bar);
 }

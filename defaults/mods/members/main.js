@@ -868,6 +868,7 @@ export default class Members extends View {
            const large = imageSize === "large", media = large ? row.largeImage : row.image;
             const preview = (media || row.attachment?.video) && !row.hiddenByPolicy && mediaPreviewVisible(room.id, row.sender, row.eventId || "") && timelinePicture(room.id, row, large, prefs);
            const message = v_flex().id(row.id).text_size(bodySize)
+            .when(grouped, el => this.toolFocus.continuation(el, row, timestamps || i === rows.length - 1, t))
             .when(modern, el => el.pl(56).pr(4).pt(grouped ? 0 : compact ? 6 : 16))
             .when(!modern, el => el.gap(2).py(3))
             .when(this.highlightReply === row.id, el => el.bg(colors.selected))
@@ -877,6 +878,8 @@ export default class Members extends View {
                 .child(senderName(row, name, fontDelta)))
               .when(clock && !sideClock, line => line.child(clock))))
             .child(h_flex().items_end()
+              .when(modern && !!tools && this.highlightReply !== row.id,
+                el => el.ml(-56).pl(56).rounded(8).bg(colors.eventCard))
               .child(v_flex().relative().min_w(0).flex_1()
               .when(clock && sideClock, el => el.child(h_flex().absolute().left(-56).top(2).w(48)
                 .h(lineHeight).items_center().justify_center().child(clock)))
@@ -898,13 +901,14 @@ export default class Members extends View {
                 .when(!!row.poll && !row.hiddenByPolicy, el => el.child(pollCard(row, room.canVote, prefs, t)))
              .when(!!footer, el => el.child(footer))
              .when(!!row.status, el => el.child(div().text_size(12).child(row.status))))
-              .when(!!receipt, el => el.child(receipt.flex_none().mr(12).mb(1))))
-              .when(!!tools, el => el.relative().child(messageTools(row, room, true, colors, t, this.toolFocus)));
+              .when(!!receipt, el => el.child(receipt.flex_none().mr(12).mb(1)))
+              .when(!!tools, el => el.relative().child(messageTools(row, room, true, prefs, t, this.toolFocus))));
            return v_flex()
              .when(newDay, el => el.child(dateDivider("date-" + row.id, day.dayLabel, colors, fontDelta).min_h(36)))
              .child(message);
         }, {followTail:true, alignBottom:true, scrollTo, page:this.threadPage ?? 0}).ml(-4).flex_1().min_h(0)
           .on_focused_item((key, cx) => {
+            if (key && key !== this.focusedReply) this.hoveredReply = null;
             this.focusedReply = key;
             cx.notify();
           })

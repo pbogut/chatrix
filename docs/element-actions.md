@@ -33,6 +33,7 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Timeline → unread marker / timestamp / reply reference | Jump to unread position, event or related event | Marked/read event or relation | `--timestamps` hovers an earlier message and clicks its clock to highlight it. Check the target event after paging back. |
 | Timeline or thread → Matrix ID or room alias | Open a profile, room or public preview | Plain message with a full ID or alias | `--links` opens Charlie's profile from Bob's message and previews Juniper from a thread. `--message-selection` drags within and across an ID. |
 | Room or thread → read receipts | Open the list beside the receipt. Up and Down wrap, Home and End go to the ends, and Enter opens a profile. Escape, Tab or a click outside dismisses the list. | Other readers on an event and receipt visibility enabled | `--receipts` checks Bob's clock and profile. `--receipt-group` checks keyboard focus as readers arrive and leave. `--threads` opens Alice's profile without losing the room draft. `--visual` compares the popup with Element. |
+| Room or thread → Message Actions | Hover a message or Tab to it. Move between actions with Left, Right, Home and End. Escape returns from Options or the reaction picker. | Actions depend on the event, sender and room permissions. | [Paired measurements](#message-actions). `--message-tools` checks the same events in both clients. `--edit-keys` continues to Edit after cancelling React. |
 | Message menu → Reply / Reply in thread / Quote | Address a message in a room or thread; insert selected text as a Markdown quotation | Reply needs a remote event ID. Quote needs nonblank text from one message body. | 4. `--message-selection` inserts a quote between two words in a draft. The peer receives the edited text. Quoting a formatted thread reply leaves the room draft intact. |
 | Message menu → Edit / Remove | Edit own content; redact with optional reason | Own editable event or sufficient redact power | 4. Verify the original row changes on both clients. |
 | Message → (edited) | Compare versions, including changes to formatting and links | Visible edited message in the room, thread or pin list | 4. `--edit-keys` swaps bold and italic on both sides of Pinecone. The two replacements appear in red and green. Pinecone appears once in its normal color. |
@@ -79,6 +80,27 @@ Reference: Element Desktop 1.12.25 on Linux with Element Web [`a2a996a`](https:/
 | Room / space settings → General / Advanced | Manage aliases, publishing, access, version/upgrade and predecessor | Administrator; published directory for visibility checks | 4, 5. Resolve the alias and follow the replacement room from another account. |
 | Desktop menus / tray | Open preferences, use edit/clipboard actions, zoom, manage windows, invoke help, quit | OS and configured tray/window options | 5. See the [per-command desktop checklist](element-controls.md#desktop-menus). |
 | Keyboard shortcuts | Composer editing/autocomplete, room/space movement, timeline navigation, panels, search, calls and help | Appropriate focused panel; OS-dependent modifiers | 2, 5. Drive every applicable [binding][keys] via the window system, including while typing. |
+
+### Message Actions
+
+`scripts/test-synapse --message-tools` opens the same Workshop DM in Element Desktop 1.12.25 and Chatrix on Synapse. Alice can pin and send. She and Bob each send two consecutive messages in the room and in Plant's thread. The test visits both the first line and the continuation at 1120 × 740 and 640 × 740, 1× Noto Sans, in light and dark with comfortable and compact spacing.
+
+| Where | Alice's messages | Bob's messages | Toolbar widths, own / peer |
+|---|---|---|---|
+| Room | Maple, Birch | Willow, Cedar | 216 / 180 px |
+| Thread | Garden, Tulip | Orchid, Rose | 180 / 144 px |
+
+The [action order](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/viewmodels/room/EventTileActionBarViewModel.ts) is React, Reply, Reply in thread, Edit, Pin, Options. Only Alice's own messages offer Edit. Inside Plant, neither sender gets Reply in thread. The [buttons](https://github.com/element-hq/element-web/blob/a2a996a/packages/shared-components/src/room/timeline/event-tile/actions/ActionBarView/ActionBarView.module.css) measure 28 × 28 px, 36 px apart, with 4 px between each end button and the edge of the bar.
+
+Element places the [36 px bar](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/res/css/views/messages/_MessageActionBar.pcss) immediately above the body. The room bar ends 8 px inside the message line. In a [thread](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/res/css/views/right_panel/_ThreadPanel.pcss) the right edges coincide. In the first Chatrix captures, compact room Options started at x=1080 instead of 968 at 1120 px. Thread Options started at x=1064 instead of 1068. On Garden, its top was 93 px above the text centre, compared with 47 px on the continuation Tulip.
+
+After the fixes, Options starts at x=968 or 488 in the room and x=1068 or 588 in the thread. Garden's buttons start 45 px above the text centre. The toolbar border is `#323539` in dark mode and `#cdd3da` in light mode. The highlighted message uses `#1d1f24` and `#f0f2f5` respectively.
+
+The test saves 64 hover pairs, 16 keyboard focus pairs and two clipped messages as `pair-*.png`, Element on the left. It counts pixels whose green channel differs from the button background by more than 25, allowing one pixel for antialiasing. React paints 18 × 18 px, Reply 16 × 14, Edit 17 × 17, Pin 14 × 18 and Options 14 × 4 in both clients. Reply in thread paints 18 × 16 in Element and 18 × 17 in Chatrix. The white focus ring on dark and amber `#e59700` ring on light span 30 × 30 px in Element. Chatrix draws its two-pixel ring inside the 28 × 28 button.
+
+With the pointer over a different sender, Tab reached Birch and Tulip in Chatrix. On the tall messages clipped at the top, Element placed Options above the viewport. Chatrix kept Options visible at y=80 in the room and y=88 in the thread. `--send-scroll` exercises the controls on scrolled rows.
+
+Pointer Reply in Element previewed Cedar and Rose. After Escape closed Options, Element sometimes focused the document body and sometimes the button. Chatrix returned to Options and, after cancelling the picker, to React. Bob edited Cedar to Cypress while Options was open. Forward kept focus. Alice then clicked React and Reply on the edited message and on Rose. Synapse recorded both users' thumbs up on each original event. The room reply addressed Cedar's original ID. The thread reply addressed Rose under Plant. Both drafts survived.
 
 ### Image viewer
 

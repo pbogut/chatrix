@@ -1039,12 +1039,23 @@ export default class Timeline extends View {
       const bodyTop = grouped || stateNotice ? 0 : senderHeight + (cardMessage ? 0 : 18);
       const tools = toolRow === r.id
         && (r.message || r.poll) && (r.eventId || r.status) && (!this.target || this.mode === "Options")
-        && !this.reactionPicker.target && !isGuest() && permissions();
-      const withTools = line => line.relative().child(messageTools(r, tools, false, colors, t, this.toolFocus)
-        .when(wideGroup, bar => bar.right(showReadReceipts ? 112 : 32).top(bodyTop - 48))
-        .when(cardMessage, bar => bar.top(bodyTop - 48)));
+        && !r.hiddenByPolicy && !this.reactionPicker.target && !isGuest() && permissions();
       const clock = showTime && eventClock(r, sideClock ? clockSize : 12 + fontDelta, colors, t);
       const inlineClock = clock && !sideClock && layout !== "irc";
+      const withTools = line => {
+        const bar = messageTools(r, tools, false, prefs, t, this.toolFocus);
+        if (!bar) return line;
+        if (layout === "group") {
+          // Sender and inline clock buttons are one em tall unless the sender row has a minimum.
+          const padded = wideGroup || cardMessage;
+          const padding = padded ? 0 : compact || grouped ? 1 : 5;
+          const heading = grouped ? (inlineClock || r.status ? 12 + fontDelta : 0)
+            : padded ? bodyTop : 15 + fontDelta;
+          bar.top(padding + heading - 48);
+          if (!chatCard && this.listWidth >= 520) bar.right(showReadReceipts ? 112 : 32);
+        }
+        return line.relative().child(bar);
+      };
       const withClock = line => cardGroup ? line.relative().child(h_flex().absolute().right(12).top(bodyTop + 2)
         .w(clockSpace).h(stateNotice ? noticeHeight : messageHeight).items_center().justify_center().child(clock)) : line.relative().child(div().absolute()
         .left(encryption ? 18 : clockSpace === 64 ? 9 : 0).w(clockSpace).flex().justify_center()
@@ -1058,9 +1069,11 @@ export default class Timeline extends View {
       const bodySize = r.emojiOnly && bigEmoji ? 48 : 15 + fontDelta;
       const footer = messageFooter(r, permissions(), prefs, t, member, this.expandedReactions, this.reactionPicker.target === r.id);
       const body = v_flex().min_w(0).max_w_full()
+           .when(grouped && !isGuest(), el => this.toolFocus.continuation(el.id("continuation"), r,
+             timestamps || index === count - 1, t))
            .when(encryption, el => el.flex_1().items_center())
            .when(layout === "irc", el => el.flex_1().when(!!r.status, box => box.child(div().text_size(12 + fontDelta).text_color(colors.muted).child(r.status))))
-          .when(!bubble && (highlighted || wideGroup && tools || !!r.poll), el => el.flex_1())
+          .when(!bubble && (highlighted || layout === "group" && tools || !!r.poll), el => el.flex_1())
           .when(bubble, el => el.bg(highlighted ? colors.messageHighlight : r.own ? colors.selected : colors.field).px(10).py(6).rounded(12))
           .when(!stateNotice && (!grouped || inlineClock || !!r.status) && layout !== "irc", el => el.child(h_flex().items_center().gap(6)
             .when((wideGroup || cardMessage) && !grouped, line => line.min_h(senderHeight).pb(6))
@@ -1079,7 +1092,8 @@ export default class Timeline extends View {
               .when(wideGroup, line => line.pt(1).pb(3))
               .when(cardMessage, line => line.py(2))
               .when(wideGroup && (highlighted || tools), line => line.ml(-64).pl(64).rounded(8))
-              .when(wideGroup && !!tools && !highlighted, line => line.bg(colors.eventCard))
+              .when(layout === "group" && !!tools && !highlighted && r.id !== this.highlight,
+                line => line.rounded(8).bg(colors.eventCard))
               .when(r.emote, el => el.child("* " + name))
               .when(stateNotice && inlineClock, el => el.child(clock))
                .child(stateNotice || r.pinChange || r.widgetChange || r.membership?.kind === "ban" ? div().min_w(0).text_size(13 + fontDelta).text_color(colors.muted)
@@ -1236,6 +1250,7 @@ export default class Timeline extends View {
              })
               .when(reading, el => el.on_last_visible_item((key, cx) => readPosition(key, cx, readThrough)))
               .on_focused_item((key, cx) => {
+                if (key && key !== this.focusedRow) this.hoveredRow = null;
                 this.focusedRow = key;
                 cx.notify();
               })

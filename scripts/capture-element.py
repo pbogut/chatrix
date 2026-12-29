@@ -556,7 +556,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         "useSystemFont": True, "systemFont": "Noto Sans",
                     }),
                 })
-                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--image-viewer", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--poll-tabs", "--bridge-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--acl-level", "--notify-level", "--widget-level")
+                compare_font = mode in (None, "--redaction-levels", "--reference", "--visual", "--message-tools", "--image-viewer", "--room-rows", "--session-records", "--keyboard", "--room-tabs", "--poll-tabs", "--bridge-tabs", "--notification-tabs", "--security-tabs", "--encryption-tabs", "--help-tabs", "--conditional-tabs", "--recovery-indicator", "--profile-retry", "--privileged-picker", "--role-order", "--admin-warning", "--join-requests", "--requests-off", "--room-mentions", "--permission-defaults", "--acl-level", "--notify-level", "--widget-level")
                 if compare_font:
                     # The first window can still save device defaults as it unloads.
                     # Restore the comparison font before the new window reads settings.
@@ -666,6 +666,10 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                     page.evaluate("id => location.hash = '/room/' + id", os.environ["CHATRIX_TEST_ROOM"])
                     page.get_by_role("button", name="Room info", exact=True).first.wait_for()
                     shot("room")
+                    if mode == "--message-tools":
+                        from message_tools_journey import element
+                        element(page, shot)
+                        return
                     if mode == "--image-viewer":
                         from viewer_comparison import element
                         element(page)

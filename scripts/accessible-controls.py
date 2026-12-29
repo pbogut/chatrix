@@ -25,7 +25,7 @@ role = {"--checked": Atspi.Role.CHECK_BOX, "--checkbox-bounds": Atspi.Role.CHECK
         "--menu-item": Atspi.Role.MENU_ITEM, "--link": Atspi.Role.LINK, "--status": Atspi.Role.STATUS_BAR,
          "--status-bounds": Atspi.Role.STATUS_BAR, "--timers": Atspi.Role.TIMER, "--timer-bounds": Atspi.Role.TIMER, "--slider-bounds": Atspi.Role.SLIDER,
          "--image-bounds": Atspi.Role.IMAGE, "--splitter-bounds": Atspi.Role.SEPARATOR,
-         "--toolbar-bounds": Atspi.Role.TOOL_BAR,
+         "--toolbar-bounds": Atspi.Role.TOOL_BAR, "--toolbar-buttons": Atspi.Role.TOOL_BAR,
          "--group-bounds": Atspi.Role.PANEL,
          "--heading-bounds": Atspi.Role.HEADING,
          "--focus-splitter": Atspi.Role.SEPARATOR}.get(
@@ -102,6 +102,16 @@ elif sys.argv[2:3] == ["--switches"]:
     print(json.dumps(switches))
 elif sys.argv[2:3] == ["--focused"]:
     print(json.dumps(focused))
+elif sys.argv[2:3] == ["--toolbar-buttons"]:
+    toolbar = buttons.get(sys.argv[3])
+    if toolbar:
+        with while_present():
+            items = []
+            for i in range(toolbar.get_child_count()):
+                button = toolbar.get_child_at_index(i)
+                rect = button.get_extents(Atspi.CoordType.WINDOW)
+                items.append([button.get_name(), rect.x, rect.y, rect.width, rect.height])
+            print(json.dumps(items))
 elif sys.argv[2:3] in (["--status"], ["--timers"]):
     print(json.dumps(sorted(buttons)))
 elif sys.argv[2:3] in (["--focus-if-present"], ["--focus-splitter"]):

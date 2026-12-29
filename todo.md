@@ -250,8 +250,13 @@ The explorer edits `RightPanel.phases` for a room on this device. `--layout` ope
 
 `--layout` resized Bob's profile, reopened People at that width after restart and copied his ID after removing the details slot from the running layout. `--receipt-group` checked that opening Ivy's profile beside the chat kept both the receipt and Send visible. Escape restored the full room width and returned focus to the receipt.
 - [ ] Apply shared GPUI colors, spacing, type, icons, avatar sizes, dividers, badges and focus indicators across the default JS mods. Match light, dark and system themes, compact and comfortable layouts, text scaling, hover/selected states and keyboard navigation.
+
+`--message-tools` paired [Message Actions](docs/element-actions.md#message-actions) in light and dark, compact and comfortable, at 1120 × 740 and 640 × 740. The 28 px buttons sit 36 px apart. Five icons match Element's painted dimensions. Reply in thread is one pixel taller. Chatrix draws the white or amber focus ring inside the button.
+
 - [ ] Match the spaces rail and room list: account menu, Home, space switcher, search, room creation, filters, favourites, DMs, invites, unread counts, mentions, previews and ordering. Include empty, loading, offline and long-list states.
 - [ ] Match the open-room view: room avatar, name, topic and header actions; grouped senders with avatars, timestamps, date and unread dividers, receipts and typing indicators; composer toolbar and message actions. Open people, room info, files, pins and threads in the right panel as in Element.
+
+`--message-tools` reached grouped room and thread messages by Tab with the pointer over another sender. Escape returned to Options and React. Bob edited Cedar while Options was open. Synapse confirmed two reactions and a reply on the original event, plus two reactions and a direct reply to Rose under Plant. RoomDraft and ThreadDraft stayed separate.
 
 `--image-viewer` compared the [message image toolbar](docs/element-actions.md#image-viewer) in both themes. Seven 32 px buttons start at x=808 in a 1120 px window and x=328 at 640 px, spaced 44 px apart. Tab cycles through the sender, timestamp and tools. Escape restored the source image and kept `ViewerDraft`. Enter on the sender opened Bob's profile.
 
