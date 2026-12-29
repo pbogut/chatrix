@@ -314,6 +314,20 @@ def chatrix(alice, bob, server, workshop, until):
         power("5")
         bob.xdo("type", "37")
         denied = {**initial, "events": {**initial["events"], POWER: 101}}
+        # A live change cancels the review. Return focus to the search field
+        # if it is still editable, otherwise to Back.
+        for levels, editable in [(changed(initial, CHARLIE, 25), True), (denied, False)]:
+            review()
+            bob.focus_button("Confirm change")
+            matrix(server, owner, path, levels)
+            enabled("Apply role", False)
+            check_picks()
+            if editable:
+                check_input("iris")
+            else:
+                assert "Back to General" in json.loads(bob.accessible_controls("--focused"))
+            matrix(server, owner, path, initial)
+            enabled("Apply role", True)
         sync.clear()
         review()
         matrix(server, owner, path, denied)

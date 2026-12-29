@@ -1251,8 +1251,11 @@ export default class Account extends View {
           const stale = this.roleGroup && stalePick(result, state.user, this.roleGroup);
           if ((target || this.roleGroup && this.confirmRole) && (changed || stale || !result.editable ||
               result.maximum !== previous.maximum || result.defaultLevel !== previous.defaultLevel)) {
-            if (this.roleGroup) this.confirmRole = null;
-            else this.returnToRoles(cx);
+            if (this.roleGroup) {
+              this.confirmRole = null;
+              if (result.editable) this.grantQuery.focus();
+              else this.settingsBack.focus();
+            } else this.returnToRoles(cx);
             this.error = "Power levels changed. Review the current roles before trying again.";
           }
         }
@@ -1262,8 +1265,18 @@ export default class Account extends View {
       } catch (e) {
         if (this.rolesPage !== page) return;
         // A failed manual read may have superseded a sync with new powers.
+        const error = String(e.message ?? e);
         if (page.loading) page.revision = null;
-        if (!this.membership) this.error = String(e.message ?? e);
+        else {
+          // A sync failure leaves us unable to validate any outstanding
+          // review. Require Refresh before offering the list again.
+          this.roles = this.permissions = null;
+          this.pendingRoles.clear();
+          this.roleQuery.set_value("");
+          if (this.membership) page.error = error;
+          else this.returnToRoles(cx);
+        }
+        if (!this.membership) this.error = error;
       } finally {
         page.reading = page.loading = false;
         if (this.rolesPage === page) cx.notify();
@@ -3397,7 +3410,7 @@ export default class Account extends View {
       });
       if (page.banned) {
         const back = button("back", "Back to roles", cx => {
-          if (!this.busy) { this.membership = null; this.error = ""; this.returnToRoles(cx); }
+          if (!this.busy) { this.membership = null; this.error = this.rolesPage.error || ""; this.returnToRoles(cx); }
         });
         content.child(back).child(chat).child(div().font_semibold().child("Banned users")).child(refresh)
           .when(!!page.error, el => el.child(statusLabel(page.error)));
