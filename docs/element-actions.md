@@ -143,7 +143,20 @@ The earlier 204.3 px capture came from clicking while [UIStore](https://github.c
 
 Chatrix stores the wide width in pixels and the grip percentage separately in the device's `selection.json`. Editing the width in the explorer clears the percentage. Chatrix respects layout limits even when Element's border change takes the row past its nominal maximum. A narrow drag or arrow key changes the temporary width. Collapse and reopen to keep it. Widen the window to restore the wide width and collapse choice. Element saved 48% after the narrow drag and carried the resized panel back into the wide window.
 
-Selecting Lab with the list closed left it closed in Element. [SpaceStore](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/stores/spaces/SpaceStore.ts) opens the space or its last room. Chatrix opens the filtered list beside the same chat and keeps the draft.
+#### Typing after selecting a space
+
+On Linux with Noto Sans at 1×, `--keyboard` clicked the active Outside space row in Element Desktop 1.12.25. The row kept focus until the first letter of `Birch` moved focus to the composer. At 640 px, [SpaceStore](https://github.com/element-hq/element-web/blob/a2a996a/apps/web/src/stores/spaces/SpaceStore.ts) restored Encrypted workshop for Lab and Outside space for Home. Each switch focused that room's composer. The test typed the last letter of each Home draft after widening to 1120 px.
+
+| At 640 px | Lab, then Home | List at 1120 px | Workshop draft | Outside draft |
+|---|---|---:|---|---|
+| Closed, 35% saved | Click, Enter | 367.5 px | `Ash` | `BirchLeaf` |
+| Grip reopened, 36% saved | Enter, click | 200.875 px | `AshTree` | `BirchLeafBud` |
+
+Both switches left the closed list closed. With the grip open, the list stayed at 205.203 px of 570 px through both switches.
+
+Chatrix opens the filtered list beside the current chat. In `--layout`, clicking Lab at 640 px left Outside space open even though its row disappeared. Typing produced `BookmarkHereLab`. Enter on Home followed by widening produced `BookmarkHereHome`. The test removed each suffix before the next step. Selecting the workshop produced `AshTrees`, then returning to Outside space produced `BookmarkHereNow`. The same edits worked after restart with personal copies of the rail, room list and composer and the wide list saved closed.
+
+A focused row keeps focus if it survives the resize. If it disappears, typing resumes in the visible chat. Widening with a room menu open restored its keyboard controls. Clicking Lab to reopen the hidden list dismissed that menu and let the next keys reach the draft.
 
 ### Conditional slash commands
 

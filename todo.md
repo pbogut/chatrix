@@ -365,7 +365,7 @@ In `--element-sidebar`, a device override kept the workshop in All chats across 
 
 `--account-menu` opens the account menu with Enter, Space, the shortcut, pointer and its accessibility action. Up/Down wrap through the items; Home/End reach the first and last. My profile, Home and All settings work, and Escape restores focus. Expanded and personal rails retain the draft across hot reload and offline restart. Quick settings also activates its focused button with Space. `--visual` still captures all 12 paired views; the remaining rail appearance and conditional account-menu actions stay open.
 
-Enter and Space on the rail's Home control select its room group and retain focus. Shift+F10, Menu and right-click open its context menu with Show all rooms focused. `--account-menu` toggles that choice with Enter and Space, cancels with Escape and keeps the original chat and draft.
+In a wide window, Enter and Space on the rail's Home control select its room group and retain focus. Shift+F10, Menu and right-click open its context menu with Show all rooms focused. `--account-menu` toggles that choice with Enter and Space, cancels with Escape and keeps the original chat and draft.
 
 Home's menu offers **All rooms** when Home excludes space children. `--account-menu` selects it with Down and Enter or Space, then returns to Home without changing the saved preference. `--keyboard` reaches Home with F6 while browsing All rooms. `--spaces` selects Lab with Ctrl+2 and Home with Ctrl+1. `--element-sidebar` checks that hiding Home restores a separate All button.
 
@@ -530,6 +530,10 @@ Hovering or focusing a joined room shows More Options and Notification options i
 At 640 px, clicking the grip after a manual wide resize reopened a 205.2 px row in Element and a 205 px row in Chatrix. The earlier 204.3 px result came from clicking during window resize. With no saved width Element opened to 376.2 px and Chatrix kept its 371 px layout limit. The preview still starts 1 px lower in Chatrix. See the [row measurements](docs/element-actions.md#long-room-rows) for the breakpoint, Enter and the remaining differences.
 
 `--layout` saved a 333 px list at 900 px. After restart at 1120 px, the list still measured 333 px and the grip kept its 40% share. It opened a 229 px panel at 640 and a 280 px panel at 768. Selecting Lab kept the chat and `AshTree` draft. A temporary resize in a personal layout left the wide 285 px setting, saved collapse and second device unchanged.
+
+At 640 px, `--keyboard` found that Element Desktop 1.12.25 focused each space's last room and kept the list closed or open at 205.203 px. Chatrix opens the filtered list and returns typing to the current chat. `--layout` used clicks, Enter and Ctrl+1/2, then typed into `AshTree` and `BookmarkHere` without clicking the composer. It repeated the room switches after restart with personal panels and the wide list saved closed. See [the drafts and widths at 1120 px](docs/element-actions.md#typing-after-selecting-a-space).
+
+`--layout` also checked the divider, visible row, room filter, room and account menus, Ctrl+K and Settings across resizes. Escape from Ctrl+K restored typing when its original row had disappeared. Reopening Lab while the room menu was hidden dismissed it before typing resumed.
 
 The bell opens four choices 8 px below the button without shifting the list. `--visual` compares them with Element and dismisses the menu with an outside click. `--keyboard` wraps through the choices and returns focus to the row with Escape. `--element-notifications` reads Element's mute and verifies that Element receives All messages from Chatrix.
 
