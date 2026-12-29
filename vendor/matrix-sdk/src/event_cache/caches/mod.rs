@@ -170,6 +170,8 @@ pub(super) struct Caches {
 #[derive(Debug)]
 struct CachesInternals {
     state: states::StateLock,
+    // Only this registry entry owns the lifetime, never a cloned cache handle.
+    _lifetime: Arc<()>,
     auto_shrink_sender: mpsc::Sender<AutoShrinkMessage>,
     linked_chunk_update_sender: room::LinkedChunkUpdateSender,
     room_version_rules: RoomVersionRules,
@@ -215,6 +217,8 @@ impl Caches {
         // fail.
         let mut timeline_is_not_empty = false;
 
+        let lifetime = Arc::new(());
+        let state = state.for_room(&lifetime);
         let room_state = state
             .try_insert_once_with(
                 states::selectors::RoomStateSelector::new(room_id.to_owned()),
@@ -264,7 +268,8 @@ impl Caches {
             pinned_events: OnceCell::new(),
             event_focused: Arc::new(RwLock::new(HashMap::new())),
             internals: CachesInternals {
-                state: state.clone(),
+                state,
+                _lifetime: lifetime,
                 auto_shrink_sender,
                 linked_chunk_update_sender,
                 room_version_rules,

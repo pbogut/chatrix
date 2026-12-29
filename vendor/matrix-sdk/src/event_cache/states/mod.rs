@@ -18,7 +18,7 @@ use std::{
     collections::HashMap,
     fmt,
     ops::{Deref, DerefMut},
-    sync::Arc,
+    sync::{Arc, Weak},
 };
 
 use itertools::Either;
@@ -67,6 +67,7 @@ pub(super) struct StateForRoom {
 #[derive(Clone)]
 pub struct StateLock {
     inner: Arc<StateLockInner>,
+    room_lifetime: Option<Weak<()>>,
 }
 
 struct StateLockInner {
@@ -84,11 +85,16 @@ impl StateLock {
     /// Construct a new [`EventCacheStateLock`].
     pub fn new(store: EventCacheStoreLock) -> Self {
         Self {
+            room_lifetime: None,
             inner: Arc::new(StateLockInner {
                 locked_state: RwLock::new(State { store, by_room: HashMap::new() }),
                 state_lock_upgrade_mutex: Mutex::new(()),
             }),
         }
+    }
+
+    pub(super) fn for_room(&self, lifetime: &Arc<()>) -> Self {
+        Self { inner: self.inner.clone(), room_lifetime: Some(Arc::downgrade(lifetime)) }
     }
 
     /// Lock this [`StateLock`] with per-thread shared access.
@@ -274,6 +280,14 @@ impl StateLock {
         // desynchronised from the storage. Resynchronise them manually
         // by reloading them.
         guard.reload(ReloadPreprocessing::ForgetAll, room_id).await?;
+
+        // A single-room forget drops its Caches immediately after this call,
+        // still holding the registry write lock. Retire all its state after
+        // notifying observers so a later sync can insert it again. A global
+        // clear keeps the caches and their subscriptions alive.
+        if let Some(room_id) = room_id {
+            guard.state.by_room.remove(room_id);
+        }
 
         if EventCacheStoreLockGuard::is_dirty(&guard.store) {
             // All good because the state has been reloaded, mark the
@@ -666,6 +680,15 @@ where
     Selector: selectors::CacheState,
     EventCacheError: for<'a> From<&'a Selector>,
 {
+    // Check under the state lock. A handle retained across forget and rejoin
+    // must not use the replacement's state with its old update channel.
+    fn check_lifetime(&self) -> Result<()> {
+        if self.state_lock.room_lifetime.as_ref().is_some_and(|room| room.strong_count() == 0) {
+            return Err(EventCacheError::from(&self.cache_state_selector));
+        }
+        Ok(())
+    }
+
     /// Lock this [`CacheStateLock`] by locking the full [`State`] with
     /// per-thread shared access.
     ///
@@ -676,7 +699,9 @@ where
     /// If the cross-process lock over the store is dirty (see
     /// [`EventCacheStoreLockState`]), the state is reloaded.
     pub async fn read(&self) -> Result<StateLockReadGuard<'_, Selector::Item>> {
-        self.state_lock.read().await?.try_map_into_cache_state(&self.cache_state_selector)
+        let guard = self.state_lock.read().await?;
+        self.check_lifetime()?;
+        guard.try_map_into_cache_state(&self.cache_state_selector)
     }
 
     /// Lock this [`CacheStateLock`] by locking the full [`State`] with
@@ -689,7 +714,9 @@ where
     /// If the cross-process lock over the store is dirty (see
     /// [`EventCacheStoreLockState`]), the state is reloaded.
     pub async fn write(&self) -> Result<StateLockWriteGuard<'_, Selector::Item>> {
-        self.state_lock.write().await?.try_map_into_cache_state(&self.cache_state_selector)
+        let guard = self.state_lock.write().await?;
+        self.check_lifetime()?;
+        guard.try_map_into_cache_state(&self.cache_state_selector)
     }
 
     /// Shortcut to reload (with no preprocessing) the state cache just for

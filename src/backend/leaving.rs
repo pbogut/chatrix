@@ -228,12 +228,13 @@ pub(super) async fn discard_failed(room: &Room, token: &str) -> Result<()> {
 }
 
 #[cfg(test)]
-mod failed_sends {
+mod tests {
     use super::*;
     use matrix_sdk::{
         QueueWedgeError, RoomInfo, SessionMeta, SessionTokens, StateChanges,
         attachment::{AttachmentConfig, Thumbnail},
         authentication::matrix::MatrixSession,
+        event_cache::EventCacheError,
         ruma::{
             api::MatrixVersion,
             events::{
@@ -271,6 +272,37 @@ mod failed_sends {
             .await?;
         client.send_queue().set_enabled(false).await;
         Ok(client.get_room(id).unwrap())
+    }
+
+    #[tokio::test]
+    async fn forgotten_room_and_thread_can_be_cached_again() -> Result<()> {
+        let room = paused_room().await?;
+        let client = room.client();
+        let cache = client.event_cache().unwrap();
+        let id = room.room_id();
+        let root = owned_event_id!("$root");
+        let (old_room, _) = cache.room(id).await?;
+        let (old_thread, _) = cache.thread(id, &root).await?;
+
+        // A global clear keeps subscriptions alive. Declining an invitation
+        // forgets just that room, so the next sync must recreate both caches.
+        cache.clear_all_rooms().await?;
+        old_room.subscribe().await?;
+        old_thread.subscribe().await?;
+        cache.forget_room(id).await?;
+        cache.room(id).await?.0.subscribe().await?;
+        cache.thread(id, &root).await?.0.subscribe().await?;
+        // A retained handle still has the old channel, even with the same IDs.
+        assert!(matches!(
+            old_room.subscribe().await,
+            Err(EventCacheError::RoomNotFound { room_id }) if room_id == id
+        ));
+        assert!(matches!(
+            old_thread.subscribe().await,
+            Err(EventCacheError::ThreadNotFound { room_id, thread_id })
+                if room_id == id && thread_id == root
+        ));
+        Ok(())
     }
 
     async fn fail_head(room: &Room) -> Result<String> {
