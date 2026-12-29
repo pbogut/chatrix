@@ -1073,7 +1073,9 @@ export default class Timeline extends View {
       // In compact groups keep the 24 px button's centre 2 px inside the last line.
       const receiptBottom = encryption ? 0 : stateNotice && !compact ? (noticeHeight - 18) / 2
         : wideGroup && compact ? messageHeight - 14 : 1;
-      const withReceipt = line => line.relative().child(div().absolute().right(cardGroup ? 12 : compactText && !showReadReceipts ? 37 : 42)
+      // The sent check fits in the text margin. Keep it above reactions and thread previews.
+      const inlineStatus = compactText && !showReadReceipts && !!receipt;
+      const withReceipt = line => line.relative().child(div().absolute().right(cardGroup ? 12 : 42)
         .bottom(cardGroup ? 0 : receiptBottom).child(receipt));
       // Compound's tighter letter spacing shortens Noto Sans lines by about 2%.
       const big = r.emojiOnly && bigEmoji;
@@ -1119,7 +1121,9 @@ export default class Timeline extends View {
                  : r.message ? plainMessage("body-" + r.id, r.body, index, colors).text_size(bodySize)
                     .when((wideGroup || cardMessage) && bodySize !== 48, text => text.line_height(`${messageHeight}px`))
                   : div().min_w(0).text_size(bodySize).child(r.stateEventType === "m.room.tombstone" ? t("Upgraded this room.") : r.body))
-              .when(r.edited, line => line.child(editedMarker(r, prefs, t)))))
+              .when(r.edited, line => line.child(editedMarker(r, prefs, t)))
+              .when(inlineStatus, line => line.relative().child(div().absolute().right(5)
+                .bottom((messageHeight - 24) / 2).child(receipt)))))
             .when(r.hasPreviewLinks && !!r.eventId, el => el.child(this.linkPreviews.render(room, r, null, colors)))
              .when(r.attachment?.audio && !!r.eventId, el => el.child(audioControl(r, room, colors)))
              .when(r.attachment?.video && !!r.eventId, el => el.child(this.video.render(r, colors)))
@@ -1153,7 +1157,7 @@ export default class Timeline extends View {
           .pt(groupPadding).when(r.id === this.highlight && !selectedLine, el => el.bg(colors.selected))
           .child(body)
           .when(sideClock && !!clock, withClock)
-          .when(!!receipt, withReceipt)
+          .when(!!receipt && !inlineStatus, withReceipt)
           .when(!grouped, el => el.child(div().absolute().left(26).top(compact ? 2 : 14)
             .child(senderAvatar(r, name, size, colors, t))))
           .when(!!tools, withTools);

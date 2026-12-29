@@ -117,6 +117,8 @@ Hiding readers gives the line 80 px back in `pair-hidden.png`. Options moves fro
 
 At 22 px the receipt centre is at y=614 in Chatrix and y=611 in Element. Clicking the restored receipt at default size opens the reader list. Escape returns focus to the receipt.
 
+The six Juniper comparisons use dark mode. A separate Chatrix check hides readers in a 640 px window and adds a long thread reply to Alice's latest message, Marigold. The 24 px sent check used to start at y=614, inside the thread button at y=606..646. It now starts at y=575 beside the text, leaving 7 px above the button.
+
 #### Toolbar checks
 
 Alongside the six Juniper pairs, the test saves 64 hover pairs, 16 keyboard focus pairs and two clipped messages as `pair-*.png`, Element on the left. It counts pixels whose green channel differs from the button background by more than 25, allowing one pixel for antialiasing. React paints 18 × 18 px, Reply 16 × 14, Edit 17 × 17, Pin 14 × 18 and Options 14 × 4 in both clients. Reply in thread paints 18 × 16 in Element and 18 × 17 in Chatrix. The white focus ring on dark and amber `#e59700` ring on light span 30 × 30 px in Element. Chatrix draws its two-pixel ring inside the 28 × 28 button.

@@ -518,3 +518,24 @@ def chatrix(app, server, until, open_element):
             subprocess.run(["magick", OUTPUT / f"element-{name}.png", OUTPUT / f"chatrix-{name}.png",
                             "+append", OUTPUT / f"pair-{name}.png"], check=True)
     interact(app, until, server, room, root, events)
+
+    # A full-width thread preview shares the last outgoing row with the sent check.
+    app.press_button("Close")
+    app.xdo("windowsize", "--sync", app.window, 640, 740)
+    app.open_settings()
+    app.press_button("Appearance")
+    app.press_button("Compact layout: off")
+    app.press_button("Preferences")
+    app.press_button("Device timeline overrides")
+    app.press_button("Hide: Read receipts")
+    app.press_button("Back to chat")
+    latest = alice("Marigold")
+    preview = "An unusually long reply that fills the entire thread preview"
+    bob("Preview", {"msgtype":"m.text", "body":preview,
+                    "m.relates_to":{"rel_type":"m.thread", "event_id":latest,
+                                    "is_falling_back":True, "m.in_reply_to":{"event_id":latest}}})
+    summary = app.button_bounds("Open thread: 1 reply, bob: " + preview)
+    status = json.loads(app.accessible_controls("--status-bounds", "Your message was sent"))
+    assert status[0] == 579 and status[2:] == [24, 24], status
+    assert summary[0]+summary[2] == 608 and status[1]+status[3] <= summary[1], (status, summary)
+    print("PASS: sent check above the thread preview with readers hidden", status, summary, flush=True)
