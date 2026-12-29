@@ -3,7 +3,7 @@ import { v_flex, h_flex, Button, Popover } from "gpui-base";
 import { avatar } from "./avatar.js";
 import { compactCount, translator } from "./language.js";
 import { descendantsOf } from "./spaces.js";
-import { openRoomSettings, openRoomShare, selectedRoom, setDeviceTheme, isGuest } from "chatrix";
+import { focusComposer, openRoomSettings, openRoomShare, roomPanel, roomSearchOpen, selectedRoom, setDeviceTheme, isGuest } from "chatrix";
 import { rooms, otherRooms, failedSendRooms, selectedSpace, spaceOrder, spaceTreeOverrides, setSpaceBranchExpanded, selectSpace, selectRoom, openSettings, openHome, presentation, sidebar, setAllRoomsInHome, myProfile, openProfile,
   accountMenuOpen, accountMenuActions, showAccountMenu, spaceRailExpanded, expandSpaceRail, showRoomListPage, threadActivity, hasRoomPanel, showRoomPanel } from "chatrix";
 
@@ -375,6 +375,11 @@ export default class Spaces extends View {
                .on_click(() => {
                   this.spaceFocus.get(key)?.focus();
                  selectSpace(s.id);
+                 // Opening the narrow list keeps the current chat, even if
+                 // its row is outside the chosen space.
+                 const room = selectedRoom(), panel = roomPanel();
+                 if (window.viewport_size().width <= 768 && room && !roomSearchOpen()
+                     && (!panel || panel === "timeline")) focusComposer(room);
                })
                 .when(icon, el => el.child(div().w(expanded ? size : 40).h(expanded ? size : 40).flex_none()
                  .rounded(12).p(expanded ? 0 : 4)
@@ -384,6 +389,7 @@ export default class Spaces extends View {
                .when(!icon || expanded, el => el.child(div().truncate().child(s.name)));
               const indent = expanded ? Math.min(path.length - 1, 4) * 8 : 0;
               const row = h_flex().id("branch-" + key).relative().flex_none().items_center().pl(indent)
+               .when(!this.homeOptions && !this.spaceOptions, el => el.key_context("ChatrixSpaceRow"))
                .when(icon && !expanded, el => el.mx(-8).justify_center())
               .on_key_down((e, cx) => {
                 if (e.modifiers.alt || e.modifiers.platform || e.modifiers.control || e.modifiers.shift) return;

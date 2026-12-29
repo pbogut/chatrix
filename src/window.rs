@@ -45,6 +45,7 @@ struct ChatDialog {
     name: &'static str,
     panel: Panel,
     previous: Option<FocusHandle>,
+    from_room_row: bool,
 }
 
 #[derive(Clone, PartialEq, Action)]
@@ -1047,12 +1048,12 @@ impl ChatWindow {
         }
         self.preview_open = preview;
         if self.dialog.as_ref().map(|d| d.name) != dialog {
-            let previous = match self.dialog.take() {
-                Some(old) => old.previous,
-                None => window.focused(cx),
+            let (previous, from_room_row) = match self.dialog.take() {
+                Some(old) => (old.previous, old.from_room_row),
+                None => (window.focused(cx), self.room_row_focused(window, cx)),
             };
             if let Some(name) = dialog {
-                self.dialog = Some(ChatDialog { name, panel: self.overlay_panel(name, window, cx)?, previous });
+                self.dialog = Some(ChatDialog { name, panel: self.overlay_panel(name, window, cx)?, previous, from_room_row });
             } else if shortcuts {
                 // The event and its trigger can both disappear while hidden.
                 // Fall back to the chat root when Keyboard closes.
@@ -1060,6 +1061,9 @@ impl ChatWindow {
             } else if let Some(focus) = previous && self.frame.is_none() {
                 window.focus(&focus, cx);
                 self.check_restored_focus = true;
+                if from_room_row && !window.has_rendered_focus() {
+                    self.focus_after_navigation();
+                }
             }
         }
         if searching && self.focus_before_search.is_none() {
@@ -1286,6 +1290,22 @@ impl ChatWindow {
             && ShellRoot::dispatch_root_action(&panel.root, name, window, cx)
         {
             cx.stop_propagation();
+        }
+    }
+
+    fn room_row_focused(&self, window: &Window, cx: &App) -> bool {
+        self.panels.get("rooms").is_some_and(|panel| panel.focus.contains_focused(window, cx))
+            && window.context_stack().iter().any(|key| key.contains("ChatrixRoomRows"))
+    }
+
+    fn focus_after_navigation(&self) {
+        let state = self.backend.state.read().unwrap();
+        if !state.selection.room.is_empty() && state.room_search_request.is_none()
+            && !(self.narrow && state.room_panel.is_some())
+            && let Some(session) = self.backend.media.session_id()
+        {
+            let target = crate::media::AttachmentTarget::room(state.selection.room.clone());
+            let _ = self.frame_tx.try_send(bridge::FramePage::FocusComposer { target, session });
         }
     }
 
@@ -1688,6 +1708,7 @@ impl ChatWindow {
 impl Render for ChatWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let narrow = window.viewport_size().width <= px(768.);
+        let resizing_row = narrow != self.narrow && self.room_row_focused(window, cx);
         if narrow != self.narrow {
             self.narrow = narrow;
             self.narrow_room_width = None;
@@ -1756,7 +1777,7 @@ impl Render for ChatWindow {
         // A layout change or redaction can remove the previous focus target.
         // Check the remounted tree without stealing focus from a newer target.
         let widget_chat = maximised.then_some(timeline);
-        if std::mem::take(&mut self.check_restored_focus) || self.widget_chat != widget_chat {
+        if std::mem::take(&mut self.check_restored_focus) || self.widget_chat != widget_chat || resizing_row {
             self.widget_chat = widget_chat;
             if self.frame.is_none() && self.share_view.is_none() && self.menu.is_none() && !window.has_active_prompt()
             {
@@ -1764,12 +1785,24 @@ impl Render for ChatWindow {
                     .map(|panel| panel.root.downgrade());
                 let root = self.chat_focus.clone();
                 let previous = window.focused(cx);
+                // Crossing the breakpoint can hide a row in either direction.
+                // The filter and popups keep their own focus for reopening.
+                let composer = self.panels.get("composer").filter(|_| {
+                    resizing_row && overlay.is_none() && !searching && !preview && !(narrow && details)
+                }).map(|panel| (panel.focus.clone(), panel.root.downgrade()));
                 window.on_next_frame(move |window, cx| {
                     if !window.has_rendered_focus()
                         && window.focused(cx).is_none_or(|focus| Some(focus) == previous)
                     {
                         if let Some(panel) = overlay.and_then(|panel| panel.upgrade())
                             && ShellRoot::dispatch_root_action(&panel, "focus-overlay", window, cx)
+                        {
+                            return;
+                        }
+                        if let Some((focus, panel)) = composer
+                            && root.contains(&focus, window)
+                            && let Some(panel) = panel.upgrade()
+                            && ShellRoot::dispatch_root_action(&panel, "focus-chat", window, cx)
                         {
                             return;
                         }
@@ -1800,13 +1833,17 @@ impl Render for ChatWindow {
                     cx.stop_propagation();
                 }
             }))
-            .capture_action(cx.listener(|this, action: &SelectSpaceNumber, _, cx| {
+            .capture_action(cx.listener(|this, action: &SelectSpaceNumber, window, cx| {
                 if this.frame.is_some() || this.device.is_empty() {
                     return;
                 }
                 let state = this.backend.state.read().unwrap();
                 if let Some(id) = state.space_order().get(action.0 - 1) {
                     this.backend.dispatch(crate::backend::Command::SelectSpace((*id).to_owned()));
+                    drop(state);
+                    if this.narrow && window.context_stack().iter().any(|key| key.contains("ChatrixSpaceRow")) {
+                        this.focus_after_navigation();
+                    }
                 }
                 cx.stop_propagation();
             }))

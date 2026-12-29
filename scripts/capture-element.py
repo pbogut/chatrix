@@ -898,6 +898,8 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
                         expect(separator).to_have_attribute("data-separator-type", "border")
                         assert abs(separator.bounding_box()["x"] - maximum) <= group * 0.005
                         print(f"PASS: Element's focused room list divider moved {step} px per arrow, toggled with Enter and reached both limits with Home and End.", flush=True)
+                        from space_focus_journey import element
+                        element(page, separator, composer)
                         composer.focus()
                         page.keyboard.press("Control+Backquote")
                         all_settings = page.get_by_role("menuitem", name="All settings", exact=True)

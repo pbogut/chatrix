@@ -384,6 +384,7 @@ pub struct State {
     // Record successful responses until a sync started after the POST returns.
     pending_knocks: std::collections::HashMap<String, Option<std::time::Instant>>,
     pub narrow_navigation: bool,
+    space_selection_revision: u64,
     pub room_list_page: RoomListPage,
     pub preview_update: Option<navigation::PreviewUpdate>,
     pub(crate) preview_generation: u64,
@@ -596,6 +597,7 @@ impl State {
         // A restored store can populate the list before sync connects. On a
         // fresh device, sync can connect before the summaries are built.
         sidebar["roomsReady"] = json!(self.room_state_revision != 0);
+        sidebar["spaceSelectionRevision"] = json!(self.space_selection_revision);
         sidebar["chatDialogOpen"] = json!(self.room_switcher_open || self.edit_history_open()
             || self.forward.is_some() || self.profile.is_some());
         let announcements = self.appearance.announcements.as_ref()
@@ -4396,6 +4398,7 @@ impl Actor {
     fn select_space(&mut self, id: String, client: &matrix_sdk::Client) -> Result<()> {
         self.handle.edit(|s| {
             s.selection.space = id;
+            s.space_selection_revision += 1;
             s.room_list_page = RoomListPage::Rooms;
             s.narrow_navigation = true;
             s.room_switcher_open = false;

@@ -233,7 +233,7 @@ declare module "chatrix" {
    */
   export function showRoomListPage(page: Exclude<RoomListPage, {linkedRoom: unknown}> | {createPublicRoom: {name: string}}): void;
   export function connection(): "" | "syncing" | "online" | "offline" | "blocked";
-  export function sidebar(): { roomsReady: boolean; chatDialogOpen: boolean; home: boolean; allRoomsInHome: boolean; accountAllRoomsInHome: boolean; allRoomsInHomeDeviceOverride: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };
+  export function sidebar(): { roomsReady: boolean; spaceSelectionRevision: number; chatDialogOpen: boolean; home: boolean; allRoomsInHome: boolean; accountAllRoomsInHome: boolean; allRoomsInHomeDeviceOverride: boolean; allRoomsInHomeInherited: boolean; orphans: boolean; videoRooms: boolean; videoRoomsAvailable: boolean; guestCalls: boolean; sectionsAnnouncementSeen: boolean };
   /** Acknowledge the room-list introduction for this account, without changing its sections. */
   export function dismissSectionsAnnouncement(): Promise<void>;
   export function setAllRoomsInHome(enabled?: boolean): Promise<void>;

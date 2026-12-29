@@ -9,7 +9,7 @@ import { notificationChoices, roomControl, roomFlags } from "./room-actions.js";
 import { openMatrixLink, joinLinkedRoom, previewLinkedRoom, roomLink, showRoomSwitcher, roomNotificationMode, setRoomListMessagePreviews, setRoomListSort } from "chatrix";
 import { roomListSections, createRoomListSection, renameRoomListSection, removeRoomListSection, reorderRoomListSection, moveRoomToSection, refreshInvitationTags, setSpacePeople, directoryNetworks } from "chatrix";
 import { directoryServers, editDirectoryServer, selectDirectoryServer } from "chatrix";
-import { dismissSectionsAnnouncement, failedSendRooms, roomCreationPolicy, isGuest, openSettings, openRoomShare } from "chatrix";
+import { accountMenuOpen, dismissSectionsAnnouncement, failedSendRooms, roomCreationPolicy, isGuest, openSettings, openRoomShare } from "chatrix";
 import { rooms, selectedRoom, selectedSpace, selectRoom, selectSpace, presentation, connection, sidebar, spaceRailExpanded, otherRooms,
   createRoom, searchRooms, joinRoom, knockRoom, leaveRoom, forgetRoom, setSpaceChild, removeSpaceChild, invitePerson, roomListPage, showRoomListPage, createSpace, openRoomSettings } from "chatrix";
 
@@ -80,7 +80,7 @@ export default class Rooms extends View {
   roomMenu(id, notifications, cx, anchor) {
     this.contextRoom = id;
     this.notificationRoom = notifications ? id : null;
-    this.rowAnchor = {...anchor, list:this.listContext, move:null};
+    this.rowAnchor = {...anchor, list:this.listContext, spaceRevision:sidebar().spaceSelectionRevision, move:null};
     this.rowItems[0].focus();
     this.notice = "";
     if (!notifications && otherRooms().some(r => r.id === id && r.membership === "invited")) {
@@ -805,7 +805,7 @@ export default class Rooms extends View {
     }
     const group = selectedSpace(), space = joined.find(r => r.id === group);
     if (!showSections || this.confirmation?.space !== group) this.confirmation = null;
-    const { roomsReady, allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen, chatDialogOpen } = sidebar();
+    const { roomsReady, allRoomsInHome, home, orphans, videoRooms, videoRoomsAvailable, sectionsAnnouncementSeen, chatDialogOpen, spaceSelectionRevision } = sidebar();
     const status = connection();
     const spaces = new Map(joined.filter(r => r.space).map(s => [s.id, s]));
     const parents = new Set([...spaces.values()].flatMap(s => s.children));
@@ -923,7 +923,16 @@ export default class Rooms extends View {
     const id = "room-scroll-" + group + "-" + this.filter;
     if (page !== "rooms" || this.keyboardDrag?.list !== id || !this.dragFocus.is_focused()) this.keyboardDrag = null;
     if (page !== "rooms" || this.pointerDrag?.list !== id) this.pointerDrag = null;
-    if (this.rowAnchor && (page !== "rooms" || id !== this.rowAnchor.list || !visible.some(r => r.id === this.contextRoom))) {
+    // A hidden popup misses outside clicks on the rail. A number shortcut
+    // from the menu itself can reselect the space without moving focus.
+    const anchor = this.rowAnchor;
+    let dismiss = false;
+    if (anchor && anchor.spaceRevision !== spaceSelectionRevision) {
+      anchor.spaceRevision = spaceSelectionRevision;
+      dismiss = window.viewport_size().width <= 768 && !accountMenuOpen() && !chatDialogOpen && !this.sectionForm
+        && !this.rowItems.some(item => item.is_focused()) && !this.moveItems.some(item => item.is_focused());
+    }
+    if (anchor && (dismiss || page !== "rooms" || id !== anchor.list || !visible.some(r => r.id === this.contextRoom))) {
       this.rowAnchor = null;
       this.contextRoom = null;
     }

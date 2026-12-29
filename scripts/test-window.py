@@ -6832,6 +6832,8 @@ with ExitStack() as cleanup:
         print("PASS: the explorer rejected duplicate palettes and non-string colors. Local Plum survived restart without changing the account's Compound tokens or extra fields. An empty list hid Plum. Independent resets restored account Plum and deployment Fern.", flush=True)
         sys.exit(0)
     if sys.argv[1:] == ["--layout"]:
+        from space_focus_journey import append, check_room_focus, personal_panels
+        assert alice.run("fc-match", "-f", "%{family}", "Noto Sans").stdout == "Noto Sans"
         alice.xdo("mousemove", "--window", alice.window, 28, 24, "click", 1)
         alice.click("settings", left=30)
         alice.see("Appearance")
@@ -6992,20 +6994,39 @@ with ExitStack() as cleanup:
         alice.xdo("windowsize", "--sync", alice.window, 640, 740)
         until("narrow window automatically collapsed sidebar", lambda: sidebar_end() == 82)
         alice.check_focused_text("AshTree")
+        alice.xdo("key", "End", "F6")
+        until("Home focused before Ctrl+2", lambda: "Home" in json.loads(alice.accessible_controls("--focused")))
+        alice.xdo("key", "ctrl+2")
+        until("Lab opened with the wide share", lambda: sidebar_end() == 274)
+        assert alice.button_bounds("Encrypted workshop", 68, 274)[2] == 205
+        append(alice, "AshTree", "s")
+        alice.xdo("key", "ctrl+1")
+        alice.button_bounds("Outside space", 68, 274)
+        append(alice, "AshTree", "Top")
         focus_divider()
+        resize_key("Home", 82)
         resize_key("Return", 274)
         resize_key("Right", 303)
         resize_key("Return", 82)
         alice.click("Lab", right=70)
         until("Lab reopened at the temporary width", lambda: sidebar_end() == 303)
         assert alice.selected() == ROOM and room_choice() == wide
+        append(alice, "AshTree", "Leaf")
         focus_divider()
         resize_key("Home", 82)
         alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
         until("temporary collapse ended", lambda: sidebar_end() == 335)
         assert room_choice() == wide and sidebar_end(laptop) == 440
-        alice.type_message("")
+        assert "Resize rooms" in json.loads(alice.accessible_controls("--focused"))
+        # Return from the divider by activating the already open chat.
+        x, y, w, h = alice.button_bounds("Encrypted workshop", 68, 335)
+        alice.xdo("mousemove", "--window", alice.window, x + w//2, y + h//2, "click", 1)
+        # There's no new header to signal completion of the room selection.
         alice.check_focused_text("AshTree")
+        alice.xdo("key", "End")
+        append(alice, "AshTree", "Bark")
+        print("PASS: Ctrl+2 and Ctrl+1 kept typing in AshTree. Lab opened at 303 and accepted Leaf. "
+              "The divider kept focus at 1120; reselecting the workshop accepted Bark.", flush=True)
         # Set 40% in a smaller wide window. Recomputing from 333 px on
         # restart at 1120 would give 32% and hit the narrow minimum.
         alice.xdo("windowsize", "--sync", alice.window, 900, 740)
@@ -7067,6 +7088,8 @@ with ExitStack() as cleanup:
         alice.see("BookmarkHere", left=335)
         assert alice.selected() == outside
         print("PASS: opening room info from the header and closing it kept the same archive message at the same height and restored typing to the draft.", flush=True)
+        check_room_focus(alice, until, sidebar_end, 335, 274)
+        assert room_choice() == wide and sidebar_end(laptop) == 440
         alice.enable_device_tools()
         width_key, collapse_key = "RoomList.panelSize", "RoomList.isPanelCollapsed"
         alice.edit_device_only(collapse_key, True, "true")
@@ -7142,6 +7165,15 @@ with ExitStack() as cleanup:
         alice.xdo("windowsize", "--sync", alice.window, 1120, 740)
         until("saved wide collapse restored", lambda: sidebar_end() == 82)
         assert room_choice() == wide and sidebar_end(laptop) == 440
+        personal_panels(alice, layout)
+        alice.button_bounds("Personal Send message")
+        alice.xdo("key", "alt+F4")
+        assert alice.app.wait(timeout=15) == 0
+        alice.start()
+        check_room_focus(alice, until, sidebar_end, 82, 314, personal=True)
+        assert room_choice() == wide and sidebar_end(laptop) == 440
+        layout.write_text(json.dumps(custom))
+        alice.button_bounds("Send message")
         focus_divider()
         resize_key("Return", 353)
         print("PASS: narrow resize respected the personal limits and preserved the wide collapse, 285 px width and second device.", flush=True)
