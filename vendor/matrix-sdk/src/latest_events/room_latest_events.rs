@@ -16,7 +16,7 @@ use std::{collections::HashMap, ops::ControlFlow, sync::Arc};
 
 use matrix_sdk_base::RoomInfoNotableUpdateReasons;
 use ruma::{EventId, OwnedEventId, UserId, events::room::power_levels::RoomPowerLevels};
-use tokio::sync::{OnceCell, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
+use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use tracing::{debug, error, instrument, warn};
 
 use super::{
@@ -26,7 +26,7 @@ use super::{
 use crate::{
     Room,
     event_cache::{
-        BackPaginationOutcome, EventCache, EventCacheError, RoomEventCache,
+        BackPaginationOutcome, EventCache, RoomEventCache,
         back_pagination_queue::{self, BackPaginationRequest},
     },
     room::WeakRoom,
@@ -54,7 +54,6 @@ impl RoomLatestEvents {
                 per_thread: HashMap::new(),
                 weak_room,
                 event_cache: event_cache.clone(),
-                room_event_cache: OnceCell::new(),
             })),
         })
     }
@@ -89,9 +88,6 @@ struct RoomLatestEventsState {
 
     /// The event cache.
     event_cache: EventCache,
-
-    /// The room event cache (lazily-loaded).
-    room_event_cache: OnceCell<RoomEventCache>,
 
     /// The (weak) room.
     ///
@@ -128,6 +124,18 @@ pub(super) struct RoomLatestEventsWriteGuard {
 }
 
 impl RoomLatestEventsWriteGuard {
+    // This listener can outlive a forget and rejoin. Resolve the handle from
+    // the registry on each update, including updates from the send queue.
+    async fn room_event_cache(&self, room: &Room) -> Option<RoomEventCache> {
+        match self.inner.event_cache.room(room.room_id()).await {
+            Ok((cache, _)) => Some(cache),
+            Err(err) => {
+                error!(room_id = ?room.room_id(), ?err, "Failed to fetch the `RoomEventCache`");
+                None
+            }
+        }
+    }
+
     /// Check whether this [`RoomLatestEvents`] has a latest event for a
     /// particular thread.
     pub fn has_thread(&self, thread_id: &EventId) -> bool {
@@ -165,36 +173,17 @@ impl RoomLatestEventsWriteGuard {
         let own_user_id = room.own_user_id();
         let power_levels = room.power_levels().await.ok();
 
+        let Some(room_event_cache) = self.room_event_cache(&room).await else { return };
         let inner = &mut *self.inner;
         let for_the_room = &mut inner.for_the_room;
         let per_thread = &mut inner.per_thread;
-
-        // Lazy-load the `RoomEventCache`.
-        let room_event_cache = match inner
-            .room_event_cache
-            .get_or_try_init(|| async {
-                // It's fine to drop the `EventCacheDropHandles` here as the
-                // caller (`LatestEventState`) owns a clone of the `EventCache`.
-                let (room_event_cache, _drop_handles) =
-                    inner.event_cache.room(room.room_id()).await?;
-
-                Ok::<RoomEventCache, EventCacheError>(room_event_cache)
-            })
-            .await
-        {
-            Ok(room_event_cache) => room_event_cache,
-            Err(err) => {
-                error!(room_id = ?room.room_id(), ?err, "Failed to fetch the `RoomEventCache`");
-                return;
-            }
-        };
 
         // A gap was reached without finding a latest event, so back-paginate
         // the room's history in the background until a suitable event
         // surfaces.
         if matches!(
             for_the_room
-                .update_with_event_cache(room_event_cache, own_user_id, power_levels.as_ref())
+                .update_with_event_cache(&room_event_cache, own_user_id, power_levels.as_ref())
                 .await,
             NeedMoreEvents::Yes
         ) {
@@ -208,7 +197,7 @@ impl RoomLatestEventsWriteGuard {
 
         for latest_event in per_thread.values_mut() {
             latest_event
-                .update_with_event_cache(room_event_cache, own_user_id, power_levels.as_ref())
+                .update_with_event_cache(&room_event_cache, own_user_id, power_levels.as_ref())
                 .await;
         }
     }
@@ -228,34 +217,15 @@ impl RoomLatestEventsWriteGuard {
         let own_user_id = room.own_user_id();
         let power_levels = room.power_levels().await.ok();
 
+        let Some(room_event_cache) = self.room_event_cache(&room).await else { return };
         let inner = &mut *self.inner;
         let for_the_room = &mut inner.for_the_room;
         let per_thread = &mut inner.per_thread;
 
-        // Lazy-load the `RoomEventCache`.
-        let room_event_cache = match inner
-            .room_event_cache
-            .get_or_try_init(|| async {
-                // It's fine to drop the `EventCacheDropHandles` here as the
-                // caller (`LatestEventState`) owns a clone of the `EventCache`.
-                let (room_event_cache, _drop_handles) =
-                    inner.event_cache.room(room.room_id()).await?;
-
-                Ok::<RoomEventCache, EventCacheError>(room_event_cache)
-            })
-            .await
-        {
-            Ok(room_event_cache) => room_event_cache,
-            Err(err) => {
-                error!(room_id = ?room.room_id(), ?err, "Failed to fetch the `RoomEventCache`");
-                return;
-            }
-        };
-
         for_the_room
             .update_with_send_queue(
                 send_queue_update,
-                room_event_cache,
+                &room_event_cache,
                 own_user_id,
                 power_levels.as_ref(),
             )
@@ -265,7 +235,7 @@ impl RoomLatestEventsWriteGuard {
             latest_event
                 .update_with_send_queue(
                     send_queue_update,
-                    room_event_cache,
+                    &room_event_cache,
                     own_user_id,
                     power_levels.as_ref(),
                 )

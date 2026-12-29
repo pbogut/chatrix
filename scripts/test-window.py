@@ -804,12 +804,18 @@ with ExitStack() as cleanup:
         (config / "config.json").write_text(json.dumps({"show_labs_settings": True}))
     if sys.argv[1:] == ["--leave-intent"]:
         from leave_intent_journey import run
+        # Stop both sync loops before closing either proxy.
+        proxies = cleanup.enter_context(ExitStack())
         bob = Desktop("bob", root, cleanup)
+        alice = Desktop("alice", root, cleanup)
         try:
-            run(bob, SERVER, ROOM, until, cleanup, new_session("Owner"))
+            run(bob, alice, SERVER, ROOM, until, proxies, new_session("Owner"))
         except Exception:
-            print(bob.accessible_controls("--text"), flush=True)
-            bob.run("import", "-window", bob.window, os.environ["CHATRIX_TEST_ARTIFACTS"] + "/intent-failure.png")
+            for desktop in (alice, bob):
+                if desktop.app.poll() is None:
+                    print(desktop.name, desktop.accessible_controls("--text"), flush=True)
+                    desktop.run("import", "-window", desktop.window,
+                                os.environ["CHATRIX_TEST_ARTIFACTS"] + f"/intent-{desktop.name}.png")
             raise
         sys.exit(0)
     if sys.argv[1:] == ["--leave-review"]:

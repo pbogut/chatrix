@@ -8,17 +8,29 @@ from room_loading_journey import matrix_proxy
 from unban_permissions_journey import post
 
 
-def run(app, server, workshop, until, cleanup, owner):
+def path(room):
+    return "rooms/" + quote(room, safe="") + "/"
+
+
+def run(app, alice, server, workshop, until, cleanup, owner):
     pause, held, release = Event(), Event(), Event()
     reinvite = Event()
     pause_member, profile_sync, processed = Event(), Event(), Event()
-    leaves, reads = [], []
+    leaves, forgets, reads = [], [], []
+    synced = {"alice": set(), "bob": set()}
+
+    def delivered(name, reply):
+        joined = reply.get("rooms", {}).get("join", {})
+        timeline = joined.get(workshop, {}).get("timeline", {})
+        synced[name].update(e["event_id"] for e in timeline.get("events", []))
 
     def intercept(path, body):
         if path.endswith("/sync") and profile_sync.is_set():
             processed.set()
         if path.endswith("/leave"):
             leaves.append(unquote(path.split("/")[-2]))
+        if path.endswith("/forget"):
+            forgets.append(unquote(path.split("/")[-2]))
         if path.endswith("/sync") or "/state/m.room.member/" in path:
             reads.append(path)
 
@@ -39,18 +51,17 @@ def run(app, server, workshop, until, cleanup, owner):
             invite(garden, "Approved")
 
     def observe_sync(reply):
+        delivered("bob", reply)
         if "BirchBob" in json.dumps(reply.get("rooms", {}).get("join", {})):
             profile_sync.set()
 
     proxy = matrix_proxy(server, cleanup, intercept, before_reply=hold_next_sync, edit_sync=observe_sync)
     cleanup.callback(release.set)
+    alice.login(server=matrix_proxy(server, cleanup, lambda *_: None, edit_sync=lambda r: delivered("alice", r)))
     app.login(server=proxy)
     peer = post(server, "login", {"type": "m.login.password", "user": "bob", "password": "chatrix-test-password"})
     user = peer["user_id"]
     assert app.session()["session"]["device_id"] != peer["device_id"]
-
-    def path(room):
-        return "rooms/" + quote(room, safe="") + "/"
 
     def member(room):
         return matrix(server, owner, path(room) + "state/m.room.member/" + quote(user, safe="") + "?format=event")
@@ -58,15 +69,18 @@ def run(app, server, workshop, until, cleanup, owner):
     def invite(room, reason):
         post(server, path(room) + "invite", {"user_id": user, "reason": reason}, owner)
 
-    def directory(name, room):
+    def select(name, room):
         # A rejoined room can have a changing unread count in its row label.
-        app.press_button("Back to rooms")
         app.xdo("key", "ctrl+k")
         app.button_bounds("Close room switcher")
         app.xdo("type", name)
         app.press_button("Open " + name)
         until(name + " selected", lambda: app.selected() == room)
         app.button_bounds("Room info: " + name)
+
+    def directory(name, room):
+        app.press_button("Back to rooms")
+        select(name, room)
         if "Leave room" in json.loads(app.accessible_controls()):
             app.press_button("Close")
             until("Room info closed", lambda: "Leave room" not in json.loads(app.accessible_controls()))
@@ -74,7 +88,7 @@ def run(app, server, workshop, until, cleanup, owner):
 
     def stale(room, button, change, expected):
         app.button_bounds(button)
-        before = list(leaves)
+        before = (list(leaves), list(forgets))
         held.clear()
         release.clear()
         pause.set()
@@ -94,11 +108,17 @@ def run(app, server, workshop, until, cleanup, owner):
                 return any(r.endswith("/sync") for r in reads) and "Membership changed" in text
 
             until("stale " + button, rejected, 12)
-            assert leaves == before and member(room)["event_id"] == replacement["event_id"]
+            assert (leaves, forgets) == before and member(room)["event_id"] == replacement["event_id"]
             print(f"PASS: delayed sync, {button} sent no leave and kept Synapse's {expected} event.", flush=True)
         finally:
             release.set()
 
+    app.click("DM", left=70, right=438)
+    app.see("Welcome", left=440)
+    dm = app.selected()
+    app.type_message("OrchidDraft")
+    app.check_focused_text("OrchidDraft")
+    select("Encrypted workshop", workshop)
     app.press_button("Back to room info")
     app.press_button("Report room")
     app.click("Reason", left=800)
@@ -233,3 +253,116 @@ export default class Probe extends View {
     until("left Birch", lambda: member(birch)["content"]["membership"] == "leave")
     assert leaves == [workshop, garden, garden, birch]
     print("PASS: the directory left Birch once after explicit confirmation.", flush=True)
+
+    app.press_button("Back to rooms")
+    invite(workshop, "Return")
+    app.button_bounds("Invitation to Encrypted workshop")
+    post(server, "join/" + quote(workshop, safe=""), {}, peer)
+    joined = member(workshop)
+    assert joined["content"]["membership"] == "join"
+    until("desktop processed the join", lambda: "Invitation to Encrypted workshop" not in json.loads(app.accessible_controls()))
+    select("Encrypted workshop", workshop)
+    check_delivery(alice, app, server, workshop, until, synced)
+    select("Workshop DM", dm)
+    app.type_message("")
+    app.check_focused_text("OrchidDraft")
+    assert member(workshop)["event_id"] == joined["event_id"]
+    assert all(member(room)["content"]["membership"] == "leave" for room in (garden, birch))
+    assert leaves == [workshop, garden, garden, birch] and forgets == [workshop, garden]
+    print("PASS: only four confirmed leaves and two automatic forgets. Bob rejoined the workshop, "
+          "Garden and Birch stayed left and Workshop DM kept OrchidDraft.", flush=True)
+
+
+def check_delivery(alice, bob, server, room, until, synced):
+    """Keep both timelines open. Match remote events, not just local echoes or room previews."""
+    for desktop in (alice, bob):
+        assert desktop.selected() == room
+        probe = desktop.config / "mods/delivery"
+        probe.mkdir()
+        (probe / "main.js").write_text("""
+import { View, div } from "gpui-kit";
+import { rooms, selectedRoom, timelineLength, timelineItem, threadConversation } from "chatrix";
+export default class Delivery extends View {
+  render() {
+    const room = [], thread = threadConversation();
+    for (let i = 0; i < timelineLength(); i++) room.push(timelineItem(i));
+    const events = rows => rows.filter(r => r?.eventId).map(r => [r.eventId, r.body, r.edited]);
+    return div().role("status").accessibility_label("Delivery " + JSON.stringify({
+      room: events(room), thread: events(thread?.rows ?? []), root: thread?.root,
+      preview: rooms().find(r => r.id === selectedRoom())?.preview
+    }));
+  }
+}
+""")
+        layout = desktop.config / "layout.json"
+        layout.write_text(layout.read_text().replace('"mod":"spaces"', '"mod":"delivery"'))
+
+    def snapshot(desktop):
+        statuses = json.loads(desktop.accessible_controls("--status"))
+        return next((json.loads(s[9:]) for s in statuses if s.startswith("Delivery ")), {})
+
+    def both(panel, body, event=None, edited=False):
+        for desktop in (alice, bob):
+            def matches():
+                rows = snapshot(desktop).get(panel, [])
+                found = [i for i, text, changed in rows if text == body and changed == edited
+                         and (event is None or i == event)]
+                return len(found) == 1 and found[0]
+            event = until(f"{desktop.name} {panel}: {body}", matches)
+        return event
+
+    alice.send("Willow")
+    root = both("room", "Willow")
+    for desktop in (alice, bob):
+        until(desktop.name + " preview updated to Willow", lambda: snapshot(desktop).get("preview") == "Willow")
+        row = desktop.see("Willow", left=440)
+        desktop.xdo("mousemove", "--window", desktop.window, int(row["left"]) + 4, int(row["top"]) + 4, "click", 3)
+        desktop.press_button("Reply in thread")
+        until(desktop.name + " opened Willow", lambda: snapshot(desktop).get("root") == root)
+
+    def send(desktop, panel, text):
+        desktop.type_message(text, left=800 if panel == "thread" else 440)
+        desktop.xdo("key", "Return")
+        return both(panel, text)
+
+    expected = {root}
+    for sender, panel, original, edited, follow in (
+        (bob, "room", "Cedar", "Maple", "Birchwood"),
+        (alice, "thread", "Laurel", "Hazel", "Juniper"),
+    ):
+        event = send(sender, panel, original)
+        sender.type_message("", left=800 if panel == "thread" else 440)
+        sender.xdo("key", "Up")
+        sender.button_bounds("Confirm Edit")
+        sender.check_focused_text(original)
+        sender.xdo("type", edited)
+        sender.press_button("Confirm Edit")
+        both(panel, edited, event, edited=True)
+        session = sender.session()["session"]
+        delete = matrix(server, session, path(room) + "redact/" + quote(event, safe="") + "/" + panel, {})
+        if panel == "room":
+            both(panel, "Message removed", event)
+        else:
+            # Redacted replies drop out of the thread. Require the original
+            # root to remain visible rather than accepting an empty panel.
+            for desktop in (alice, bob):
+                until(desktop.name + " kept only Willow", lambda:
+                      snapshot(desktop).get("thread") == [[root, "Willow", False]])
+        receiver = alice if sender == bob else bob
+        later = send(receiver, panel, follow)
+        if panel == "thread":
+            for desktop in (alice, bob):
+                current = snapshot(desktop)
+                assert current["root"] == root
+                assert current["thread"] == [[root, "Willow", False], [later, follow, False]]
+        expected.update((event, delete["event_id"], later))
+        print(f"PASS: both desktops saw {panel} {event}: {original}, {edited}, removal and {follow}.", flush=True)
+
+    events = matrix(server, alice.session()["session"], path(room) + "messages?dir=b&limit=50")["chunk"]
+    encrypted = {e["event_id"] for e in events if e["type"] == "m.room.encrypted"}
+    assert len(encrypted) == 7, encrypted  # root, two originals, two edits and two later sends
+    expected.update(encrypted)
+    assert len(expected) == 9
+    for desktop in (alice, bob):
+        until(desktop.name + " synced all nine events", lambda: expected <= synced[desktop.name])
+    print("PASS: both /sync streams delivered all seven encrypted events and both redactions.", flush=True)
