@@ -50,6 +50,93 @@ pub mod room;
 pub mod subscriber;
 pub mod thread;
 
+impl super::EventCache {
+    /// Apply this account's unthreaded receipts to known unread threads.
+    /// A room may have unloaded older replies since the last sync. Compare
+    /// persisted room positions, never timestamps or thread-local positions.
+    /// These receipts affect local counts only, not the timeline broadcasts.
+    /// Returns false if pagination could supply a missing receipt target.
+    pub async fn apply_unthreaded_receipts<'a>(
+        &self,
+        room_id: &RoomId,
+        roots: impl Iterator<Item = &'a OwnedEventId>,
+    ) -> crate::Result<bool> {
+        use matrix_sdk_base::linked_chunk::{ChunkContent, LinkedChunkId};
+        use ruma::events::receipt::{ReceiptThread, ReceiptType};
+        use self::read_receipts::MaybeReceiptEventContent;
+
+        let (room, _handle) = self.room(room_id).await?;
+        let own = room.own_user_id();
+        let source = room.weak_room().get().ok_or(EventCacheError::ClientDropped)?;
+        let mut receipts = BTreeMap::new();
+        for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
+            if let Some((id, receipt)) = source
+                .load_user_receipt(kind.clone(), &ReceiptThread::Unthreaded, own).await?
+            {
+                receipts.insert(id, (kind, receipt));
+            }
+        }
+        if receipts.is_empty() {
+            return Ok(true);
+        }
+        let room_chunk = LinkedChunkId::Room(room_id);
+        let mut complete = true;
+        for root in roots {
+            let (thread, _handle) = self.thread(room_id, root).await?;
+            // Use the same events as the thread's unread counter. This includes
+            // indirect relations such as the end of a threaded poll.
+            let ids = {
+                let state = thread.state().read().await?;
+                let chunk = state.thread_linked_chunk();
+                let mut ids: Vec<_> = chunk.events()
+                    .filter_map(|(_, event)| event.event_id().map(ToOwned::to_owned))
+                    .collect();
+                // Limited sync counts the old and new replies before shrinking
+                // the thread to the newest chunk. Include the last stored event
+                // before that gap so a covered mention can be recounted.
+                if chunk.first_chunk().lazy_previous().is_some() {
+                    let thread_id = LinkedChunkId::Thread(room_id, root);
+                    let mut before = chunk.first_chunk().identifier();
+                    while let Some(previous) = state.store.load_previous_chunk(thread_id, before).await? {
+                        if let ChunkContent::Items(events) = previous.content
+                            && let Some(id) = events.iter().rev().find_map(|e| e.event_id())
+                        {
+                            ids.push(id.to_owned());
+                            break;
+                        }
+                        before = previous.identifier;
+                    }
+                }
+                ids
+            };
+            let (latest, (kind, receipt)) = {
+                let state = room.state().read().await?;
+                let targets = state.store.filter_duplicated_events(
+                    room_chunk, receipts.keys().cloned().collect(),
+                ).await?;
+                let order = |pos| state.room_linked_chunk().event_order(pos);
+                complete &= targets.len() == receipts.len();
+                let Some((limit, receipt)) = targets.into_iter()
+                    .filter_map(|(id, pos)| Some((order(pos)?, receipts.get(&id)?)))
+                    .max_by_key(|(pos, _)| *pos) else { return Ok(false) };
+                let latest = state.store.filter_duplicated_events(room_chunk, ids).await?
+                    .into_iter()
+                    .filter_map(|(id, pos)| Some((order(pos)?, id)))
+                    .filter(|(pos, _)| *pos <= limit)
+                    .max_by_key(|(pos, _)| *pos);
+                (latest, receipt)
+            };
+            let Some((_, reply)) = latest else { continue };
+            let mut local = receipt.clone();
+            local.thread = ReceiptThread::Thread(root.clone());
+            let entry = std::iter::once((&reply, (kind, (own.as_ref(), &local))))
+                .collect::<MaybeReceiptEventContent>();
+            thread.state().write().await?.update_read_receipts(entry.as_ref()).await?;
+        }
+        Ok(complete)
+    }
+}
+
 /// A type to hold all the caches for a given room.
 #[derive(Debug)]
 pub(super) struct Caches {

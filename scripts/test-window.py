@@ -786,6 +786,10 @@ with ExitStack() as cleanup:
     BINARY = Path(binary_dir) / "chatrix"
     BINARY.hardlink_to(BUILD_BINARY)
     root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="chatrix-windows-")))
+    if sys.argv[1:] == ["--thread-read-all"]:
+        from thread_read_all_journey import run
+        run(Desktop("bob", root, cleanup), SERVER, new_session("Thread sender"), root, until)
+        sys.exit(0)
     if sys.argv[1:] == ["--notify-replies"]:
         from notify_replies_journey import run
         bob = Desktop("bob", root, cleanup)

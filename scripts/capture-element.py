@@ -469,7 +469,7 @@ def capture(root, output, mode, resume_device=None, *, federate=None, advanced=T
     server = os.environ["CHATRIX_TEST_SERVER"]
     assert server.startswith("http://127.0.0.1:")
     login = Request(server + "/_matrix/client/v3/login", json.dumps({
-        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--redaction-levels", "--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker", "--join-requests", "--requests-off", "--permission-defaults", "--acl-level", "--notify-level", "--widget-level", "--notify-replies") else "alice"},
+        "type": "m.login.password", "identifier": {"type": "m.id.user", "user": "bob" if mode in ("--redaction-levels", "--messages", "--media", "--widgets", "--widget-permissions", "--unban-permissions", "--admin-warning", "--privileged-picker", "--join-requests", "--requests-off", "--permission-defaults", "--acl-level", "--notify-level", "--widget-level", "--notify-replies", "--thread-read-all") else "alice"},
         "password": "chatrix-test-password", "initial_device_display_name": "Element reference",
     }).encode(), {"Content-Type": "application/json"})
     if not resume_device:

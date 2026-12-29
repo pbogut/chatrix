@@ -198,7 +198,6 @@ impl Actor {
     }
 
     pub(super) async fn read_thread(&self, room: &str, root: &str, event: &str) -> Result<()> {
-        use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
         let event = EventId::parse(event)?;
         let receipt = {
             let s = self.handle.state.read().unwrap();
@@ -212,11 +211,7 @@ impl Actor {
             {
                 return Ok(());
             }
-            if s.send_public_receipts() {
-                ReceiptType::Read
-            } else {
-                ReceiptType::ReadPrivate
-            }
+            s.receipt_type()
         };
         self.open_thread_timeline(room, root)?
             .send_single_receipt(receipt, event)

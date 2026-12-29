@@ -448,6 +448,7 @@ pub struct State {
     pending_explorer_overrides: developer_tools::PendingOverrides,
     context_profiles: sender_profiles::ContextProfiles,
     pub navigation: navigation::TimelineNavigation,
+    timeline_includes_threads: bool,
     read_marker: Option<navigation::ReadMarker>,
     pub poll_history: Option<polls::History>,
     history_votes: polls::HistoryVotes,
@@ -2196,12 +2197,55 @@ impl Actor {
             let mut retry_client_info = None;
             let client_info_event = crate::session::client_information::event_type(&device);
             let mut trust_changes = dm_trust::changes(&client).await;
+            // A previous session may have closed before the target was loaded.
+            let mut pending_receipts = unread_threads.tracked_rooms();
+            let mut room_changes = client.event_cache().map(|cache| cache.subscribe_to_room_generic_updates());
+            let show_activity = |index: &thread_activity::UnreadThreads, result: Result<bool>| {
+                match result {
+                    Ok(true) => activity_handle.edit(|s| {
+                        if s.device == device { s.thread_activity = index.rooms(); }
+                    }),
+                    Err(e) => activity_handle.edit(|s| s.notice = format!("Updating unread threads: {e}")),
+                    Ok(false) => {}
+                }
+            };
             // sync_stream starts its next request only after yielding. Other
             // select branches may run while the same long poll is in flight.
             let mut sync_started = None;
             loop {
                 let requested = *sync_started.get_or_insert_with(std::time::Instant::now);
                 let response = tokio::select! {
+                    // A limited sync can deliver a receipt before its target.
+                    // Retry when the SDK fills in the missing room history.
+                    change = async { room_changes.as_mut().unwrap().recv().await },
+                        if room_changes.is_some() && !pending_receipts.is_empty() => {
+                        use tokio::sync::broadcast::error::RecvError;
+                        let rooms = match change {
+                            Ok(change) if pending_receipts.contains(&change.room_id) => vec![change.room_id],
+                            Ok(_) => continue,
+                            Err(RecvError::Lagged(_)) => pending_receipts.iter().cloned().collect(),
+                            Err(RecvError::Closed) => {
+                                room_changes = None;
+                                continue;
+                            }
+                        };
+                        let retry = async {
+                            for room in rooms {
+                                let result = unread_threads.retry(&client, &room, &mut pending_receipts).await;
+                                show_activity(&unread_threads, result);
+                            }
+                        };
+                        // The sync that woke us may still hold the cache lock.
+                        // Keep polling it until it yields or the retry finishes.
+                        tokio::pin!(retry);
+                        tokio::select! {
+                            () = &mut retry => continue,
+                            response = stream.next() => {
+                                retry.await;
+                                match response { Some(r) => r, None => break }
+                            }
+                        }
+                    }
                     Some(key) = &mut key_lookup => {
                         key_lookup = None.into();
                         set_default_key(key);
@@ -2341,16 +2385,8 @@ impl Actor {
                                 }
                             });
                         }
-                        match unread_threads.update(&client, &r).await {
-                            Ok(true) => activity_handle.edit(|s| {
-                                if s.device == device {
-                                    s.thread_activity = unread_threads.rooms();
-                                }
-                            }),
-                            Err(e) => activity_handle
-                                .edit(|s| s.notice = format!("Updating unread threads: {e}")),
-                            Ok(false) => {}
-                        }
+                        let result = unread_threads.update(&client, &r, &mut pending_receipts).await;
+                        show_activity(&unread_threads, result);
                         let user = client.user_id().unwrap();
                         let register = activity_handle
                             .state
@@ -4402,6 +4438,7 @@ impl Actor {
             Some(navigation::Target::Context(event, limit)) => Some((event, limit)),
             _ => None,
         };
+        let include_threads = matches!(target, Some(navigation::Target::Poll(..)));
         let focus = match context {
             Some((target, num_context_events)) => TimelineFocus::Event {
                 target: target.to_owned(),
@@ -4413,7 +4450,7 @@ impl Actor {
             None => TimelineFocus::Live {
                 // Poll history can include a question from a thread. Keep it
                 // available for aggregation without opening a different panel.
-                hide_threaded_events: !matches!(target, Some(navigation::Target::Poll(..))),
+                hide_threaded_events: !include_threads,
             },
         };
         let builder = room.timeline_builder().with_focus(focus).event_filter(effects::timeline_event)
@@ -4500,6 +4537,7 @@ impl Actor {
                 s.set_room_people(people);
             }
             s.navigation.replace(context.is_some());
+            s.timeline_includes_threads = include_threads;
             s.navigation.poll = poll_focus;
             if !same_room || context.is_some() || poll_watch.is_some() {
                 s.poll_watch = poll_watch;

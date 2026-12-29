@@ -5,8 +5,11 @@ use matrix_sdk::{
     RoomState,
     ruma::{
         OwnedEventId, OwnedServerName, OwnedUserId, RoomId, RoomOrAliasId, ServerName, UserId,
-        api::client::room::{Visibility, create_room},
-        events::{InitialStateEvent, room::encryption::RoomEncryptionEventContent},
+        api::client::{
+            receipt::create_receipt::v3::ReceiptType,
+            room::{Visibility, create_room},
+        },
+        events::{InitialStateEvent, receipt::ReceiptThread, room::encryption::RoomEncryptionEventContent},
     },
 };
 use serde::Serialize;
@@ -74,6 +77,14 @@ struct ReactionPreview {
 }
 
 impl super::State {
+    pub(super) fn receipt_type(&self) -> ReceiptType {
+        if self.send_public_receipts() {
+            ReceiptType::Read
+        } else {
+            ReceiptType::ReadPrivate
+        }
+    }
+
     pub fn visible_other_rooms(&self) -> impl Iterator<Item = &OtherRoom> {
         self.other_rooms.iter().filter(|room| !room.inviter.as_ref()
             .is_some_and(|sender| self.ignored_users.contains(sender)))
@@ -437,23 +448,54 @@ impl Actor {
         Ok(room.latest_event().event_id())
     }
 
+    // Poll history loads threaded questions too. The SDK infers an unthreaded
+    // receipt there, even after the question is redacted. Keep the receipt on
+    // main and skip our own posts without stepping past an existing receipt.
+    async fn read_main_in_poll_view(
+        &self,
+        room: &matrix_sdk::Room,
+        kind: ReceiptType,
+        event: OwnedEventId,
+    ) -> Result<()> {
+        use matrix_sdk::ruma::events::receipt::ReceiptType as Stored;
+        let mut previous = Vec::new();
+        for ty in [Stored::Read, Stored::ReadPrivate] {
+            if ty == Stored::ReadPrivate && kind == ReceiptType::Read {
+                continue;
+            }
+            if let Some((id, _)) = room.load_user_receipt(ty, &ReceiptThread::Main, room.own_user_id()).await? {
+                previous.push(id);
+            }
+        }
+        let target = {
+            let state = self.handle.state.read().unwrap();
+            state.rows.iter().rev()
+                .take_while(|r| !previous.iter().any(|id| r.event_id.as_deref() == Some(id.as_str())))
+                .skip_while(|r| r.event_id.as_deref() != Some(event.as_str()))
+                .find(|r| !r.own && r.thread_root.is_none() && r.event_id.is_some())
+                .and_then(|r| r.event_id.clone())
+        };
+        if let Some(target) = target {
+            room.send_single_receipt(kind, ReceiptThread::Main, matrix_sdk::ruma::EventId::parse(target)?).await?;
+        }
+        Ok(())
+    }
+
     async fn mark_read(
         &self,
         room: &matrix_sdk::Room,
         target: Option<OwnedEventId>,
         threads: Vec<(OwnedEventId, OwnedEventId)>,
     ) -> Result<()> {
-        use matrix_sdk::ruma::{
-            api::client::receipt::create_receipt::v3::ReceiptType, events::receipt::ReceiptThread,
-        };
-        let kind = if self.handle.state.read().unwrap().send_public_receipts() {
-            ReceiptType::Read
-        } else {
-            ReceiptType::ReadPrivate
-        };
+        let kind = self.handle.state.read().unwrap().receipt_type();
         if let Some(event) = target {
-            room.send_multiple_receipts(self.read_receipts(event.clone()).fully_read_marker(event))
-                .await?;
+            let marker = matrix_sdk::room::Receipts::new().fully_read_marker(event.clone());
+            let receipts = if kind == ReceiptType::Read {
+                marker.public_read_receipt(event)
+            } else {
+                marker.private_read_receipt(event)
+            };
+            room.send_multiple_receipts(receipts).await?;
         }
         for (root, latest) in threads {
             room.send_single_receipt(kind.clone(), ReceiptThread::Thread(root), latest)
@@ -465,14 +507,6 @@ impl Actor {
         Ok(())
     }
 
-    fn read_receipts(&self, event: matrix_sdk::ruma::OwnedEventId) -> matrix_sdk::room::Receipts {
-        let receipts = matrix_sdk::room::Receipts::new();
-        if self.handle.state.read().unwrap().send_public_receipts() {
-            receipts.public_read_receipt(event)
-        } else {
-            receipts.private_read_receipt(event)
-        }
-    }
     pub(super) async fn other_rooms(&self, hide_invite_avatars: bool) -> Result<Vec<OtherRoom>> {
         let client = &self.account.as_ref().context("sign in first")?.client;
         let mut rooms = Vec::new();
@@ -917,7 +951,7 @@ impl Actor {
             RoomAction::ReadThrough(room, event, position) => {
                 if account.guest { return Ok(Value::Null); }
                 let event = matrix_sdk::ruma::EventId::parse(event)?;
-                {
+                let (kind, mixed) = {
                     let state = self.handle.state.read().unwrap();
                     // The visible-row notification may arrive after navigation.
                     if state.low_bandwidth() || state.selection.room != room || !state.showing_live_chat()
@@ -927,13 +961,23 @@ impl Actor {
                     {
                         return Ok(Value::Null);
                     }
-                }
-                let timeline = self.timeline(&room)?;
-                let receipts = match position {
-                    ReadPosition::Receipt => self.read_receipts(event),
-                    ReadPosition::FullyRead => matrix_sdk::room::Receipts::new().fully_read_marker(event),
+                    (state.receipt_type(), state.timeline_includes_threads)
                 };
-                timeline.send_multiple_receipts(receipts).await?;
+                let timeline = self.timeline(&room)?;
+                match position {
+                    ReadPosition::Receipt => {
+                        if mixed {
+                            self.read_main_in_poll_view(timeline.room(), kind, event).await?;
+                        } else {
+                            timeline.send_single_receipt(kind, event).await?;
+                        }
+                        timeline.room().set_unread_flag(false).await?;
+                    }
+                    ReadPosition::FullyRead => {
+                        let marker = matrix_sdk::room::Receipts::new().fully_read_marker(event);
+                        timeline.send_multiple_receipts(marker).await?;
+                    }
+                }
                 return Ok(Value::Null);
             }
             RoomAction::ReadThread(room, root, event) => {

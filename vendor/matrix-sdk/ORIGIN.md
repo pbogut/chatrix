@@ -18,6 +18,11 @@ rules without looking up thread subscriptions on the homeserver.
 The event cache accepts an unthreaded receipt on a thread reply as the
 room's read position. With thread support enabled, replies still count only
 in the thread. Sending a reply does not implicitly mark the room as read.
+For local unread counts, `EventCache::apply_unthreaded_receipts` applies
+the account's unthreaded receipt to the last cached event in each tracked
+thread through that position in stored room order. This also covers indirect
+relations such as poll ends. It keeps these positions out of the receipts
+broadcast to timelines and reports missing targets for retry after pagination.
 
 The room API also stores a device-local recipient override for each room.
 Outgoing Megolm sessions and history shared on invitation both use the room's

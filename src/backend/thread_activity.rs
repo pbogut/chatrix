@@ -1,12 +1,19 @@
 use anyhow::{Context, Result};
 use matrix_sdk::{
     Client,
-    ruma::{OwnedEventId, OwnedRoomId},
-    serde_helpers::extract_thread_root,
+    ruma::{
+        OwnedEventId, OwnedRoomId,
+        events::{
+            AnySyncEphemeralRoomEvent, MessageLikeEventType,
+            receipt::{ReceiptThread, ReceiptType},
+            relation::RelationType,
+        },
+    },
+    serde_helpers::{extract_relation, extract_thread_root},
     sync::SyncResponse,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 // The SDK stores counts per thread; it doesn't expose a list of unread roots.
 const STORE_KEY: &[u8] = b"chatrix.unread_threads.v1";
@@ -82,25 +89,46 @@ impl UnreadThreads {
         rooms
     }
 
-    pub async fn update(&mut self, client: &Client, sync: &SyncResponse) -> Result<bool> {
+    pub fn tracked_rooms(&self) -> BTreeSet<OwnedRoomId> {
+        self.0.keys().cloned().collect()
+    }
+
+    pub async fn update(
+        &mut self,
+        client: &Client,
+        sync: &SyncResponse,
+        pending: &mut BTreeSet<OwnedRoomId>,
+    ) -> Result<bool> {
         if sync.rooms.joined.is_empty() && sync.rooms.left.is_empty() {
             return Ok(false);
         }
-        let cache = client
-            .event_cache()
-            .context("thread event cache unavailable")?;
         let mut next = self.clone();
         for room in sync.rooms.left.keys() {
             next.0.remove(room);
+            pending.remove(room);
         }
         for (room, update) in &sync.rooms.joined {
             let mut roots = BTreeMap::new();
             for event in &update.timeline.events {
-                if let Some(root) = extract_thread_root(event.raw()) {
-                    let ts = event.timestamp().map_or(0, |ts| u64::from(ts.0));
-                    let time = roots.entry(root).or_default();
-                    *time = ts.max(*time);
-                }
+                let (root, timestamp) = match extract_relation(event.raw()) {
+                    Some((RelationType::Thread, root)) => (root, event.timestamp()),
+                    // A poll can end after its question's thread was read and
+                    // removed from the index. The end references the question.
+                    Some((RelationType::Reference, question)) if matches!(
+                        event.raw().get_field::<MessageLikeEventType>("type"),
+                        Ok(Some(MessageLikeEventType::PollEnd | MessageLikeEventType::UnstablePollEnd))
+                    ) => {
+                        let cache = client.event_cache().context("thread event cache unavailable")?;
+                        let (history, _handle) = cache.room(room).await?;
+                        let Some(reply) = history.find_event(&question).await? else { continue };
+                        let Some(root) = extract_thread_root(reply.raw()) else { continue };
+                        (root, reply.timestamp())
+                    }
+                    _ => continue,
+                };
+                let ts = timestamp.map_or(0, |ts| u64::from(ts.0));
+                let time = roots.entry(root).or_default();
+                *time = ts.max(*time);
             }
             // Receipts, redactions and edits can change a known thread's count
             // without delivering a new reply.
@@ -110,26 +138,73 @@ impl UnreadThreads {
                     *time = activity.timestamp.max(*time);
                 }
             }
-            for (root, timestamp) in roots {
-                let Some(info) = cache.thread_info(room, &root).await? else {
-                    continue;
-                };
-                let r = info.read_receipts;
-                let threads = next.0.entry(room.clone()).or_default();
-                let level = if r.num_mentions > 0 {
-                    Level::Highlight
-                } else if r.num_notifications > 0 {
-                    Level::Notification
-                } else if r.num_unread > 0 {
-                    Level::Activity
-                } else {
-                    threads.remove(&root);
-                    continue;
-                };
-                threads.insert(root, Activity { level, timestamp });
+            if roots.is_empty() {
+                continue;
+            }
+            let bulk = pending.contains(room) || update.ephemeral.iter().any(|raw| {
+                let Some(own) = client.user_id() else { return false };
+                let Ok(AnySyncEphemeralRoomEvent::Receipt(event)) = raw.deserialize() else { return false };
+                event.content.0.values().any(|types| types.iter().any(|(kind, users)| {
+                    matches!(kind, ReceiptType::Read | ReceiptType::ReadPrivate)
+                        && users.get(own).is_some_and(|r| r.thread == ReceiptThread::Unthreaded)
+                }))
+            });
+            next.refresh(client, room, roots, bulk, pending).await?;
+        }
+        self.save(client, next).await
+    }
+
+    pub async fn retry(
+        &mut self,
+        client: &Client,
+        room: &OwnedRoomId,
+        pending: &mut BTreeSet<OwnedRoomId>,
+    ) -> Result<bool> {
+        let Some(known) = self.0.get(room) else { return Ok(false) };
+        let roots = known.iter().map(|(root, activity)| (root.clone(), activity.timestamp)).collect();
+        let mut next = self.clone();
+        next.refresh(client, room, roots, true, pending).await?;
+        self.save(client, next).await
+    }
+
+    async fn refresh(
+        &mut self, client: &Client, room: &OwnedRoomId, roots: BTreeMap<OwnedEventId, u64>,
+        bulk: bool, pending: &mut BTreeSet<OwnedRoomId>,
+    ) -> Result<()> {
+        let cache = client.event_cache().context("thread event cache unavailable")?;
+        if bulk {
+            if cache.apply_unthreaded_receipts(room, roots.keys()).await? {
+                pending.remove(room);
+            } else {
+                pending.insert(room.clone());
             }
         }
-        next.0.retain(|_, threads| !threads.is_empty());
+        let threads = self.0.entry(room.clone()).or_default();
+        for (root, timestamp) in roots {
+            let Some(info) = cache.thread_info(room, &root).await? else {
+                continue;
+            };
+            let r = info.read_receipts;
+            let level = if r.num_mentions > 0 {
+                Level::Highlight
+            } else if r.num_notifications > 0 {
+                Level::Notification
+            } else if r.num_unread > 0 {
+                Level::Activity
+            } else {
+                threads.remove(&root);
+                continue;
+            };
+            threads.insert(root, Activity { level, timestamp });
+        }
+        if threads.is_empty() {
+            self.0.remove(room);
+            pending.remove(room);
+        }
+        Ok(())
+    }
+
+    async fn save(&mut self, client: &Client, next: Self) -> Result<bool> {
         if next == *self {
             return Ok(false);
         }
