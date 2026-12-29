@@ -637,7 +637,11 @@ Both DM windows in `--identity` displayed a verification request with the other 
 
 Rust reads current power levels before removing a sent message, edit or reaction and before each removal in a bulk review. With sync held, four stale confirmations and a failed lookup sent no redaction PUTs. A revocation after the read returned 403. Chatrix kept Mint visible and retry removed it once. Both accounts agreed on all 21 redaction IDs and targets across the two clients.
 
-Element kept stale Remove actions until Bob reopened the menu or edit history. Chatrix updated them live and showed the original thread replies after removing their edits. Element showed blank bodies until reload. Both kept the moderator's own-only permission after restart. With Synapse paused and neither permission, Bob cancelled Tulip locally. Magnolia arrived once. The wider Roles & Permissions checklist remains open.
+Element kept stale Remove actions until Bob reopened the menu or edit history. Chatrix updated them live. With several threads cached, `--redaction-levels` reproduced Linden staying in the thread while history showed only Laurel. After the routing fix, both the thread and room preview restored Laurel with the PUT response first and Cedar with sync first. Each last removal closed history and cleared the marker. Element showed blank bodies until reload.
+
+`--edit-keys` kept history open for Birch in the room and Lily in a second thread. Removing those last edits restored Willow and Iris and kept the drafts. After restart, a remote edit removal changed the room preview from Acorn to Oak before the thread opened. `--message-source` checked that removing the intermediate encrypted edit Clementine kept Mandarin and the original in history.
+
+Both clients kept the moderator's own-only permission after restart. With Synapse paused and neither permission, Bob cancelled Tulip locally. Magnolia arrived once. The wider Roles & Permissions checklist remains open.
 
 `--visual` measured Mute, Remove messages, Remove from room, Ban from room and Ignore in both themes. Element and Chatrix placed the 277 × 40 px actions at x=817 and y=676, 716, 756, 796 and 861 before scrolling. The captures also check the red text and icons in each row.
 
