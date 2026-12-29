@@ -15,6 +15,7 @@ TABS.insert(TABS.index("Polls"), "Bridges")
 LONG = "Garden " + "Rosemary" * 10 + " Orchard"
 HELP = "https://matrix.org/bridges/"
 CHANNEL = "https://irc.example.org/join?room=%23atrium"
+ORCHARD = "https://irc.example.org/join?room=%23orchard"
 WORKSPACE = "http://grove.example.org/about#network"
 ALICE, BOB = "@alice:chatrix.test", "@bob:chatrix.test"
 
@@ -34,7 +35,7 @@ def populate(server, session, dm):
     })
     matrix(server, session, state + "c", {
         "protocol": {"id": "Archive " + LONG}, "bridgebot": BOB, "creator": ALICE,
-        "channel": {"id": "orchard", "displayname": LONG, "external_url": CHANNEL},
+        "channel": {"id": "orchard", "displayname": LONG, "external_url": ORCHARD},
     })
 
 
@@ -59,8 +60,14 @@ def element(page, server, session, shot):
                 .getStateEvents("uk.half-shot.bridge").length === 3""", arg=dm)
         for width, x, y, *_ in CHATRIX_SIZES:
             page.set_viewport_size({"width": width, "height": 740})
+            tabs.first.click()
+            page.mouse.move(1, 1)
+            expect(tabs.first).to_have_attribute("aria-selected", "true")
+            expect(panel.get_by_role("textbox", name="Room Name")).to_be_visible()
             tabs.first.press("End")
+            expect(tabs.last).to_be_focused()
             page.keyboard.press("ArrowUp")
+            expect(tabs.nth(TABS.index("Polls"))).to_be_focused()
             page.keyboard.press("ArrowUp")
             expect(tab).to_be_focused()
             expect(tabs.first).to_have_attribute("aria-selected", "true")
@@ -101,7 +108,6 @@ def element(page, server, session, shot):
                 expect(tab).to_have_attribute("aria-selected", "true")
                 print("Element", width, 480, "Bridges", tab.bounding_box(), "long link", long_link.bounding_box(), flush=True)
                 shot(f"long-{width}")
-            tabs.first.click()
 
 
 def run(app, server, until):
@@ -133,10 +139,19 @@ def run(app, server, until):
         assert app.selected() == workshop
         return boxes[TABS.index(active)]
 
-    def visible(name, height=740):
-        box = app.button_bounds(name)
-        assert box[0::2] == [left, usable] and y <= box[1] < box[1]+box[3] <= height-32, box
-        return box
+    def visible(name, height=740, window_width=None):
+        _, _, top, x, size = next(s for s in CHATRIX_SIZES if s[0] == (window_width or width))
+
+        def inside():
+            box = app.button_bounds(name)
+            return box[0::2] == [x, size] and top <= box[1] < box[1]+box[3] <= height-32 and box
+
+        return until(f"{name} in the panel", inside, 6)
+
+    def page_down():
+        key("Tab", "Back to General")
+        app.xdo("key", "Next")
+        until("Page Down scrolled the cards", lambda: app.button_bounds("Back to General")[1] < y)
 
     def pair(name):
         app.xdo("mousemove", "--window", app.window, 1, 1)
@@ -144,6 +159,89 @@ def run(app, server, until):
         app.run("import", "-window", app.window, output / ("chatrix-" + image))
         app.run("convert", output / ("element-" + image), output / ("chatrix-" + image),
                 "+append", output / ("pair-" + image))
+
+    def reflow(row, link):
+        target = "Channel: " + LONG
+        opened = Path(app.env["CHATRIX_OPENED_URL"])
+
+        def painted(w, h, stage):
+            box = visible(target, h, w)
+            x, _, size, _ = box
+            focused(app, until, target)
+            # AT-SPI also reports clipped buttons. Check the focus fill at both edges.
+            for edge in (box[1]+2, box[1]+box[3]-3):
+                assert app.color_area((38, 40, 45), f"{size}x1+{x}+{edge}") > size-20, box
+            app.run("import", "-window", app.window, output / f"reflow-{stage}.png")
+            print("Chatrix", w, h, stage, "painted Orchard", box, flush=True)
+            return box
+
+        first = matrix(server, session, state + "a")
+        first["channel"]["displayname"] = "Atrium " + LONG * 3
+        matrix(server, session, state + "a", first)
+        grown = app.button_bounds("Channel: " + first["channel"]["displayname"])
+        assert grown[3] > row[3], grown
+        print("Chatrix Atrium height", row[3], "to", grown[3], flush=True)
+        assert painted(1120, 480, "wrap") == link
+        second = matrix(server, session, state + "b")
+        before = app.button_bounds("Creator: " + BOB)[1]
+        second["protocol"]["avatar_url"] = first["protocol"]["avatar_url"]
+        matrix(server, session, state + "b", second)
+        until("avatar shifted the preceding card", lambda: app.button_bounds("Creator: " + BOB)[1] < before)
+        assert painted(1120, 480, "avatar") == link
+        app.xdo("windowsize", "--sync", app.window, 1120, 400)
+        painted(1120, 400, "short")
+        app.xdo("windowsize", "--sync", app.window, 640, 400)
+        assert painted(640, 400, "narrow")[3] > link[3]
+        app.xdo("key", "Return")
+        until("Enter opened Orchard", lambda: opened.exists() and opened.read_text().splitlines() == [ORCHARD])
+
+        app.xdo("key", "Prior")
+        until("Page Up moved Orchard out of view", lambda: app.button_bounds(target)[1] > 368)
+        away = app.button_bounds(target)
+        name_path = "rooms/" + quote(dm, safe="") + "/state/m.room.name"
+        for name in ("Fern", "Workshop DM"):
+            matrix(server, session, name_path, {"name": name})
+            until("room name synced", lambda: "Room Settings - " + name in json.loads(app.accessible_controls("--text")))
+            focused(app, until, target)
+            assert app.button_bounds(target) == away
+        print("Chatrix Page Up kept Orchard at", away, "across room renames", flush=True)
+        # A change in the number of earlier rows must respect Page Up too.
+        origin = app.button_bounds("Back to General")
+        network = first.pop("network")
+        matrix(server, session, state + "a", first)
+        until("Grove removed", lambda: "Network: Grove" not in json.loads(app.accessible_controls()))
+        focused(app, until, target)
+        assert app.button_bounds("Back to General") == origin
+        assert 368 < app.button_bounds(target)[1] < away[1]
+        first["network"] = network
+        matrix(server, session, state + "a", first)
+        app.button_bounds("Network: Grove")
+        assert app.button_bounds(target) == away
+        key("shift+Tab", "Manager: " + BOB)
+        key("Tab", target)
+        painted(640, 400, "tab")
+        app.xdo("windowsize", "--sync", app.window, 1120, 480)
+        painted(1120, 480, "wide")
+        # Resize again without waiting for the link to settle at each step.
+        for w, h in ((960, 460), (800, 440), (720, 420), (640, 400)):
+            app.xdo("windowsize", "--sync", app.window, w, h)
+        painted(640, 400, "continuous")
+        last = matrix(server, session, state + "c")
+        last["channel"]["external_url"] = CHANNEL
+        matrix(server, session, state + "c", last)
+        focused(app, until, "Back to General")
+        app.xdo("windowsize", "--sync", app.window, 1120, 480)
+        tabs("Bridges")
+        assert app.button_bounds("Back to General")[:2] == [left, y]
+        key("Return", "Back to settings")
+        tabs("General")
+        assert opened.read_text().splitlines() == [ORCHARD]
+        print("PASS: Enter opened only", ORCHARD, "and returned to General after retargeting.", flush=True)
+        populate(server, session, dm)
+        click("Bridges")
+        tabs("Bridges")
+        app.button_bounds("Channel: Atrium")
+        page_down()
 
     click("Lab", 3)
     app.press_button("Space settings")
@@ -215,9 +313,14 @@ def run(app, server, until):
             pair("cards")
             app.xdo("windowsize", "--sync", app.window, width, 480)
             tabs("Bridges")
-            key("Tab", "Back to General")
-            app.xdo("key", "Next")
-            until("Page Down scrolled the cards", lambda: app.button_bounds("Back to General")[1] < y)
+            if width == 1120:
+                # Return straight from General with exactly the same panel size.
+                click("General")
+                tabs("General")
+                click("Bridges")
+                tabs("Bridges")
+                app.button_bounds("Channel: Atrium")
+            page_down()
             app.xdo("key", "Prior")
             until("Page Up restored the top", lambda: app.button_bounds("Back to General")[1] == y)
             for name in ("Back to chat", "About Matrix bridges", "Channel: Atrium", "Network: Grove",
@@ -227,6 +330,8 @@ def run(app, server, until):
             assert link[3] > row[3] and tabs("Bridges") == tab
             print("Chatrix", width, 480, "Bridges", tab, "long link", link, flush=True)
             pair("long")
+            if width == 1120:
+                reflow(row, link)
             app.xdo("mousemove", "--window", app.window, left+80, 380, "click", "--repeat", 15, 4)
             until("wheel restored the top", lambda: app.button_bounds("Back to General")[1] == y)
             app.xdo("click", "--repeat", 5, 5)

@@ -3990,7 +3990,7 @@ export default class Account extends View {
         });
       }
       content = this.roomTabs.listPanel(this.busy);
-      const rows = this.roomTabs.rows(content), {add} = rows;
+      const add = this.roomTabs.bridgeRows(content, page);
       const action = (key, title, run) => makeButton(key, title, run, div().min_w(0).child(title)).disabled(!!this.busy);
       add(h_flex().flex_wrap().gap(8)
         .child(accountButton("back-general", "Back to General", cx => this.openRoomTab(cx, "General", true)))
@@ -4018,10 +4018,8 @@ export default class Account extends View {
           const title = name + ": " + (value.name ?? value);
           const target = card.focus[role];
           if (!target) { add(label(title)); continue; }
-          if (target.index !== rows.count && target.handle.is_focused()) scroll.scroll_to_item(rows.count);
-          target.index = rows.count;
           add(action(role + "-" + card.key, title, cx => value.url ? cx.open_url(value.url) :
-            this.run(cx, "showBridgeUser", value)).track_focus(target.handle));
+            this.run(cx, "showBridgeUser", value)), target);
         }
       }
     } else if (this.callPage && this.editor) {

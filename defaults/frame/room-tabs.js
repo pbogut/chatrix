@@ -60,6 +60,20 @@ export class RoomTabs extends SettingsTabs {
       },
     };
   }
+  bridgeRows(panel, page) {
+    const rows = this.rows(panel);
+    const {measure, track} = page.layout(panelGap, this.body);
+    // General observes its panel too. Each page needs an initial measurement
+    // even when a tab switch leaves the viewport exactly the same size.
+    panel.id("bridge-settings-page").on_size_change(measure("panel"));
+    return (row, target) => {
+      if (target) {
+        track(target, rows.count);
+        row.track_focus(target.handle);
+      }
+      rows.add(v_flex().id("bridge-row-" + rows.count).on_size_change(measure(rows.count)).child(row));
+    };
+  }
   profilePanel(editor, locked, form, actions, feedback) {
     const panel = this.panel(locked);
     if (feedback && feedback !== editor.feedback) this.body.scroll_to_item(1);

@@ -143,9 +143,10 @@ class Desktop:
         if name == "bob" and sys.argv[1:] == ["--location"]:
             self.config.mkdir(parents=True, exist_ok=True)
             (self.config / "config.json").write_text(json.dumps({"setting_defaults": {"UIFeature.locationSharing": False}}))
-        if sys.argv[1:] in (["--room-settings"], ["--polls"]) or (name, sys.argv[1:]) in (("bob", ["--bridges"]), ("bob", ["--location"]), ("bob", ["--widget-permissions"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"]), ("alice", ["--message-source"])):
+        if sys.argv[1:] in (["--room-settings"], ["--polls"], ["--bridge-tabs"]) or (name, sys.argv[1:]) in (("bob", ["--bridges"]), ("bob", ["--location"]), ("bob", ["--widget-permissions"]), ("alice", ["--desktop-menus"]), ("alice", ["--message-sharing"]), ("alice", ["--message-source"])):
             opener = root / "xdg-open"
-            opener.write_text('#!/bin/sh\necho "$1" > "$CHATRIX_OPENED_URL"\n')
+            redirect = ">>" if sys.argv[1:] == ["--bridge-tabs"] else ">"
+            opener.write_text(f'#!/bin/sh\necho "$1" {redirect} "$CHATRIX_OPENED_URL"\n')
             opener.chmod(0o700)
             self.env.update(PATH=str(root) + ":" + self.env["PATH"], CHATRIX_OPENED_URL=str(root / "opened-map"))
         # Keep fixture sounds off the developer's speakers. Capture the samples
