@@ -846,6 +846,12 @@ Each visit reads the target room's cached state again after sync. [The page](../
 
 Chatrix kept the same tab positions at both heights. Tabs measured 220 × 40 px except for Chatrix's 40 × 40 px icons at 600 px. Element's long link measured 735.25 × 65 px at all three widths and the panel scrolled horizontally. Chatrix wrapped the protocol and channel inside the panel. Page Down, Page Up, Tab and the wheel scrolled the cards independently of the tabs. Switching through Notifications reopened Bridges at the top.
 
+In Chatrix, `--bridge-tabs` returned from General at 1120 × 480 and tabbed to Orchard. A live rename wrapped Atrium from 30 to 126 px high without adding a row. Before the fix, Orchard kept focus at y=482, below the panel's bottom at y=448. Resizing to 640 × 400 moved Orchard to y=625. Enter still opened the invisible link.
+
+The test now checks the painted focus color at both edges of Orchard along with keyboard focus and button bounds. Orchard stayed at y=386 after the rename and after the second card gained a 48 px avatar. At 1120 × 400 the button measured 638 × 62 at (342, 306). At 640 × 400 it measured 258 × 94 at (324, 274), including after widening and narrowing again. Enter sent `https://irc.example.org/join?room=%23orchard` to `xdg-open` once.
+
+Page Up moved Orchard to y=467. Renaming the DM to Fern and back left it there. Removing and restoring the earlier Grove row kept the scroll position. Shift+Tab followed by Tab brought Orchard back into view. Changing its URL to Atrium's without changing its label moved focus to Back to General. Enter returned to General without opening another URL.
+
 At 1120 × 360 a personal header tried an unknown room and the Lab space before opening the DM's Bridges. Both invalid calls failed. Back to General had focus. Shift+Tab reached Bridges at (62, 288), fully visible. Back restored General with focus on Back to settings. An unsaved rename to Linden survived tab changes. Escape returned to `WorkshopDraft` in the encrypted workshop. Lab's own settings omitted Bridges.
 
 | Control | Choices and initial value | Scope and availability | Effect and test |
