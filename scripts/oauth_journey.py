@@ -144,14 +144,15 @@ def run(app, root, cleanup, server, until, new_desktop=None):
         app.focus_button("Show QR code")
         app.xdo("key", "Return")
         code = root / "login-qr.png"
-        def capture():
+        def capture_qr_payload():
             app.run("import", "-window", app.window, str(code))
             found = subprocess.run(["zbarimg", "-q", "--raw", "--set", "qrcode.binary=1", str(code)], capture_output=True)
-            return found.returncode == 0 and found.stdout.startswith(b"MATRIX")
-        until("decodable login QR code", capture)
+            if found.returncode == 0 and found.stdout.startswith(b"MATRIX"):
+                return found.stdout
+        until("decodable login QR code", capture_qr_payload)
         print("PASS: Show QR code required local cross-signing keys. After setup, Enter displayed a decodable code.", flush=True)
         app.press_button("Cancel QR sign-in")
-        link(app, new_desktop, root, capture, code, issuer, pin, provider_session, until)
+        link(app, new_desktop, root, capture_qr_payload, code, issuer, pin, provider_session, until)
         return
     app.type_room_draft("Iceland poppies")
     app.see("poppies", left=440)

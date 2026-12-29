@@ -263,6 +263,7 @@ export default class Account extends View {
     });
     this.sessionName.on("submit", (_, cx) => this.saveSessionName(cx));
     this.loginCheck = InputState.new({placeholder: "00"});
+    this.loginMismatch = cx.focus_handle();
     this.loginCheck.on("change", (_, cx) => cx.notify());
     this.loginCheck.on("submit", (_, cx) => this.submitLoginCheck(cx));
     this.emailInput = InputState.new({placeholder: "name@example.org"});
@@ -1211,7 +1212,7 @@ export default class Account extends View {
     this.expandedDevices.clear();
     this.selectedDevices.clear();
     this.linkDevice = this.manualLink = false;
-    this.loginCheck.set_value("");
+    this.resetLoginCheck();
     this.password.set_value("");
     this.error = this.info = "";
   }
@@ -1244,6 +1245,11 @@ export default class Account extends View {
       if (!target || (!target.current && !matchesSessionFilter(target, this.sessionFilter))) this.sessionEdit = null;
       else if ((target.name || "") !== this.sessionEdit.name) this.editSessionName(target);
     }
+  }
+  resetLoginCheck() {
+    this.focusedLoginStep = null;
+    this.checkSubmitted = false;
+    this.loginCheck.set_value("");
   }
   submitLoginCheck(cx) {
     if (this.busy || this.checkSubmitted || details().loginQr?.phase !== "enterCode") return;
@@ -1372,6 +1378,7 @@ export default class Account extends View {
   }
   run(cx, action, ...args) {
     if (this.busy) return;
+    if (action === "grantLoginQr" || action === "cancelLoginQr") this.resetLoginCheck();
     // Retire any in-flight sync read and recheck after the write.
     if (this.rolesPage && !this.membership) this.rolesPage = {revision:null};
     const notificationRead = (action === "accountNotifications" && args[0] === "read")
@@ -1405,7 +1412,10 @@ export default class Account extends View {
         if (action === "reviewLogout") this.logoutReview = result;
         if (action === "logout") { this.logoutReview = null; this.editor = null; this.sessionPage = false; }
         if (action === "browserLogin" || action === "authorizeLoginQr" || action === "pollPermalink") cx.open_url(result);
-        if (action === "checkLoginCode") this.checkSubmitted = true;
+        if (action === "checkLoginCode") {
+          this.checkSubmitted = true;
+          this.loginCheck.set_value("");
+        }
         if (action === "prepareRegistration") {
           if (result.homeserver) this.passwordRegistration = result.homeserver;
           else cx.open_url(result);
@@ -1644,6 +1654,7 @@ export default class Account extends View {
         this.linkDevice = false;
         if (details().loginQrAvailability === "ready") {
           this.refreshingSessions = false;
+          this.resetLoginCheck();
           cx.notify();
           try { await perform("grantLoginQr"); }
           catch (err) { this.error = String(err.message ?? err); }
@@ -2250,13 +2261,19 @@ export default class Account extends View {
     }
     else if (s.loginQr) {
       const step = s.loginQr.phase;
+      const focusOnce = target => () => {
+        if (this.focusedLoginStep === step || details().loginQr?.phase !== step) return;
+        this.focusedLoginStep = step;
+        target.focus();
+      };
       content.child(div().font_semibold().child(t("Sign in with QR code")));
       if (step === "review") content.child(label("Homeserver: " + s.loginQr.server))
         .child(label("QR connection: " + s.loginQr.rendezvous))
         .child(button("start-login-qr", "Sign in to this homeserver", cx => this.run(cx, "startLoginQr")));
       if (step === "checkCode") content.child(label("Enter this check code on your signed-in device:"))
         .child(div().role("status").accessibility_label("Check code: " + s.loginQr.code)
-          .text_size(26).font_semibold().child(s.loginQr.code));
+          .text_size(26).font_semibold().child(s.loginQr.code))
+        .child(label("If the code was rejected, cancel this sign-in before scanning a new QR image."));
       if (step === "providerCode") content.child(label("Compare this code if your account provider asks:"))
         .child(div().role("status").accessibility_label("Provider code: " + s.loginQr.code)
           .text_size(24).font_semibold().child(s.loginQr.code));
@@ -2269,12 +2286,21 @@ export default class Account extends View {
         content.child(div().font_semibold().child(t("Enter the number shown on your other device")))
           .child(label(t("This will verify that the connection to your other device is secure.")))
           .child(label(title))
-          .child(div().id("login-check").on_size_change(() => {
-            if (!this.focusedCheck) { this.focusedCheck = true; this.loginCheck.focus(); }
-          }).child(Input.new(this.loginCheck).accessibility_label(title).w_full().h(36).p(7)
-            .rounded(5).bg(c.field).text_color(c.text).disabled(!!this.checkSubmitted)))
+          .child(div().id("login-check").on_size_change(focusOnce(this.loginCheck))
+            .child(Input.new(this.loginCheck).accessibility_label(title).w_full().h(36).p(7)
+              .rounded(5).bg(c.field).text_color(c.text).disabled(!!this.checkSubmitted)))
           .child(button("check-login-code", t("Continue"), cx => this.submitLoginCheck(cx))
             .disabled(!valid || !!this.checkSubmitted || !!this.busy));
+      }
+      if (step === "codeMismatch") {
+        const message = "The check code was incorrect. If the new device is still waiting, choose Cancel QR sign-in there. "
+          + "Then show a new QR code here and scan it on the new device.";
+        // A held Enter from the check field must not activate the retry.
+        content.child(label(message).id("login-mismatch").role("status").accessibility_label(message)
+          .track_focus(this.loginMismatch).tab_stop(false).on_size_change(focusOnce(this.loginMismatch)))
+          .child(button("retry-login-qr", "Show new QR code", cx => {
+            if (details().loginQr?.phase === step) this.run(cx, "grantLoginQr");
+          }).disabled(!!this.busy));
       }
       if (step === "authorize") content.child(label("Approve the new session with your account provider."))
         .child(button("approve-login", "Open account provider", cx => this.run(cx, "authorizeLoginQr")));
@@ -3004,11 +3030,7 @@ export default class Account extends View {
         .child(linkNewDevice({
           availability:this.refreshingSessions && !this.sessions ? null : s.loginQrAvailability,
           busy:this.busy, manual:this.manualLink,
-          show:cx => {
-            this.focusedCheck = this.checkSubmitted = false;
-            this.loginCheck.set_value("");
-            this.run(cx, "grantLoginQr");
-          },
+          show:cx => this.run(cx, "grantLoginQr"),
         }, p, t));
       const recommendations = ["Unverified", "Inactive"].map(name => ({
         name, count:otherDevices.filter(d => matchesSessionFilter(d, name)).length,

@@ -49,6 +49,7 @@ pub enum Progress {
         #[serde(skip)]
         sender: CheckCodeSender,
     },
+    CodeMismatch,
     Authorize {
         #[serde(skip)]
         url: String,
@@ -178,8 +179,13 @@ impl Actor {
             }
             Err(error) => {
                 self.discard_qr_session().await;
-                Progress::Failed {
-                    message: error.to_string(),
+                // The SDK consumed the check sender and closed this grant.
+                // Only a new grant can accept another code.
+                match error.downcast_ref::<QRCodeGrantLoginError>() {
+                    Some(QRCodeGrantLoginError::InvalidCheckCode) => Progress::CodeMismatch,
+                    _ => Progress::Failed {
+                        message: error.to_string(),
+                    },
                 }
             }
         };

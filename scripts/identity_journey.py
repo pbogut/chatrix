@@ -64,8 +64,7 @@ def enable_recovery(app, password="chatrix-test-password"):
         app.xdo("type", password)
     app.click("Use", buttons=True)
     app.see("active")
-    app.click("Back", buttons=True)
-    app.click("chat", buttons=True)
+    app.press_button("Back to chat")
 
 
 def verify_peers(alice, bob, until):
