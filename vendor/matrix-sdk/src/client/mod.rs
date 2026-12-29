@@ -3754,6 +3754,9 @@ impl Client {
         }
 
         let response = self.send(request).with_request_config(request_config).await?;
+        if let Some(observer) = sync_settings.rooms_received {
+            observer(&response.rooms);
+        }
         let next_batch = response.next_batch.clone();
         let response = self.process_sync(response).await?;
 

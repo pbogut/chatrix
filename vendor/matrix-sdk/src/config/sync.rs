@@ -19,6 +19,8 @@ use ruma::{api::client::sync::sync_events, presence::PresenceState};
 
 const DEFAULT_SYNC_TIMEOUT: Duration = Duration::from_secs(30);
 
+type RoomUpdateObserver = dyn Fn(&sync_events::v3::Rooms) + Send + Sync;
+
 /// Token to be used in the next sync request.
 #[derive(Clone, Default, Debug)]
 pub enum SyncToken {
@@ -66,6 +68,7 @@ pub struct SyncSettings {
     pub(crate) token: SyncToken,
     pub(crate) full_state: bool,
     pub(crate) set_presence: Option<PresenceState>,
+    pub(crate) rooms_received: Option<std::sync::Arc<RoomUpdateObserver>>,
 }
 
 impl Default for SyncSettings {
@@ -85,6 +88,7 @@ impl fmt::Debug for SyncSettings {
             full_state,
             set_presence,
             throttle_sync_loop,
+            rooms_received: _,
         } = self;
         f.debug_struct("SyncSettings")
             .maybe_field("filter", filter)
@@ -109,7 +113,19 @@ impl SyncSettings {
             token: SyncToken::default(),
             full_state: false,
             set_presence: None,
+            rooms_received: None,
         }
+    }
+
+    /// Observe incoming room updates before any sync state is applied.
+    /// Processing can still fail. Do not call back into the client here.
+    #[must_use]
+    pub fn on_rooms_received(
+        mut self,
+        observer: impl Fn(&sync_events::v3::Rooms) + Send + Sync + 'static,
+    ) -> Self {
+        self.rooms_received = Some(std::sync::Arc::new(observer));
+        self
     }
 
     /// Set the sync token.

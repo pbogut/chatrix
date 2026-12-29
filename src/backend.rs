@@ -433,6 +433,10 @@ pub struct State {
     pub rooms: Vec<Room>,
     pub send_failures: send_failures::SendFailures,
     pub other_rooms: Vec<OtherRoom>,
+    awaiting_leave_sync: std::collections::HashSet<String>,
+    applying_leave_updates: std::collections::HashMap<String, direct_leave::LeaveUpdate>,
+    leave_sync_sequence: u64,
+    leave_refresh_needed: bool,
     pub selection: Selection,
     pub members: Vec<RoomMember>,
     pub invited_members: Vec<Member>,
@@ -907,7 +911,7 @@ enum Event {
     Lookup { session: String, request: Lookup, reply: Reply },
     MessageEdits { session: String, room: String, row: String, request: EditRequest, reply: Reply },
     RecentMessages { room: String, user: String, confirmation: Option<(String, bool)>, reply: Reply },
-    Synced(String, bool, presence::Updates, std::time::Instant),
+    Synced(String, bool, presence::Updates, std::time::Instant, u64),
     RoomActivity(String, Option<matrix_sdk::ruma::OwnedRoomId>),
     RoomRedaction(String, matrix_sdk::ruma::OwnedRoomId),
     PollUpdates(String, matrix_sdk::ruma::OwnedRoomId, Vec<matrix_sdk::ruma::OwnedEventId>),
@@ -1625,7 +1629,7 @@ impl Actor {
                     }
                     result.map(drop)
                 }
-                Event::Synced(device, mut changed, presence, requested) if self.matches(&device) => {
+                Event::Synced(device, mut changed, presence, requested, leave_sequence) if self.matches(&device) => {
                     let reconnected = self.handle.state.read().unwrap().connection != "online";
                     let levels_synced = self.pending_levels.acknowledge(requested);
                     // A recipient policy change pauses sends until a new client
@@ -1634,6 +1638,8 @@ impl Actor {
                         self.account.as_ref().unwrap().client.send_queue().set_enabled(true).await;
                     }
                     self.handle.edit(|s| {
+                        changed |= reconnected && !s.applying_leave_updates.is_empty();
+                        changed |= s.finish_leave_sync(leave_sequence);
                         s.connection = "online";
                         if s.notice.starts_with("Sync:") {
                             s.notice.clear();
@@ -2043,6 +2049,9 @@ impl Actor {
             s.mjolnir_config = self.deployment.feature_override("feature_mjolnir");
             s.typing_sender = Some(typing_tx);
             s.device = device.clone();
+            s.awaiting_leave_sync.clear();
+            s.applying_leave_updates.clear();
+            s.leave_refresh_needed = false;
             s.connection = "syncing";
             s.user = client.user_id().unwrap().to_string();
             s.guest = guest;
@@ -2173,7 +2182,16 @@ impl Actor {
             filter.room.timeline.limit = Some(20u32.into());
             // Thread alerts belong to the activity centre, not the room badge.
             filter.room.timeline.unread_thread_notifications = true;
+            // The SDK may persist membership before a later step fails.
+            // Invalidate before processing and only release after success.
+            let leave_state = activity_handle.state.clone();
+            let leave_device = device.clone();
             let mut settings = SyncSettings::default()
+                .on_rooms_received(move |rooms| {
+                    if rooms.is_empty() { return; }
+                    let mut state = leave_state.write().unwrap();
+                    if state.device == leave_device { state.invalidate_leaves(rooms); }
+                })
                 .filter(filter.into())
                 .timeout(Duration::from_secs(25));
             let token = client
@@ -2320,10 +2338,7 @@ impl Actor {
                 sync_started = None;
                 let event = match response {
                     Ok(r) => {
-                        if !r.rooms.is_empty() {
-                            let mut state = activity_handle.state.write().unwrap();
-                            if state.device == device { state.invalidate_pending_leaves(&r); }
-                        }
+                        let leave_sequence = activity_handle.state.read().unwrap().leave_sync_sequence;
                         if !guest && let Some(key) = secret_storage::DefaultKey::from_sync(&r.account_data, first && initial_sync) {
                             key_lookup = None.into();
                             set_default_key(key);
@@ -2626,7 +2641,7 @@ impl Actor {
                         first = false;
                         // A room rebuild reads the latest presence from the SDK store in one batch.
                         let presence = if changed { Default::default() } else { presence::parse(r.presence) };
-                        Event::Synced(device.clone(), changed, presence, requested)
+                        Event::Synced(device.clone(), changed, presence, requested, leave_sequence)
                     }
                     Err(e)
                         if matches!(

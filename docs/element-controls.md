@@ -179,7 +179,9 @@ The test proxy refused the Maple leave with HTTP 403. Chatrix stopped before Gar
 
 The directory, invitation menu and **Report room > Confirm leave room** keep the reviewed room and membership version. [Rust](../src/backend/direct_leave.rs) checks the session and SDK state, blocks joined leaves with unsent messages and reads the member event from the homeserver. A joined member can read `/state`. For invitations and knocks Chatrix uses a separate filtered `/sync` without advancing the desktop's sync token. If verification fails, the action stops.
 
-Matrix has no conditional `/leave`. Membership can still change after the last read. The default Synapse image strips event IDs and timestamps from pending membership events. Chatrix compares the sender, content and any supplied ID and timestamp. A sync update for a pending room retires its version even if the actor is busy. A replacement with identical stripped fields and no observed update can still look like the original. A joined profile edit changes the member event and requires a fresh review.
+Rust consumes the pending version before sending `/leave`. A write can succeed on Synapse and still return a local storage error. Chatrix never repeats the write automatically. If a fresh read confirms the original pending membership, Chatrix offers a new review. Otherwise the action stays unavailable until a room update or a new session.
+
+Matrix has no conditional `/leave`. Membership can still change after the last read. The default Synapse image strips event IDs and timestamps from pending membership events. Chatrix compares the sender, content and any supplied ID and timestamp. A sync update for a pending room retires its version even if the actor is busy. A verification read that finds a missing or changed pending membership also retires that version. A replacement with identical stripped fields and no observed update can still look like the original. A joined profile edit changes the member event and requires a fresh review.
 
 [`--leave-intent`](../scripts/leave_intent_journey.py) held a desktop sync reply while Bob's second device or Alice changed his membership. Four stale confirmations sent no `/leave` request. Alice read the same `m.room.member` event ID before and after each attempt:
 
@@ -189,6 +191,12 @@ Matrix has no conditional `/leave`. Membership can still change after the last r
 | Decline in the invitation panel | A replacement from the same sender with reason `Second` instead of `First`. |
 | Decline after accepting elsewhere | Bob's new join. |
 | Withdraw request after approval | Alice's invitation to Garden. |
+
+In a separate test with sync paused, a personal mod queued two Garden declines using `leaveRoom(id)` and `leaveRoom(id, leaveVersion)`. The first verification saw a withdrawal. Alice invited Bob again before the proxy delivered that response. Both calls rejected, with one verification and no `/leave` request. Alice read a new invitation event ID with the original sender and content. Favouriting Birch rebuilt the room list. Garden's `leaveVersion` stayed `null` until sync updated Garden.
+
+The proxy also held a successful `/state` reply while ordinary sync delivered Bob's new display name in Birch. Chatrix rejected the old joined confirmation and sent no `/leave`. Alice read the exact replacement event ID. A fresh confirmation then left Birch once.
+
+The SDK logged three sync errors saying `The state of a cache is not found` during testing. The vendored SDK now tells Chatrix which rooms a response includes before applying sync. Chatrix discards affected pending confirmations and blocks new ones until sync succeeds. A Rust test covers a failure followed by a successful retry with no room updates. The desktop checks establish server membership and subsequent actions. They do not establish full event cache recovery.
 
 With sync running, reinvitation cleared the directory's Leave confirmation. Bob had to choose Decline and confirm it separately. The proxy saw one request each for the workshop decline, Garden decline, new Garden withdrawal and Birch leave. Alice read `leave` after each. `--room-report` confirmed a successful leave after report delivery. The live Rust suite queued a decline behind an acceptance and Alice received Bob's next encrypted message in Orchard. In `--guest-session` the owner read `leave` after a restored guest left a joined room.
 
