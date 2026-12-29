@@ -1375,6 +1375,10 @@ After restart, `PlainDraft @room` kept its text and sent empty mentions. Up and 
 
 A personal header called `setComposerDraft` with the same text and `[]` while both composers were open. Synapse received `SilentRoom @room` in the room and `SilentThread @room` under `CedarRoot`, each with `m.mentions: {}`. Neither event appeared in Alice's feed. Moving a selection to the second `@room` kept its UTF-16 offset through the next keystroke. After the mods reloaded, clearing the thread selection left it silent and a fresh room selection reached Alice.
 
+`--draft-send-races` changes those offsets after Send and Confirm Edit. It pauses the power check before queue acceptance. Bob's personal header cleared the room selection and selected the second `@room` in the thread. Alice received the two original alerts. Both initial replacements targeted their original events and retained the room flag only in `m.new_content`. The room and thread kept their newer selections across restart, even when Bob queued a room switch and return before saving the thread edit. After a failed power check, Bob retried the edit with the text he had typed during the request.
+
+The same test rejected a thread attachment before queue acceptance. Bob had already put the caption back with the room alert removed. He could retry with `Lime.txt` and one copy of `Lime @room`. Synapse stored the thread relation and empty mentions. Alice's feed excluded the attachment.
+
 The fixture also cleared a selection inside each Enter handler, before the next render. Both sends stayed quiet. Releasing an old restore callback after the clear moved neither caret and restored no pill. Clearing the first selection while the picker was open let Bob select the second word and notify Alice.
 
 The room and thread editors opened `Canyon` and `Brook` with `@room Meadow` on the second line. Shift+Enter added a third line. Each `m.replace` targeted the original event, kept both line breaks and carried `{"room":true}` only in `m.new_content.m.mentions`. The top-level `m.mentions` was empty. Alice's feed included both originals and neither edit.

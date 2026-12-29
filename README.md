@@ -584,6 +584,8 @@ The first command runs local tests. The other commands provision disposable Syna
 
 `scripts/test-synapse --effects` compares effect mentions with Element Desktop and checks the receiving account's notifications and decrypted message source. It needs the `--reference` dependencies, Dunst and xclip.
 
+`scripts/test-synapse --draft-send-races` pauses the permission check for `@room` after Send or Confirm Edit. A personal header changes the selection in the room and thread while the request waits. The test checks the drafts across restart and reads the events and recipient's notifications from Synapse.
+
 Use `scripts/test-synapse --visual` for side-by-side screenshots of Home, the DM and the encrypted workshop in light and dark themes, at 1120 × 740 and 640 × 740. Each `pair-*.png` shows Element on the left and Chatrix on the right.
 
 Use `scripts/test-synapse --room-rows` to compare long unread names and previews with the list at its default width, at minimum width and reopened at 640 × 740. The journey captures both themes and both layout densities. Each pair shows the same row at rest, under the pointer or with keyboard focus.

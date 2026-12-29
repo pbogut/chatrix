@@ -883,6 +883,10 @@ with ExitStack() as cleanup:
         from pin_journey import run
         run(alice, SERVER, until, cleanup)
         sys.exit(0)
+    if sys.argv[1:] == ["--draft-send-races"]:
+        from draft_send_races_journey import run
+        run(alice, SERVER, until, cleanup, new_session("Recipient"))
+        sys.exit(0)
     if sys.argv[1:] == ["--room-loading"]:
         from room_loading_journey import run
         run(alice, SERVER, until, cleanup)
