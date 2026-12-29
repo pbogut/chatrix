@@ -758,6 +758,36 @@ mod tests {
     }
 
     #[test]
+    fn name_and_avatar_inherit_independently_in_rooms_and_spaces() {
+        let owner = user_id!("@owner:example.org");
+        let bob = user_id!("@bob:example.org");
+        for space in [false, true] {
+            for (fixed, inherited) in [("m.room.name", "m.room.avatar"), ("m.room.avatar", "m.room.name")] {
+                let mut raw = json!({"users":{owner:100, bob:37}, "state_default":37,
+                    "events":{"m.room.topic":42}});
+                let levels = powers(&raw);
+                let mut rows = thresholds(space, false, &raw, &levels).unwrap();
+                let id = format!("event/{fixed}");
+                let edit = PermissionEdit {
+                    previous: rows.remove(&id).unwrap(), id, level: Int::from(37),
+                    default_level: Int::from(0), maximum: Some(Int::from(100)),
+                };
+                assert!(edit.previous.inherited);
+                edit.apply(&mut raw, &levels, owner, space, false).unwrap();
+                assert_eq!(raw["events"], json!({fixed:37, "m.room.topic":42}));
+                raw["state_default"] = json!(38);
+                let levels = powers(&raw);
+                let rows = thresholds(space, false, &raw, &levels).unwrap();
+                assert_eq!(rows[&edit.id], Threshold::saved(Int::from(37)));
+                assert!(rows["state_default"].affected.iter().any(|e| e == inherited));
+                assert!(!rows["state_default"].affected.iter().any(|e| e == fixed));
+                assert!(levels.user_can_send_state(bob, fixed.into()));
+                assert!(!levels.user_can_send_state(bob, inherited.into()));
+            }
+        }
+    }
+
+    #[test]
     fn server_acl_override_is_room_only_and_survives_a_new_state_default() {
         let owner = user_id!("@owner:example.org");
         let bob = user_id!("@bob:example.org");
